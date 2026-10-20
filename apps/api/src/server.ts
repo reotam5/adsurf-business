@@ -19,6 +19,8 @@ const s3 = process.env.R2_ENDPOINT ? new S3Client({ region: "auto", endpoint: pr
 const apiOrigin = process.env.WEB_URL ?? "http://localhost:5173";
 const costRate={kieCreditUsd:Number(process.env.KIE_CREDIT_USD??0.005),usdToJpy:Number(process.env.USD_TO_JPY_RATE??180),creditYen:Number(process.env.APP_CREDIT_YEN??0.5),margin:Number(process.env.COST_MARGIN_MULTIPLIER??2.5),version:process.env.PRICE_CARD_VERSION??"2026-10-v1"};
 const billKieCredits=(n:number)=>Math.ceil(n*costRate.kieCreditUsd*costRate.usdToJpy/costRate.creditYen*costRate.margin);
+const kieVideoDuration=(seconds:number)=>seconds<=4?4:seconds<=6?6:seconds<=8?8:10;
+function japaneseVideoFailure(message:string){if(/credits insufficient/i.test(message))return "動画生成サービス側の利用残高が不足しています。管理者がKieの利用残高を追加した後、再生成してください。クレジットは返還しました。";if(/duration is not within the range|duration.*allowed options/i.test(message))return "シーンの尺が動画モデルの対応範囲外でした。シーン尺を修正してから再生成してください。クレジットは返還しました。";return "動画生成に失敗しました。クレジットを返還しました。時間をおいて再生成してください。";}
 await app.register(cors, { origin: [apiOrigin, "http://localhost:5173"], credentials: true });
 await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 8 } });
 await app.register(rawBody, { field: "rawBody", global: false, runFirst: true });
@@ -63,7 +65,7 @@ app.get("/api/projects/:id", async (req: any, reply) => {
   const [notebook] = await db.select().from(notebooks).where(eq(notebooks.projectId,p.id));
   const [brief] = await db.select().from(briefs).where(eq(briefs.projectId,p.id)).orderBy(desc(briefs.version)).limit(1);
   const rawShots = brief ? await db.select().from(shots).where(eq(shots.briefId,brief.id)).orderBy(shots.sequence) : [];
-  const clipList = await Promise.all(rawShots.map(async shot=>{const [generation]=shot.activeGenerationId?await db.select().from(generations).where(eq(generations.id,shot.activeGenerationId)).limit(1):[];return{...shot,generation:generation?{id:generation.id,state:generation.state}:null};}));
+  const clipList = await Promise.all(rawShots.map(async shot=>{const [generation]=shot.activeGenerationId?await db.select().from(generations).where(eq(generations.id,shot.activeGenerationId)).limit(1):await db.select().from(generations).where(eq(generations.shotId,shot.id)).orderBy(desc(generations.createdAt)).limit(1);return{...shot,generation:generation?{id:generation.id,state:generation.state,errorMessage:generation.errorMessage}:null};}));
   const exports = await db.select().from(assemblies).where(eq(assemblies.projectId,p.id)).orderBy(desc(assemblies.createdAt));
   return { project:p, notebook, brief, shots:clipList, assemblies:exports, credits:await balance(u.id) };
 });
@@ -108,9 +110,10 @@ app.post("/api/projects/:id/shots/:shotId/generate", async (req:any,reply)=>{
   const [owned]=await db.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id)));if(!owned)return reply.code(404).send({error:"プロジェクトが見つかりません"});
   const [s]=await db.select().from(shots).where(eq(shots.id,req.params.shotId)); if(!s||s.projectId!==req.params.id)return reply.code(404).send({error:"ショットが見つかりません"});
   if(s.state==="queued"||s.state==="generating")return reply.code(409).send({error:"このシーンはすでに生成中です"});
+  if(s.duration>10)return reply.code(400).send({error:"シーンの尺が10秒を超えています。企画を更新してから再生成してください。"});
   const note=String((req.body as any)?.notes??"").slice(0,2000);
-  // The provider generates at least a four-second clip; shorter planned scenes are trimmed only during explicit assembly.
-  const reservation=Math.max(100,Math.max(4,s.duration)*100);
+  // Provider output uses 4/6/8/10-second choices; only the final user-requested assembly trims to the planned scene duration.
+  const reservation=Math.max(100,kieVideoDuration(s.duration)*100);
   const available=await balance(u.id);if(available<reservation){const [settings]=await db.select().from(billingSettings).where(eq(billingSettings.userId,u.id));const reloaded=available<(settings?.reloadThreshold??0)?await autoRecharge(u.id,settings):false;return reply.code(402).send({error:reloaded?"クレジットを自動チャージしています。決済が反映された後、もう一度お試しください。":"クレジットが不足しています。クレジットを追加してから再生成してください。",required:reservation,balance:available,autoReloadStarted:reloaded});}
   const genId=randomUUID();
   const [g]=await db.insert(generations).values({id:genId,projectId:s.projectId,shotId:s.id,userId:u.id,model:process.env.KIE_VIDEO_MODEL??"gemini-omni-video",prompt:note?`${s.prompt}\n\n今回の変更指示（このショットのみ）：${note}`:s.prompt,editNote:note||null,creditsReserved:reservation,priceCardVersion:costRate.version}).returning();
@@ -152,7 +155,7 @@ app.post("/api/billing/webhook",{config:{rawBody:true}},async(req:any,reply)=>{
 app.post("/api/kie/video-callback",async(req:any,reply)=>{
   const body=req.body as any; const taskId=body?.data?.taskId??body?.taskId; if(!taskId)return reply.code(400).send({ok:false});
   const [g]=await db.select().from(generations).where(eq(generations.providerTaskId,String(taskId))); if(!g)return {ok:true};
-  if(body?.data?.state==="fail"||body?.data?.failCode){await db.update(generations).set({state:"failed",errorMessage:String(body.data.failMsg??"動画生成に失敗しました").slice(0,400),updatedAt:new Date()}).where(eq(generations.id,g.id));await db.update(shots).set({state:"failed",updatedAt:new Date()}).where(eq(shots.id,g.shotId));await db.insert(creditLedger).values({userId:g.userId,projectId:g.projectId,generationId:g.id,amount:g.creditsReserved,kind:"generation_refund",description:"失敗した動画生成のクレジット返還",idempotencyKey:`refund:${g.id}`}).onConflictDoNothing();return{ok:true};}
+  if(body?.data?.state==="fail"||body?.data?.failCode){await db.update(generations).set({state:"failed",errorMessage:japaneseVideoFailure(String(body.data.failMsg??"")),updatedAt:new Date()}).where(eq(generations.id,g.id));await db.update(shots).set({state:"failed",updatedAt:new Date()}).where(eq(shots.id,g.shotId));await db.insert(creditLedger).values({userId:g.userId,projectId:g.projectId,generationId:g.id,amount:g.creditsReserved,kind:"generation_refund",description:"失敗した動画生成のクレジット返還",idempotencyKey:`refund:${g.id}`}).onConflictDoNothing();return{ok:true};}
   const result=body?.data?.resultJson?JSON.parse(body.data.resultJson):body?.data;
   const outputUrl=result?.resultUrls?.[0]??result?.videoUrl??result?.url;
   if(outputUrl&&s3&&bucket){try{const res=await fetch(outputUrl);if(!res.ok)throw new Error("出力動画を取得できません");const bytes=Buffer.from(await res.arrayBuffer());const key=`generated/${g.userId}/${g.projectId}/${g.id}.mp4`;await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:bytes,ContentType:"video/mp4"}));const providerCredits=Number(body?.data?.creditsConsumed??0);const providerUsd=providerCredits*costRate.kieCreditUsd;await db.update(generations).set({state:"complete",outputKey:key,providerCostUsd:String(providerUsd),priceCardVersion:costRate.version,updatedAt:new Date()}).where(eq(generations.id,g.id));await db.insert(creditLedger).values({userId:g.userId,projectId:g.projectId,generationId:g.id,amount:g.creditsReserved-billKieCredits(providerCredits),kind:"generation_settlement",description:`動画生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:`settle:${g.id}`}).onConflictDoNothing();await db.update(shots).set({state:"complete",activeGenerationId:g.id,updatedAt:new Date()}).where(eq(shots.id,g.shotId));}catch(e:any){app.log.error(e);await db.update(generations).set({state:"failed",errorMessage:"生成動画を保存できませんでした",updatedAt:new Date()}).where(eq(generations.id,g.id));await db.insert(creditLedger).values({userId:g.userId,projectId:g.projectId,generationId:g.id,amount:g.creditsReserved,kind:"generation_refund",description:"保存できなかった動画生成のクレジット返還",idempotencyKey:`refund:${g.id}`}).onConflictDoNothing();}}
