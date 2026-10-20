@@ -61,7 +61,7 @@ A Japanese business owner or marketer at a small business who wants to create a 
 - **Keep creative decisions coherent:** Every collaborator and every shot prompt uses the same current project context.
 - **Make the output executable:** Include concrete scripts, shots, timing, audio, continuity, and editing directions.
 - **Keep the user in control:** Let users review and edit extracted information, creative decisions, scripts, and prompts.
-- **Design for Japanese users:** Support Japanese input and output, Japanese examples and formats, and natural Japanese dialogue and on-screen text.
+- **Japanese throughout:** All system-authored text sent to any AI model and all text the product displays to a user must be Japanese. Translate or summarize non-Japanese source text into Japanese before passing it to a model or showing extracted content. Original user-provided files and URLs may be retained as source assets, but any text extracted from them for agent context or product UI must be Japanese.
 
 ## 7. User workflow and requirements
 
@@ -75,7 +75,7 @@ The user can provide one or more of:
 - Uploaded images, such as product, food, shop interior, staff, or reference images
 - Optional supporting details such as price, location, hours, offers, differentiators, and restrictions
 
-The system organizes provided and extracted information into a reviewable business context. Users can correct or remove extracted details. Information that cannot be verified should be labeled as unknown or unconfirmed rather than stated as fact. After business/product intake, the creative-selection flow follows the user's proposed order: style, format, video length, then additional notes. All inputs must be collected before the creative plan is finalized.
+The system organizes provided and extracted information into a reviewable Japanese-language business context. Users can correct or remove extracted details. Non-Japanese text from descriptions, URLs, or text visible in images is translated or summarized into Japanese before it is used by agents or displayed as extracted content. The original source remains available as a source asset. Information that cannot be verified should be labeled as unknown or unconfirmed rather than stated as fact. After business/product intake, the creative-selection flow follows the user's proposed order: style, format, video length, then additional notes. All inputs must be collected before the creative plan is finalized.
 
 **Acceptance criteria**
 
@@ -132,14 +132,16 @@ The system coordinates the following ten distinct agent roles to produce a singl
 
 Every collaborator must receive the same current project context, including all user-provided information and assets in usable form, selected style and format, length, notes, the complete conversation record, decisions, assumptions, and unresolved questions. Image assets must be available for inspection or represented through faithful visual descriptions and asset references. Agents must not be given only a partial intake or a lossy summary that omits relevant prior details.
 
-All agent-to-agent discussion must be conducted in Japanese. When source material or user input is in another language, agents may retain exact original-language quotes where useful, but their analysis, questions, replies, and decisions are in Japanese. The coordinator maintains a canonical project notebook containing the complete Japanese-language discussion record, a concise summary, sourced facts, user decisions, AI recommendations, assumptions, open questions, agent replies, and final decisions. This record must be retained in a user-readable form and the product must support showing the discussion and coordinator's summary to the user. The coordinator shares that notebook and the complete current project context with every agent on every turn. Agents discuss, ask and answer questions, and respond to one another's contributions until every role reports no remaining question or follow-up and no reply is pending. If a material unknown requires user input, the coordinator asks the user and resumes the discussion with the answer included. There is no normal product-imposed round limit: discussion ends on convergence, not because a fixed number of turns has elapsed. An extremely high technical ceiling may be used only as a safeguard against a malfunctioning loop; if it is reached, the system must surface unresolved items and must not represent the discussion as fully resolved. The coordinator uses the complete notebook as the source for the final brief and prompts.
+All text sent to AI models, including agent instructions, context packets, user notes, extracted source content, and discussion messages, must be Japanese. Translate or summarize non-Japanese user/source text into Japanese before model use; original-language text must not be passed through as quotations. Visual assets may be provided as images, but any text extracted from an image for agent context must be translated into Japanese. All agent-to-agent discussion must be conducted in Japanese. Model responses must be checked and normalized to Japanese before they are recorded as discussion, shown to the user, or passed to another agent. The coordinator maintains a canonical project notebook containing the complete Japanese-language discussion record, a concise summary, sourced facts, user decisions, AI recommendations, assumptions, open questions, agent replies, and final decisions. This record must be retained in a user-readable form and the product must support showing the discussion and coordinator's summary to the user. All text shown to the user, including briefs, prompts, status, validation messages, and errors, must be Japanese. The coordinator shares that notebook and the complete Japanese-language project context with every agent on every turn. Agents discuss, ask and answer questions, and respond to one another's contributions until every role reports no remaining question or follow-up and no reply is pending. If a material unknown requires user input, the coordinator asks the user in Japanese and resumes the discussion with the answer included in Japanese. There is no normal product-imposed round limit: discussion ends on convergence, not because a fixed number of turns has elapsed. An extremely high technical ceiling may be used only as a safeguard against a malfunctioning loop; if it is reached, the system must surface unresolved items and must not represent the discussion as fully resolved. The coordinator uses the complete notebook as the source for the final brief and prompts.
 
 **Acceptance criteria**
 
 - Every agent turn has access to the complete current context packet.
 - Every agent can access the complete conversation, all relevant user-provided knowledge and assets, and prior agent contributions.
-- All agent-to-agent analysis and discussion is in Japanese, with source-language quotations retained where needed.
-- The complete discussion record and coordinator summary are retained and can be displayed to the user.
+- All text sent to any AI model is Japanese, including source-derived context and edit notes.
+- All product-authored text displayed to the user is Japanese, including the complete discussion record, coordinator summary, briefs, prompts, and errors.
+- Model responses are checked and normalized into Japanese before being persisted as discussion, forwarded to another agent, or displayed.
+- The complete discussion record and coordinator summary are retained in Japanese and can be displayed to the user.
 - Agents can ask follow-up questions and respond to other agents; the coordinator tracks pending replies and each role's unresolved questions.
 - The coordinator records decisions and preserves relevant details from the conversation.
 - No unsupported business facts or product claims are introduced as confirmed facts.
@@ -176,9 +178,9 @@ The brief includes:
 
 ### 7.5 Shot prompt generation
 
-The system generates a separate prompt for every independently generated shot or clip. Split prompts whenever the scene, shot, or camera angle changes, including changes within A-roll, within B-roll, between A-roll and B-roll, or between other shot types. Each independently generated shot is its own generation unit, even when several shots belong to one narrative scene. Each prompt must contain:
+The system generates a separate Japanese-language prompt for every independently generated shot or clip. Split prompts whenever the scene, shot, or camera angle changes, including changes within A-roll, within B-roll, between A-roll and B-roll, or between other shot types. Each independently generated shot is its own generation unit, even when several shots belong to one narrative scene. Dialogue, voiceover, subtitles, on-screen text, and other generated language in the video must be Japanese. Each prompt must contain:
 
-1. **Shot instruction:** A clear instruction at the beginning identifying the requested output, such as “Generate Shot 1 (Scene 1 A-roll, front camera angle) only.”
+1. **Shot instruction:** A clear instruction in Japanese at the beginning identifying the requested output, such as 「ショット1（シーン1、Aロール、正面カメラアングル）のみを生成してください。」
 2. **Set the scene:** The location, environment, background, time, lighting/brightness, color palette, framing, camera movement, visual action, and relevant props or assets.
 3. **Avatar / performer direction:** Appearance, role, wardrobe, expression, movement, delivery, and language, when applicable.
 4. **Avatar dialogue or voiceover:** Exact words, language, delivery, and timing for the requested scene. If there is no spoken line, explicitly say so and specify whether ambient audio or music is needed.
@@ -197,6 +199,7 @@ Each prompt must state how the clip fits into the full video and preserve contin
 - Every prompt clearly requests only its designated clip.
 - The complete shared prompt body is identical across the prompt set; only the opening clip-selection instruction changes.
 - Full script and other scenes are available as context, but the model is told not to perform them in the current clip.
+- Dialogue, voiceover, subtitles, and on-screen text specified for generation are Japanese; generated shots with non-Japanese text or speech are flagged for correction before final assembly.
 - The output includes assembly order and editing/continuity notes for stitching the clips together.
 - Users can inspect and edit individual prompts and regenerate the prompt set from the canonical brief.
 
@@ -214,7 +217,7 @@ After the user approves the brief and prompt set, the product generates every sh
 
 ### 7.7 Prompt-based video editing
 
-After a video has been generated, the user can select a shot/chunk in the assembled video and enter natural-language notes describing the desired change. The product regenerates only the selected shot, then places the accepted revision into the video assembly at the same position. Other shots remain untouched.
+After a video has been generated, the user can select a shot/chunk in the assembled video and enter natural-language notes describing the desired change. If the notes are not Japanese, translate them into Japanese before passing them to a model and show the Japanese version to the user. The product regenerates only the selected shot, then places the accepted revision into the video assembly at the same position. Other shots remain untouched.
 
 The edit prompt is a versioned, shot-scoped revision of the original generation prompt. It retains the complete canonical project context, full shot plan, dialogue/script, selected shot details, and fixed continuity rules, then includes the user's requested changes as a clearly identified edit instruction. When supported by the configured provider, the previous clip should also be supplied as a visual reference for the revision. The edit instruction may change the selected shot's direction; it must not silently change the project's other fixed rules or any other shot. If the requested change conflicts with a fixed rule or another scene, the system surfaces the conflict for resolution before generation.
 
@@ -246,7 +249,7 @@ Edits to shared project facts or fixed rules should make affected prompts stale 
 
 ## 9. Non-functional requirements
 
-- Japanese is supported throughout intake, collaboration, briefs, and prompts; user-provided language preferences are respected.
+- All model-bound text and all product-authored user-facing text must be Japanese. Non-Japanese input text is translated or summarized into Japanese before agent/model use or display; original source files remain available as source assets.
 - Agent-to-agent discussion uses Japanese, and the user can inspect the Japanese discussion record and coordinator summary.
 - The interface makes long briefs and prompt sets easy to review, edit, copy, and export.
 - Project and asset data are kept associated with the correct user and project.
@@ -321,14 +324,14 @@ The first release should support project intake; reviewable business-context ext
 - Store the provider, model ID, adapter version, and prompt-template version with each AI run or generated shot so prior results remain attributable and reproducible.
 - Keep Kie API credentials server-side and out of browser code and user-visible prompts.
 
-Kie's current Gemini 3.8 Flash documentation labels the route as chat-only and says it is not yet adapted for agent use. The application must therefore implement multi-agent roles, turn-taking, context delivery, and convergence in its own orchestrator rather than assuming Kie supplies a native multi-agent runtime. Validate the exact chat, media-input, structured-output, context-size, and rate-limit behavior in a capability spike before relying on this route. The Kie documentation describes Gemini Omni Video as an asynchronous task API and recommends callbacks for production completion handling; implement durable task records and verified callback handling, with status queries for recovery. ([Gemini 3.8 Flash API](https://docs.kie.ai/market/gemini/gemini-3-8-flash), [Gemini Omni Video API](https://docs.kie.ai/market/gemini-omni-video))
+Kie's current Gemini 3.8 Flash documentation labels the route as chat-only and says it is not yet adapted for agent use. The application must therefore implement multi-agent roles, turn-taking, context delivery, and convergence in its own orchestrator rather than assuming Kie supplies a native multi-agent runtime. Validate the exact chat, media-input, structured-output, context-size, and rate-limit behavior in a capability spike before relying on this route. The Kie documentation describes Gemini Omni Video as an asynchronous task API and recommends callbacks for production completion handling; implement durable task records and verified callback handling, with status queries for recovery. Prompts and all other natural-language text sent to Kie must be Japanese. ([Gemini 3.8 Flash API](https://docs.kie.ai/market/gemini/gemini-3-8-flash), [Gemini Omni Video API](https://docs.kie.ai/market/gemini-omni-video))
 
 ### Prompt template system
 
 - Generate video prompts from a versioned, deterministic template rather than free-form concatenation by agents.
 - Maintain a canonical shared prompt body containing the complete project context, sourced business facts, user notes and assets, objective, audience, concept, style, format, full scene/shot breakdown, complete script, fixed rules, and continuity/editing guidance.
 - Render one prompt for each independently generated shot. The prompt begins with a shot-selection instruction identifying the shot ID, scene, shot type, and camera angle. All remaining shared prompt text is byte-for-byte identical across prompts in the same prompt-set version.
-- Keep the complete script and all other shots in every prompt as continuity context, while explicitly instructing the video model to generate only the selected shot and use only that shot's assigned dialogue/action.
+- Keep the complete script and all other shots in every Japanese-language prompt as continuity context, while explicitly instructing the video model to generate only the selected shot and use only that shot's assigned Japanese dialogue/action and on-screen text.
 - Store template name/version, rendered prompt text, prompt-set version, project/brief version, and shot ID for each generation. Editing the brief or template creates a new prompt-set version; it must not silently overwrite the record used for an existing generation.
 - For post-generation edits, create a new shot-scoped prompt version containing the unchanged canonical shared prompt body plus the user's explicit edit instruction. Keep the original prompt set immutable, and do not propagate a shot edit to other prompts or shots.
 - Validate required template fields before dispatch. If required source material is unavailable or a provider's prompt limit is exceeded, show the issue and require an explicit user-approved alternative; never silently omit shared context.
