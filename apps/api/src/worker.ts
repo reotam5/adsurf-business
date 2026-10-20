@@ -57,14 +57,17 @@ async function runMeeting(job:any){
  for(let round=1;round<=1000;round++){
   let active=0;
   for(const role of roles){
+   const roundInstruction=round===1
+    ?`【初回提案】議論の出発点をつくるターンです。あなたの担当領域から、ユーザーの入力と画像説明に沿った具体的な初期案を3〜6項目で提示してください。事実を捏造せず、創作上の提案は「提案」と分かるようにします。判断に必須の情報が欠ける場合だけ、担当ロールを指定して質問してください。質問がなければ「追加なし」だけで終わらず、必ず担当領域の初期案を出してください。`
+    :`【継続ラウンド】初回案と過去の全発言を確認し、あなた宛ての未回答の質問、まだ解消されていない重大な矛盾、事実・安全上の問題だけに返答してください。確定済み方針の言い換えや新しい細部の追加で議論を引き延ばさず、該当がなければ正確に「追加なし」とだけ回答してください。`;
    const prompt=`あなたは日本向け広告動画制作チームの「${role}」です。${roleGuide(role)}
 ${context}
 【議論ノート（全発言）】
 ${JSON.stringify(entries)}
 【未解決の質問】${JSON.stringify(questions)}
 【ラウンド】${round}
-このラウンドでは、すでに確定した方針の言い換えや新しい細部の追加で議論を引き延ばさないでください。これまでの記録にある、あなた宛ての具体的な未回答の質問への返答、または最終判断を変える重大な矛盾・安全上の問題だけを簡潔に述べてください。記録に直接の未回答質問も重大な問題もなければ、必ず正確に「追加なし」とだけ回答してください。回答は日本語のみです。
-【最終チェック】他ロールの発言にあなたへの明確な質問（「？」または「でしょうか」等）がある場合だけ回答し、既に解決した質問は繰り返さないでください。`;
+${roundInstruction}
+回答と議論は日本語のみです。継続ラウンドでは、他ロールの発言にあなたへの明確な質問（「？」または「でしょうか」等）がある場合だけ回答し、既に解決した質問は繰り返さないでください。`;
    const rawText=await kieChat(prompt);let text=await ensureJapanese(rawText);if(/^(追加なし|特にありません|特になし|新しい提案はありません|これ以上ありません)$/i.test(text.replace(/\s/g,"")))text="追加なし";if(text&&text!=="追加なし"&&text!=="追加なし。"){entries.push({round,role,text});active++;if(/[?？]|でしょうか|教えてください/.test(text))questions.push(`${role}：${text}`)}
    await db.update(notebooks).set({entries,status:"running",openQuestions:questions,updatedAt:new Date()}).where(eq(notebooks.projectId,c.p.id));
   }
