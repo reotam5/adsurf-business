@@ -152,6 +152,15 @@ export const billingSettings = pgTable("billing_settings", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+export const onboardingResponses = pgTable("onboarding_responses", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  discoverySource: text("discovery_source"),
+  aiVideoExperience: text("ai_video_experience"),
+  businessType: text("business_type"),
+  completedAt: timestamp("completed_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const jobs = pgTable("jobs", {
   id: uuid("id").primaryKey().defaultRandom(),
   projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
