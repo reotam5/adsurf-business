@@ -26,7 +26,10 @@ async function kieChat(prompt:string,imageParts:{mimeType:string;data:string}[]=
  return (data.candidates??[]).flatMap((c:any)=>c.content?.parts??[]).map((p:any)=>p.text??"").join("\n").trim();
 }
 function parseJsonObject(raw:string){const clean=raw.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/ ,"");const start=clean.indexOf("{");const end=clean.lastIndexOf("}");if(start<0||end<start)throw new Error("AIの企画出力を読み取れませんでした");const source=clean.slice(start,end+1);let inString=false,escaped=false;let safe="";for(const char of source){if(inString){if(escaped){safe+=char;escaped=false;continue;}if(char==="\\"){safe+=char;escaped=true;continue;}if(char==='"'){inString=false;safe+=char;continue;}if(char==="\n"){safe+="\\n";continue;}if(char==="\r"){safe+="\\r";continue;}if(char==="\t"){safe+="\\t";continue;}safe+=char;}else{if(char==='"')inString=true;safe+=char;}}return JSON.parse(safe);}
-async function callJson(prompt:string){const raw=await kieChat(prompt,[],0,4096);try{return parseJsonObject(raw);}catch{const repaired=await kieChat(`以下の応答はJSON形式として壊れています。元の意味とすべての情報を保ったまま、指定されたJSONスキーマに合う有効なJSONオブジェクトだけに修復してください。文字列内の改行・引用符は正しくエスケープしてください。説明やコードフェンスは付けないでください。\n\n【修復対象】\n${raw}`,[],0,4096);return parseJsonObject(repaired);}}
+async function callJson(prompt:string){const raw=await kieChat(prompt,[],0,4096);let result:any;try{result=parseJsonObject(raw);}catch{const repaired=await kieChat(`以下の応答はJSON形式として壊れています。元の意味とすべての情報を保ったまま、指定されたJSONスキーマに合う有効なJSONオブジェクトだけに修復してください。文字列内の改行・引用符は正しくエスケープしてください。説明やコードフェンスは付けないでください。\n\n【修復対象】\n${raw}`,[],0,4096);result=parseJsonObject(repaired);}return normalizeJapanese(result);}
+const japaneseText=(s:string)=>{const ja=(s.match(/[\u3040-\u30ff\u3400-\u9fff]/g)??[]).length;const latin=(s.match(/[A-Za-z]{2,}/g)??[]).join("").length;return ja>=Math.max(12,latin*0.8);};
+async function ensureJapanese(s:string){if(japaneseText(s))return s;const translated=await kieChat(`次の制作会議の発言を、意味・指示・数値・固有名詞・全情報を落とさず、読みやすい自然な日本語に翻訳してください。英語のAPI名、製品名、URL、コードは原文のまま維持してください。翻訳文のみ返してください。\n\n【翻訳対象】\n${s}`,[],0,4096);if(japaneseText(translated))return translated;const retry=await kieChat(`必ず日本語のみで、次の英文を全情報を保って翻訳してください。英語で回答しないでください。固有名詞・API名・URLは維持してください。翻訳文のみ返してください。\n\n${s}`,[],0,4096);return japaneseText(retry)?retry:translated;}
+async function normalizeJapanese(v:any):Promise<any>{if(typeof v==="string")return ensureJapanese(v);if(Array.isArray(v))return Promise.all(v.map(normalizeJapanese));if(v&&typeof v==="object")return Object.fromEntries(await Promise.all(Object.entries(v).map(async([k,x])=>[k,await normalizeJapanese(x)])));return v;}
 async function getContext(projectId:string,userId:string){
  const [p]=await db.select().from(projects).where(and(eq(projects.id,projectId),eq(projects.userId,userId)));if(!p)throw new Error("プロジェクトが見つかりません");
  const files=await db.select().from(assets).where(eq(assets.projectId,p.id));const assetLines:string[]=[];const imageUrls:string[]=[];const imageParts:{mimeType:string;data:string}[]=[];
@@ -60,8 +63,9 @@ ${context}
 ${JSON.stringify(entries)}
 【未解決の質問】${JSON.stringify(questions)}
 【ラウンド】${round}
-他ロールが読んで次に発言しやすい簡潔な日本語で、会議に役立つ新しい提案・質問・他案への返信だけを書いてください。新しい貢献も質問も返信も無ければ、正確に「追加なし」とだけ出力してください。情報を繰り返すだけの発言は避けてください。`;
-   const text=await kieChat(prompt);if(text&&text!=="追加なし"&&text!=="追加なし。"){entries.push({round,role,text});active++;if(/質問|確認|不明|未解決|教えて|どちら|でしょうか/.test(text))questions.push(`${role}：${text}`)}
+このラウンドでは、すでに確定した方針の言い換えや新しい細部の追加で議論を引き延ばさないでください。これまでの記録にある、あなた宛ての具体的な未回答の質問への返答、または最終判断を変える重大な矛盾・安全上の問題だけを簡潔に述べてください。記録に直接の未回答質問も重大な問題もなければ、必ず正確に「追加なし」とだけ回答してください。回答は日本語のみです。
+【最終チェック】他ロールの発言にあなたへの明確な質問（「？」または「でしょうか」等）がある場合だけ回答し、既に解決した質問は繰り返さないでください。`;
+   const rawText=await kieChat(prompt);const text=await ensureJapanese(rawText);if(text&&text!=="追加なし"&&text!=="追加なし。"){entries.push({round,role,text});active++;if(/[?？]|でしょうか|教えてください/.test(text))questions.push(`${role}：${text}`)}
    await db.update(notebooks).set({entries,status:"running",openQuestions:questions,updatedAt:new Date()}).where(eq(notebooks.projectId,c.p.id));
   }
   quietRounds=active===0?quietRounds+1:0;if(quietRounds>=2)break;
