@@ -336,9 +336,17 @@ The first release should support project intake; reviewable business-context ext
 ### Payments
 
 - Use Stripe for customer billing and payment processing.
+- Use a recurring monthly subscription as the primary monetization model, with prices displayed and charged in Japanese yen. Consider annual billing after the monthly offer has been validated.
+- Include a monthly allowance of internal video-generation credits in paid plans. Credits are the user-facing meter for Kie costs; the product maps provider/model, output duration, resolution, and other cost-driving settings to a clear credit cost before each generation.
+- Consume credits for each generated shot, including user-requested regenerations. Final video assembly and download do not consume generation credits. Prompt/brief planning may be included in the subscription, with its usage monitored separately.
+- Show the credit cost before dispatch. Reserve credits when a generation is submitted, settle them on successful completion, and return the reservation when a task fails or is canceled before generation. A user-requested new variation consumes credits when it succeeds.
+- Do not offer unlimited video generation or automatic paid overages. If the monthly balance is exhausted, stop new generations and offer an upgrade or optional one-time credit pack.
+- Keep subscription tiers focused on monthly generation allowance and, later, collaboration features such as additional brands, projects, or seats. For the MVP, prefer a simple trial/entry offer and a small number of paid tiers rather than a large pricing matrix.
 - Keep Stripe customer/subscription/payment identifiers associated with the application account; do not use Stripe as the source of truth for project access or generation task state.
 - Apply payment state changes from verified Stripe webhooks and make webhook processing idempotent.
-- Billing model (subscription, credits, pay-as-you-go, or a combination), price points, refunds, and generation-failure refunds remain product decisions.
+- Define plan prices, monthly credit allowances, credit rollover/expiry, trial size, optional credit-pack pricing, refunds, and final failed-generation treatment before launch.
+
+Kie generation prices vary by model and settings, so the product's credit schedule must be versioned and mapped to the actual Kie price table. Recalculate margins when the provider, model, generation duration, or resolution changes. Display user-facing pricing and usage explanations in Japanese. Stripe Japan currently lists 3.6% per successful card transaction and a separate 0.7% Stripe Billing fee on Billing transaction volume; include both in unit economics and verify current terms before launch. ([Kie pricing](https://kie.ai/pricing.html), [Stripe Japan pricing](https://stripe.com/jp/pricing), [Stripe Billing pricing](https://stripe.com/jp/billing/pricing))
 
 ### AI provider and model routing
 
@@ -403,7 +411,8 @@ Implementation and pricing references (recheck before launch): [Better Auth inst
 
 ### Technical open decisions
 
-- Choose the Stripe billing model and define credit reservation, settlement, and refund behavior for failed, regenerated, or prompt-edited shots.
+- Set Japanese-yen plan prices, monthly video-generation credit allowances, free-trial scope, rollover/expiry policy, and optional credit-pack pricing after validating generation costs and typical shots per completed ad.
+- Finalize credit reservation, settlement, and refund behavior for failed, regenerated, or prompt-edited shots.
 - Verify Kie model support and limits for image references, prompt length, generation durations, concurrency, callbacks, output retention, and costs.
 - Finalize media size limits, retention periods, deletion behavior, and backup/recovery expectations.
 - Verify Cloudflare Container compatibility and performance for the chosen FFmpeg workflow, output formats, and maximum video duration.
