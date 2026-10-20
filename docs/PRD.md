@@ -28,6 +28,7 @@ Users need a guided process that preserves their business details and creative d
 - Preserve user-provided information and decisions throughout AI collaboration.
 - Generate one video prompt per independently generated shot or clip, including when the scene or camera angle changes, with common project context repeated in every prompt.
 - Generate all planned clips and stitch them together in the intended order as a finished video.
+- Let users revise a generated video by selecting an individual shot/chunk, entering prompt notes, and regenerating that shot while preserving the rest of the video.
 - Support Japanese-language content and Japan-relevant business and social video use cases.
 
 ## 4. Non-goals for the initial release
@@ -50,7 +51,8 @@ A Japanese business owner or marketer at a small business who wants to create a 
 3. AI collaborators develop a concept and resolve material gaps.
 4. The user reviews and edits the plan.
 5. The product creates a complete production brief and a set of shot prompts.
-6. The product generates each shot/clip from its prompt, then stitches the completed shots together in the specified order. The user can review the result or hand off the brief and prompts to a production team.
+6. The product generates each shot/clip from its prompt, then stitches the completed shots together in the specified order.
+7. The user can select a generated shot, enter prompt notes to change it, regenerate that shot, and review the updated assembled video. The user can also hand off the brief and prompts to a production team.
 
 ## 6. Product principles
 
@@ -208,7 +210,24 @@ After the user approves the brief and prompt set, the product generates every sh
 - The system shows which shots are pending, generating, complete, or failed.
 - The final assembly does not start until all required shots have completed or the user explicitly chooses to proceed with a documented missing shot.
 - Completed shots are stitched in approved sequence and the final output is reviewable.
-- Regenerating a shot updates the correct position in the assembly without changing other shots unless the user requests it.
+- A regenerated shot is tracked as a new version for the same timeline position and does not change other shots.
+
+### 7.7 Prompt-based video editing
+
+After a video has been generated, the user can select a shot/chunk in the assembled video and enter natural-language notes describing the desired change. The product regenerates only the selected shot, then places the accepted revision into the video assembly at the same position. Other shots remain untouched.
+
+The edit prompt is a versioned, shot-scoped revision of the original generation prompt. It retains the complete canonical project context, full shot plan, dialogue/script, selected shot details, and fixed continuity rules, then includes the user's requested changes as a clearly identified edit instruction. When supported by the configured provider, the previous clip should also be supplied as a visual reference for the revision. The edit instruction may change the selected shot's direction; it must not silently change the project's other fixed rules or any other shot. If the requested change conflicts with a fixed rule or another scene, the system surfaces the conflict for resolution before generation.
+
+The original prompt set remains immutable. An edited shot gets a new prompt/generation version linked to the original shot, original prompt, user edit notes, and source clip. Users can review the edit prompt and generated revision before choosing it for the active assembly. Accepting the revision creates a new assembled-video version; prior clip and assembly versions remain available for recovery.
+
+**Acceptance criteria**
+
+- Users can select a specific shot/chunk from the generated video and submit edit notes for that shot.
+- The regenerated prompt preserves the shared project context and fixed rules, and clearly identifies the user notes as instructions for the selected shot only.
+- Only the selected shot is regenerated; other shot generation records and active clips remain unchanged.
+- The user can review the revised clip and accept or reject it before replacing the active clip.
+- Accepting a revised clip updates its position and produces a new assembled-video version in the original shot order.
+- The user can recover a prior clip or video assembly version.
 
 ## 8. Core data model
 
@@ -220,6 +239,8 @@ Each project should retain the following logical records:
 - **Production brief:** Approved concept, script, scene plan, production requirements, and fixed rules
 - **Scene and shot:** Stable scene and shot IDs/order, shot type (including A-roll/B-roll), camera angle, timing, visual direction, dialogue/audio, text, continuity notes, and asset references
 - **Shot prompt:** Generated prompt content and the canonical brief/version from which it was compiled
+- **Shot generation/version:** Provider task, source clip, generation status, rendered prompt version, user edit notes, and accepted/rejected state
+- **Video assembly/version:** Ordered active shot versions and the assembled output file for each revision
 
 Edits to shared project facts or fixed rules should make affected prompts stale and allow the user to regenerate them consistently.
 
@@ -245,6 +266,7 @@ Initial product success should be measured by:
 - Prompt consistency across scenes, assessed through shared-field comparison and user feedback
 - User rating of whether the brief could be handed to a creator or agency
 - Repeat project creation and export/copy usage
+- Percentage of generated videos with a successful prompt-based shot revision
 
 Specific targets should be set after baseline usage data is available.
 
@@ -257,6 +279,7 @@ Specific targets should be set after baseline usage data is available.
 - **The collaboration takes too long or loops:** End normally only when all roles have no pending questions or follow-ups and no replies are outstanding. Do not stop productive discussion at an ordinary round limit. An extremely high technical safeguard may detect malfunctioning loops and must surface unresolved work rather than mark it complete.
 - **Selected format is a poor fit for the product or platform:** Explain the tradeoff and suggest options while preserving the user's choice unless they approve a change.
 - **Generation clips do not match perfectly:** Include repeated identity, style, set, product, and audio continuity rules in every prompt, then provide explicit assembly guidance.
+- **A local edit breaks continuity:** Reuse the canonical project context and fixed rules in every revision prompt, check the requested change against adjacent shots, and reassemble only after the user accepts the revision.
 
 ## 12. Open product decisions
 
@@ -270,7 +293,7 @@ Specific targets should be set after baseline usage data is available.
 
 ## 13. MVP scope recommendation
 
-The first release should support project intake; reviewable business-context extraction; separate style and format selection; duration and notes; AI collaboration with a visible decision notebook and all ten specified role responsibilities; editable production brief; shot-by-shot prompt generation from one canonical context; video generation for each planned shot; and ordered stitching into a reviewable final video. Automated publishing and a large library of provider-specific prompt adapters can follow after validating that users value and can use the generated video and production package.
+The first release should support project intake; reviewable business-context extraction; separate style and format selection; duration and notes; AI collaboration with a visible decision notebook and all ten specified role responsibilities; editable production brief; shot-by-shot prompt generation from one canonical context; video generation for each planned shot; ordered stitching into a reviewable final video; and prompt-based regeneration of a selected shot with preserved project context. Automated publishing and a large library of provider-specific prompt adapters can follow after validating that users value and can use the generated video and production package.
 
 ## 14. Technical requirements and provider decisions
 
@@ -307,6 +330,7 @@ Kie's current Gemini 3.8 Flash documentation labels the route as chat-only and s
 - Render one prompt for each independently generated shot. The prompt begins with a shot-selection instruction identifying the shot ID, scene, shot type, and camera angle. All remaining shared prompt text is byte-for-byte identical across prompts in the same prompt-set version.
 - Keep the complete script and all other shots in every prompt as continuity context, while explicitly instructing the video model to generate only the selected shot and use only that shot's assigned dialogue/action.
 - Store template name/version, rendered prompt text, prompt-set version, project/brief version, and shot ID for each generation. Editing the brief or template creates a new prompt-set version; it must not silently overwrite the record used for an existing generation.
+- For post-generation edits, create a new shot-scoped prompt version containing the unchanged canonical shared prompt body plus the user's explicit edit instruction. Keep the original prompt set immutable, and do not propagate a shot edit to other prompts or shots.
 - Validate required template fields before dispatch. If required source material is unavailable or a provider's prompt limit is exceeded, show the issue and require an explicit user-approved alternative; never silently omit shared context.
 
 ### Asynchronous generation and assembly
@@ -314,13 +338,14 @@ Kie's current Gemini 3.8 Flash documentation labels the route as chat-only and s
 - Submit approved shot prompts to the video-generation adapter and persist the task before returning control to the user.
 - Use provider callbacks/webhooks where available, verify callback authenticity, and make callback processing idempotent. Retain a reconciliation path that queries task status if a callback is delayed or lost.
 - Track queued, submitted, generating, succeeded, failed, and canceled states for each shot, plus the assembly state for the complete video.
+- Treat each regenerated shot as a new generation/version linked to its source clip; update the active assembly only after user acceptance.
 - Retry transient failures safely without creating duplicate billable generations where the provider supports idempotency; otherwise require an explicit retry action and record the new task.
 - Start final stitching only when required shots have succeeded or the user explicitly accepts an incomplete assembly.
 
 ### Technical open decisions
 
 - Select the authentication/session provider and exact account-linking behavior.
-- Choose the Stripe billing model and define credit reservation, settlement, and refund behavior for failed or regenerated shots.
+- Choose the Stripe billing model and define credit reservation, settlement, and refund behavior for failed, regenerated, or prompt-edited shots.
 - Verify Kie model support and limits for image references, prompt length, generation durations, concurrency, callbacks, output retention, and costs.
 - Decide where generated source clips and assembled videos are stored, for how long, and what access controls apply.
 - Select a video assembly/transcoding implementation and output formats for target platforms.
