@@ -25,10 +25,10 @@ if [[ "$bytes" -lt 100 ]]; then
 fi
 
 # Validate the archive and restore it into a disposable database before upload.
-docker compose exec -T db pg_restore --list - < "$dump" >/dev/null
+docker compose exec -T db pg_restore --list < "$dump" >/dev/null
 docker compose exec -T db dropdb -U adsurf --if-exists "$restore_db" >/dev/null
 docker compose exec -T db createdb -U adsurf "$restore_db"
-docker compose exec -T db pg_restore --exit-on-error -U adsurf --dbname="$restore_db" - < "$dump"
+docker compose exec -T db pg_restore --exit-on-error -U adsurf --dbname="$restore_db" < "$dump"
 counts="$(docker compose exec -T db psql -U adsurf -d "$restore_db" -At <<'SQL'
 SELECT count(*) FROM "user";
 SELECT count(*) FROM projects;
