@@ -4,7 +4,7 @@
 **Product:** AdSurf Business (working name)  
 **Initial audience:** Japanese small and medium-sized businesses, local shops, and product sellers  
 **Category references:** Creatify.ai and Arcads  
-**Last updated:** 2026-10-19
+**Last updated:** 2026-10-20
 
 ## 1. Summary
 
@@ -345,10 +345,40 @@ Kie's current Gemini 3.8 Flash documentation labels the route as chat-only and s
 - Retry transient failures safely without creating duplicate billable generations where the provider supports idempotency; otherwise require an explicit retry action and record the new task.
 - Start final stitching only when required shots have succeeded or the user explicitly accepts an incomplete assembly.
 
+### Recommended MVP application stack
+
+The following is the recommended low-cost implementation baseline. Keep provider-specific code behind adapters so components can be replaced independently.
+
+- **Frontend:** React + TypeScript + Vite, deployed as a Cloudflare Worker with static assets. Use Tailwind CSS for styling and shadcn/ui components as editable, accessible source code. Build all product-authored interface text in Japanese. Start as a single-page app; add a pre-rendered public landing page if organic search becomes an acquisition priority.
+- **Application API/server:** Cloudflare Workers (TypeScript) for authenticated application APIs, Stripe checkout and verified webhooks, Kie requests and callbacks, signed upload/download URL issuance, and orchestration endpoints. Keep provider secrets in server-side environment secrets.
+- **Database and authentication:** Supabase Auth + Postgres, hosted in the Tokyo region where available. Use Supabase Auth for Google OAuth and email/password. Use Postgres as the durable source of truth for users, projects, notebook/conversation records, briefs, prompt versions, shot and generation state, assembly versions, usage, and Stripe references. Enforce account/project ownership with Postgres Row Level Security; never trust a browser-supplied user or project ID without authorization checks.
+- **Object/media storage:** Private Cloudflare R2 bucket for original uploads, reference images, Kie-generated source clips, thumbnails, and assembled videos. Keep media bytes out of Postgres. Store object keys, ownership, size, content type, checksum, retention/deletion state, and generation/version references in Postgres. Use short-lived signed URLs for browser uploads and playback/download; do not expose private buckets through public development URLs. Use resumable or multipart uploads for large files where supported. Apply per-account quotas and lifecycle cleanup, and delete associated objects when a user deletes a project/account according to the published retention policy.
+- **Background jobs:** Cloudflare Queues for small job messages such as “check Kie task,” “assemble version,” or “delete expired asset.” Persist job state and idempotency keys in Postgres before enqueueing; queue messages are delivery signals, not the durable record. Make queue consumers safe to retry.
+- **Video assembly:** Run FFmpeg in an on-demand Cloudflare Container, not in the request-handling Worker. The assembler reads the approved ordered clips from R2, applies required trims/transitions/audio/subtitles when specified, writes a versioned MP4 and thumbnail back to R2, and records completion in Postgres. Use container limits, per-user quotas, cancellation, and concurrency limits to prevent a long or repeated job from creating uncontrolled cost. Confirm FFmpeg image/runtime, job duration, storage, and throughput with a small deployment spike before production.
+- **External services:** Stripe for billing; Kie.ai through server-side adapters for agent text and video generation. Treat callback handlers as untrusted input until signature/authenticity checks pass.
+
+#### Recommended media lifecycle
+
+1. Browser asks the Worker for an upload authorization; Worker checks account, project, file size/type, and quota, then returns a short-lived R2 upload URL and opaque object key.
+2. Browser uploads directly to the private R2 bucket. Worker verifies completion and records the asset in Postgres before it can be used by a project.
+3. Worker submits each approved shot to Kie and persists the provider task ID. On verified completion callback, it downloads the generated output into the project's private R2 namespace promptly, records the source clip version, and does not depend on Kie's output URL remaining available.
+4. Once all required shots are ready, a queue message starts the FFmpeg Container. It fetches clips from R2 and writes the assembled version and thumbnail back to R2.
+5. The UI obtains short-lived playback URLs from the Worker. Selecting a shot for regeneration creates a new source clip version; the accepted revision produces a new assembly version while previous versions remain recoverable until their retention period expires.
+
+Use opaque identifiers in object keys (for example `accounts/{accountId}/projects/{projectId}/shots/{shotId}/generations/{generationId}.mp4`), validate access in the Worker, and avoid embedding business names or other personal information in paths. Define upload limits, retention periods, account deletion behavior, and backup/recovery expectations before public launch.
+
+#### Low-cost deployment tiers and cost expectations
+
+- **Prototype:** Supabase Free + Cloudflare Workers Free + R2 within its free allocation. This can validate intake and prompt workflows. Supabase Free projects pause after one week of inactivity, have no automatic backups, and have limited database/storage/egress capacity; this is not an always-on production baseline. Free Cloudflare Workers do not include Containers, so this tier cannot run the recommended hosted FFmpeg assembly path.
+- **Small production MVP:** Cloudflare Workers Paid starts at $5 USD/month and includes a limited monthly Container allowance; Supabase Pro is $25 USD/month and avoids free-project pausing and adds automatic backups. R2 includes a free Standard storage allowance and has no egress charge. Expect a baseline of about $30 USD/month before usage beyond included quotas, domain/email services, Kie generation costs, Stripe fees, and tax. Container CPU, memory, and disk usage beyond included amounts, R2 storage/operations beyond allowance, and Supabase overages can add cost. Set usage caps/alerts and generation quotas before opening signup.
+- **Cost-conscious scale path:** Keep large media in R2, expire unused generations under a transparent retention policy, generate only approved shots, and assemble on demand. Re-evaluate container hosting and database tiers using measured generation volume and clip sizes rather than pre-provisioning a permanent media server.
+
+Pricing and limits are time-sensitive and must be rechecked before launch: [Cloudflare Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Cloudflare Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/), [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/), and [Supabase pricing](https://supabase.com/pricing). Cloudflare's [React + Vite deployment guide](https://developers.cloudflare.com/workers/framework-guides/web-apps/react/) documents the recommended frontend deployment path. The shadcn/ui [introduction](https://ui.shadcn.com/docs) describes its editable component-source approach.
+
 ### Technical open decisions
 
-- Select the authentication/session provider and exact account-linking behavior.
 - Choose the Stripe billing model and define credit reservation, settlement, and refund behavior for failed, regenerated, or prompt-edited shots.
 - Verify Kie model support and limits for image references, prompt length, generation durations, concurrency, callbacks, output retention, and costs.
-- Decide where generated source clips and assembled videos are stored, for how long, and what access controls apply.
-- Select a video assembly/transcoding implementation and output formats for target platforms.
+- Finalize media size limits, retention periods, deletion behavior, and backup/recovery expectations.
+- Verify Cloudflare Container compatibility and performance for the chosen FFmpeg workflow, output formats, and maximum video duration.
+- Verify Supabase account linking, email delivery configuration, and Google OAuth callback setup for production.
