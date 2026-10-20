@@ -109,7 +109,8 @@ app.post("/api/projects/:id/shots/:shotId/generate", async (req:any,reply)=>{
   const [s]=await db.select().from(shots).where(eq(shots.id,req.params.shotId)); if(!s||s.projectId!==req.params.id)return reply.code(404).send({error:"ショットが見つかりません"});
   if(s.state==="queued"||s.state==="generating")return reply.code(409).send({error:"このシーンはすでに生成中です"});
   const note=String((req.body as any)?.notes??"").slice(0,2000);
-  const reservation=Math.max(100,s.duration*100);
+  // The provider generates at least a four-second clip; shorter planned scenes are trimmed only during explicit assembly.
+  const reservation=Math.max(100,Math.max(4,s.duration)*100);
   const available=await balance(u.id);if(available<reservation){const [settings]=await db.select().from(billingSettings).where(eq(billingSettings.userId,u.id));const reloaded=available<(settings?.reloadThreshold??0)?await autoRecharge(u.id,settings):false;return reply.code(402).send({error:reloaded?"クレジットを自動チャージしています。決済が反映された後、もう一度お試しください。":"クレジットが不足しています。クレジットを追加してから再生成してください。",required:reservation,balance:available,autoReloadStarted:reloaded});}
   const genId=randomUUID();
   const [g]=await db.insert(generations).values({id:genId,projectId:s.projectId,shotId:s.id,userId:u.id,model:process.env.KIE_VIDEO_MODEL??"gemini-omni-video",prompt:note?`${s.prompt}\n\n今回の変更指示（このショットのみ）：${note}`:s.prompt,editNote:note||null,creditsReserved:reservation,priceCardVersion:costRate.version}).returning();
