@@ -200,7 +200,7 @@ Each prompt must state how the clip fits into the full video and preserve contin
 
 ### 7.6 Clip generation and assembly
 
-After the user approves the brief and prompt set, the product generates every shot/clip through a supported video-generation provider. It tracks generation status and associates each result with its prompt and shot/scene ID. Once all required shots are ready, the product stitches them into one video in the approved order. The assembled video follows the planned timing and edit notes, including cuts/transitions, audio continuity, subtitle continuity, and any suggested overlap or trim handles. The user can review the assembled result and regenerate an individual shot or the full set when needed. Provider selection and implementation details remain open product decisions.
+After the user approves the brief and prompt set, the product generates every shot/clip through the configured provider adapter. Kie.ai Gemini Omni Video is the initial provider/model. The product tracks generation status and associates each result with its prompt and shot/scene ID. Once all required shots are ready, the product stitches them into one video in the approved order. The assembled video follows the planned timing and edit notes, including cuts/transitions, audio continuity, subtitle continuity, and any suggested overlap or trim handles. The user can review the assembled result and regenerate an individual shot or the full set when needed. The adapter must allow a provider/model change without redesigning the workflow.
 
 **Acceptance criteria**
 
@@ -260,7 +260,7 @@ Specific targets should be set after baseline usage data is available.
 
 ## 12. Open product decisions
 
-- Which video generation providers should be supported first, and how should provider-specific prompt differences be handled while preserving shared prompt consistency?
+- Which alternate video providers should be supported after the initial Kie.ai integration, and how should provider-specific prompt differences be handled while preserving shared prompt consistency?
 - Which platforms and aspect ratios are in the first release?
 - Should the user always choose style and format, or can the system recommend and preselect them?
 - What user-question policy should be used when agents identify missing information that is not a material blocker?
@@ -271,3 +271,56 @@ Specific targets should be set after baseline usage data is available.
 ## 13. MVP scope recommendation
 
 The first release should support project intake; reviewable business-context extraction; separate style and format selection; duration and notes; AI collaboration with a visible decision notebook and all ten specified role responsibilities; editable production brief; shot-by-shot prompt generation from one canonical context; video generation for each planned shot; and ordered stitching into a reviewable final video. Automated publishing and a large library of provider-specific prompt adapters can follow after validating that users value and can use the generated video and production package.
+
+## 14. Technical requirements and provider decisions
+
+### Authentication
+
+- Support Google sign-in and email/password authentication.
+- Associate projects, assets, usage, and billing records with the authenticated account.
+- Keep authentication implementation replaceable behind the application's account/session boundary.
+- Email verification, password recovery, and linking a Google identity to an existing email/password account must be defined in the authentication implementation.
+
+### Payments
+
+- Use Stripe for customer billing and payment processing.
+- Keep Stripe customer/subscription/payment identifiers associated with the application account; do not use Stripe as the source of truth for project access or generation task state.
+- Apply payment state changes from verified Stripe webhooks and make webhook processing idempotent.
+- Billing model (subscription, credits, pay-as-you-go, or a combination), price points, refunds, and generation-failure refunds remain product decisions.
+
+### AI provider and model routing
+
+- Use Kie.ai as the initial provider for language and video-generation models.
+- Use Kie's `gemini-3-8-flash` route for the ten creative-agent roles, subject to a capability spike before production use.
+- Use Kie's Gemini Omni Video model (`gemini-omni-video`) for generated shot clips.
+- Keep model/provider choices in server-side configuration or a model registry, not scattered through agent or product logic. A model can be changed per capability (agent discussion, prompt review, video generation) without redesigning project data or workflow logic.
+- Define a provider adapter boundary that normalizes request creation, asynchronous task IDs, status, results, usage/cost metadata, and errors. Provider-specific request/response payloads stay inside the adapter.
+- Store the provider, model ID, adapter version, and prompt-template version with each AI run or generated shot so prior results remain attributable and reproducible.
+- Keep Kie API credentials server-side and out of browser code and user-visible prompts.
+
+Kie's current Gemini 3.8 Flash documentation labels the route as chat-only and says it is not yet adapted for agent use. The application must therefore implement multi-agent roles, turn-taking, context delivery, and convergence in its own orchestrator rather than assuming Kie supplies a native multi-agent runtime. Validate the exact chat, media-input, structured-output, context-size, and rate-limit behavior in a capability spike before relying on this route. The Kie documentation describes Gemini Omni Video as an asynchronous task API and recommends callbacks for production completion handling; implement durable task records and verified callback handling, with status queries for recovery. ([Gemini 3.8 Flash API](https://docs.kie.ai/market/gemini/gemini-3-8-flash), [Gemini Omni Video API](https://docs.kie.ai/market/gemini-omni-video))
+
+### Prompt template system
+
+- Generate video prompts from a versioned, deterministic template rather than free-form concatenation by agents.
+- Maintain a canonical shared prompt body containing the complete project context, sourced business facts, user notes and assets, objective, audience, concept, style, format, full scene/shot breakdown, complete script, fixed rules, and continuity/editing guidance.
+- Render one prompt for each independently generated shot. The prompt begins with a shot-selection instruction identifying the shot ID, scene, shot type, and camera angle. All remaining shared prompt text is byte-for-byte identical across prompts in the same prompt-set version.
+- Keep the complete script and all other shots in every prompt as continuity context, while explicitly instructing the video model to generate only the selected shot and use only that shot's assigned dialogue/action.
+- Store template name/version, rendered prompt text, prompt-set version, project/brief version, and shot ID for each generation. Editing the brief or template creates a new prompt-set version; it must not silently overwrite the record used for an existing generation.
+- Validate required template fields before dispatch. If required source material is unavailable or a provider's prompt limit is exceeded, show the issue and require an explicit user-approved alternative; never silently omit shared context.
+
+### Asynchronous generation and assembly
+
+- Submit approved shot prompts to the video-generation adapter and persist the task before returning control to the user.
+- Use provider callbacks/webhooks where available, verify callback authenticity, and make callback processing idempotent. Retain a reconciliation path that queries task status if a callback is delayed or lost.
+- Track queued, submitted, generating, succeeded, failed, and canceled states for each shot, plus the assembly state for the complete video.
+- Retry transient failures safely without creating duplicate billable generations where the provider supports idempotency; otherwise require an explicit retry action and record the new task.
+- Start final stitching only when required shots have succeeded or the user explicitly accepts an incomplete assembly.
+
+### Technical open decisions
+
+- Select the authentication/session provider and exact account-linking behavior.
+- Choose the Stripe billing model and define credit reservation, settlement, and refund behavior for failed or regenerated shots.
+- Verify Kie model support and limits for image references, prompt length, generation durations, concurrency, callbacks, output retention, and costs.
+- Decide where generated source clips and assembled videos are stored, for how long, and what access controls apply.
+- Select a video assembly/transcoding implementation and output formats for target platforms.
