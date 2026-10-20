@@ -61,6 +61,7 @@ A Japanese business owner or marketer at a small business who wants to create a 
 - **Keep creative decisions coherent:** Every collaborator and every shot prompt uses the same current project context.
 - **Make the output executable:** Include concrete scripts, shots, timing, audio, continuity, and editing directions.
 - **Keep the user in control:** Let users review and edit extracted information, creative decisions, scripts, and prompts.
+- **Make the product feel clear and polished:** Use a cohesive Japanese-first visual system and make the next action easy to understand at every step.
 - **Japanese throughout:** All system-authored text sent to any AI model and all text the product displays to a user must be Japanese. Translate or summarize non-Japanese source text into Japanese before passing it to a model or showing extracted content. Original user-provided files and URLs may be retained as source assets, but any text extracted from them for agent context or product UI must be Japanese.
 
 ## 7. User workflow and requirements
@@ -237,6 +238,25 @@ The original prompt set remains immutable. An edited shot gets a new prompt/gene
 - Requesting final download assembles the active shot-version set; a later shot revision does not overwrite the prior assembly.
 - The user can recover a prior clip or video assembly version.
 
+### 7.8 Interface and interaction design
+
+The interface is for Japanese business owners who may not know advertising or video-production terminology. Use shadcn/ui as a customizable component foundation, not as the complete product design. Define a coherent visual system for typography, color, spacing, hierarchy, icons, motion, and component states. Build workflow-specific components for business intake, project progress, shot review, generation status, prompt-based edits, and final download. Keep product-authored text Japanese, use plain language, and explain production terms when they cannot be avoided.
+
+The project flow should make progress, current step, saved state, and next action clear. Let users return to a draft without losing intake, discussion, brief, prompt, or shot-version work. During generation, show per-shot status and actionable recovery for failures. After generation, make individual clips easy to browse and preview, and make shot revision available from the selected clip. Keep 「最終動画をダウンロード」 as an explicit export action; generation completion and shot acceptance must never start assembly.
+
+Design layouts responsively for desktop and mobile, with desktop optimized for reviewing many shots and mobile remaining practical for intake and clip review. Provide visible focus states, keyboard operation for core flows, readable Japanese text, sufficient contrast, and clear loading, empty, success, and error states. Use motion sparingly and never make it the only way to understand status or state changes.
+
+**Acceptance criteria**
+
+- Each workflow step has a clear title, progress indication, and primary next action in Japanese.
+- Intake, agent progress, brief review, per-shot generation, shot editing, and final download use a consistent visual system.
+- Users can distinguish pending, generating, ready, failed, selected, and stale states without relying on color alone.
+- Users can preview and revise individual clips from the shot workflow and can tell that final assembly has not started until they request the download.
+- The final-download action is distinct from shot generation and shot acceptance.
+- Core flows work at mobile and desktop sizes and are operable by keyboard with visible focus.
+- Loading, empty, success, and error states explain what happened and what the user can do next.
+- The UI uses customized shadcn/ui components and project-specific layouts, rather than relying on unmodified component defaults as the full design.
+
 ## 8. Core data model
 
 Each project should retain the following logical records:
@@ -257,6 +277,7 @@ Edits to shared project facts or fixed rules should make affected prompts stale 
 - All model-bound text and all product-authored user-facing text must be Japanese. Non-Japanese input text is translated or summarized into Japanese before agent/model use or display; original source files remain available as source assets.
 - Agent-to-agent discussion uses Japanese, and the user can inspect the Japanese discussion record and coordinator summary.
 - The interface makes long briefs and prompt sets easy to review, edit, copy, and export.
+- The interface uses a cohesive Japanese-first design system, responsive layouts, accessible interaction states, and clear recovery/status feedback throughout the project flow.
 - Project and asset data are kept associated with the correct user and project.
 - URL and image interpretation failures are reported clearly, with a manual-entry fallback.
 - The system should preserve revisions so users can recover an earlier approved brief or prompt set.
@@ -354,7 +375,7 @@ Kie's current Gemini 3.8 Flash documentation labels the route as chat-only and s
 
 The founder already has a Hetzner VPS with 2 vCPU, 4 GB RAM, 40 GB local disk, and a stated monthly cost of about $8. Use it for a low-cost MVP: application, authentication, Postgres, background jobs, and sequential video assembly can all run there. Keep replaceable provider adapters and avoid coupling product data to this hosting choice. Kie.ai, Google OAuth, Stripe, and transactional email delivery remain external services. A single VPS is a single failure domain; configure off-site backups before storing real customer data.
 
-- **Frontend:** React + TypeScript + Vite. Build a static single-page app and serve it through Caddy on the VPS. Use Tailwind CSS for styling and shadcn/ui components as editable, accessible source code. Build all product-authored interface text in Japanese. Add a pre-rendered public landing page if organic search becomes an acquisition priority.
+- **Frontend:** React + TypeScript + Vite. Build a static single-page app and serve it through Caddy on the VPS. Use Tailwind CSS and shadcn/ui as customizable, accessible component foundations; customize component tokens and compose workflow-specific layouts within a product-specific design system. Build all product-authored interface text in Japanese. Add a pre-rendered public landing page if organic search becomes an acquisition priority.
 - **Application API/server:** Node.js + TypeScript + Fastify, behind Caddy for HTTPS and reverse proxying. Use Docker Compose to isolate the web API, background worker, and reverse proxy. The API handles authenticated application requests, Stripe checkout and verified webhooks, Kie requests and callbacks, signed media URL issuance, and orchestration. Keep provider secrets in server-side environment variables/secrets.
 - **Database and authentication:** Run PostgreSQL on the VPS and connect it only to application services and an authenticated administrative path; do not expose the database port publicly. Use Better Auth in the TypeScript application for Google OAuth and email/password, backed by PostgreSQL. Better Auth's current documentation lists built-in email/password and social sign-on support and a PostgreSQL adapter. Use Postgres as the durable source of truth for users, projects, notebook/conversation records, briefs, prompt versions, shot and generation state, assembly versions, usage, and Stripe references. Enforce account/project ownership in every server query and authorization check; never trust a browser-supplied user or project ID.
 - **Object/media storage:** Use a private Cloudflare R2 bucket from the start for original uploads, reference images, Kie-generated source clips, thumbnails, and assembled videos. Keep media bytes off the VPS except for temporary FFmpeg working files, and keep them out of Postgres. The VPS API issues short-lived R2 presigned upload and download URLs after checking account/project ownership, file size/type, and quota. Configure bucket CORS for the application origin, keep the bucket private, and never expose credentials or permanent public object URLs. Store object keys, ownership, size, content type, checksum, retention/deletion state, and generation/version references in Postgres. Apply per-account quotas and lifecycle cleanup. R2 currently includes 10 GB-month of Standard storage, 1 million Class A operations, and 10 million Class B operations per month, with no egress fees; usage beyond the free allowance is billed. Recheck pricing before launch.
