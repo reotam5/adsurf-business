@@ -65,7 +65,7 @@ ${JSON.stringify(entries)}
 【ラウンド】${round}
 このラウンドでは、すでに確定した方針の言い換えや新しい細部の追加で議論を引き延ばさないでください。これまでの記録にある、あなた宛ての具体的な未回答の質問への返答、または最終判断を変える重大な矛盾・安全上の問題だけを簡潔に述べてください。記録に直接の未回答質問も重大な問題もなければ、必ず正確に「追加なし」とだけ回答してください。回答は日本語のみです。
 【最終チェック】他ロールの発言にあなたへの明確な質問（「？」または「でしょうか」等）がある場合だけ回答し、既に解決した質問は繰り返さないでください。`;
-   const rawText=await kieChat(prompt);const text=await ensureJapanese(rawText);if(text&&text!=="追加なし"&&text!=="追加なし。"){entries.push({round,role,text});active++;if(/[?？]|でしょうか|教えてください/.test(text))questions.push(`${role}：${text}`)}
+   const rawText=await kieChat(prompt);let text=await ensureJapanese(rawText);if(/^(追加なし|特にありません|特になし|新しい提案はありません|これ以上ありません)$/i.test(text.replace(/\s/g,"")))text="追加なし";if(text&&text!=="追加なし"&&text!=="追加なし。"){entries.push({round,role,text});active++;if(/[?？]|でしょうか|教えてください/.test(text))questions.push(`${role}：${text}`)}
    await db.update(notebooks).set({entries,status:"running",openQuestions:questions,updatedAt:new Date()}).where(eq(notebooks.projectId,c.p.id));
   }
   quietRounds=active===0?quietRounds+1:0;if(quietRounds>=2)break;
