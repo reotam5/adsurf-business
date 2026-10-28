@@ -95,9 +95,7 @@ Never rebuild over an existing tag. Disk is tight (~7GB free); prune only with a
 - 2026-10-28 incident: rotation without rewrap+restart caused the banner; fixed by
   rewrap (15:40) + api restart (15:45:38); verified end-to-end 15:46.
 ## Open decisions (user)
-1. Caddy recreate window for persistent dev-network (candidate validated at
-   /opt/adsurf-repo/adsurf-dev/docker-compose.caddy-devnet.candidate.yml; recreate = brief
-   apex blip). User approval requested 2026-10-28; HOLD recreate until the user replies.
+1. Caddy persistent dev-network: DONE 2026-10-28 16:05 PDT (user approved; few-second apex blip disclosed). Live /opt/adsurf-business/docker-compose.yml now attaches caddy to adsurf-dev_devnet (external). Validated after recreate: apex / 200, /vscode/ -L 200, dev gate 401 unauth + 200 authed + get-session 200, prod billing /api/billing/plans authed 200, banner absent. Pre-change compose backup: /opt/adsurf-workflow-backups/docker-compose.yml.prev-devnet-20261028-230443.
 2. Mac Docker route: lima/colima user-local install (explicit yes needed) vs Docker Desktop
    GUI login for the instinct account. Queued: ask after the caddy persistence answer.
 
