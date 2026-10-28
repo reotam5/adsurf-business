@@ -34,6 +34,8 @@ Never rebuild over an existing tag. Disk is tight (~7GB free); prune only with a
   (ensure-schema is additive-only; its CREATE UNIQUE INDEX fails without base tables).
 - $DC --env-file /opt/adsurf-repo/adsurf-dev/.env.dev -f /opt/adsurf-repo/adsurf-dev/docker-compose.yml up -d
 
+- Tag note (2026-10-28): deploying an older IMAGE_TAG on dev needs up -d --no-deps dev-api dev-web; otherwise compose tries to pull db-migrate:<tag>, which exists only for tags where db-migrate was explicitly built (hit on sha-29f6125; failed pull left state unchanged).
+
 ## 4. Validate on dev (checklist)
 - curl https://dev.adsurf.store/ unauthenticated = 401; with vault basic-auth credential = 200.
 - Landing page renders (visual pass on a read browser lease, one-time credentialed
