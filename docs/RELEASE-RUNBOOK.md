@@ -95,7 +95,7 @@ Never rebuild over an existing tag. Disk is tight (~7GB free); prune only with a
 - 2026-10-28 incident: rotation without rewrap+restart caused the banner; fixed by
   rewrap (15:40) + api restart (15:45:38); verified end-to-end 15:46.
 ## 9. Credential-safe visual check (headless render, 2026-10-28)
-- Never navigate the cloud browser to a credentialed URL: the navigate tool result echoes the URL (including HTTP basic-auth userinfo) into the transcript.
+- Never put HTTP basic-auth credentials in a browser navigation URL: browser and automation logs can retain the full URL including the credential.
 - Safe path: vault write-file the gate password (file only, never printed), render in sandbox headless Chrome: google-chrome --headless=new --user-data-dir=<tmp> --screenshot=<file> "https://dev:\$(cat <vaultfile>)@dev.adsurf.store/", then delete the vault file and the throwaway profile.
 - Use for pixel-level verification of frontend changes alongside curl status checks.
 
