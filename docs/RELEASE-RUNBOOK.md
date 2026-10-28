@@ -72,16 +72,6 @@ Never rebuild over an existing tag. Disk is tight (~7GB free); prune only with a
 - Dev-network recovery (until persistent fix approved):
   docker network connect adsurf-dev_devnet adsurf-business-caddy-1
 
-## Open decisions (user)
-1. Git attribution for agent-made commits.
-2. Caddy recreate window for persistent dev-network (candidate validated at
-   /opt/adsurf-repo/adsurf-dev/docker-compose.caddy-devnet.candidate.yml; recreate = brief apex blip).
-3. Mac Docker route: lima/colima user-local install (explicit yes needed) vs Docker Desktop
-   GUI login for the instinct account.
-4. Credential rotation: DONE 2026-10-28 (4 credentials + unused GCP secret deletion; dependency in section 8).
-5. GitHub Actions/GHCR builds (billable) vs VPS-local builds.
-6. RESOLVED 2026-10-28: canonical copy is docs/RELEASE-RUNBOOK.md in this repo; the VPS deploy-dir copy is a pointer.
-
 ## 8. Credential rotation dependency + billing regression (2026-10-28 incident)
 - BETTER_AUTH_SECRET encrypts admin_secrets at rest (AES-256-GCM; key = sha256 of
   "adsurf-admin-secrets:v1\0" + secret). Rows: 4 stripe keys, stripe-test-webhook-secret,
@@ -104,3 +94,17 @@ Never rebuild over an existing tag. Disk is tight (~7GB free); prune only with a
   - analytics secrets (google-analytics-id, microsoft-clarity-id) still retrieve
 - 2026-10-28 incident: rotation without rewrap+restart caused the banner; fixed by
   rewrap (15:40) + api restart (15:45:38); verified end-to-end 15:46.
+## Open decisions (user)
+1. Caddy recreate window for persistent dev-network (candidate validated at
+   /opt/adsurf-repo/adsurf-dev/docker-compose.caddy-devnet.candidate.yml; recreate = brief
+   apex blip). User approval requested 2026-10-28; HOLD recreate until the user replies.
+2. Mac Docker route: lima/colima user-local install (explicit yes needed) vs Docker Desktop
+   GUI login for the instinct account. Queued: ask after the caddy persistence answer.
+
+Settled (recorded for context, no user decision needed):
+- Credential rotation: DONE 2026-10-28 (4 credentials + unused GCP secret deletion; the
+  dependency procedure is section 8).
+- Git attribution for agent-made commits: the established repo identity is applied.
+- Builds: VPS-local builds work; revisit GitHub Actions/GHCR only if a concrete issue arises.
+- Runbook location (2026-10-28): canonical copy is this file in the repo; the VPS deploy-dir
+  copy is a pointer.
