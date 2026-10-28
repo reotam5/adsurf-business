@@ -94,6 +94,11 @@ Never rebuild over an existing tag. Disk is tight (~7GB free); prune only with a
   - analytics secrets (google-analytics-id, microsoft-clarity-id) still retrieve
 - 2026-10-28 incident: rotation without rewrap+restart caused the banner; fixed by
   rewrap (15:40) + api restart (15:45:38); verified end-to-end 15:46.
+## 9. Credential-safe visual check (headless render, 2026-10-28)
+- Never navigate the cloud browser to a credentialed URL: the navigate tool result echoes the URL (including HTTP basic-auth userinfo) into the transcript.
+- Safe path: vault write-file the gate password (file only, never printed), render in sandbox headless Chrome: google-chrome --headless=new --user-data-dir=<tmp> --screenshot=<file> "https://dev:\$(cat <vaultfile>)@dev.adsurf.store/", then delete the vault file and the throwaway profile.
+- Use for pixel-level verification of frontend changes alongside curl status checks.
+
 ## Open decisions (user)
 1. Caddy persistent dev-network: DONE 2026-10-28 16:05 PDT (user approved; few-second apex blip disclosed). Live /opt/adsurf-business/docker-compose.yml now attaches caddy to adsurf-dev_devnet (external). Validated after recreate: apex / 200, /vscode/ -L 200, dev gate 401 unauth + 200 authed + get-session 200, prod billing /api/billing/plans authed 200, banner absent. Pre-change compose backup: /opt/adsurf-workflow-backups/docker-compose.yml.prev-devnet-20261028-230443.
 2. Mac Docker route: lima/colima user-local install (explicit yes needed) vs Docker Desktop
