@@ -37,7 +37,7 @@ services:
     build:
       context: .
       target: build
-    command: ["npm", "run", "db:push", "-w", "@adsurf/api"]
+    command: ["node", "scripts/ensure-schema.mjs"]
     restart: "no"
     env_file: .env
     environment:

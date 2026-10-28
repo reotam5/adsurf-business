@@ -8,7 +8,7 @@
 
 ## 1. Summary
 
-Build a SaaS product that helps a business owner turn basic information about a shop or product into a detailed, production-ready plan for short-form advertising videos. The owner can provide information in natural language, URLs, Google Maps URLs, and images; choose a creative style, video format, duration, and additional notes; then review and refine an AI-generated creative plan.
+Build a SaaS product that helps a business owner turn basic information about a shop or product into a detailed, production-ready plan for short-form advertising videos. The owner provides information and images through a Japanese chat, selects or describes creative preferences, and refines the plan conversationally until it is ready for production. The assistant can inspect and update all project material, research the user's website and relevant images, and manage the complete scene-reference and video-generation workflow through tools.
 
 The AI uses a coordinated set of creative roles to plan the ad and produce a complete production brief. The brief is then compiled into multiple generation prompts, one per independently generated shot or clip. A change of scene, shot, or camera angle creates a separate generation unit and prompt. Each prompt contains the same full project context and complete shot plan, with only the shot-selection instruction varying. This gives each generation shared knowledge of the full video and supports consistent clips that can be stitched together in sequence.
 
@@ -22,7 +22,7 @@ Users need a guided process that preserves their business details and creative d
 
 ## 3. Goals
 
-- Let a business owner provide shop or product context through text, URLs, Google Maps URLs, and images.
+- Let a business owner provide shop or product context through chat, website URLs, and images. Google Maps is out of scope for the initial release.
 - Guide users through creative choices without requiring advertising or production expertise.
 - Produce a coherent ad concept, script, scene plan, and production brief.
 - Preserve user-provided information and decisions throughout AI collaboration.
@@ -66,17 +66,42 @@ A Japanese business owner or marketer at a small business who wants to create a 
 
 ## 7. User workflow and requirements
 
+### 7.0 Chat-led production journey
+
+The primary creation experience is one persistent Japanese-language conversation with an AI video-production coworker. Replace the multi-step project-creation modal and disconnected AI-meeting screen with a chat-first journey. The assistant's goal is to guide the user to a production-ready video plan without getting sidetracked.
+
+The assistant maintains a live, editable checklist of product/shop information, useful website content and images, style, format, duration, output aspect ratio, narration speed, audience, message, CTA, and additional requirements. The checklist is shared context for the conversation and agent team, not a closed form or a gate that prevents users from adding or changing information later. Offer quick-select options for common choices such as style, format, duration, aspect ratio, and narration pace while always allowing natural-language input. The initial Gemini Omni Video integration supports 9:16 portrait and 16:9 landscape output; if the user has a different placement in mind, explain the provider limit and preserve any cropping or placement note for production. The assistant should infer known details from user messages, uploaded images, website content, and earlier decisions; ask only the most useful next question; and accept later corrections at any time.
+
+The assistant acts through an extensible, server-side, project-scoped tool set. It can inspect the entire conversation, checklist, current project, website extraction, uploaded and generated images, scene plan, prompts, generations, and job status. It can search the web and images, extract public website text and relevant image candidates, update project facts and creative choices, create or revise the scene plan, generate or replace scene reference images, and generate or regenerate video scenes. All tool actions use validated application APIs and preserve a canonical Japanese project context. Expensive actions use the existing credit estimate, balance, and top-up flow. The model must not receive raw database, payment-provider, or Kie credentials.
+
+If the user goes off topic, answer briefly when useful and naturally return to the next production-relevant question. Do not force redundant checklist questions when the information is already present. Preserve every user decision, correction, image, and creative detail through subsequent planning and generation.
+
+When the available information supports a coherent plan, the AI team develops it using the ten distinct production roles. Present the user with a concise, readable scene-by-scene summary containing the complete script and the images assigned as references to each scene. Keep the detailed production notes available, but do not overwhelm the user with raw agent deliberation by default. The user gives feedback in the same chat; the assistant updates the shared context and plan, then presents the revised concise summary. Provide a clear 「動画を生成」 action beside the chat composer when the plan is ready. A user can also request supported edits directly in chat, such as changing a scene's reference image, script, or visual treatment; the assistant interprets the target and carries out the change without a separate specialized editor UI.
+
+Reference-image planning is sequential and continuity-aware. For each scene, the assistant chooses only the relevant user-provided, website-discovered, public-search, and previously generated references. Generate an additional still only when needed. Later scene planning can reuse canonical product, talent, location, or style references and earlier scene outputs when continuity calls for them. Display the assigned references within the corresponding concise scene summary. The same image-generation model supports both prompt-only and image-conditioned reference generation; model IDs are configurable.
+
+**Acceptance criteria**
+
+- New project intake and later revisions use one persistent Japanese chat experience rather than a multi-step creation modal followed by a separate meeting screen.
+- The live checklist is visible as helpful progress, remains editable through chat, and does not close intake when first complete.
+- Common creative choices can be selected with quick replies or entered naturally in chat.
+- The assistant uses project-scoped tools to look up and update project material, research websites and images, revise plans and references, and initiate generation.
+- The assistant remains focused on reaching a production-ready plan and returns to the next useful production question after brief off-topic replies.
+- All material decisions, extracted information, user uploads, styles, scene references, and revisions carry forward into later agent work and prompts.
+- The scene summary shows complete dialogue/script and assigned reference images for every scene.
+- User feedback and image/scene changes are handled in the same chat; no special-purpose image-selection or image-editing panel is required.
+- The user can start video generation from the chat composer after reviewing the plan; paid actions use the credit estimate and existing insufficient-credit flow.
+
 ### 7.1 Business and product intake
 
 The user can provide one or more of:
 
 - Free-form description of a business, shop, service, or product
 - Website or product URL
-- Google Maps URL for a physical location
 - Uploaded images, such as product, food, shop interior, staff, or reference images
 - Optional supporting details such as price, location, hours, offers, differentiators, and restrictions
 
-The system organizes provided and extracted information into a reviewable Japanese-language business context. Users can correct or remove extracted details. Non-Japanese text from descriptions, URLs, or text visible in images is translated or summarized into Japanese before it is used by agents or displayed as extracted content. The original source remains available as a source asset. Information that cannot be verified should be labeled as unknown or unconfirmed rather than stated as fact. After business/product intake, the creative-selection flow follows the user's proposed order: style, format, video length, then additional notes. All inputs must be collected before the creative plan is finalized.
+The system organizes provided and extracted information into a reviewable Japanese-language business context. The user can correct or remove extracted details in chat. Non-Japanese text from descriptions, websites, or text visible in images is translated or summarized into Japanese before it is used by agents or displayed as extracted content. The original source remains available as a source asset. Information that cannot be verified should be labeled as unknown or unconfirmed rather than stated as fact. Style, format, video length, aspect ratio, narration speed, and additional notes are gathered naturally through the open chat; the assistant can return to any of them after planning begins. The assistant offers 9:16 for vertical social placements and 16:9 for landscape video, and records the chosen ratio in the shared production context. Website extraction covers public page text and relevant image candidates. Google Maps ingestion is not supported in the initial release.
 
 **Acceptance criteria**
 
@@ -104,6 +129,7 @@ The user can choose or request recommendations for:
   - トレンド音源・ネタ
   - お客さん参加型
 - Video length
+- Output aspect ratio (9:16 portrait or 16:9 landscape for the initial video provider)
 - Intended platform or placement, if known
 - Optional notes and preferences
 
@@ -114,6 +140,7 @@ Style and format are separate choices. The system may recommend a combination ba
 - Style and format are represented as distinct project fields.
 - Users can provide additional notes without being forced to fill every optional field.
 - The selected length is reflected in the scene timings and total planned runtime.
+- The selected aspect ratio is included in every shot prompt, passed to video generation, and used for final assembly.
 - If a requested combination appears unsuitable, the AI explains the concern and offers alternatives without silently changing the selection.
 
 ### 7.3 AI creative collaboration
@@ -339,7 +366,7 @@ The first release should support project intake; reviewable business-context ext
 - Use a recurring monthly subscription as the primary monetization model, with prices displayed and charged in Japanese yen. Consider annual billing after the monthly offer has been validated.
 - Use a subscription plus credit balance model. Each active subscription grants a monthly credit allowance that refreshes at each subscription billing renewal; customers can also buy additional credit packs. Credits are the common billing unit for AI work, including agent discussion and video generation. Price the credit conversion from actual Kie task costs (or the versioned rate card when task-level cost is unavailable) with a margin that also accounts for payment processing, Stripe Billing, currency movement, and expected provider-failure costs.
 - Use a customer-facing credit scale of 1,000 credits per ¥500 of credit-pack value (2 credits per ¥1). Keep the internal provider-cost ledger in currency and convert charges into this credit scale using the versioned cost-plus-margin rate card; change both consumption rates and credit grants together if the denomination changes.
-- Initial subscription tiers: Starter at ¥2,980/month with 4,000 monthly credits; Growth at ¥7,980/month with 12,000 monthly credits; Studio at ¥19,800/month with 32,000 monthly credits. Initial one-time credit packs: 2,000 credits for ¥1,000; 6,000 credits for ¥3,000; 20,000 credits for ¥10,000. Monthly subscription credits refresh at billing renewal. Do not advertise fixed finished-ad counts because actual credit use depends on agent turns, shot count, generation settings, and retries.
+- Current test catalog: ライト at ¥3,980/month with 8,000 monthly credits; スタンダード at ¥9,980/month with 22,000 monthly credits; プロ at ¥24,800/month with 56,000 monthly credits. One-time credit packs: 2,000 credits for ¥1,300; 6,500 credits for ¥4,200; 24,000 credits for ¥14,800. Monthly subscription credits refresh at billing renewal. Do not advertise fixed finished-ad counts because actual credit use depends on agent turns, shot count, generation settings, and retries.
 - When the user selects a target video duration, show an upfront estimated credit allowance based on that duration and the current video-generation rate. Clearly label it as an estimate: actual credit use can be higher because of coordinator/agent model calls, the number and duration of independently generated shots, model/resolution settings, and user-requested regenerations. Do not imply that the duration estimate is a fixed all-in price or finished-ad guarantee.
 - Meter agent model usage and each successful generated shot against the credit balance. Count every successful clip, including clips later rejected or replaced, because each generation is a separate provider call; the final assembled runtime does not determine usage. For example, a 30-second final ad assembled from six 8-second clips incurs generation usage for 48 seconds plus the agent discussion and any retries.
 - Before starting a billable AI step, compare the available balance with its estimated credit cost. If the balance will not cover the next step, pause the workflow and show a Japanese dialog with the current balance, the estimated shortfall or top-up amount, and a way to buy credits and continue. Offer optional auto-recharge for future shortfalls, with the recharge pack/amount and any monthly limit clearly disclosed; enable it only after the customer opts in. If the user does not top up or has reached their configured limit, pause paid AI work without losing the project or its discussion state.
@@ -422,3 +449,12 @@ Implementation and pricing references (recheck before launch): [Better Auth inst
 - Finalize media size limits, retention periods, deletion behavior, and backup/recovery expectations.
 - Verify Cloudflare Container compatibility and performance for the chosen FFmpeg workflow, output formats, and maximum video duration.
 - Verify Better Auth account linking, transactional email delivery configuration, and Google OAuth callback setup for production.
+
+
+## Product decision update (2026-10-21)
+
+The initial multi-shot generation workflow is superseded. Generate one complete ad as a single video request; do not create a separate generated clip for each scene or camera change. The planning assistant may describe a beginning, middle, and end inside one full-video prompt, but the stored production plan creates exactly one video-generation unit.
+
+Use Kie.ai Wan 3.0 (`wan/3-0-video`) for video generation. Supported ad duration is an integer from 2 to 30 seconds. The prompt sends that exact duration and the project aspect ratio in one request. Generation output is previewed directly in the in-app player. Prompt edits regenerate the full ad. No FFmpeg assembly is needed for this workflow.
+
+At 720P, estimate provider usage at 16 Kie credits per second, reserve corresponding customer credits before the request, and settle using the provider-reported actual usage. Pricing must remain configurable if the provider changes rates. Preserve prior multi-shot projects and their generated media; this update applies to new and revised plans going forward.

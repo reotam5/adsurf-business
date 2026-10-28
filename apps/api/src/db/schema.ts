@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("user", {
   id: text("id").primaryKey(),
@@ -80,6 +80,8 @@ export const notebooks = pgTable("notebooks", {
   entries: jsonb("entries").notNull().default([]),
   summary: text("summary"),
   openQuestions: jsonb("open_questions").notNull().default([]),
+  chatMessages: jsonb("chat_messages").notNull().default([]),
+  projectContext: jsonb("project_context").notNull().default({}),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
@@ -102,6 +104,14 @@ export const shots = pgTable("shots", {
   cameraAngle: text("camera_angle").notNull(),
   duration: integer("duration").notNull(),
   dialogue: text("dialogue").notNull().default(""),
+  voLine: text("vo_line").notNull().default(""),
+  voReading: text("vo_reading").notNull().default(""),
+  onCameraLine: text("on_camera_line").notNull().default(""),
+  onCameraReading: text("on_camera_reading").notNull().default(""),
+  keyframeRef: text("keyframe_ref"),
+  audioDirection: text("audio_direction").notNull().default(""),
+  sfxPrompt: text("sfx_prompt").notNull().default(""),
+  transition: text("transition").notNull().default(""),
   onScreenText: text("on_screen_text").notNull().default(""),
   prompt: text("prompt").notNull(),
   state: text("state").notNull().default("planned"),
@@ -117,11 +127,20 @@ export const generations = pgTable("generations", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   provider: text("provider").notNull().default("kie"),
   model: text("model").notNull(),
+  resolution: text("resolution").notNull().default("480p"),
   providerTaskId: text("provider_task_id"),
+  providerState: text("provider_state"),
+  progress: integer("progress").notNull().default(0),
   prompt: text("prompt").notNull(),
   editNote: text("edit_note"),
   state: text("state").notNull().default("queued"),
   outputKey: text("output_key"),
+  visualOutputKey: text("visual_output_key"),
+  voOutputKey: text("vo_output_key"),
+  onCameraAudioKey: text("on_camera_audio_key"),
+  voTaskId: text("vo_task_id"),
+  onCameraTaskId: text("on_camera_task_id"),
+  lipSyncTaskId: text("lip_sync_task_id"),
   thumbnailKey: text("thumbnail_key"),
   creditsReserved: integer("credits_reserved").notNull().default(0),
   providerCostUsd: text("provider_cost_usd"),
@@ -131,6 +150,18 @@ export const generations = pgTable("generations", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+// Shared, content-free TTS calibration. Samples are pooled across accounts;
+// they contain only an opaque idempotency key and aggregate speech measurements.
+export const speechCalibrationSamples = pgTable("speech_calibration_samples", {
+  sampleKey: text("sample_key").primaryKey(),
+  model: text("model").notNull(),
+  voiceCohort: text("voice_cohort").notNull(),
+  pace: text("pace").notNull(),
+  speechUnits: integer("speech_units").notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({ lookup: index("speech_calibration_lookup_idx").on(table.model, table.pace, table.createdAt) }));
+
 export const creditLedger = pgTable("credit_ledger", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -138,15 +169,21 @@ export const creditLedger = pgTable("credit_ledger", {
   generationId: uuid("generation_id").references(() => generations.id, { onDelete: "set null" }),
   amount: integer("amount").notNull(),
   kind: text("kind").notNull(),
+  creditBucket: text("credit_bucket"),
+  expiresAt: timestamp("expires_at"),
+  reservationKey: text("reservation_key"),
   description: text("description").notNull(),
   idempotencyKey: text("idempotency_key").notNull().unique(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => ({ bucketExpiry: index("credit_ledger_bucket_expiry_idx").on(table.userId, table.creditBucket, table.expiresAt) }));
 
 export const billingSettings = pgTable("billing_settings", {
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   stripeCustomerId: text("stripe_customer_id").unique(),
+  stripeTestCustomerId: text("stripe_test_customer_id").unique(),
+  stripeMode: text("stripe_mode").notNull().default("live"),
   autoReloadEnabled: boolean("auto_reload_enabled").notNull().default(false),
+  autoReloadArmed: boolean("auto_reload_armed").notNull().default(false),
   reloadThreshold: integer("reload_threshold").notNull().default(500),
   reloadPriceId: text("reload_price_id"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -158,6 +195,15 @@ export const onboardingResponses = pgTable("onboarding_responses", {
   aiVideoExperience: text("ai_video_experience"),
   businessType: text("business_type"),
   completedAt: timestamp("completed_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const adminSecrets = pgTable("admin_secrets", {
+  name: text("name").primaryKey(),
+  ciphertext: text("ciphertext").notNull(),
+  iv: text("iv").notNull(),
+  authTag: text("auth_tag").notNull(),
+  updatedBy: text("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
@@ -181,6 +227,9 @@ export const assemblies = pgTable("assemblies", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   state: text("state").notNull().default("queued"),
   outputKey: text("output_key"),
+  audioTasks: jsonb("audio_tasks").notNull().default([]),
+  creditsReserved: integer("credits_reserved").notNull().default(0),
+  providerCostUsd: text("provider_cost_usd"),
   errorMessage: text("error_message"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

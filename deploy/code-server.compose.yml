@@ -1,0 +1,31 @@
+services:
+  code-server:
+    image: codercom/code-server:4.143.1
+    container_name: adsurf-code-server
+    restart: unless-stopped
+    init: true
+    user: "0:0"
+    environment:
+      HOME: /root
+      PATH: /opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    command:
+      - --bind-addr
+      - 0.0.0.0:8080
+      - --config
+      - /root/.config/code-server/config.yaml
+      - /opt/adsurf-business
+    volumes:
+      - /root/.config/code-server:/root/.config/code-server:ro
+      - /root/.local/share/code-server:/root/.local/share/code-server
+      - /opt/node-v22.23.4:/opt/node:ro
+      - /opt/adsurf-business/deploy/code-server/node-path.sh:/etc/profile.d/node-path.sh:ro
+      - /opt/adsurf-business:/opt/adsurf-business
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /usr/bin/docker:/usr/bin/docker:ro
+    networks:
+      - app
+
+networks:
+  app:
+    external: true
+    name: adsurf-business_private

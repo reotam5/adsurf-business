@@ -1,19 +1,62 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { emailOTP } from "better-auth/plugins";
 import { db } from "./db/index.js";
 import * as schema from "./db/schema.js";
 import { Resend } from "resend";
 
-const resend=process.env.RESEND_API_KEY?new Resend(process.env.RESEND_API_KEY):null;
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
-const trustedOrigins = [process.env.PUBLIC_URL, "http://localhost:5173", "http://127.0.0.1:5173"].filter(Boolean) as string[];
+const trustedOrigins = [process.env.PUBLIC_URL, "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174"].filter(Boolean) as string[];
+const authBaseURL = process.env.NODE_ENV === "development"
+  ? `http://localhost:${process.env.API_PORT ?? 3100}`
+  : process.env.API_URL;
+
 export const auth = betterAuth({
   appName: "AdSurf",
-  baseURL: process.env.API_URL,
+  baseURL: authBaseURL,
   secret: process.env.BETTER_AUTH_SECRET,
   trustedOrigins,
   database: drizzleAdapter(db, { provider: "pg", schema: { ...schema, user: schema.users, session: schema.sessions, account: schema.accounts, verification: schema.verifications } }),
-  emailAndPassword: { enabled: true, requireEmailVerification: false, sendResetPassword: async({user,url})=>{if(!resend||!process.env.EMAIL_FROM)throw new Error("パスワード再設定メールの設定がありません");await resend.emails.send({from:process.env.EMAIL_FROM,to:user.email,subject:"AdSurf パスワードの再設定",html:`<div style="font-family:sans-serif;line-height:1.8"><h2>パスワードを再設定</h2><p>以下のリンクからパスワードを再設定してください。</p><p><a href="${url}">パスワードを再設定する</a></p><p>心当たりがない場合、このメールは破棄してください。</p></div>`});} },
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    autoSignIn: false,
+    sendResetPassword: async ({ user, url }) => {
+      if (!resend || !process.env.EMAIL_FROM) throw new Error("パスワード再設定メールの設定がありません");
+      const { error } = await resend.emails.send({
+        from: process.env.EMAIL_FROM,
+        to: user.email,
+        subject: "AdSurf パスワードの再設定",
+        html: `<div style="font-family:sans-serif;line-height:1.8"><h2>パスワードを再設定</h2><p>以下のリンクからパスワードを再設定してください。</p><p><a href="${url}">パスワードを再設定する</a></p><p>心当たりがない場合、このメールは破棄してください。</p></div>`,
+        text: `以下のリンクからパスワードを再設定してください。\n${url}\n\n心当たりがない場合、このメールは破棄してください。`,
+      });
+      if (error) throw new Error(error.message);
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    sendOnSignIn: true,
+    autoSignInAfterVerification: true,
+  },
+  plugins: [emailOTP({
+    overrideDefaultEmailVerification: true,
+    otpLength: 6,
+    expiresIn: 300,
+    async sendVerificationOTP({ email, otp, type }) {
+      if (!resend || !process.env.EMAIL_FROM) throw new Error("認証メールの設定がありません");
+      const isVerification = type === "email-verification";
+      const subject = isVerification ? "AdSurf メール認証コード" : "AdSurf 認証コード";
+      const heading = isVerification ? "メールアドレスの確認" : "AdSurf 認証コード";
+      const instruction = isVerification
+        ? "アカウント作成を続けるには、次の認証コードを入力してください。"
+        : "次の認証コードを入力してください。";
+      const html = `<div style="font-family:Arial,sans-serif;line-height:1.8;color:#292724;max-width:520px;margin:0 auto"><h2>${heading}</h2><p>${instruction}</p><p style="font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 20px;background:#f8f5f1;border-radius:8px;text-align:center">${otp}</p><p>このコードは5分間有効です。心当たりがない場合は、このメールを破棄してください。</p></div>`;
+      const text = `${heading}\n\n${instruction}\n\n認証コード: ${otp}\n\nこのコードは5分間有効です。心当たりがない場合は、このメールを破棄してください。`;
+      const { error } = await resend.emails.send({ from: process.env.EMAIL_FROM, to: email, subject, html, text });
+      if (error) throw new Error(error.message);
+    },
+  })],
   socialProviders: process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? {
     google: { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET },
   } : {},
