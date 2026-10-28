@@ -74,6 +74,20 @@ Better Auth sessions and accounts are stored in PostgreSQL. Email/password and c
 
 Stripe does not convert an unrestricted `sk_live_` key into a restricted key through its API. Create a new restricted key in the Stripe Dashboard, then paste it into Admin Settings; the app validates it and switches over immediately. The app's runtime calls require these resources: **Write** for Customers, Checkout Sessions, Payment Intents, Subscriptions, Subscription Schedules, Billing Portal, and Invoices; **Read** for Prices, Invoice Payments, Setup Intents, and Charges. Write permission includes read permission. Product and Price writes plus Webhook Endpoint writes were needed only for the initial catalog setup and should remain disabled for the runtime key. Stripe requires dashboard verification when creating a restricted key; after confirming the replacement works, expire the unrestricted key in the Dashboard.
 
+#### Admin-managed secrets at rest (added 2026-10-26)
+
+Stripe keys and analytics IDs are stored in the `admin_secrets` Postgres table, AES-256-GCM
+encrypted with a key derived from BETTER_AUTH_SECRET
+(sha256("adsurf-admin-secrets:v1\0" + BETTER_AUTH_SECRET); apps/api/src/admin-secrets.ts).
+`getManagedSecret` falls back to same-named env vars and caches for 5s.
+
+Operational consequences:
+- Rotating BETTER_AUTH_SECRET makes every admin_secrets row unreadable until all rows
+  are re-encrypted with the new secret (procedure: docs/RELEASE-RUNBOOK.md section 8).
+- The API builds the live Stripe client ONCE at process boot from the DB-managed live
+  key; the env STRIPE_SECRET_KEY fallback is empty. After re-encrypting, restart the API
+  or billing endpoints return 503 (billingContext null) even though the data is fixed.
+
 ### Stripe live setup (2026-10-25)
 
 - Production uses the AdSurf ライト, スタンダード, and プロ monthly prices plus the three credit packs. Their live price IDs are stored in `.env`; no publishable key is needed because checkout is hosted by Stripe.

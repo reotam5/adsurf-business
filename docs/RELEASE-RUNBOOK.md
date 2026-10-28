@@ -76,6 +76,29 @@ Never rebuild over an existing tag. Disk is tight (~7GB free); prune only with a
    /opt/adsurf-repo/adsurf-dev/docker-compose.caddy-devnet.candidate.yml; recreate = brief apex blip).
 3. Mac Docker route: lima/colima user-local install (explicit yes needed) vs Docker Desktop
    GUI login for the instinct account.
-4. Credential rotation scope (recommendation delivered; not approved).
+4. Credential rotation: DONE 2026-10-28 (4 credentials + unused GCP secret deletion; dependency in section 8).
 5. GitHub Actions/GHCR builds (billable) vs VPS-local builds.
-6. Commit this runbook to docs/ or keep VPS-local.
+6. RESOLVED 2026-10-28: canonical copy is docs/RELEASE-RUNBOOK.md in this repo; the VPS deploy-dir copy is a pointer.
+
+## 8. Credential rotation dependency + billing regression (2026-10-28 incident)
+- BETTER_AUTH_SECRET encrypts admin_secrets at rest (AES-256-GCM; key = sha256 of
+  "adsurf-admin-secrets:v1\0" + secret). Rows: 4 stripe keys, stripe-test-webhook-secret,
+  google-analytics-id, microsoft-clarity-id.
+- Rotating BETTER_AUTH_SECRET REQUIRES, in order:
+  1. snapshot: CREATE TABLE admin_secrets_backup_<date> AS SELECT * FROM admin_secrets
+  2. rewrap every row old-key -> new-key, all-or-nothing txn + in-txn verify
+  3. post-commit fresh-connection decrypt verify (N/N ok)
+  4. docker restart adsurf-business-api-1 -- REQUIRED: the live Stripe client is built
+     ONCE at process boot from stripe-live-secret-key (env fallback has been empty since
+     the 2026-10-26 move to DB-managed secrets). Without the restart billingContext stays
+     null -> /api/billing/plans 503 -> payment-settings banner below the plan cards.
+  5. billing regression checklist below.
+- Billing regression checklist (after any api-affecting rotation/restart/deploy):
+  - authenticated in-page GET /api/billing/plans -> 200 with 3 plans (not 503)
+  - Plan/Credit page scrolled FULLY to bottom: payment-settings banner ABSENT
+    (a top-of-page check is NOT sufficient; the banner renders below the plan cards)
+  - plan cards render actual prices (JPY 3,980 / 9,980 / 24,800)
+  - user credit balance unchanged
+  - analytics secrets (google-analytics-id, microsoft-clarity-id) still retrieve
+- 2026-10-28 incident: rotation without rewrap+restart caused the banner; fixed by
+  rewrap (15:40) + api restart (15:45:38); verified end-to-end 15:46.
