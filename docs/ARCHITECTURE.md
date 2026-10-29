@@ -1,13 +1,14 @@
 # Architecture and operations
 
-Last verified: 2026-10-25 against the production VPS. This is an internal operator guide; update the deployment details here if the hosting or network setup changes.
+Last verified: 2026-10-28. Ingress, firewall, SSH access paths, and edge rollback: [INGRESS.md](INGRESS.md). against the production VPS. This is an internal operator guide; update the deployment details here if the hosting or network setup changes.
 
 ## System map
 
 ```mermaid
 flowchart LR
   Browser -->|HTTPS| Cloudflare[Cloudflare DNS and proxy]
-  Cloudflare --> Caddy[Caddy on VPS]
+  Cloudflare --> Tunnel[cloudflared tunnel adsurf-ingress]
+  Tunnel --> Caddy[Caddy on VPS]
   Caddy -->|/api/*| API[Fastify API]
   Caddy -->|everything else| Web[Nginx serving React app]
   API --> DB[(PostgreSQL 17)]
