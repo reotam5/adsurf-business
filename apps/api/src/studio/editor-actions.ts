@@ -51,6 +51,7 @@ export function applyEditorAction(t:Timeline,raw:EditorAction,sourceDurations:Re
 // Session controls are separate from content revisions, but exposed to the same
 // reviewed assistant workflow. They never submit renders or spend by themselves.
 export const editorSessionActionSchema=z.discriminatedUnion('type',[
+ z.object({type:z.literal('save')}),z.object({type:z.literal('export')}),
  z.object({type:z.literal('workspace'),mode:z.enum(['edit','materials'])}),z.object({type:z.literal('library-search'),query:z.string().max(200)}),
  z.object({type:z.literal('seek'),time:z.number().min(0).max(600)}),
  z.object({type:z.literal('play')}),z.object({type:z.literal('pause')}),

@@ -27,6 +27,7 @@ export function Studio({project}:{project:any}){
  };
  const finishQuote=(accept:boolean)=>{quoteResolver.current?.(accept?quote.quoteToken:null);quoteResolver.current=null;setQuote(null)};
  const sendChat=async()=>{
+  if(stage==="edit"&&timelineDirty){setError("編集中の変更を保存してから相談してください。アシスタントは保存済みのタイムラインを参照します。");return}
   const message=chat.trim(),assetIds=[...chatAssets];if(!message||chatLock.current||!state)return;
   chatLock.current=true;setChatBusy(true);setError("");
   const pendingKey=`adsurf:studio:pending:${id}`;
