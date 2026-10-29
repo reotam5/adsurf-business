@@ -12,7 +12,7 @@ export const contentSchema = z.object({title:z.string().min(1).max(240),descript
 export type NodeContent = z.infer<typeof contentSchema>;
 export type Revision = {version:number;content:NodeContent;dependencies:Record<string,number>;createdAt:string;origin:"manual"|"assistant"|"generation"|"restore"};
 export type StudioNode = {id:string;kind:NodeKind;label:string;currentVersion:number;approvedVersion:number|null;revisions:Revision[]};
-export type StudioDocument = {schemaVersion:1;nodes:StudioNode[];messages:{id:string;role:"user"|"assistant";text:string;createdAt:string;proposals?:unknown[];baseRevision?:number}[]};
+export type StudioDocument = {schemaVersion:1;nodes:StudioNode[];appliedProposals?:string[];messages:{id:string;role:"user"|"assistant";text:string;createdAt:string;proposals?:unknown[];baseRevision?:number}[]};
 export class StudioError extends Error {constructor(public status:number,message:string){super(message)}}
 export const emptyStudio = ():StudioDocument => ({schemaVersion:1,nodes:[],messages:[]});
 export const current = (node:StudioNode) => node.revisions.find(r=>r.version===node.currentVersion)!;
@@ -73,6 +73,7 @@ export function approveNode(doc:StudioDocument,id:string){
  const deps=Object.keys(current(node).dependencies).map(id=>getNode(doc,id));
  if(deps.some(d=>d.approvedVersion!==d.currentVersion))throw new StudioError(409,"Approve this item's sources first");
  if(["character-face","character-outfit","character-sheet","prop","location","storyboard"].includes(node.kind)&&!current(node).content.assetId)throw new StudioError(409,"Add or generate an image before approving");
+ if(node.kind==="composition"&&(!current(node).content.composition?.segments.length))throw new StudioError(409,"Create a populated edit before approving");
  if(node.kind==="clip"&&!current(node).content.generationId&&!current(node).content.assetId)throw new StudioError(409,"Generate or upload the scene video before approving");
  node.approvedVersion=node.currentVersion;return node;
 }
@@ -87,10 +88,10 @@ export function restoreNode(doc:StudioDocument,id:string,version:number){
 export function makeFirstCut(doc:StudioDocument,clipIds:string[],size={width:1080,height:1920}):Composition {
  const clips=clipIds.map(id=>getNode(doc,id));if(!clips.length)throw new StudioError(400,"Choose scene videos first");
  let start=0;const overlays:Composition["overlays"]=[];
- const segments=clips.map(clip=>{
+ const segments=clips.map((clip,index)=>{
   if(clip.kind!=="clip"||staleReasons(doc,clip).length||clip.approvedVersion!==clip.currentVersion)throw new StudioError(409,"Approve current scene videos before making the first cut");
   const content=current(clip).content,duration=content.duration??5;
-  const seg={id:randomUUID(),clipNodeId:clip.id,clipVersion:clip.currentVersion,start,trimStart:0,duration,volume:1,transition:"cut" as const};
+  const seg={id:randomUUID(),clipNodeId:clip.id,clipVersion:clip.currentVersion,start,trimStart:0,duration,volume:1,transition:index===0?"cut" as const:"fade" as const};
   if(content.overlayText)overlays.push({id:randomUUID(),text:content.overlayText,start,duration,x:.5,y:.8,fontSize:48,color:"#ffffff"});
   start+=duration;return seg;
  });
@@ -116,4 +117,18 @@ export function replaceCompositionScene(doc:StudioDocument,compositionId:string,
  }
  segment.clipVersion=version;
  return saveNode(doc,{id:compositionNode.id,kind:"composition",content:{...current(compositionNode).content,composition:timeline},dependencyIds:Object.keys(current(compositionNode).dependencies)});
+}
+
+export function approvedReferenceNodes(doc:StudioDocument,node:StudioNode){
+ const collected=new Map<string,StudioNode>();const seen=new Set<string>();
+ const visit=(id:string)=>{
+  if(seen.has(id))return;seen.add(id);const dep=getNode(doc,id);
+  if(dep.approvedVersion!==dep.currentVersion||staleReasons(doc,dep).length)throw new StudioError(409,`Review and approve ${dep.label} first`);
+  for(const child of Object.keys(current(dep).dependencies))visit(child);
+  if(["character-face","character-outfit","character-sheet","prop","location","storyboard"].includes(dep.kind)&&current(dep).content.assetId)collected.set(dep.id,dep);
+ };
+ for(const id of Object.keys(current(node).dependencies))visit(id);
+ // Combined sheets supersede their source face/outfit for downstream scenes.
+ const usedInSheets=new Set([...collected.values()].filter(n=>n.kind==="character-sheet").flatMap(n=>Object.keys(current(n).dependencies)));
+ return [...collected.values()].filter(n=>!usedInSheets.has(n.id));
 }

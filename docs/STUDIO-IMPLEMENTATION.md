@@ -50,3 +50,20 @@ Authenticated export job/read endpoints and dedicated unprivileged renderer imag
 Existing staging video reused locally (no paid generation) in 4-second two-segment export with Japanese overlays. H264 480x854, 4 seconds, 928718 bytes; actual exported frame visually inspected (coffee source and legible Japanese overlay). No music track in this test, audio/music parity still unverified. No claim of complete AI-first-cut readiness.
 
 All unit/contract tests, isolated Postgres API test, desktop/mobile chat/manual/editor fixture tests and full build repeated successfully. No AI spend. More work remains: video task pipeline, populated automatic first-cut creative edits/music, link import, upload UX, end-to-end task UI, source revision selection, staging real-generation trials after bounded budget, complete customer journey/export parity.
+
+### 14:30 checkpoint and remaining acceptance gaps
+
+Video task path now uses the same two-stage multimodal author/execution contract, selective Mac video block library, explicit no-speech default and approved storyboard plus transitive approved character/prop/location references. Combined character sheets supersede their face/outfit source inputs downstream. Provider video is probed before storage; duration used for future trims. Stale generation inputs preserve output instead of overwriting. Task cards expose generation/export status and completed export download. All switches off; no paid calls.
+
+14 unit/contract tests now pass, plus repeated isolated-DB and desktop/mobile interaction/editor tests. Transitive approved-reference resolution and timeline overlap/overflow rejection added. Session draft keys are project/version scoped; recovered edits are marked unsaved. Assistant proposal duplicate application blocked. Stale interrupted provider tasks require reconciliation rather than automatic retries.
+
+Before any staging/customer handoff still required:
+- UI entry end-to-end with real assistant, link extraction and image upload; currently studio assistant is wired but paid switch is off. Legacy flow remains available.
+- Backend budget gate, per-task credit quote/reserve/settle and approval UI. Current boolean switches are deployment interlocks, not customer spending authorization or sufficient production billing.
+- Resource/storyboard generation UX with selected source versions and review, aspect-ratio distinction (sheets vs storyboard), provider image limit explanation.
+- Actual model quality tests, exact price rows, multimodal author capability check, image/video rights and music source clearance. Current Kie marketing price page has contradictory Nano Banana rows ($0.09 vs $0.12 in its FAQ); exact price must be checked before test request.
+- Editor scene replacement timing-choice UI, export task completion, persistence, preview/export frame and audio parity on real media. Shared component local render passed; automatic complete first cut still lacks music/SFX provisioning and art-directed editing. Do not call it finished.
+- Staging API/web/worker/render images, additive migration, regression tests of existing auth/upload/chat/gallery/billing. No production deployment without user staging trial/go-ahead.
+- Security/ops: job cancellation, retry states and caps, renderer resource/network limits, image/video decode sandboxing. Existing SSRF-protected download pins DNS; render worker only sees downloaded local assets. Renderer image not yet deployed.
+
+Source working copy for engineering: /tmp/adsurf-studio. Canonical private branch feature/guided-studio on existing repository. Progress source/log retained in this document. No new paid services/accounts.

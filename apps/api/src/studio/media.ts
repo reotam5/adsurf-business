@@ -48,3 +48,11 @@ export async function getSceneObjectKey(userId:string,projectId:string,revision:
  if(revision.content.generationId){const [g]=await db.select().from(generations).where(and(eq(generations.id,revision.content.generationId),eq(generations.userId,userId),eq(generations.projectId,projectId)));if(g?.state!=='complete'||!g.outputKey)throw new Error('Completed scene video not found');return g.outputKey}
  throw new Error('Scene has no video');
 }
+
+export async function ingestStudioVideo(userId:string,projectId:string,url:string){
+ const input=await fetchProviderOutput(url,150*1024*1024);
+ // Output is probed before being trusted for preview, trims or render. No shell.
+ const {mkdtemp,writeFile,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');
+ const temp=await mkdtemp(join(tmpdir(),'studio-probe-'));
+ try{const file=join(temp,'video.mp4');await writeFile(file,input);const {stdout}=await promisify(execFile)('ffprobe',['-v','error','-show_entries','format=duration:stream=codec_type,width,height','-of','json',file],{timeout:30000,maxBuffer:1024*1024});const info=JSON.parse(stdout),duration=Number(info.format?.duration),stream=info.streams?.find((s:any)=>s.codec_type==='video');if(!stream||!Number.isFinite(duration)||duration<=0||duration>600||stream.width>4096||stream.height>4096)throw new Error('Unsupported generated video');const id=randomUUID(),key=`studio/${userId}/${projectId}/${id}.mp4`;await studioS3().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:key,Body:input,ContentType:'video/mp4'}));const [asset]=await db.insert(assets).values({id,userId,projectId,objectKey:key,fileName:`scene-${id.slice(0,8)}.mp4`,contentType:'video/mp4',sizeBytes:input.length}).returning();return {asset,duration}}finally{await rm(temp,{recursive:true,force:true})}
+}

@@ -11,6 +11,7 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
  if(process.env.STUDIO_IMAGE_ENABLED!=='true')throw new Error('Image generation disabled');
  const input=task.input as any;const key=await getManagedSecret('kie-api-key');if(!key)throw new Error('AI provider not configured');
  const checkpoint=(task.output??{}) as {artifact?:AuthoredPrompt;providerTaskId?:string;assetId?:string};
+ if(Date.now()-task.createdAt.getTime()>60*60*1000)throw new Error('Provider task exceeded one hour. Reconcile existing task before starting another.');
  const refs=input.references as BoundReference[];
  const resolve=(r:BoundReference)=>resolveProjectImage(task.userId,task.projectId,r.assetId);
  if(!checkpoint.artifact){

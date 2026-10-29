@@ -8,7 +8,7 @@ import { templateFor } from "./templates.js";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import {studioS3} from "./media.js";
 import { type BoundReference } from "./prompt-pipeline.js";
-import { emptyStudio, studioView, nodeKinds, contentSchema, saveNode, approveNode, restoreNode, makeFirstCut, replaceCompositionScene, staleReasons, getNode, current, StudioError, type StudioDocument } from "./domain.js";
+import { emptyStudio, studioView, nodeKinds, contentSchema, saveNode, approveNode, restoreNode, makeFirstCut, replaceCompositionScene, staleReasons, approvedReferenceNodes, getNode, current, StudioError, type StudioDocument } from "./domain.js";
 const nodeId=z.string().min(1).max(100);
 const operation=z.discriminatedUnion("action",[
  z.object({action:z.literal("save"),id:nodeId.optional(),proposalMessageId:nodeId.optional(),proposalIndex:z.number().int().min(0).optional(),kind:z.enum(nodeKinds),content:contentSchema,dependencyIds:z.array(nodeId).max(100)}).strict(),
@@ -68,6 +68,28 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"image",input:{nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
   });return reply.code(202).send(result)}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
  });
+ app.post("/api/projects/:id/studio/videos",async(req:any,reply)=>{
+  const u=await signIn(req,reply);if(!u)return;
+  const body=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),nodeId:nodeId,duration:z.number().int().min(4).max(15),aspectRatio:z.enum(["9:16","16:9"]),speechRequested:z.boolean().default(false)}).strict().safeParse(req.body);
+  if(!body.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid image request"});
+  if(process.env.STUDIO_AI_ENABLED!=="true"||process.env.STUDIO_VIDEO_ENABLED!=="true")return reply.code(503).send({error:"動画生成はテスト予算の承認待ちです。",code:"STUDIO_VIDEO_DISABLED"});
+  try{const result=await db.transaction(async tx=>{
+   const [project]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");if(!project)throw new StudioError(404,"Project not found");
+   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old)return {taskId:old.id};
+   const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,project.id)).for("update");if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Project changed. Refresh before generating.");
+   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(node.kind!=="clip")throw new StudioError(400,"Choose a scene video item");if(!Object.keys(current(node).dependencies).some(id=>getNode(doc,id).kind==="storyboard"))throw new StudioError(409,"Scene video must depend on an approved storyboard");
+   const references:BoundReference[]=[];
+   for(const dep of approvedReferenceNodes(doc,node)){if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,"Approve source versions first");
+    const assetId=current(dep).content.assetId;if(!assetId)continue;
+    const role=dep.kind==="character-face"?"face":dep.kind==="character-outfit"?"outfit":dep.kind==="character-sheet"?"character-sheet":dep.kind==="prop"?"prop":dep.kind==="location"?"location":dep.kind==="storyboard"?"storyboard":null;
+    if(!role)continue;const media=await resolveProjectImage(u.id,project.id,assetId);references.push({assetId,nodeId:dep.id,version:dep.currentVersion,role,sha256:media.sha256});
+   }
+   if(references.length>9)throw new StudioError(400,"Choose at most nine source images");
+   const active=await tx.select({input:studioTasks.input,state:studioTasks.state,kind:studioTasks.kind}).from(studioTasks).where(eq(studioTasks.projectId,project.id));
+   if(active.some(t=>t.kind==="video"&&(t.input as any)?.nodeId===node.id&&!["complete","failed","review-required"].includes(t.state)))throw new StudioError(409,"This image is already generating or awaiting reconciliation");
+   const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"video",input:{duration:body.data.duration,aspectRatio:body.data.aspectRatio,speechRequested:body.data.speechRequested,nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
+  });return reply.code(202).send(result)}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
+ });
  app.get("/api/projects/:id/studio/tasks/:taskId",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
   if(!z.string().uuid().safeParse(req.params.taskId).success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid task"});
@@ -100,6 +122,12 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
   return reply.code(202).send(result);
  });
 
+ app.get("/api/projects/:id/studio/tasks",async(req:any,reply)=>{
+  const u=await signIn(req,reply);if(!u)return;
+  if(!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid project"});
+  const tasks=await db.select({id:studioTasks.id,kind:studioTasks.kind,state:studioTasks.state,error:studioTasks.error,createdAt:studioTasks.createdAt,output:studioTasks.output}).from(studioTasks).where(and(eq(studioTasks.projectId,req.params.id),eq(studioTasks.userId,u.id))).orderBy(studioTasks.createdAt).limit(100);
+  return {tasks:tasks.map(t=>({...t,output:t.kind==="export"&&t.state==="complete"?{downloadUrl:`/api/projects/${req.params.id}/studio/exports/${t.id}/file`}:t.output&&typeof t.output==="object"?{assetId:(t.output as any).assetId,note:(t.output as any).note}:null}))};
+ });
  app.get("/api/projects/:id/studio",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
   if(!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid project"});
@@ -124,6 +152,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const doc=structuredClone(state.document) as StudioDocument,op=cmd.operation;
    if(op.action==="save"){
     if(op.proposalMessageId){
+     if(doc.appliedProposals?.includes(`${op.proposalMessageId}:${op.proposalIndex}`))throw new StudioError(409,"This proposal was already applied");
      const message=doc.messages.find(m=>m.id===op.proposalMessageId);
      const proposal=(message?.proposals??[])[op.proposalIndex??-1] as any;
      if(!proposal||JSON.stringify({id:proposal.id,kind:proposal.kind,content:proposal.content,dependencyIds:proposal.dependencyIds})!==JSON.stringify({id:op.id,kind:op.kind,content:op.content,dependencyIds:op.dependencyIds}))throw new StudioError(400,"Proposal does not match its original content");
@@ -151,6 +180,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
      if(op.content.composition.music&&!op.content.composition.music.rightsConfirmed)throw new StudioError(400,"Confirm music usage rights before adding it");
     }
     saveNode(doc,{...op,origin:"manual"});
+    if(op.proposalMessageId)doc.appliedProposals=[...(doc.appliedProposals??[]),`${op.proposalMessageId}:${op.proposalIndex}`];
    }else if(op.action==="replace-scene")replaceCompositionScene(doc,op.id,op.clipId,op.version,op.mode);
    else if(op.action==="approve")approveNode(doc,op.id);
    else if(op.action==="restore")restoreNode(doc,op.id,op.version);

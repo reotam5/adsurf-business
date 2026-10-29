@@ -35,6 +35,12 @@ FROM api AS worker
 RUN apk add --no-cache ffmpeg ca-certificates fontconfig font-noto-cjk
 CMD ["node", "dist/worker.js"]
 
+FROM worker AS studio-worker
+ENV STUDIO_AI_ENABLED=false
+ENV STUDIO_IMAGE_ENABLED=false
+ENV STUDIO_VIDEO_ENABLED=false
+CMD ["node", "dist/studio/worker.js"]
+
 FROM nginx:1.27-alpine AS web
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
