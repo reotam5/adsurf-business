@@ -3,10 +3,11 @@ import { StudioError } from "./domain.js";
 import type { ImageGenerator, PromptAuthor } from "./prompt-pipeline.js";
 const safeUrl=z.string().url().refine(s=>s.startsWith("https://"),"Provider media requires HTTPS");
 export class KiePromptAuthor implements PromptAuthor {
- constructor(private key:string,readonly model:string,private fetcher:typeof fetch=fetch){}
+ constructor(private key:string,readonly model:string,private fetcher:typeof fetch=fetch,private onCredits?:(credits:number)=>Promise<void>){}
  async author(input:Parameters<PromptAuthor["author"]>[0]){
-  const body=await this.call({model:this.model,instructions:input.system,stream:false,input:[{role:"user",content:[{type:"input_text",text:JSON.stringify({creativeTemplate:input.template,task:input.instructions,images:input.images.map(i=>({assetId:i.assetId,role:i.role}))})},...input.images.map(i=>({type:"input_image",image_url:safeUrl.parse(i.url)}))]}]});
+  const body=await this.call({model:this.model,instructions:input.system,stream:false,max_output_tokens:5000,input:[{role:"user",content:[{type:"input_text",text:JSON.stringify({creativeTemplate:input.template,task:input.instructions,images:input.images.map(i=>({assetId:i.assetId,role:i.role}))})},...input.images.map(i=>({type:"input_image",image_url:safeUrl.parse(i.url)}))]}]});
   const result=body.response??body.data?.response??body.data??body;
+  if(this.onCredits){const credits=Number(result.credits_consumed??body.credits_consumed);if(!Number.isFinite(credits)||credits<0)throw new Error("Prompt author usage could not be verified");await this.onCredits(credits)}
   return (result.output??[]).flatMap((o:any)=>o.content??[]).filter((c:any)=>c.type==="output_text").map((c:any)=>c.text).join("");
  }
  private async call(payload:any){const r=await this.fetcher("https://api.kie.ai/openai/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${this.key}`,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(120000)});const body:any=await r.json().catch(()=>null);if(!r.ok||!body||body.error||body.code&&Number(body.code)!==200)throw new Error("Prompt author failed. No image job was submitted.");return body}
@@ -32,5 +33,5 @@ export async function queryKieTask(key:string,taskId:string,fetcher:typeof fetch
  const r=await fetcher(`https://api.kie.ai/api/v1/jobs/recordInfo?taskId=${encodeURIComponent(taskId)}`,{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(30000)});const body:any=await r.json().catch(()=>null);
  if(!r.ok||Number(body?.code)!==200||!body.data)throw new Error("Provider task status could not be verified");
  const data=body.data;let result:any={};if(data.resultJson){try{result=typeof data.resultJson==="string"?JSON.parse(data.resultJson):data.resultJson}catch{throw new Error("Provider output metadata is invalid")}}
- return {state:String(data.state),urls:z.array(safeUrl).max(10).parse(result.resultUrls??[]),credits:Number(data.creditsConsumed??0),error:String(data.failMsg??"").slice(0,500)};
+ return {state:String(data.state),urls:z.array(safeUrl).max(10).parse(result.resultUrls??[]),credits:Number(data.creditsConsumed??NaN),error:String(data.failMsg??"").slice(0,500)};
 }

@@ -1,4 +1,5 @@
 import "../env.js";
+import {settleStudioTask} from "./billing.js";
 import {runVideoTask} from "./video-jobs.js";
 import {runImageTask} from "./image-jobs.js";
 import { and, eq, inArray, lt } from "drizzle-orm";
@@ -29,6 +30,7 @@ async function tick(){
   const input=task.input as any;
   const assistant=new KieStudioAssistant(key,process.env.KIE_TEXT_MODEL??"deepseek-v4-1-flash");
   const result=await assistant.respond({...input,images:[]});
+  await settleStudioTask(task,result.providerCredits);
   await db.transaction(async tx=>{
    // Serializes with all manual edits without locking while the provider runs.
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,task.projectId)).for("update");
@@ -39,6 +41,6 @@ async function tick(){
    await tx.insert(studioProjects).values({projectId:task.projectId,revision,document:doc}).onConflictDoUpdate({target:studioProjects.projectId,set:{revision,document:doc,updatedAt:new Date()}});
    await tx.update(studioTasks).set({state:"complete",output:result.result,providerCredits:String(result.providerCredits),updatedAt:new Date()}).where(and(eq(studioTasks.id,task.id),eq(studioTasks.state,"running")));
   });
- }catch(e:any){const [latest]=await db.select({state:studioTasks.state}).from(studioTasks).where(eq(studioTasks.id,task.id));await db.update(studioTasks).set({state:latest?.state==="submitting"?"reconciliation-required":"failed",error:String(e.message??e).slice(0,800),updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}
+ }catch(e:any){await db.update(studioTasks).set({state:"reconciliation-required",error:String(e.message??e).slice(0,800),updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}
 }
 while(true){try{await tick()}catch(e){console.error("Studio worker failure",e)}await new Promise(r=>setTimeout(r,10000))}

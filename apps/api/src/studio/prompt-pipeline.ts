@@ -7,7 +7,7 @@ export type BoundReference=z.infer<typeof referenceSchema>;
 export type AuthorInput={templateId:string;templateVersion:string;templateText:string;instructions:string;references:BoundReference[]};
 export type AuthoredPrompt={id:string;templateId:string;templateHash:string;templateVersion:string;authorModel:string;prompt:string;referenceBindings:BoundReference[];inputHash:string;createdAt:string};
 export interface PromptAuthor {readonly model:string;author(input:{system:string;template:string;instructions:string;images:{url:string;role:string;assetId:string}[]}):Promise<string>}
-export interface ImageGenerator {readonly model:string;generate(input:{prompt:string;images:{url:string;role:string;assetId:string}[];aspectRatio:"16:9";idempotencyKey:string}):Promise<{taskId:string}>}
+export interface ImageGenerator {readonly model:string;generate(input:{prompt:string;images:{url:string;role:string;assetId:string}[];aspectRatio:"16:9"|"9:16";idempotencyKey:string}):Promise<{taskId:string}>}
 export type ResolveImage=(reference:BoundReference)=>Promise<{url:string;sha256:string}>;
 const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
 const referenceDigest=(refs:BoundReference[])=>digest(JSON.stringify(refs));
@@ -29,8 +29,8 @@ export async function authorGenerationPrompt(input:AuthorInput,author:PromptAuth
  if(prompt.length<30||prompt.length>24000)throw new StudioError(422,"Prompt author returned an unusable prompt");
  return {id:randomUUID(),templateId:input.templateId,templateHash:digest(input.templateText),templateVersion:input.templateVersion,authorModel:author.model,prompt,referenceBindings:structuredClone(refs),inputHash:digest(JSON.stringify({templateHash:digest(input.templateText),instructions:input.instructions,references:referenceDigest(refs)})),createdAt:new Date().toISOString()};
 }
-export async function executeAuthoredImage(artifact:AuthoredPrompt,currentReferences:BoundReference[],generator:ImageGenerator,resolve:ResolveImage,idempotencyKey:string){
+export async function executeAuthoredImage(artifact:AuthoredPrompt,currentReferences:BoundReference[],generator:ImageGenerator,resolve:ResolveImage,idempotencyKey:string,aspectRatio:"16:9"|"9:16"="16:9"){
  if(referenceDigest(currentReferences)!==referenceDigest(artifact.referenceBindings))throw new StudioError(409,"References changed. Author a new prompt before generation.");
  const images=await resolveBoundImages(artifact.referenceBindings,resolve);
- return generator.generate({prompt:artifact.prompt,images,aspectRatio:"16:9",idempotencyKey});
+ return generator.generate({prompt:artifact.prompt,images,aspectRatio,idempotencyKey});
 }

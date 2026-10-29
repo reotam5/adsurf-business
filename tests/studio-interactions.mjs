@@ -7,6 +7,7 @@ try{
    const page=await browser.newPage({viewport:{width,height:1000}});let state={revision:0,nodes:[],messages:[]};let failed=false;let sends=0;
    await page.route('**/api/**',async route=>{
     const url=new URL(route.request().url());const body=route.request().postDataJSON();
+    if(url.pathname.endsWith('/quotes'))return route.fulfill({json:{kind:'assistant',quoteToken:'fixture',appCredits:9}});
     if(url.pathname.endsWith('/assistant')){sends++;return route.fulfill({status:503,json:{error:'Fixture AI offline. Your draft is preserved.'}})}
     if(url.pathname.endsWith('/commands')){
      if(failed)return route.fulfill({status:409,json:{error:'Fixture conflict. Your edit is preserved.'}});
@@ -21,7 +22,7 @@ try{
    });
    await page.goto('http://127.0.0.1:5173/studio-fixture.html');await page.getByText('アイデアを、一本の広告に。').waitFor();
    const input=page.getByRole('textbox',{name:'制作アシスタントへのメッセージ'});
-   await input.fill('Coffee shop: show the morning ritual, no speech.');await page.getByRole('button',{name:'送信',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(await input.inputValue(),'Coffee shop: show the morning ritual, no speech.');assert.equal(sends,1);
+   await input.fill('Coffee shop: show the morning ritual, no speech.');await page.getByRole('button',{name:'送信',exact:true}).click();await page.getByRole('button',{name:'この料金で開始'}).click();await page.getByRole('alert').waitFor();assert.equal(await input.inputValue(),'Coffee shop: show the morning ritual, no speech.');assert.equal(sends,1);
    await page.reload();await input.waitFor();assert.equal(await input.inputValue(),'Coffee shop: show the morning ritual, no speech.');
    await page.getByRole('button',{name:'追加',exact:true}).click();await page.getByLabel('タイトル',{exact:true}).fill('Morning ritual');await page.getByLabel('ストーリー',{exact:true}).fill('Show a hand pouring coffee, steam, a satisfied smile.');await page.getByRole('button',{name:'保存',exact:true}).click();await page.getByRole('button',{name:'このバージョンを承認'}).waitFor();assert.equal(state.nodes.length,1);
    await page.getByLabel('タイトル',{exact:true}).fill('Unsaved ending');failed=true;await page.getByRole('button',{name:'新しいバージョンを保存'}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByLabel('タイトル',{exact:true}).inputValue(),'Unsaved ending');assert.equal(state.nodes[0].currentVersion,1);

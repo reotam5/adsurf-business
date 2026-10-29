@@ -39,9 +39,12 @@ export async function fetchProviderOutput(url:string,maxBytes:number){
  });
 }
 export async function ingestStudioImage(userId:string,projectId:string,url:string){
- const input=await fetchProviderOutput(url,30*1024*1024);const image=await sharp(input,{limitInputPixels:50_000_000}).rotate().png().toBuffer();
+ const input=await fetchProviderOutput(url,30*1024*1024);return storeStudioImage(userId,projectId,input)}
+export async function storeStudioImage(userId:string,projectId:string,input:Buffer,fileName?:string){
+ if(input.length>12*1024*1024)throw new StudioError(413,"Image must be under 12MB");const meta=await sharp(input,{limitInputPixels:50_000_000}).metadata();if(!["jpeg","png","webp"].includes(meta.format??""))throw new StudioError(415,"Choose a JPEG, PNG or WebP image");
+ const image=await sharp(input,{limitInputPixels:50_000_000}).rotate().png().toBuffer();
  const id=randomUUID(),key=`studio/${userId}/${projectId}/${id}.png`;await studioS3().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:key,Body:image,ContentType:'image/png'}));
- const [asset]=await db.insert(assets).values({id,userId,projectId,objectKey:key,fileName:`studio-${id.slice(0,8)}.png`,contentType:'image/png',sizeBytes:image.length}).returning();return asset;
+ const [asset]=await db.insert(assets).values({id,userId,projectId,objectKey:key,fileName:fileName?fileName.replace(/[^\p{L}\p{N} ._-]/gu,"").slice(0,180)+".png":`studio-${id.slice(0,8)}.png`,contentType:'image/png',sizeBytes:image.length}).returning();return asset;
 }
 export async function getSceneObjectKey(userId:string,projectId:string,revision:Revision){
  if(revision.content.assetId){const [a]=await db.select().from(assets).where(and(eq(assets.id,revision.content.assetId),eq(assets.userId,userId),eq(assets.projectId,projectId)));if(!a?.contentType.startsWith('video/'))throw new Error('Scene video not found');return a.objectKey}

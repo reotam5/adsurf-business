@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
+import { getStudioPriceCard,quoteCredits,signQuote,verifyQuote,studioMessageHash } from "./pricing.js";
+import {reserveCreditsInTransaction} from "../credit-reservations.js";
 import type { FastifyInstance } from "fastify";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/index.js";
 import { projects, assets, generations, studioProjects, studioEvents, studioTasks } from "../db/schema.js";
-import { resolveProjectImage } from "./media.js";
+import { resolveProjectImage,storeStudioImage } from "./media.js";
 import { templateFor } from "./templates.js";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import {studioS3} from "./media.js";
@@ -19,7 +22,39 @@ const operation=z.discriminatedUnion("action",[
 ]);
 const command=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),operation}).strict();
 type SignIn=(req:any,reply:any)=>Promise<{id:string}|null|undefined>;
+async function billTask(tx:any,input:{projectId:string;userId:string;kind:"assistant"|"image"|"video";nodeId?:string;revision:number;duration?:number;aspectRatio?:"9:16"|"16:9";speechRequested?:boolean;messageHash?:string;requestId:string;quoteToken:string}){
+ const card=getStudioPriceCard();const quote=verifyQuote(input.quoteToken,process.env.STUDIO_QUOTE_SECRET??"",input,card);
+ const reservationKey=`studio:${input.projectId}:${input.requestId}`;
+ const result=await reserveCreditsInTransaction(tx,{userId:input.userId,projectId:input.projectId,amount:quote.appCredits,kind:"studio_reserve",description:"Studio task credit reservation",idempotencyKey:reservationKey});
+ if(!result.ok)throw new StudioError(402,"クレジットが不足しています。必要: "+quote.appCredits);
+ return {quote,reservationKey};
+}
 export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
+ app.get("/api/projects/:id/studio/media",async(req:any,reply)=>{
+  const u=await signIn(req,reply);if(!u)return;if(!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid project"});
+  const [p]=await db.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id)));if(!p)return reply.code(404).send({error:"Project not found"});
+  const list=await db.select().from(assets).where(and(eq(assets.projectId,p.id),eq(assets.userId,u.id)));const {getSignedUrl}=await import("@aws-sdk/s3-request-presigner");
+  return {assets:await Promise.all(list.map(async a=>({id:a.id,fileName:a.fileName,contentType:a.contentType,sizeBytes:a.sizeBytes,url:await getSignedUrl(studioS3(),new GetObjectCommand({Bucket:process.env.R2_BUCKET,Key:a.objectKey}),{expiresIn:900})})))};
+ });
+ app.post("/api/projects/:id/studio/media",async(req:any,reply)=>{
+  const u=await signIn(req,reply);if(!u)return;if(!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid project"});
+  const [p]=await db.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id)));if(!p)return reply.code(404).send({error:"Project not found"});
+  try{const part=await req.file();if(!part)throw new StudioError(400,"Choose an image");if(!["image/jpeg","image/png","image/webp"].includes(part.mimetype))throw new StudioError(415,"JPEG・PNG・WebP画像を選んでください。");const bytes=await part.toBuffer();if(part.file.truncated)throw new StudioError(413,"画像は12MB以下にしてください。");const asset=await storeStudioImage(u.id,p.id,bytes,part.filename.replace(/\.[^.]+$/,""));return reply.code(201).send({asset:{id:asset.id,fileName:asset.fileName,contentType:asset.contentType,sizeBytes:asset.sizeBytes}})}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
+ });
+
+ app.post("/api/projects/:id/studio/quotes",async(req:any,reply)=>{
+  const u=await signIn(req,reply);if(!u)return;
+  const parsed=z.object({kind:z.enum(["assistant","image","video"]),nodeId:nodeId.optional(),revision:z.number().int().min(0),duration:z.number().int().optional(),aspectRatio:z.enum(["9:16","16:9"]).optional(),speechRequested:z.boolean().optional(),requestId:z.string().uuid(),message:z.string().trim().min(1).max(8000).optional()}).strict().safeParse(req.body);
+  if(!parsed.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid quote request"});
+  try{const [p]=await db.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id)));if(!p)throw new StudioError(404,"Project not found");
+   const [state]=await db.select().from(studioProjects).where(eq(studioProjects.projectId,p.id));if((state?.revision??0)!==parsed.data.revision)throw new StudioError(409,"Project changed. Refresh before requesting a price.");
+   if(parsed.data.nodeId)getNode((state?.document as StudioDocument)??emptyStudio(),parsed.data.nodeId);
+   const {message,...parameters}=parsed.data;if(parsed.data.kind==="assistant"&&!message)throw new StudioError(400,"Message required for assistant quote");
+   const card=getStudioPriceCard(),quote={version:1 as const,...parameters,...(message?{messageHash:studioMessageHash(message)}:{}),projectId:p.id,userId:u.id,...quoteCredits(card,parsed.data.kind,parsed.data.duration),priceCardVersion:card.version,expiresAt:new Date(Date.now()+5*60000).toISOString(),nonce:randomUUID()};
+   return {quoteToken:signQuote(quote,process.env.STUDIO_QUOTE_SECRET??""),appCredits:quote.appCredits,kind:quote.kind,expiresAt:quote.expiresAt,priceCardVersion:card.version};
+  }catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
+ });
+
  app.post("/api/projects/:id/studio/exports",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
   const body=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),nodeId:nodeId}).strict().safeParse(req.body);
@@ -44,7 +79,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
  });
  app.post("/api/projects/:id/studio/images",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
-  const body=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),nodeId:nodeId}).strict().safeParse(req.body);
+  const body=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),nodeId:nodeId,quoteToken:z.string().min(1).max(8000)}).strict().safeParse(req.body);
   if(!body.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid image request"});
   if(process.env.STUDIO_AI_ENABLED!=="true"||process.env.STUDIO_IMAGE_ENABLED!=="true")return reply.code(503).send({error:"画像生成はテスト予算の承認待ちです。",code:"STUDIO_IMAGE_DISABLED"});
   try{const result=await db.transaction(async tx=>{
@@ -61,16 +96,17 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    }
    if(node.kind==="character-sheet")references.sort((a,b)=>(a.role==="face"?-1:1)-(b.role==="face"?-1:1));
    // A prop/location can use its own uploaded base image as the single source.
-   if(["prop","location"].includes(node.kind)&&current(node).content.assetId){const assetId=current(node).content.assetId!;const media=await resolveProjectImage(u.id,project.id,assetId);references.splice(0,references.length,{assetId,nodeId:node.id,version:node.currentVersion,role:node.kind as "prop"|"location",sha256:media.sha256})}
+   if(["prop","location","character-face","character-outfit"].includes(node.kind)&&current(node).content.assetId){const assetId=current(node).content.assetId!;const media=await resolveProjectImage(u.id,project.id,assetId);references.splice(0,references.length,{assetId,nodeId:node.id,version:node.currentVersion,role:node.kind==="character-face"?"face":node.kind==="character-outfit"?"outfit":node.kind as "prop"|"location",sha256:media.sha256})}
    if(references.length>8)throw new StudioError(400,"Choose at most eight source images");
    const active=await tx.select({input:studioTasks.input,state:studioTasks.state,kind:studioTasks.kind}).from(studioTasks).where(eq(studioTasks.projectId,project.id));
    if(active.some(t=>t.kind==="image"&&(t.input as any)?.nodeId===node.id&&!["complete","failed","review-required"].includes(t.state)))throw new StudioError(409,"This image is already generating or awaiting reconciliation");
-   const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"image",input:{nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
+   const billing=await billTask(tx,{projectId:project.id,userId:u.id,requestId:body.data.requestId,kind:"image",nodeId:node.id,revision:state.revision,quoteToken:body.data.quoteToken});
+   const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"image",input:{billing,nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
   });return reply.code(202).send(result)}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
  });
  app.post("/api/projects/:id/studio/videos",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
-  const body=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),nodeId:nodeId,duration:z.number().int().min(4).max(15),aspectRatio:z.enum(["9:16","16:9"]),speechRequested:z.boolean().default(false)}).strict().safeParse(req.body);
+  const body=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),nodeId:nodeId,duration:z.number().int().min(4).max(15),aspectRatio:z.enum(["9:16","16:9"]),speechRequested:z.boolean().default(false),quoteToken:z.string().min(1).max(8000)}).strict().safeParse(req.body);
   if(!body.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid image request"});
   if(process.env.STUDIO_AI_ENABLED!=="true"||process.env.STUDIO_VIDEO_ENABLED!=="true")return reply.code(503).send({error:"動画生成はテスト予算の承認待ちです。",code:"STUDIO_VIDEO_DISABLED"});
   try{const result=await db.transaction(async tx=>{
@@ -87,7 +123,8 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    if(references.length>9)throw new StudioError(400,"Choose at most nine source images");
    const active=await tx.select({input:studioTasks.input,state:studioTasks.state,kind:studioTasks.kind}).from(studioTasks).where(eq(studioTasks.projectId,project.id));
    if(active.some(t=>t.kind==="video"&&(t.input as any)?.nodeId===node.id&&!["complete","failed","review-required"].includes(t.state)))throw new StudioError(409,"This image is already generating or awaiting reconciliation");
-   const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"video",input:{duration:body.data.duration,aspectRatio:body.data.aspectRatio,speechRequested:body.data.speechRequested,nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
+   const billing=await billTask(tx,{projectId:project.id,userId:u.id,requestId:body.data.requestId,kind:"video",nodeId:node.id,revision:state.revision,duration:body.data.duration,aspectRatio:body.data.aspectRatio,speechRequested:body.data.speechRequested,quoteToken:body.data.quoteToken});
+   const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"video",input:{billing,duration:body.data.duration,aspectRatio:body.data.aspectRatio,speechRequested:body.data.speechRequested,nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
   });return reply.code(202).send(result)}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
  });
  app.get("/api/projects/:id/studio/tasks/:taskId",async(req:any,reply)=>{
@@ -99,11 +136,11 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
  });
  app.post("/api/projects/:id/studio/assistant",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
-  const parsed=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),message:z.string().trim().min(1).max(8000)}).strict().safeParse(req.body);
+  const parsed=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),message:z.string().trim().min(1).max(8000),quoteToken:z.string().min(1).max(8000)}).strict().safeParse(req.body);
   if(!parsed.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid message"});
   if(process.env.STUDIO_AI_ENABLED!=="true")return reply.code(503).send({error:"AI接続の準備中です。入力内容は保存されています。",code:"STUDIO_AI_DISABLED"});
-  const result=await db.transaction(async tx=>{
-   const [p]=await tx.select().from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");
+  let result;try{result=await db.transaction(async tx=>{
+   const [p]=await tx.select({id:projects.id,name:projects.name,productDescription:projects.productDescription,businessUrl:projects.businessUrl}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");
    if(!p)return null;
    const [prior]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.requestId,parsed.data.requestId)));
    if(prior)return {taskId:prior.id};
@@ -113,9 +150,11 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const active=await tx.select({id:studioTasks.id}).from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.state,"queued")));
    const running=await tx.select({id:studioTasks.id}).from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.state,"running")));
    if(active.length||running.length)return {busy:true};
-   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:parsed.data.requestId,baseRevision:state?.revision??0,kind:"assistant",input:{message:parsed.data.message,document:state?.document??emptyStudio(),product:{name:p.name,description:p.productDescription,url:p.businessUrl}}}).returning();
+   const billing=await billTask(tx,{projectId:p.id,userId:u.id,requestId:parsed.data.requestId,kind:"assistant",revision:state?.revision??0,messageHash:studioMessageHash(parsed.data.message),quoteToken:parsed.data.quoteToken});
+   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:parsed.data.requestId,baseRevision:state?.revision??0,kind:"assistant",input:{billing,message:parsed.data.message,document:state?.document??emptyStudio(),product:{name:p.name,description:p.productDescription,url:p.businessUrl}}}).returning();
    return {taskId:task.id};
   });
+  }catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
   if(!result)return reply.code(404).send({error:"Project not found"});
   if(result.conflict)return reply.code(409).send({error:"別の画面で内容が変わりました。最新の状態を読み込んでください。"});
   if(result.busy)return reply.code(409).send({error:"アシスタントが応答中です。完了するまでお待ちください。"});

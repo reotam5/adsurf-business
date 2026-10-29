@@ -61,9 +61,12 @@ export async function getAvailableCreditBalance(userId: string) {
 }
 
 export async function reserveCredits(input: CreditReservation) {
+  return db.transaction(tx=>reserveCreditsInTransaction(tx,input));
+}
+
+export async function reserveCreditsInTransaction(tx:any,input:CreditReservation){
   const amount = Math.max(0, Math.ceil(Number(input.amount) || 0));
 
-  return db.transaction(async (tx) => {
     // Serialize billable actions per account so concurrent requests cannot
     // reserve the same pack or monthly credits twice.
     await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).for("update");
@@ -117,7 +120,7 @@ export async function reserveCredits(input: CreditReservation) {
       });
     }
     return { ok: true as const, balance: balance - amount, alreadyReserved: false };
-  });
+
 }
 
 export async function settleReservedCredits(input: CreditSettlement) {

@@ -1,3 +1,4 @@
+import {settleStudioTask} from "./billing.js";
 import {and,eq} from 'drizzle-orm';
 import {db} from '../db/index.js';
 import {studioTasks,studioProjects} from '../db/schema.js';
@@ -10,27 +11,28 @@ import {templateFor} from './templates.js';
 export async function runImageTask(task:typeof studioTasks.$inferSelect){
  if(process.env.STUDIO_IMAGE_ENABLED!=='true')throw new Error('Image generation disabled');
  const input=task.input as any;const key=await getManagedSecret('kie-api-key');if(!key)throw new Error('AI provider not configured');
- const checkpoint=(task.output??{}) as {artifact?:AuthoredPrompt;providerTaskId?:string;assetId?:string};
+ const checkpoint=(task.output??{}) as {artifact?:AuthoredPrompt;providerTaskId?:string;assetId?:string;authorCredits?:number};
  if(Date.now()-task.createdAt.getTime()>60*60*1000)throw new Error('Provider task exceeded one hour. Reconcile existing task before starting another.');
  const refs=input.references as BoundReference[];
  const resolve=(r:BoundReference)=>resolveProjectImage(task.userId,task.projectId,r.assetId);
  if(!checkpoint.artifact){
   const template=await templateFor(input.kind);
-  const artifact=await authorGenerationPrompt({templateId:template.id,templateVersion:template.version,templateText:template.text,instructions:input.instructions,references:refs},new KiePromptAuthor(key,process.env.KIE_TEXT_MODEL??'deepseek-v4-1-flash'),resolve);
+  const artifact=await authorGenerationPrompt({templateId:template.id,templateVersion:template.version,templateText:template.text,instructions:input.instructions,references:refs},new KiePromptAuthor(key,process.env.KIE_TEXT_MODEL??'deepseek-v4-1-flash',fetch,async credits=>{checkpoint.authorCredits=credits;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}),resolve);
   checkpoint.artifact=artifact;await db.update(studioTasks).set({output:checkpoint,state:'authored',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));
  }
  if(!checkpoint.providerTaskId){
   // Persist the uncertain boundary BEFORE network submission. If the process dies,
   // an operator must reconcile; do not create a duplicate paid job automatically.
   await db.update(studioTasks).set({state:'submitting',output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id));
-  const result=await executeAuthoredImage(checkpoint.artifact,refs,new KieImageGenerator(key),resolve,task.requestId);
+  const result=await executeAuthoredImage(checkpoint.artifact,refs,new KieImageGenerator(key),resolve,task.requestId,input.kind==="storyboard"?"9:16":"16:9");
   checkpoint.providerTaskId=result.taskId;await db.update(studioTasks).set({state:'generating',output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return;
  }
  let status;try{status=await queryKieTask(key,checkpoint.providerTaskId)}catch{await db.update(studioTasks).set({state:'generating',error:'Temporary provider status error. Existing job retained, not resubmitted.',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
- if(status.state==='fail')throw new Error(status.error||'Image generation failed');
+ if(status.state==='fail'){await settleStudioTask(task,(checkpoint.authorCredits??NaN)+status.credits);throw new Error(status.error||'Image generation failed')};
  if(status.state!=='success'){await db.update(studioTasks).set({state:'generating',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
  if(!status.urls.length)throw new Error('Successful image task returned no output');
  if(!checkpoint.assetId){const asset=await ingestStudioImage(task.userId,task.projectId,status.urls[0]);checkpoint.assetId=asset.id;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}
+ await settleStudioTask(task,(checkpoint.authorCredits??NaN)+status.credits);
  await db.transaction(async tx=>{
   const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,task.projectId)).for('update');
   const doc=structuredClone(state.document) as StudioDocument;const node=getNode(doc,input.nodeId);

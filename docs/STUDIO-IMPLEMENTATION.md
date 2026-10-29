@@ -67,3 +67,15 @@ Before any staging/customer handoff still required:
 - Security/ops: job cancellation, retry states and caps, renderer resource/network limits, image/video decode sandboxing. Existing SSRF-protected download pins DNS; render worker only sees downloaded local assets. Renderer image not yet deployed.
 
 Source working copy for engineering: /tmp/adsurf-studio. Canonical private branch feature/guided-studio on existing repository. Progress source/log retained in this document. No new paid services/accounts.
+
+### 14:40 quote/reservation and resource UX checkpoint
+
+Signed quotes bind user/project/request/revision/node/duration/aspect/speech/message hash. Each quote expires after five minutes and requires an explicit per-operation confirmation. Verified deployment price card is required, with version/source URLs/verification and expiry; absent/expired card fails closed. No live prices configured and all AI switches remain off. Fictional UI/test credit counts are not live estimates.
+
+Task creation and pack/monthly credit reservation share one DB transaction; existing legacy reservation wrapper retains its contract. Settlement never exceeds customer-approved app credit cap and unknown usage is not treated as free. Failed/interrupted paid jobs retain reservations for reconciliation; no automatic paid retry/refund on unverified outcomes. Provider-side aggregate spend caps, operator reconciliation UI and actual pricing verification still remain before enabling.
+
+Isolated Postgres tests pass request/message binding, tamper rejection, atomic reservation/idempotency, capped settlement, tenant isolation and existing concurrency/media tests. Unit/contract suite 16 pass; API/web builds pass, inherited chunk warning remains.
+
+Added separate studio upload/media routes without changing legacy uploads. Studio upload accepts JPEG/PNG/WebP <=12MB, decodes and normalizes images, keeps tenant/project ownership, and exposes expiring signed media. Resource inspector has image upload/thumbnail selection and visible source story/resource versions. Upload itself never generates or spends. Desktop/mobile fixture tests pass upload/select/save, no automatic generation, quote cancellation. Generated task completion refreshes document and media; portrait storyboards now distinct from landscape reference sheets. Source dependency edits survive a failed save/reload alongside content.
+
+This is development-preview code, not deployed studio. Existing VPS source checkout is distinct from running services. Existing staging/production are unchanged. Complete first-cut music/SFX, full link ingress and assistant multimodal attachment UX, provider rights/quality and actual budget test, renderer deployment/isolation/parity and staging acceptance remain.
