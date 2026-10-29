@@ -9,7 +9,7 @@ const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KE
 
 const trustedOrigins = [process.env.PUBLIC_URL, "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174"].filter(Boolean) as string[];
 const authBaseURL = process.env.NODE_ENV === "development"
-  ? `http://localhost:${process.env.API_PORT ?? 3100}`
+  ? (process.env.API_URL ?? `http://localhost:${process.env.API_PORT ?? 3100}`)
   : process.env.API_URL;
 
 export const auth = betterAuth({
