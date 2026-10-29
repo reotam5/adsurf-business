@@ -69,7 +69,24 @@ Fix: restrict the drop to internet-facing ingress with `-i eth0` (tcp 80/443 + u
 3. Keep cloudflared installed/running for SSH if desired, or stop and disable `cloudflared.service`.
 Pre-migration snapshots of firewall/ufw/cloudflared config are in `/opt/adsurf-workflow-backups/` on the VPS.
 
-## Zero Trust / Access (in progress)
+## Zero Trust / Access (LIVE since 2026-10-28)
 
 - Plan: Zero Trust Free (user-registered 2026-10-28). Free-tier limits are hard caps (50 users / 50 apps / 50 service tokens / 1,000 tunnels), not billing meters; billable changes require deliberate opt-in.
-- Planned: Access self-hosted app for `ssh.adsurf.store` with browser-rendered SSH, policy = OTP to the owner email; service token for automation (stored only in the agent vault, never in this repo). Direct port 22 stays open until an explicit separate decision.
+- Team domain: purple-tooth-0d19.cloudflareaccess.com. Identity provider: "Cloudflare" (the owner's dashboard identity; no separate PIN config).
+- Access application "ssh" for `ssh.adsurf.store`, Browser SSH rendering ON, policies (evaluated in order):
+  1. `ssh-automation-token` - action **Service Auth**, include Service Token `adsurf-ssh-automation`. Automation/machine path. Token values live ONLY in the agent vault (entry "Cloudflare Access service token (AdSurf SSH automation)"); 1-year duration, expires ~2027-10-28 - rotate before then.
+  2. `owner-only` - action **Allow**, include Emails: reotamai5@gmail.com. Human path.
+- Human paths:
+  - Mac -> VPS over tailnet (100.98.214.30): unchanged, verified working after the port-22 closure (handshake reaches auth stage from the Mac). This is the existing human route.
+  - Browser at https://ssh.adsurf.store: Access login -> Cloudflare IdP -> SSH user prompt. NOTE: the in-browser webshell cannot complete auth because host SSH is key-only (no passwords). Interactive CLI use (`cloudflared access ssh` ProxyCommand on a user device) works after a one-time browser approval; not yet exercised from a user device.
+  - Gotcha recorded: a Service Token policy saved with action "Allow" instead of "Service Auth" returns 403 at the app ("websocket: bad handshake" from cloudflared). Verify the action column after saving a policy.
+- Automation usage (from the agent sandbox):
+  `TUNNEL_SERVICE_TOKEN_ID/SECRET` env from the vault write-file paths, then
+  `ssh -o ProxyCommand="cloudflared access ssh --hostname ssh.adsurf.store" -i <root deploy key> root@ssh.adsurf.store`.
+  Mac access from the sandbox: `-J` jump via a ssh-config alias that uses that ProxyCommand (verified).
+
+## Public port 22: CLOSED 2026-10-28 (user-directed)
+
+- `ufw delete allow OpenSSH` (v4+v6). Only `tailscale0` inbound allows remain (unrestricted, private recovery net).
+- Verified after closure: direct ssh to the public IP times out (no SSH banner); fresh tunnel SSH as root works; web 200 / api 401 / Stripe egress OK; Mac jump via tunnel works.
+- Rollback (re-open): `ufw allow OpenSSH`. Reachable via tailnet SSH or the tunnel SSH path above.
