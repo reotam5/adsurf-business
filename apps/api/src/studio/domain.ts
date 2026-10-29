@@ -50,6 +50,7 @@ export function saveNode(doc:StudioDocument,input:{id?:string;kind:NodeKind;cont
  const content=contentSchema.parse(input.content);
  if(content.composition){
   const timeline=content.composition;
+  const layerIds=[...timeline.segments,...timeline.overlays].map(layer=>layer.id);if(new Set(layerIds).size!==layerIds.length)throw new StudioError(400,"Timeline layer IDs must be unique");
   const end=Math.max(...timeline.segments.map(s=>s.start+s.duration),0);
   if(end>600)throw new StudioError(400,"Composition must be no longer than ten minutes");
   const ordered=timeline.segments.slice().sort((a,b)=>a.start-b.start);
@@ -86,6 +87,7 @@ export function restoreNode(doc:StudioDocument,id:string,version:number){
  node.revisions.push(next);node.currentVersion=next.version;node.label=next.content.title;return node;
 }
 export function makeFirstCut(doc:StudioDocument,clipIds:string[],size={width:1080,height:1920}):Composition {
+ if(new Set(clipIds).size!==clipIds.length)throw new StudioError(400,"Choose each source scene only once for the first cut");
  const clips=clipIds.map(id=>getNode(doc,id));if(!clips.length)throw new StudioError(400,"Choose scene videos first");
  let start=0;const overlays:Composition["overlays"]=[];
  const segments=clips.map((clip,index)=>{
