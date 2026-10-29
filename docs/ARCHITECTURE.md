@@ -1,6 +1,6 @@
 # Architecture and operations
 
-Last verified: 2026-10-28. Ingress, firewall, SSH access paths, and edge rollback: [INGRESS.md](INGRESS.md). against the production VPS. This is an internal operator guide; update the deployment details here if the hosting or network setup changes.
+Last verified: 2026-10-28 against the production VPS. This is an internal operator guide; update the deployment details here if the hosting or network setup changes. Ingress, firewall, SSH access paths, and edge rollback: [INGRESS.md](INGRESS.md).
 
 ## System map
 
