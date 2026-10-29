@@ -1,0 +1,9 @@
+# Renderer deployment compatibility
+
+Current state (2026-10-29): local bwrap sandbox tests pass, but the VPS denies unprivileged namespace creation under default Docker seccomp. A bounded throwaway network-none probe with seccomp unconfined also failed at mount namespace setup under AppArmor. No host setting or persistent security override was changed. Export remains disabled.
+
+Do not ship by adding privileged mode, SYS_ADMIN, mounting the Docker socket into the credential-bearing worker, disabling host AppArmor, or removing the sandbox.
+
+Isolation-preserving candidate: separate credential-free per-job renderer container with network none, read-only root filesystem, no capabilities, no-new-privileges, bounded RAM/CPU/PIDs/tmpfs, and only the approved render bundle plus an opaque media/job directory mounted. The account-bearing orchestration process downloads validated media first, launches the isolated job through a narrow host-owned supervisor, then uploads output. No account keys, app source, environment secrets or sibling jobs go into the renderer. Internal local media server works inside network-none loopback. The supervisor must not accept arbitrary mount paths, entrypoints, images or environment, and should not be a general Docker API proxy.
+
+This requires a reviewed supervisor protocol and crash/deadline cleanup. Container runtime security is the isolation boundary instead of nesting bwrap. Before activation, reproduce the current adversarial tests from within the exact VPS container: unreachable external/host network, absent credentials/app source/home, read-only bundle, one writable job directory, resource exhaustion/deadline kill, output size bound, invalid media preserving original edit, and queue idempotency. No claim of deployment readiness until all pass. Keep existing bwrap implementation for environments where it is supported.
