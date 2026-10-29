@@ -1,3 +1,4 @@
+import {applyEditorAction,editorActionSchema} from "./editor-actions.js";
 import { randomUUID } from "node:crypto";
 import { getStudioPriceCard,quoteCredits,signQuote,verifyQuote,studioMessageHash } from "./pricing.js";
 import {reserveCreditsInTransaction} from "../credit-reservations.js";
@@ -14,7 +15,7 @@ import { type BoundReference } from "./prompt-pipeline.js";
 import { emptyStudio, studioView, nodeKinds, contentSchema, saveNode, approveNode, restoreNode, makeFirstCut, replaceCompositionScene, staleReasons, approvedReferenceNodes, getNode, current, StudioError, type StudioDocument } from "./domain.js";
 const nodeId=z.string().min(1).max(100);
 const operation=z.discriminatedUnion("action",[
- z.object({action:z.literal("save"),id:nodeId.optional(),proposalMessageId:nodeId.optional(),proposalIndex:z.number().int().min(0).optional(),kind:z.enum(nodeKinds),content:contentSchema,dependencyIds:z.array(nodeId).max(100)}).strict(),
+ z.object({action:z.literal("save"),id:nodeId.optional(),proposalMessageId:nodeId.optional(),proposalIndex:z.number().int().min(0).optional(),kind:z.enum(nodeKinds),content:contentSchema,dependencyIds:z.array(nodeId).max(100),editorActions:z.array(editorActionSchema).max(100).optional()}).strict(),
  z.object({action:z.literal("replace-scene"),id:nodeId,clipId:nodeId,version:z.number().int().positive(),mode:z.enum(["keep-timing","ripple"])}).strict(),
  z.object({action:z.literal("approve"),id:nodeId}).strict(),
  z.object({action:z.literal("restore"),id:nodeId,version:z.number().int().positive()}).strict(),
@@ -44,13 +45,13 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
 
  app.post("/api/projects/:id/studio/quotes",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
-  const parsed=z.object({kind:z.enum(["assistant","image","video"]),nodeId:nodeId.optional(),revision:z.number().int().min(0),duration:z.number().int().optional(),aspectRatio:z.enum(["9:16","16:9"]).optional(),speechRequested:z.boolean().optional(),requestId:z.string().uuid(),message:z.string().trim().min(1).max(8000).optional()}).strict().safeParse(req.body);
+  const parsed=z.object({kind:z.enum(["assistant","image","video"]),nodeId:nodeId.optional(),revision:z.number().int().min(0),duration:z.number().int().optional(),aspectRatio:z.enum(["9:16","16:9"]).optional(),speechRequested:z.boolean().optional(),requestId:z.string().uuid(),message:z.string().trim().min(1).max(8000).optional(),assetIds:z.array(z.string().uuid()).max(4).default([])}).strict().safeParse(req.body);
   if(!parsed.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid quote request"});
   try{const [p]=await db.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id)));if(!p)throw new StudioError(404,"Project not found");
    const [state]=await db.select().from(studioProjects).where(eq(studioProjects.projectId,p.id));if((state?.revision??0)!==parsed.data.revision)throw new StudioError(409,"Project changed. Refresh before requesting a price.");
    if(parsed.data.nodeId)getNode((state?.document as StudioDocument)??emptyStudio(),parsed.data.nodeId);
-   const {message,...parameters}=parsed.data;if(parsed.data.kind==="assistant"&&!message)throw new StudioError(400,"Message required for assistant quote");
-   const card=getStudioPriceCard(),quote={version:1 as const,...parameters,...(message?{messageHash:studioMessageHash(message)}:{}),projectId:p.id,userId:u.id,...quoteCredits(card,parsed.data.kind,parsed.data.duration),priceCardVersion:card.version,expiresAt:new Date(Date.now()+5*60000).toISOString(),nonce:randomUUID()};
+   const {message,assetIds,...parameters}=parsed.data;if(parsed.data.kind==="assistant"&&!message)throw new StudioError(400,"Message required for assistant quote");
+   const card=getStudioPriceCard(),quote={version:1 as const,...parameters,...(message?{messageHash:studioMessageHash(message,assetIds)}:{}),projectId:p.id,userId:u.id,...quoteCredits(card,parsed.data.kind,parsed.data.duration),priceCardVersion:card.version,expiresAt:new Date(Date.now()+5*60000).toISOString(),nonce:randomUUID()};
    return {quoteToken:signQuote(quote,process.env.STUDIO_QUOTE_SECRET??""),appCredits:quote.appCredits,kind:quote.kind,expiresAt:quote.expiresAt,priceCardVersion:card.version};
   }catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
  });
@@ -136,7 +137,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
  });
  app.post("/api/projects/:id/studio/assistant",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
-  const parsed=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),message:z.string().trim().min(1).max(8000),quoteToken:z.string().min(1).max(8000)}).strict().safeParse(req.body);
+  const parsed=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),message:z.string().trim().min(1).max(8000),assetIds:z.array(z.string().uuid()).max(4).default([]),quoteToken:z.string().min(1).max(8000)}).strict().safeParse(req.body);
   if(!parsed.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid message"});
   if(process.env.STUDIO_AI_ENABLED!=="true")return reply.code(503).send({error:"AI接続の準備中です。入力内容は保存されています。",code:"STUDIO_AI_DISABLED"});
   let result;try{result=await db.transaction(async tx=>{
@@ -150,8 +151,10 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const active=await tx.select({id:studioTasks.id}).from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.state,"queued")));
    const running=await tx.select({id:studioTasks.id}).from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.state,"running")));
    if(active.length||running.length)return {busy:true};
-   const billing=await billTask(tx,{projectId:p.id,userId:u.id,requestId:parsed.data.requestId,kind:"assistant",revision:state?.revision??0,messageHash:studioMessageHash(parsed.data.message),quoteToken:parsed.data.quoteToken});
-   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:parsed.data.requestId,baseRevision:state?.revision??0,kind:"assistant",input:{billing,message:parsed.data.message,document:state?.document??emptyStudio(),product:{name:p.name,description:p.productDescription,url:p.businessUrl}}}).returning();
+   const imageBindings: {assetId:string;sha256:string}[]=[];
+   for(const assetId of parsed.data.assetIds){const resolved=await resolveProjectImage(u.id,p.id,assetId);imageBindings.push({assetId,sha256:resolved.sha256})}
+   const billing=await billTask(tx,{projectId:p.id,userId:u.id,requestId:parsed.data.requestId,kind:"assistant",revision:state?.revision??0,messageHash:studioMessageHash(parsed.data.message,parsed.data.assetIds),quoteToken:parsed.data.quoteToken});
+   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:parsed.data.requestId,baseRevision:state?.revision??0,kind:"assistant",input:{billing,imageBindings,message:parsed.data.message,document:state?.document??emptyStudio(),product:{name:p.name,description:p.productDescription,url:p.businessUrl}}}).returning();
    return {taskId:task.id};
   });
   }catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
@@ -194,10 +197,11 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
      if(doc.appliedProposals?.includes(`${op.proposalMessageId}:${op.proposalIndex}`))throw new StudioError(409,"This proposal was already applied");
      const message=doc.messages.find(m=>m.id===op.proposalMessageId);
      const proposal=(message?.proposals??[])[op.proposalIndex??-1] as any;
-     if(!proposal||JSON.stringify({id:proposal.id,kind:proposal.kind,content:proposal.content,dependencyIds:proposal.dependencyIds})!==JSON.stringify({id:op.id,kind:op.kind,content:op.content,dependencyIds:op.dependencyIds}))throw new StudioError(400,"Proposal does not match its original content");
+     if(!proposal||JSON.stringify({id:proposal.id,kind:proposal.kind,content:proposal.content,dependencyIds:proposal.dependencyIds,editorActions:proposal.editorActions})!==JSON.stringify({id:op.id,kind:op.kind,content:op.content,dependencyIds:op.dependencyIds,editorActions:op.editorActions}))throw new StudioError(400,"Proposal does not match its original content");
      if(op.id&&message!.baseRevision!==state.revision-1)throw new StudioError(409,"この提案の後に内容が変わりました。現在の内容を見て、新しい提案を依頼してください。");
     }
 
+    if(op.editorActions?.length){if(op.kind!=="composition"||!op.id)throw new StudioError(400,"Editor actions require an existing composition");const existing=current(getNode(doc,op.id)).content.composition;if(!existing)throw new StudioError(400,"Composition missing");let timeline=structuredClone(existing);for(const action of op.editorActions){if(op.proposalMessageId&&action.type==="music-select"&&action.rightsConfirmed)throw new StudioError(400,"The assistant cannot confirm music rights");const durations=Object.fromEntries(timeline.segments.map(s=>[s.id,getNode(doc,s.clipNodeId).revisions.find(r=>r.version===s.clipVersion)?.content.duration??s.trimStart+s.duration]));timeline=applyEditorAction(timeline,action,durations)}op.content={...op.content,composition:timeline}}
     // Asset IDs cannot be used to pull another user's/project's media into this document.
     const assetIds=[op.content.assetId,op.content.composition?.music?.assetId].filter(Boolean) as string[];
     for(const id of assetIds){

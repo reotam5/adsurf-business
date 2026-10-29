@@ -26,4 +26,4 @@ export function verifyQuote(token:string,secret:string,expected:{projectId:strin
  const costs=quoteCredits(card,quote.kind,quote.duration);if(quote.appCredits!==costs.appCredits||quote.providerCreditCap!==costs.providerCreditCap)throw new StudioError(409,'料金表が更新されました。もう一度確認してください。');return quote;
 }
 
-export const studioMessageHash=(text:string)=>createHash("sha256").update(text.trim()).digest("hex");
+export const studioMessageHash=(text:string,assetIds:string[]=[])=>createHash("sha256").update(JSON.stringify({message:text.trim(),assetIds})).digest("hex");

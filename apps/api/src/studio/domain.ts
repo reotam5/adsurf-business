@@ -5,7 +5,7 @@ export const nodeKinds = ["story", "character-face", "character-outfit", "charac
 export type NodeKind = typeof nodeKinds[number];
 const text = z.string().max(16000);
 const overlay = z.object({id:z.string().max(100),text:z.string().max(1000),start:z.number().min(0),duration:z.number().positive().max(600),x:z.number().min(0).max(1),y:z.number().min(0).max(1),fontSize:z.number().min(8).max(160),color:z.string().regex(/^#[0-9a-fA-F]{6}$/)}).strict();
-const segment = z.object({id:z.string().max(100),clipNodeId:z.string().max(100),clipVersion:z.number().int().positive(),start:z.number().min(0),trimStart:z.number().min(0),duration:z.number().positive().max(600),volume:z.number().min(0).max(2),transition:z.enum(["cut","fade"])}).strict();
+const segment = z.object({id:z.string().max(100),clipNodeId:z.string().max(100),clipVersion:z.number().int().positive(),start:z.number().min(0),trimStart:z.number().min(0),duration:z.number().positive().max(600),volume:z.number().min(0).max(2),speed:z.number().min(.25).max(4).optional(),audioFadeIn:z.number().min(0).max(30).optional(),audioFadeOut:z.number().min(0).max(30).optional(),scale:z.number().min(.1).max(5).optional(),rotation:z.number().min(-360).max(360).optional(),positionX:z.number().min(-1).max(1).optional(),positionY:z.number().min(-1).max(1).optional(),opacity:z.number().min(0).max(1).optional(),fit:z.enum(["cover","contain"]).optional(),transition:z.enum(["cut","fade"])}).strict();
 export const compositionSchema = z.object({width:z.number().int().min(256).max(3840),height:z.number().int().min(256).max(3840),fps:z.number().int().min(24).max(60),segments:z.array(segment).max(80),overlays:z.array(overlay).max(200),music:z.object({assetId:z.string().max(100),volume:z.number().min(0).max(1),rightsConfirmed:z.boolean()}).strict().nullable()}).strict();
 export type Composition = z.infer<typeof compositionSchema>;
 export const contentSchema = z.object({title:z.string().min(1).max(240),description:text.default(""),prompt:text.default(""),assetId:z.string().max(100).optional(),generationId:z.string().max(100).optional(),duration:z.number().positive().max(600).optional(),dialogue:z.string().max(4000).optional(),overlayText:z.string().max(1000).optional(),composition:compositionSchema.optional()}).strict();
@@ -56,7 +56,7 @@ export function saveNode(doc:StudioDocument,input:{id?:string;kind:NodeKind;cont
   for(let i=0;i<ordered.length;i++){
    const seg=ordered[i],clip=getNode(doc,seg.clipNodeId),revision=clip.revisions.find(r=>r.version===seg.clipVersion);
    if(!revision||clip.kind!=="clip")throw new StudioError(400,"Timeline refers to a missing scene version");
-   if(revision.content.duration&&seg.trimStart+seg.duration>revision.content.duration+.02)throw new StudioError(400,"Trim extends beyond the source scene");
+   if(revision.content.duration&&seg.trimStart+seg.duration*(seg.speed??1)>revision.content.duration+.02)throw new StudioError(400,"Trim extends beyond the source scene");
    if(i&&seg.start<ordered[i-1].start+ordered[i-1].duration-.02)throw new StudioError(400,"Scene clips cannot overlap. Adjust the start time or duration.");
   }
   if(timeline.overlays.some(o=>o.start+o.duration>end+.02))throw new StudioError(400,"Text extends beyond the end of the ad");

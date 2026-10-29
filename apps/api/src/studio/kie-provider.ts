@@ -5,7 +5,7 @@ const safeUrl=z.string().url().refine(s=>s.startsWith("https://"),"Provider medi
 export class KiePromptAuthor implements PromptAuthor {
  constructor(private key:string,readonly model:string,private fetcher:typeof fetch=fetch,private onCredits?:(credits:number)=>Promise<void>){}
  async author(input:Parameters<PromptAuthor["author"]>[0]){
-  const body=await this.call({model:this.model,instructions:input.system,stream:false,max_output_tokens:5000,input:[{role:"user",content:[{type:"input_text",text:JSON.stringify({creativeTemplate:input.template,task:input.instructions,images:input.images.map(i=>({assetId:i.assetId,role:i.role}))})},...input.images.map(i=>({type:"input_image",image_url:safeUrl.parse(i.url)}))]}]});
+  const body=await this.call({model:this.model,instructions:input.system,stream:false,input:[{role:"user",content:[{type:"input_text",text:JSON.stringify({creativeTemplate:input.template,task:input.instructions,images:input.images.map(i=>({assetId:i.assetId,role:i.role}))})},...input.images.map(i=>({type:"input_image",image_url:safeUrl.parse(i.url)}))]}]});
   const result=body.response??body.data?.response??body.data??body;
   if(this.onCredits){const credits=Number(result.credits_consumed??body.credits_consumed);if(!Number.isFinite(credits)||credits<0)throw new Error("Prompt author usage could not be verified");await this.onCredits(credits)}
   return (result.output??[]).flatMap((o:any)=>o.content??[]).filter((c:any)=>c.type==="output_text").map((c:any)=>c.text).join("");

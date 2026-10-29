@@ -1,4 +1,6 @@
 import "../env.js";
+import {resolveProjectImage} from "./media.js";
+import {readProductLink} from "./product-link.js";
 import {settleStudioTask} from "./billing.js";
 import {runVideoTask} from "./video-jobs.js";
 import {runImageTask} from "./image-jobs.js";
@@ -29,7 +31,9 @@ async function tick(){
   const key=await getManagedSecret("kie-api-key");if(!key)throw new Error("AI connection is not configured");
   const input=task.input as any;
   const assistant=new KieStudioAssistant(key,process.env.KIE_TEXT_MODEL??"deepseek-v4-1-flash");
-  const result=await assistant.respond({...input,images:[]});
+  const images=await Promise.all((input.imageBindings??[]).map(async(binding:any)=>{const image=await resolveProjectImage(task.userId,task.projectId,binding.assetId);if(image.sha256!==binding.sha256)throw new Error("Source image changed; reconciliation required");return {assetId:binding.assetId,url:image.url}}));
+  const productEvidence=await readProductLink(input.message);
+  const result=await assistant.respond({...input,images,productEvidence});
   await settleStudioTask(task,result.providerCredits);
   await db.transaction(async tx=>{
    // Serializes with all manual edits without locking while the provider runs.

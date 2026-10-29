@@ -13,7 +13,7 @@ try{for(let i=0;i<50;i++){try{if((await fetch('http://127.0.0.1:5173')).ok)break
  if(path.endsWith('/commands')){const op=route.request().postDataJSON().operation;prop.content=op.content;prop.currentVersion++;prop.dependencies=Object.fromEntries(op.dependencyIds.map(id=>[id,1]));state.revision++;return route.fulfill({json:state})}
  return route.fulfill({json:state})});
  await page.goto('http://127.0.0.1:5173/studio-fixture.html');await page.getByRole('button',{name:'2 素材'}).click();await page.getByRole('button',{name:/カフェのカップ/}).click();
- await page.locator('input[type=file]').setInputFiles({name:'coffee-reference.png',mimeType:'image/png',buffer:readFileSync('/downloads/adsurf-studio-real-media-frame.png')});await page.getByRole('button',{name:'画像を選択: coffee-reference.png'}).waitFor();assert.equal(submissions,0);
+ await page.getByLabel('画像をアップロード').setInputFiles({name:'coffee-reference.png',mimeType:'image/png',buffer:readFileSync('/downloads/adsurf-studio-real-media-frame.png')});await page.getByRole('button',{name:'画像を選択: coffee-reference.png'}).waitFor();assert.equal(submissions,0);
  await page.getByRole('button',{name:'新しいバージョンを保存'}).click();await page.getByRole('button',{name:'画像を生成',exact:true}).waitFor();assert.equal(prop.content.assetId,id);
  await page.screenshot({path:`/downloads/adsurf-studio-resources-${width}.png`,fullPage:true});assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
  await page.getByRole('button',{name:'画像を生成',exact:true}).click();await page.getByRole('dialog').waitFor();assert.equal(submissions,0);await page.screenshot({path:`/downloads/adsurf-studio-credit-check-${width}.png`,fullPage:false});await page.getByRole('button',{name:'戻る',exact:true}).click();assert.equal(submissions,0);
