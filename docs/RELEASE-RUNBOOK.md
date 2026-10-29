@@ -9,7 +9,7 @@ synthetic data, third-party spend keys empty). Ingress: single Caddy container
 Compose plugin binary: /opt/adsurf-repo/.tools/docker-compose (host-provenance verified).
 DC=/opt/adsurf-repo/.tools/docker-compose
 
-## 1. Develop (SSH as adsurfdev; code-server optional review)
+## 1. Develop (SSH as adsurfdev)
 - Edit in the code-server workspace (the git checkout above).
 - Commit + push from the VPS terminal:
   git -C /opt/adsurf-repo/adsurf-business add -A && git -C /opt/adsurf-repo/adsurf-business commit -m "..."
@@ -113,9 +113,14 @@ Settled (recorded for context, no user decision needed):
   copy is a pointer.
 
 ## 10. SSH development access (2026-10-28)
-- Two key-only SSH identities on the VPS (62.238.29.82): `adsurfdev` (daily edit/test/git; no docker, no sudo, no prod paths) and the root deploy key (deploys only, deliberate runbook steps). Browser terminal is no longer needed for coding; code-server remains available for optional same-dev-files review.
+- Two key-only SSH identities on the VPS (62.238.29.82): `adsurfdev` (daily edit/test/git; no docker, no sudo, no prod paths) and the root deploy key (deploys only, deliberate runbook steps). Browser terminal and code-server are retired (2026-10-28): container adsurf-code-server removed and the adsurf.store/vscode route deleted from the Caddyfile.
 - Private keys live in the vault (AdSurf VPS dev SSH (adsurfdev), AdSurf VPS root deploy SSH). The GitHub repo deploy key exists only on the VPS at /home/adsurfdev/.ssh/adsurf-repo-deploy; recovery = regenerate on the VPS and rotate in GitHub repo settings.
 - Shared checkout: /opt/adsurf-repo/adsurf-business is root:adsurfcode setgid (group read/write). Never create sensitive files inside this tree; gitignored is not protection. Secrets stay in root-only locations (/opt/adsurf-business, /opt/adsurf-repo/adsurf-dev).
 - Root never runs git on the shared checkout. All git operations run as adsurfdev with the repo deploy key: git -c core.sshCommand="ssh -i ~/.ssh/adsurf-repo-deploy -o IdentitiesOnly=yes".
 - Root-side deploys build from a fresh checkout of the reviewed pushed GitHub ref, not from the shared working tree; verify the ref is the reviewed push and review source + deploy scripts deliberately. This is deliberate review, not automatic safety.
 - Verified boundary (2026-10-28): adsurfdev can write in the checkout and use git; reads/writes to /opt/adsurf-business, /opt/adsurf-repo/adsurf-dev secrets, the docker socket and sudo are all denied; the account password is locked (key-only access).
+
+### code-server retirement + restore (2026-10-28)
+- Retired per user decision: container adsurf-code-server stopped and removed; /vscode route removed from /opt/adsurf-business/Caddyfile. Compose definition preserved at /opt/adsurf-business/deploy/code-server.compose.yml; prior Caddyfile at /opt/adsurf-workflow-backups/Caddyfile.prev-codeserver-teardown-20261028-235824.
+- Restore: docker compose -f /opt/adsurf-business/deploy/code-server.compose.yml up -d, re-add the /vscode redir+handle_path block from the backup Caddyfile, then restart the caddy container (see gotcha below).
+- Caddy bind-mount gotcha (hit live): the Caddyfile is bind-mounted into the caddy container. Editors that replace the file (sed -i, editors that write-temp-then-rename) change the host inode while the container keeps serving the OLD file; validate+reload then read the stale copy. Either edit in place (same inode, e.g. write via cat into the existing file) or `docker restart adsurf-business-caddy-1` after the edit. Verify with md5sum inside the container vs host after any Caddyfile change.
