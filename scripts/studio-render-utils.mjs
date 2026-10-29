@@ -1,3 +1,4 @@
+import {sandboxCommand} from './studio-render-sandbox.mjs';
 import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {open} from 'node:fs/promises';
@@ -7,10 +8,10 @@ export async function writeLimitedBody(body,file,maxBytes){
  catch(error){body.destroy?.();throw error}
  finally{await output.close()}
 }
-export function runBoundedRender(script,job,{timeoutMs=10*60*1000,env=process.env}={}){
+export function runBoundedRender(script,job,{timeoutMs=10*60*1000,env=process.env,sandbox}={}){
  return new Promise((resolve,reject)=>{
   // Separate process group lets the deadline stop Chromium/ffmpeg descendants too.
-  const child=spawn(process.execPath,['--max-old-space-size=768',script,job],{detached:true,stdio:['ignore','ignore','pipe'],env});let errorText='',timedOut=false;
+  const spec=sandbox?sandboxCommand({...sandbox,script,job}):{command:process.execPath,args:['--max-old-space-size=768',script,job]};const child=spawn(spec.command,spec.args,{detached:true,stdio:['ignore','ignore','pipe'],env});let errorText='',timedOut=false;
   child.stderr.on('data',chunk=>{errorText=(errorText+chunk.toString()).slice(-4000)});
   const stop=()=>{try{process.kill(-child.pid,'SIGKILL')}catch{}};
   const timer=setTimeout(()=>{timedOut=true;stop()},timeoutMs);
