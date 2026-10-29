@@ -24,10 +24,14 @@ import { getAvailableCreditBalance, reserveCredits, settleReservedCredits } from
 const app = Fastify({ logger: true, bodyLimit: 12 * 1024 * 1024 });
 const activeChatRequests = new Set<string>();
 const reconcilingChatRequests = new Set<string>();
+const isDevEnvironment = process.env.NODE_ENV === "development";
 const managedStripeKey = await getManagedSecret("stripe-live-secret-key").catch(() => null);
-const configuredStripeKey = managedStripeKey?.startsWith("sk_live_") || managedStripeKey?.startsWith("rk_live_")
-  ? managedStripeKey
-  : process.env.STRIPE_SECRET_KEY;
+// Hard guard: dev/staging must never initialize the live Stripe client, even if live keys are present.
+const configuredStripeKey = isDevEnvironment
+  ? undefined
+  : managedStripeKey?.startsWith("sk_live_") || managedStripeKey?.startsWith("rk_live_")
+    ? managedStripeKey
+    : process.env.STRIPE_SECRET_KEY;
 let stripe: Stripe | null = configuredStripeKey ? new Stripe(configuredStripeKey) : null;
 type StripeMode = "live" | "test";
 type StripeCatalogItem = { key: string; name: string; price: number; credits: number; priceId?: string };
@@ -41,6 +45,8 @@ async function stripeForMode(mode: StripeMode): Promise<Stripe | null> {
   return client;
 }
 async function stripeModeForUser(userId: string): Promise<StripeMode> {
+  // Hard guard: dev/staging always uses Stripe test mode, regardless of stored settings.
+  if (isDevEnvironment) return "test";
   const [settings] = await db.select({ stripeMode: billingSettings.stripeMode }).from(billingSettings).where(eq(billingSettings.userId, userId));
   return settings?.stripeMode === "test" ? "test" : "live";
 }
@@ -211,6 +217,7 @@ app.put("/api/admin/stripe-mode", async (req: any, reply) => {
   const user = await signedInAdmin(req, reply); if (!user) return;
   const mode: StripeMode = req.body?.mode === "test" ? "test" : req.body?.mode === "live" ? "live" : "" as any;
   if (!mode) return reply.code(400).send({ error: "Stripeの決済モードを選択してください。" });
+  if (isDevEnvironment && mode === "live") return reply.code(409).send({ error: "この環境ではStripeライブモードは無効です。テストモードのみ利用できます。" });
   if (mode === "test") {
     const [secretKey, publishableKey, webhookSecret] = await Promise.all([
       getManagedSecret("stripe-test-secret-key"), getManagedSecret("stripe-test-publishable-key"), getManagedSecret("stripe-test-webhook-secret"),
@@ -363,7 +370,7 @@ app.delete("/api/admin/integrations/:name", async (req: any, reply) => {
   const user = await signedInAdmin(req, reply); if (!user) return;
   const name = String(req.params.name);
   if (!isManagedSecretName(name)) return reply.code(404).send({ error: "このAPIキーは管理できません" });
-  if (name.startsWith("stripe-test-") && await stripeModeForUser(user.id) === "test") await db.update(billingSettings).set({ stripeMode: "live", updatedAt: new Date() }).where(eq(billingSettings.userId, user.id));
+  if (!isDevEnvironment && name.startsWith("stripe-test-") && await stripeModeForUser(user.id) === "test") await db.update(billingSettings).set({ stripeMode: "live", updatedAt: new Date() }).where(eq(billingSettings.userId, user.id));
   await deleteManagedSecret(name);
   req.log.info({ name }, "admin integration key deleted");
   return { integration: await getManagedSecretStatus(name) };
