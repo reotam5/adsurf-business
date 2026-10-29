@@ -28,6 +28,7 @@ export const editorActionSchema=z.discriminatedUnion('type',[
  z.object({type:z.literal('clip-transition'),id:z.string(),transition:z.enum(['cut','fade'])}),
  z.object({type:z.literal('text-update'),id:z.string(),text:z.string().max(1000).optional(),start:z.number().min(0).optional(),duration:z.number().positive().optional(),x:z.number().min(0).max(1).optional(),y:z.number().min(0).max(1).optional(),fontSize:z.number().min(8).max(160).optional(),color:z.string().regex(/^#[a-fA-F0-9]{6}$/).optional()}),
  z.object({type:z.literal('add-text'),id:z.string(),text:z.string().max(1000),start:z.number().min(0),duration:z.number().positive()}),
+ z.object({type:z.literal('clip-effects'),id:z.string(),brightness:z.number().min(0).max(2).optional(),contrast:z.number().min(0).max(2).optional(),saturation:z.number().min(0).max(2).optional(),blur:z.number().min(0).max(20).optional()}),
  z.object({type:z.literal('clip-speed'),id:z.string(),speed:z.number().min(.25).max(4)}),
  z.object({type:z.literal('clip-transform'),id:z.string(),scale:z.number().min(.1).max(5).optional(),rotation:z.number().min(-360).max(360).optional(),positionX:z.number().min(-1).max(1).optional(),positionY:z.number().min(-1).max(1).optional(),opacity:z.number().min(0).max(1).optional(),fit:z.enum(['cover','contain']).optional()}),
  z.object({type:z.literal('clip-audio-fade'),id:z.string(),fadeIn:z.number().min(0).max(30),fadeOut:z.number().min(0).max(30)}),
@@ -44,6 +45,7 @@ export function applyEditorAction(t:Timeline,raw:EditorAction,sourceDurations:Re
  if(a.type==='text-update'){const o=next.overlays.find(o=>o.id===a.id);if(!o)throw new Error('Text layer not found');const {type,id,...update}=a;Object.assign(o,update)}
  if(a.type==='add-text')next.overlays.push({id:a.id,text:a.text,start:a.start,duration:a.duration,x:.5,y:.8,fontSize:48,color:'#ffffff'});
  if(a.type==='clip-speed'){const s=next.segments.find(s=>s.id===a.id);if(!s)throw new Error('Clip not found');const old=s.duration;s.duration=old*(s.speed??1)/a.speed;s.speed=a.speed;const ratio=s.duration/old;const map=(time:number)=>time<=s.start?time:time>=s.start+old?time+s.duration-old:s.start+(time-s.start)*ratio;for(const o of next.overlays){const end=map(o.start+o.duration);o.start=map(o.start);o.duration=Math.max(1/t.fps,end-o.start)}for(const following of next.segments)if(following.id!==s.id&&following.start>=s.start+old-.001)following.start+=s.duration-old}
+ if(a.type==='clip-effects'){const s=next.segments.find(s=>s.id===a.id);if(!s)throw new Error('Clip not found');const {type,id,...update}=a;Object.assign(s,update)}
  if(a.type==='clip-transform'){const s=next.segments.find(s=>s.id===a.id);if(!s)throw new Error('Clip not found');const {type,id,...update}=a;Object.assign(s,update)}
  if(a.type==='clip-audio-fade'){const s=next.segments.find(s=>s.id===a.id);if(!s)throw new Error('Clip not found');s.audioFadeIn=a.fadeIn;s.audioFadeOut=a.fadeOut}
  if(a.type==='clip-update'){const clip=next.segments.find(s=>s.id===a.id);if(!clip)throw new Error('Clip not found');const {type,id,...update}=a;Object.assign(clip,update)}
