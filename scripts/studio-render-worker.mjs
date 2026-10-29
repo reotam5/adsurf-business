@@ -1,4 +1,5 @@
 import '../apps/api/dist/env.js';
+import {pathToFileURL} from 'node:url';
 import {writeLimitedBody,runBoundedRender} from './studio-render-utils.mjs';
 import {createReadStream} from 'node:fs';
 import {createServer} from 'node:http';
@@ -11,7 +12,7 @@ import {studioTasks,studioProjects,assets} from '../apps/api/dist/db/schema.js';
 import {GetObjectCommand,PutObjectCommand} from '@aws-sdk/client-s3';
 import {studioS3,getSceneObjectKey} from '../apps/api/dist/studio/media.js';
 import {getNode,current} from '../apps/api/dist/studio/domain.js';
-async function tick(){
+export async function renderTick(){
  if(process.env.STUDIO_RENDER_ENABLED!=='true')return;
  await db.update(studioTasks).set({state:'failed',error:'Render worker interrupted. Original edit is preserved; request a new export.',updatedAt:new Date()}).where(and(eq(studioTasks.kind,'export'),eq(studioTasks.state,'rendering'),lt(studioTasks.updatedAt,new Date(Date.now()-60*60*1000))));
  const task=await db.transaction(async tx=>{const [task]=await tx.select().from(studioTasks).where(and(eq(studioTasks.kind,'export'),eq(studioTasks.state,'queued'))).orderBy(studioTasks.createdAt).limit(1).for('update',{skipLocked:true});if(!task)return null;await tx.update(studioTasks).set({state:'rendering',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return task});
@@ -34,4 +35,5 @@ async function tick(){
  }catch(e){await db.update(studioTasks).set({state:'failed',error:String(e.message??e).slice(0,800),updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}
  finally{if(server)await new Promise(resolve=>server.close(resolve));await rm(temp,{recursive:true,force:true})}
 }
-while(true){try{await tick()}catch(e){console.error('Export worker error',e)}await new Promise(r=>setTimeout(r,2000))}
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){while(true){try{await renderTick()}catch(e){console.error('Export worker error',e)}await new Promise(r=>setTimeout(r,2000))}}
+
