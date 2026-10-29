@@ -1,0 +1,10 @@
+import {bundle} from '@remotion/bundler';
+import {renderMedia,selectComposition,renderStill} from '@remotion/renderer';
+import path from 'node:path';
+const serveUrl=await bundle({entryPoint:path.resolve('apps/web/src/remotion/index.tsx'),publicDir:null});
+const timeline={width:480,height:854,fps:30,segments:[{id:'s1',clipNodeId:'c1',clipVersion:1,start:0,trimStart:0,duration:2,volume:0,transition:'cut'},{id:'s2',clipNodeId:'c2',clipVersion:1,start:2,trimStart:0,duration:2,volume:0,transition:'fade'}],overlays:[{id:'t1',text:'一日のはじまりに。',start:0,duration:2,x:.5,y:.8,fontSize:32,color:'#ffffff'},{id:'t2',text:'香りを楽しむ、一杯。',start:2,duration:2,x:.5,y:.8,fontSize:32,color:'#ffffff'}],music:null};
+const inputProps={timeline,sources:{}};
+const composition=await selectComposition({serveUrl,id:'AdSurf',inputProps,browserExecutable:'/usr/bin/google-chrome'});
+await renderStill({serveUrl,composition,inputProps,frame:30,output:'/downloads/adsurf-studio-render-frame.png',browserExecutable:'/usr/bin/google-chrome'});
+await renderMedia({serveUrl,composition,inputProps,codec:'h264',outputLocation:'/downloads/adsurf-studio-fixture-export.mp4',browserExecutable:'/usr/bin/google-chrome',concurrency:1});
+console.log('RENDER COMPLETE',composition.durationInFrames,composition.width,composition.height);

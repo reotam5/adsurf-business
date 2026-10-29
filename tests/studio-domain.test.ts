@@ -28,3 +28,10 @@ test('first cut binds exact scene revisions with editable overlays',()=>{
 test('restored dependency is not silently rebound to a newer source',()=>{
  const d=emptyStudio();const a=saveNode(d,{kind:'story',content:content('A'),dependencyIds:[]});const b=saveNode(d,{kind:'storyboard',content:content('B'),dependencyIds:[a.id]});saveNode(d,{id:a.id,kind:'story',content:content('A2'),dependencyIds:[]});restoreNode(d,b.id,1);assert.equal(current(b).dependencies[a.id],1);assert.ok(staleReasons(d,b).length);
 });
+
+import {replaceCompositionScene} from '../apps/api/src/studio/domain.ts';
+test('scene replacement preserves overlay IDs and offers explicit short-clip timing choice',()=>{
+ const d=emptyStudio();const c=saveNode(d,{kind:'clip',content:{...content('Clip'),assetId:'video',duration:5,overlayText:'Message'},dependencyIds:[]});approveNode(d,c.id);const timeline=makeFirstCut(d,[c.id]);const edit=saveNode(d,{kind:'composition',content:{...content('Edit'),composition:timeline},dependencyIds:[c.id]});
+ saveNode(d,{id:c.id,kind:'clip',content:{...content('Clip new'),assetId:'video2',duration:3},dependencyIds:[]});approveNode(d,c.id);
+ assert.throws(()=>replaceCompositionScene(d,edit.id,c.id,2,'keep-timing'),/shorter/);replaceCompositionScene(d,edit.id,c.id,2,'ripple');const next=current(edit).content.composition!;assert.equal(next.segments[0].duration,3);assert.equal(next.overlays[0].id,timeline.overlays[0].id);assert.equal(next.overlays[0].duration,3);assert.equal(edit.revisions.length,2);
+});

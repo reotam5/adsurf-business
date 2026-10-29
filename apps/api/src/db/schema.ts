@@ -250,3 +250,18 @@ export const studioEvents = pgTable("studio_events", {
  action:text("action").notNull(),
  createdAt:timestamp("created_at").notNull().defaultNow(),
 },table=>({requestKey:uniqueIndex("studio_event_request_idx").on(table.projectId,table.requestId)}));
+export const studioTasks = pgTable("studio_tasks", {
+ id:uuid("id").primaryKey().defaultRandom(),
+ projectId:uuid("project_id").notNull().references(()=>projects.id,{onDelete:"cascade"}),
+ userId:text("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
+ requestId:uuid("request_id").notNull(),
+ baseRevision:integer("base_revision").notNull(),
+ kind:text("kind").notNull(),
+ state:text("state").notNull().default("queued"),
+ input:jsonb("input").notNull(),
+ output:jsonb("output"),
+ error:text("error"),
+ providerCredits:text("provider_credits"),
+ createdAt:timestamp("created_at").notNull().defaultNow(),
+ updatedAt:timestamp("updated_at").notNull().defaultNow(),
+},t=>({requestKey:uniqueIndex("studio_task_request_idx").on(t.projectId,t.requestId)}));

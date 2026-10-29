@@ -15,3 +15,10 @@ test('role reversal or changed source is rejected before image spend',async()=>{
  await assert.rejects(executeAuthoredImage(artifact,[{...refs[0],version:2},refs[1]],{model:'fixture',async generate(){calls++;return {taskId:'x'}}},resolve,'request'),/References changed/);assert.equal(calls,0);
  await assert.rejects(executeAuthoredImage(artifact,refs,{model:'fixture',async generate(){calls++;return {taskId:'x'}}},async r=>({url:'https://fixture.test',sha256:'c'.repeat(64)}),'request'),/Source image changed/);assert.equal(calls,0);
 });
+
+import {KieStudioAssistant} from '../apps/api/src/studio/assistant.ts';
+test('assistant makes structured proposals without mutating or approving project',async()=>{
+ const document={schemaVersion:1 as const,nodes:[],messages:[]};let payload:any;
+ const assistant=new KieStudioAssistant('fixture-secret','fixture-model',async(_url,options)=>{payload=JSON.parse(options?.body as string);return new Response(JSON.stringify({output:[{content:[{type:'output_text',text:JSON.stringify({message:'提案です',proposals:[{kind:'story',content:{title:'Story',description:'Story text',prompt:''},dependencyIds:[],reason:'Reason'}]})}]}],credits_consumed:1}),{status:200})});
+ const result=await assistant.respond({message:'Make an ad',document,product:{name:'Coffee',description:'Coffee',url:null},images:[]});assert.equal(result.result.proposals.length,1);assert.equal(document.nodes.length,0);assert.equal(payload.stream,false);assert.equal(result.providerCredits,1);
+});

@@ -24,6 +24,7 @@ COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY package.json ./package.json
 COPY apps/api/package.json ./apps/api/package.json
 COPY --from=build /app/apps/api/dist ./apps/api/dist
+COPY apps/api/src/studio/templates ./apps/api/dist/studio/templates
 ENV NODE_ENV=production
 ENV CHROMIUM_PATH=/usr/bin/chromium
 WORKDIR /app/apps/api

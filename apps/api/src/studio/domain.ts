@@ -12,7 +12,7 @@ export const contentSchema = z.object({title:z.string().min(1).max(240),descript
 export type NodeContent = z.infer<typeof contentSchema>;
 export type Revision = {version:number;content:NodeContent;dependencies:Record<string,number>;createdAt:string;origin:"manual"|"assistant"|"generation"|"restore"};
 export type StudioNode = {id:string;kind:NodeKind;label:string;currentVersion:number;approvedVersion:number|null;revisions:Revision[]};
-export type StudioDocument = {schemaVersion:1;nodes:StudioNode[];messages:{id:string;role:"user"|"assistant";text:string;createdAt:string}[]};
+export type StudioDocument = {schemaVersion:1;nodes:StudioNode[];messages:{id:string;role:"user"|"assistant";text:string;createdAt:string;proposals?:unknown[];baseRevision?:number}[]};
 export class StudioError extends Error {constructor(public status:number,message:string){super(message)}}
 export const emptyStudio = ():StudioDocument => ({schemaVersion:1,nodes:[],messages:[]});
 export const current = (node:StudioNode) => node.revisions.find(r=>r.version===node.currentVersion)!;
@@ -48,6 +48,19 @@ export function saveNode(doc:StudioDocument,input:{id?:string;kind:NodeKind;cont
  const dependencies=Object.fromEntries(input.dependencyIds.map(id=>{const n=getNode(doc,id);return [id,n.currentVersion]}));
  validateDependencies(doc,id,dependencies);
  const content=contentSchema.parse(input.content);
+ if(content.composition){
+  const timeline=content.composition;
+  const end=Math.max(...timeline.segments.map(s=>s.start+s.duration),0);
+  if(end>600)throw new StudioError(400,"Composition must be no longer than ten minutes");
+  const ordered=timeline.segments.slice().sort((a,b)=>a.start-b.start);
+  for(let i=0;i<ordered.length;i++){
+   const seg=ordered[i],clip=getNode(doc,seg.clipNodeId),revision=clip.revisions.find(r=>r.version===seg.clipVersion);
+   if(!revision||clip.kind!=="clip")throw new StudioError(400,"Timeline refers to a missing scene version");
+   if(revision.content.duration&&seg.trimStart+seg.duration>revision.content.duration+.02)throw new StudioError(400,"Trim extends beyond the source scene");
+   if(i&&seg.start<ordered[i-1].start+ordered[i-1].duration-.02)throw new StudioError(400,"Scene clips cannot overlap. Adjust the start time or duration.");
+  }
+  if(timeline.overlays.some(o=>o.start+o.duration>end+.02))throw new StudioError(400,"Text extends beyond the end of the ad");
+ }
  const revision:Revision={version:(node?.currentVersion??0)+1,content,dependencies,createdAt:new Date().toISOString(),origin:input.origin??"manual"};
  if(node&&node.revisions.length>=250)throw new StudioError(400,"Revision limit reached for this item");
  if(!node){node={id,kind:input.kind,label:content.title,currentVersion:1,approvedVersion:null,revisions:[]};doc.nodes.push(node)}
@@ -84,3 +97,23 @@ export function makeFirstCut(doc:StudioDocument,clipIds:string[],size={width:108
  return compositionSchema.parse({...size,fps:30,segments,overlays,music:null});
 }
 export function studioView(doc:StudioDocument){return {...doc,nodes:doc.nodes.map(n=>({...n,content:current(n).content,dependencies:current(n).dependencies,staleReasons:staleReasons(doc,n),affectedNodeIds:impactedNodes(doc,n.id),status:staleReasons(doc,n).length?"needs-review":n.approvedVersion===n.currentVersion?"approved":"draft"}))}}
+
+export function replaceCompositionScene(doc:StudioDocument,compositionId:string,clipId:string,version:number,mode:"keep-timing"|"ripple"){
+ const compositionNode=getNode(doc,compositionId),clip=getNode(doc,clipId);
+ if(compositionNode.kind!=="composition"||clip.kind!=="clip")throw new StudioError(400,"Choose an edit and a scene video");
+ if(clip.currentVersion!==version||clip.approvedVersion!==version||staleReasons(doc,clip).length)throw new StudioError(409,"Approve the replacement scene first");
+ const timeline=structuredClone(current(compositionNode).content.composition);if(!timeline)throw new StudioError(400,"Edit has no timeline");
+ const source=current(clip).content;const segments=timeline.segments.filter(s=>s.clipNodeId===clipId);if(segments.length!==1)throw new StudioError(400,"Choose a scene used exactly once in this edit");
+ const segment=segments[0];const available=(source.duration??segment.duration)-segment.trimStart;
+ if(mode==="keep-timing"&&available<segment.duration-.02)throw new StudioError(409,"Replacement is shorter. Choose ripple timing or generate a longer scene.");
+ const oldEnd=segment.start+segment.duration;
+ if(mode==="ripple"){
+  const delta=available-segment.duration;
+  if(available<=0)throw new StudioError(400,"Existing trim exceeds the new scene");
+  segment.duration=available;
+  for(const next of timeline.segments)if(next.id!==segment.id&&next.start>=oldEnd)next.start+=delta;
+  for(const overlay of timeline.overlays){if(overlay.start>=oldEnd)overlay.start+=delta;else if(overlay.start>=segment.start&&overlay.start+overlay.duration>segment.start+available)overlay.duration=Math.max(.1,segment.start+available-overlay.start)}
+ }
+ segment.clipVersion=version;
+ return saveNode(doc,{id:compositionNode.id,kind:"composition",content:{...current(compositionNode).content,composition:timeline},dependencyIds:Object.keys(current(compositionNode).dependencies)});
+}
