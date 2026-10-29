@@ -178,7 +178,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
   const [p]=await db.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id)));
   if(!p)return reply.code(404).send({error:"Project not found"});
   const [state]=await db.select().from(studioProjects).where(eq(studioProjects.projectId,p.id));
-  return {revision:state?.revision??0,...studioView((state?.document as StudioDocument)??emptyStudio())};
+  return {capabilities:{assistant:process.env.STUDIO_AI_ENABLED==="true",image:process.env.STUDIO_AI_ENABLED==="true"&&process.env.STUDIO_IMAGE_ENABLED==="true",video:process.env.STUDIO_AI_ENABLED==="true"&&process.env.STUDIO_VIDEO_ENABLED==="true",export:process.env.STUDIO_RENDER_ENABLED==="true"},revision:state?.revision??0,...studioView((state?.document as StudioDocument)??emptyStudio())};
  });
  app.post("/api/projects/:id/studio/commands",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;

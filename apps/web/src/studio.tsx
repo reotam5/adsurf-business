@@ -6,7 +6,7 @@ const StudioEditor=lazy(()=>import("./studio-editor").then(m=>({default:m.Studio
 type Kind="story"|"character-face"|"character-outfit"|"character-sheet"|"prop"|"location"|"storyboard"|"clip"|"composition";
 type Content={title:string;description:string;prompt:string;assetId?:string;generationId?:string;duration?:number;overlayText?:string;composition?:any};
 type StudioNode={id:string;kind:Kind;label:string;currentVersion:number;approvedVersion:number|null;content:Content;dependencies:Record<string,number>;revisions:{version:number;content:Content;createdAt:string}[];status:string;staleReasons:string[];affectedNodeIds:string[]};
-type StudioState={revision:number;appliedProposals?:string[];nodes:StudioNode[];messages:{id:string;role:string;text:string;proposals?:any[];editorSessionActions?:any[];baseRevision?:number}[]};
+type StudioState={capabilities?:{assistant:boolean;image:boolean;video:boolean;export:boolean};revision:number;appliedProposals?:string[];nodes:StudioNode[];messages:{id:string;role:string;text:string;proposals?:any[];editorSessionActions?:any[];baseRevision?:number}[]};
 const labels:Record<Kind,string>={story:"ストーリー",'character-face':"顔",'character-outfit':"衣装",'character-sheet':"キャラクターシート",prop:"小道具",location:"ロケーション",storyboard:"ストーリーボード",clip:"シーン動画",composition:"編集"};
 const stages=[{id:"story",label:"ストーリー",description:"広告の伝え方を決めましょう。選んだ後も、いつでも変更できます。",kinds:["story"]},{id:"resources",label:"素材",description:"登場人物・衣装・小道具・場所。ストーリーに必要なものだけを用意します。",kinds:["character-face","character-outfit","character-sheet","prop","location"]},{id:"storyboard",label:"絵コンテ",description:"承認済みの素材を使って、シーンごとの構図と動きを確認します。",kinds:["storyboard"]},{id:"clips",label:"シーン動画",description:"シーンごとに生成・確認。ひとつの変更で、他の動画を作り直す必要はありません。",kinds:["clip"]},{id:"edit",label:"編集",description:"完成形から調整。テキスト・タイミング・音楽を個別に編集できます。",kinds:["composition"]}];
 async function request(path:string,options:RequestInit={}){const r=await fetch(path,{credentials:"include",...options,headers:{...(options.body?{"Content-Type":"application/json"}:{}),...options.headers}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error??"読み込めませんでした。もう一度お試しください。");return d}
@@ -27,6 +27,7 @@ export function Studio({project}:{project:any}){
  };
  const finishQuote=(accept:boolean)=>{quoteResolver.current?.(accept?quote.quoteToken:null);quoteResolver.current=null;setQuote(null)};
  const sendChat=async()=>{
+  if(state?.capabilities?.assistant===false){setError("このステージング環境ではAI接続を停止中です。手動での追加・保存・編集を試せます。入力内容は残しています。");return}
   if(stage==="edit"&&timelineDirty){setError("編集中の変更を保存してから相談してください。アシスタントは保存済みのタイムラインを参照します。");return}
   const message=chat.trim(),assetIds=[...chatAssets];if(!message||chatLock.current||!state)return;
   chatLock.current=true;setChatBusy(true);setError("");
@@ -65,6 +66,7 @@ export function Studio({project}:{project:any}){
   {quote&&<div className="studio-modal-shade"><section className="studio-cost-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-cost-title"><span className="studio-kicker">CREDIT CHECK</span><h3 id="studio-cost-title">開始前に料金を確認</h3><p>{quote.kind==="assistant"?"制作アシスタントへの相談":quote.kind==="video"?"選択したシーンの動画生成":"選択した素材の画像生成"}</p><strong>最大 {quote.appCredits.toLocaleString()} クレジット</strong><p>この操作だけの料金です。次の生成は別に確認します。上限を超えて請求しません。確定後、未使用分は戻ります。</p><div><button className="secondary-button" onClick={()=>finishQuote(false)}>戻る</button><button className="primary-button" onClick={()=>finishQuote(true)}>この料金で開始</button></div></section></div>}
 
   <div className="studio-top"><div><span className="studio-kicker">AD STUDIO</span><h2>アイデアを、一本の広告に。</h2></div><button className="secondary-button studio-chat-toggle" onClick={()=>setChatOpen(!chatOpen)}><MessageSquareText size={16}/> アシスタント</button></div>
+  {state?.capabilities?.assistant===false&&<div className="studio-review-notice" role="status"><b>ステージングの先行レビュー</b><span>手動での追加・保存・編集を試せます。AI相談・画像・動画生成と書き出しは、現在準備中です。</span></div>}
   <nav className="studio-stages" aria-label="制作のステップ">{stages.map((s,i)=>{const all=state?.nodes.filter(n=>s.kinds.includes(n.kind))??[];const done=all.length>0&&all.every(n=>n.status==="approved");return <button key={s.id} className={stage===s.id?"active":""} onClick={()=>{setStage(s.id);setSelected(s.id==="edit"?state?.nodes.find(n=>n.kind==="composition")?.id??null:null);setCreating(null)}}><span>{done?<Check size={13}/>:i+1}</span>{s.label}{i<4&&<ChevronRight size={12}/>}</button>})}</nav>
   {error&&<div className="studio-error" role="alert">{error}<button onClick={()=>void load()}>最新の状態を読み込む</button><span>編集中の内容は、この画面に残っています。</span></div>}
   <div className={`studio-workspace ${chatOpen?"with-chat":""}`}>
