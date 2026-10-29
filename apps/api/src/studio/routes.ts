@@ -67,6 +67,8 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,p.id));if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Save the latest edit first");
    const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId),timeline=current(node).content.composition;if(node.kind!=="composition"||!timeline?.segments.length)throw new StudioError(400,"Choose a populated edit");
    if(node.approvedVersion!==node.currentVersion||staleReasons(doc,node).length)throw new StudioError(409,"Review and approve this edit version before export");
+   if(timeline.width>1920||timeline.height>1920||timeline.fps>30||Math.max(...timeline.segments.map(s=>s.start+s.duration))>180)throw new StudioError(400,"現在の書き出しは1920px・30fps・180秒までです。編集内容は保存されています。");
+   const running=await tx.select({state:studioTasks.state}).from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.kind,"export")));if(running.some(t=>["queued","rendering"].includes(t.state)))throw new StudioError(409,"Export in progress");
    const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"export",input:{compositionNodeId:node.id,compositionVersion:node.currentVersion,timeline,document:doc}}).returning();return {taskId:task.id};
   });return reply.code(202).send(result)}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
  });

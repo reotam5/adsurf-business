@@ -98,3 +98,8 @@ Session actions seek/select/play/pause/zoom/snap/undo/redo now have a typed assi
 Real-media render with 1.5x segment speed, scale transform, Japanese overlays and a generated 440Hz sine test track exports H264/AAC 480x854, 4.011sec, 48kHz. Audio present and measured -36.1dB mean, -33.0dB peak at 25% fixture gain. This is a technical audio/speed path check, not listen-tested commercial music or full preview/export parity.
 
 Provider licensing/caps research delegated separately by main. DeepSeek cannot supply a documented effective max_output_tokens cap. BytePlus is not a cleared SaaS fallback; written reseller/reintegration permission may be required. Do not infer Kie rights from silence or upstream direct-account terms. All provider switches and studio render deployment remain off.
+
+
+### 15:05 bounded renderer hardening (not deployment)
+
+Export API and worker enforce current render limits 1920px per dimension, 30fps, 180sec. One active export per project, reused scene versions downloaded once, aggregate media <=750MB and output <=250MB. Interrupted render recovery marks failed without touching the source edit. These controls do not replace network sandbox, process CPU/RAM/tmp limits, media decode isolation or end-to-end worker testing; render switch remains off. Session multi-action undo/batching and preserving editor undo across accepted chat revisions remain acceptance gaps. Provider corrected report received; no routes activated. Next 15:30 visual input expected by main.
