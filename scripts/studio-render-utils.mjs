@@ -1,4 +1,5 @@
-import {spawn} from 'node:child_process';
+import {spawn,execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {open} from 'node:fs/promises';
 export async function writeLimitedBody(body,file,maxBytes){
  const output=await open(file,'wx');let size=0;
@@ -17,3 +18,5 @@ export function runBoundedRender(script,job,{timeoutMs=10*60*1000,env=process.en
   child.on('exit',(code,signal)=>{clearTimeout(timer);stop();if(timedOut)reject(new Error('Render deadline exceeded'));else if(code!==0)reject(new Error(`Render process failed (${signal??code}): ${errorText}`));else resolve()});
  });
 }
+
+export async function probeAudioDuration(file){const {stdout}=await promisify(execFile)('ffprobe',['-v','error','-show_entries','format=duration:stream=codec_type','-of','json',file],{timeout:30000,maxBuffer:1024*1024,env:Object.fromEntries(['PATH','HOME','LANG'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))});const info=JSON.parse(stdout),duration=Number(info.format?.duration);if(!info.streams?.some(s=>s.codec_type==='audio')||!Number.isFinite(duration)||duration<=0||duration>3600)throw new Error('Unsupported audio source');return duration}
