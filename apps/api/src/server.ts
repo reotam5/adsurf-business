@@ -202,16 +202,6 @@ app.post("/api/billing/webhook",{config:{rawBody:true}},async(req:any,reply)=>{
   } catch(e:any) { app.log.error({err:e},"stripe webhook failed");return reply.code(400).send({error:"Webhook署名を確認できません"}); }
 });
 
-app.post("/api/kie/video-callback",async(req:any,reply)=>{
-  const body=req.body as any; const taskId=body?.data?.taskId??body?.taskId; if(!taskId)return reply.code(400).send({ok:false});
-  const [g]=await db.select().from(generations).where(eq(generations.providerTaskId,String(taskId))); if(!g)return {ok:true};
-  if(body?.data?.state==="fail"||body?.data?.failCode){await db.update(generations).set({state:"failed",errorMessage:japaneseVideoFailure(String(body.data.failMsg??"")),updatedAt:new Date()}).where(eq(generations.id,g.id));await db.update(shots).set({state:"failed",updatedAt:new Date()}).where(eq(shots.id,g.shotId));await db.insert(creditLedger).values({userId:g.userId,projectId:g.projectId,generationId:g.id,amount:g.creditsReserved,kind:"generation_refund",description:"失敗した動画生成のクレジット返還",idempotencyKey:`refund:${g.id}`}).onConflictDoNothing();return{ok:true};}
-  const result=body?.data?.resultJson?JSON.parse(body.data.resultJson):body?.data;
-  const outputUrl=result?.resultUrls?.[0]??result?.videoUrl??result?.url;
-  if(outputUrl&&s3&&bucket){try{const res=await fetch(outputUrl);if(!res.ok)throw new Error("出力動画を取得できません");const bytes=Buffer.from(await res.arrayBuffer());const key=`generated/${g.userId}/${g.projectId}/${g.id}.mp4`;await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:bytes,ContentType:"video/mp4"}));const providerCredits=Number(body?.data?.creditsConsumed??0);const providerUsd=providerCredits*costRate.kieCreditUsd;await db.update(generations).set({state:"complete",outputKey:key,providerCostUsd:String(providerUsd),priceCardVersion:costRate.version,updatedAt:new Date()}).where(eq(generations.id,g.id));await db.insert(creditLedger).values({userId:g.userId,projectId:g.projectId,generationId:g.id,amount:g.creditsReserved-billKieCredits(providerCredits),kind:"generation_settlement",description:`動画生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:`settle:${g.id}`}).onConflictDoNothing();await db.update(shots).set({state:"complete",activeGenerationId:g.id,updatedAt:new Date()}).where(eq(shots.id,g.shotId));}catch(e:any){app.log.error(e);await db.update(generations).set({state:"failed",errorMessage:"生成動画を保存できませんでした",updatedAt:new Date()}).where(eq(generations.id,g.id));await db.insert(creditLedger).values({userId:g.userId,projectId:g.projectId,generationId:g.id,amount:g.creditsReserved,kind:"generation_refund",description:"保存できなかった動画生成のクレジット返還",idempotencyKey:`refund:${g.id}`}).onConflictDoNothing();}}
-  else if(body?.code&&body.code!==200){await db.update(generations).set({state:"failed",errorMessage:"動画生成に失敗しました",updatedAt:new Date()}).where(eq(generations.id,g.id));}
-  return {ok:true};
-});
 
 const port=Number(process.env.PORT??process.env.API_PORT??3100);
 await app.listen({port,host:"0.0.0.0"});
