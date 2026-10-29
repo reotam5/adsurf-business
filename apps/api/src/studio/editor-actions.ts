@@ -13,6 +13,7 @@ export function deleteSelection(t:Timeline,type:'clip'|'text',id:string){const n
 export function duplicateClip(t:Timeline,id:string,newId:string){const next=cloneTimeline(t),s=next.segments.find(s=>s.id===id);if(!s||timelineEnd(t)+s.duration>600)return t;if(next.segments.some(s=>s.id===newId)||next.overlays.some(s=>s.id===newId))throw new Error('Layer ID already exists');const copy:TimelineSegment={...s,id:newId,start:timelineEnd(t),transition:'cut'};next.segments.push(copy);return next}
 
 export const editorActionSchema=z.discriminatedUnion('type',[
+ z.object({type:z.literal('insert-clip'),id:z.string(),clipNodeId:z.string(),clipVersion:z.number().int().positive(),duration:z.number().positive().max(600),targetStart:z.number().min(0)}),
  z.object({type:z.literal('split'),id:z.string(),time:z.number().min(0),newId:z.string()}),
  z.object({type:z.literal('reorder'),id:z.string(),targetStart:z.number().min(0)}),
  z.object({type:z.literal('trim'),id:z.string(),edge:z.enum(['left','right']),delta:z.number()}),
@@ -33,7 +34,7 @@ export const editorActionSchema=z.discriminatedUnion('type',[
 export type EditorAction=z.infer<typeof editorActionSchema>;
 export function applyEditorAction(t:Timeline,raw:EditorAction,sourceDurations:Record<string,number>={}):Timeline{
  const a=editorActionSchema.parse(raw);if(a.type==='split')return splitClip(t,a.id,a.time,a.newId);if(a.type==='reorder')return reorderClip(t,a.id,a.targetStart);if(a.type==='trim')return trimClip(t,a.id,a.edge,a.delta,sourceDurations[a.id]);if(a.type==='delete')return deleteSelection(t,a.target,a.id);if(a.type==='duplicate')return duplicateClip(t,a.id,a.newId);
- const next=cloneTimeline(t);if((a.type==='add-text'&&[...next.segments,...next.overlays].some(o=>o.id===a.id))||(a.type==='text-duplicate'&&[...next.segments,...next.overlays].some(o=>o.id===a.newId)))throw new Error('Layer ID already exists');if(a.type==='clip-volume'){const s=next.segments.find(s=>s.id===a.id);if(!s)throw new Error('Clip not found');s.volume=a.volume}
+ const next=cloneTimeline(t);if(a.type==='insert-clip'){if([...t.segments,...t.overlays].some(s=>s.id===a.id))throw new Error('Layer ID already exists');const ordered=next.segments.sort((a,b)=>a.start-b.start),index=ordered.findIndex(s=>a.targetStart<s.start+s.duration/2);ordered.splice(index<0?ordered.length:index,0,{id:a.id,clipNodeId:a.clipNodeId,clipVersion:a.clipVersion,duration:a.duration,start:0,trimStart:0,volume:1,transition:'cut'});let cursor=0;for(const s of ordered){s.start=cursor;cursor+=s.duration}if(cursor>600)throw new Error('Timeline exceeds duration limit');return next}if((a.type==='add-text'&&[...next.segments,...next.overlays].some(o=>o.id===a.id))||(a.type==='text-duplicate'&&[...next.segments,...next.overlays].some(o=>o.id===a.newId)))throw new Error('Layer ID already exists');if(a.type==='clip-volume'){const s=next.segments.find(s=>s.id===a.id);if(!s)throw new Error('Clip not found');s.volume=a.volume}
  if(a.type==='clip-transition'){const s=next.segments.find(s=>s.id===a.id);if(!s)throw new Error('Clip not found');s.transition=a.transition}
  if(a.type==='text-update'){const o=next.overlays.find(o=>o.id===a.id);if(!o)throw new Error('Text layer not found');const {type,id,...update}=a;Object.assign(o,update)}
  if(a.type==='add-text')next.overlays.push({id:a.id,text:a.text,start:a.start,duration:a.duration,x:.5,y:.8,fontSize:48,color:'#ffffff'});
@@ -50,6 +51,7 @@ export function applyEditorAction(t:Timeline,raw:EditorAction,sourceDurations:Re
 // Session controls are separate from content revisions, but exposed to the same
 // reviewed assistant workflow. They never submit renders or spend by themselves.
 export const editorSessionActionSchema=z.discriminatedUnion('type',[
+ z.object({type:z.literal('workspace'),mode:z.enum(['edit','materials'])}),z.object({type:z.literal('library-search'),query:z.string().max(200)}),
  z.object({type:z.literal('seek'),time:z.number().min(0).max(600)}),
  z.object({type:z.literal('play')}),z.object({type:z.literal('pause')}),
  z.object({type:z.literal('select'),target:z.enum(['clip','text','music']),id:z.string().optional()}),
