@@ -118,7 +118,7 @@ function paymentMethodId(value:any):string|null{return typeof value==="string"?v
 async function billingContext(userId:string, settingsOverride?:any){
   let settings=settingsOverride;
   if(!settings){[settings]=await db.select().from(billingSettings).where(eq(billingSettings.userId,userId));}
-  const mode:StripeMode=settings?.stripeMode==="test"?"test":"live";
+  const mode:StripeMode=isDevEnvironment?"test":settings?.stripeMode==="test"?"test":"live";
   const client=await stripeForMode(mode);
   if(!client)return null;
   const catalog=await catalogsForMode(mode,client);
