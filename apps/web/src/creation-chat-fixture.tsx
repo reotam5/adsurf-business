@@ -1,0 +1,2 @@
+import {createRoot} from 'react-dom/client';import {ProjectChat} from './project-chat';import './style.css';
+createRoot(document.getElementById('root')!).render(<ProjectChat project={{project:{id:'00000000-0000-4000-8000-000000000001',name:'Coffee',productDescription:'Fresh coffee'},notebook:{chatMessages:[],projectContext:{}},assets:[],videoGallery:[]}} hasActivePlan={true} onGenerate={async()=>{}} onCredits={()=>{}}/>);

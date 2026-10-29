@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/index.js";
-import { projects, assets, generations, studioProjects, studioEvents, studioTasks } from "../db/schema.js";
+import { projects, assets, generations, notebooks, studioProjects, studioEvents, studioTasks } from "../db/schema.js";
 import { resolveProjectImage,storeStudioImage } from "./media.js";
 import { templateFor } from "./templates.js";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
@@ -156,7 +156,10 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const imageBindings: {assetId:string;sha256:string}[]=[];
    for(const assetId of parsed.data.assetIds){const resolved=await resolveProjectImage(u.id,p.id,assetId);imageBindings.push({assetId,sha256:resolved.sha256})}
    const billing=await billTask(tx,{projectId:p.id,userId:u.id,requestId:parsed.data.requestId,kind:"assistant",revision:state?.revision??0,messageHash:studioMessageHash(parsed.data.message,parsed.data.assetIds),quoteToken:parsed.data.quoteToken});
-   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:parsed.data.requestId,baseRevision:state?.revision??0,kind:"assistant",input:{billing,imageBindings,message:parsed.data.message,document:state?.document??emptyStudio(),product:{name:p.name,description:p.productDescription,url:p.businessUrl}}}).returning();
+   const [notebook]=await tx.select().from(notebooks).where(eq(notebooks.projectId,p.id));
+   const document=structuredClone((state?.document as StudioDocument)??emptyStudio());
+   if(!document.messages.length&&Array.isArray(notebook?.chatMessages)){document.messages=(notebook.chatMessages as any[]).filter(m=>['user','assistant'].includes(m.role)).slice(-100).map((m:any,i:number)=>({...m,id:`legacy:${m.requestId??i}:${m.role}`,role:m.role,text:String(m.text??''),createdAt:m.createdAt??new Date().toISOString()}))}
+   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:parsed.data.requestId,baseRevision:state?.revision??0,kind:"assistant",input:{billing,imageBindings,message:parsed.data.message,document,product:{name:p.name,description:p.productDescription,url:p.businessUrl}}}).returning();
    return {taskId:task.id};
   });
   }catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
@@ -178,7 +181,9 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
   const [p]=await db.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id)));
   if(!p)return reply.code(404).send({error:"Project not found"});
   const [state]=await db.select().from(studioProjects).where(eq(studioProjects.projectId,p.id));
-  return {capabilities:{assistant:process.env.STUDIO_AI_ENABLED==="true",image:process.env.STUDIO_AI_ENABLED==="true"&&process.env.STUDIO_IMAGE_ENABLED==="true",video:process.env.STUDIO_AI_ENABLED==="true"&&process.env.STUDIO_VIDEO_ENABLED==="true",export:process.env.STUDIO_RENDER_ENABLED==="true"},revision:state?.revision??0,...studioView((state?.document as StudioDocument)??emptyStudio())};
+  const document=structuredClone((state?.document as StudioDocument)??emptyStudio());
+  if(process.env.STUDIO_CHAT_WORKFLOW==="true"&&!document.messages.length){const [notebook]=await db.select().from(notebooks).where(eq(notebooks.projectId,p.id));if(Array.isArray(notebook?.chatMessages))document.messages=(notebook.chatMessages as any[]).map((m:any,i:number)=>({...m,id:`legacy:${m.requestId??i}:${m.role}`}))}
+  return {chatWorkflow:process.env.STUDIO_CHAT_WORKFLOW==="true",capabilities:{assistant:process.env.STUDIO_AI_ENABLED==="true",image:process.env.STUDIO_AI_ENABLED==="true"&&process.env.STUDIO_IMAGE_ENABLED==="true",video:process.env.STUDIO_AI_ENABLED==="true"&&process.env.STUDIO_VIDEO_ENABLED==="true",export:process.env.STUDIO_RENDER_ENABLED==="true"},revision:state?.revision??0,...studioView(document)};
  });
  app.post("/api/projects/:id/studio/commands",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;

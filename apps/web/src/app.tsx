@@ -157,7 +157,7 @@ function ProjectDetail({project,tab,setTab,reload,onBack,onCredits,hasActivePlan
  const p=project.project;const [editing,setEditing]=useState(false);
  useEffect(()=>{const timer=window.setInterval(()=>void reload(),8000);return()=>window.clearInterval(timer)},[p.id]);
  const generate=async(resolution:string)=>{await api(`/projects/${p.id}/generate-video`,{method:"POST",body:JSON.stringify({resolution})});await reload()};
- const tabs=[{id:"studio",label:"スタジオ"},{id:"chat",label:t("app.tabs.chat")},{id:"overview",label:t("app.tabs.overview")}];
+ const tabs=[{id:"chat",label:t("app.tabs.chat")},{id:"studio",label:"スタジオ"},{id:"overview",label:t("app.tabs.overview")}];
  return <div className="page-content detail-page chat-view">
   <div className="project-back-row"><button className="back-link" onClick={onBack}><ArrowLeft size={15}/> {t("app.cc9f5733")}</button></div>
   <div className="project-title-row"><div className="detail-head chat-active"><div><div className="page-eyebrow">{t("app.96963148")}</div><h1 title={p.name}>{p.name}</h1><p>{p.style||t("app.ac6c17d0")} ・ {p.format||t("app.ac6c17d0")} ・ {p.targetDuration||0}{t("app.eb6aaba1")}</p></div></div></div>

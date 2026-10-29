@@ -1,3 +1,4 @@
+import {recordGenerationResult} from "./journey.js";
 import {settleStudioTask} from "./billing.js";
 import {and,eq} from 'drizzle-orm';
 import {db} from '../db/index.js';
@@ -39,6 +40,7 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
   if(node.currentVersion!==input.nodeVersion||refs.some(r=>{const n=getNode(doc,r.nodeId);return n.currentVersion!==r.version||n.approvedVersion!==r.version&&r.nodeId!==node.id})){await tx.update(studioTasks).set({state:'review-required',output:{...checkpoint,note:'Source item changed while generating. Result is preserved in project assets.'},providerCredits:String(status.credits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
   for(const [depId,depVersion] of Object.entries(input.dependencies??{}))if(getNode(doc,depId).currentVersion!==depVersion){await tx.update(studioTasks).set({state:'review-required',output:{...checkpoint,note:'Reference version changed. Generated image is preserved, not silently applied.'},providerCredits:String(status.credits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
   saveNode(doc,{id:node.id,kind:node.kind,content:{...current(node).content,assetId:checkpoint.assetId,prompt:checkpoint.artifact!.prompt},dependencyIds:Object.keys(current(node).dependencies),origin:'generation'});
+  recordGenerationResult(doc,{taskId:task.id,nodeId:node.id,kind:'image'});
   await tx.update(studioProjects).set({revision:state.revision+1,document:doc,updatedAt:new Date()}).where(eq(studioProjects.projectId,task.projectId));
   await tx.update(studioTasks).set({state:'complete',output:checkpoint,providerCredits:String(status.credits),updatedAt:new Date()}).where(and(eq(studioTasks.id,task.id),eq(studioTasks.projectId,task.projectId)));
  });

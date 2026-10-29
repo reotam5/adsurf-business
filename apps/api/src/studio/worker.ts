@@ -39,6 +39,7 @@ async function tick(){
    // Serializes with all manual edits without locking while the provider runs.
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,task.projectId)).for("update");
    const doc=structuredClone(state?.document??emptyStudio()) as StudioDocument;
+   if(!doc.messages.length&&input.document?.messages?.length)doc.messages=structuredClone(input.document.messages);
    const now=new Date().toISOString();
    doc.messages.push({id:task.requestId,role:"user",text:String(input.message),createdAt:now},{id:task.id,role:"assistant",text:result.result.message,createdAt:now,proposals:result.result.proposals,creationActions:result.result.creationActions,editorSessionActions:result.result.editorSessionActions,baseRevision:task.baseRevision});
    const revision=(state?.revision??0)+1;
