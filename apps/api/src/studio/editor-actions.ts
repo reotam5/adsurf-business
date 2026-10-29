@@ -46,3 +46,15 @@ export function applyEditorAction(t:Timeline,raw:EditorAction,sourceDurations:Re
  if(a.type==='music-volume'){if(!next.music)throw new Error('Music not found');next.music.volume=a.volume}
  return next;
 }
+
+// Session controls are separate from content revisions, but exposed to the same
+// reviewed assistant workflow. They never submit renders or spend by themselves.
+export const editorSessionActionSchema=z.discriminatedUnion('type',[
+ z.object({type:z.literal('seek'),time:z.number().min(0).max(600)}),
+ z.object({type:z.literal('play')}),z.object({type:z.literal('pause')}),
+ z.object({type:z.literal('select'),target:z.enum(['clip','text','music']),id:z.string().optional()}),
+ z.object({type:z.literal('zoom'),value:z.number().min(1).max(8)}),
+ z.object({type:z.literal('snap'),enabled:z.boolean()}),
+ z.object({type:z.literal('undo')}),z.object({type:z.literal('redo')})
+]);
+export type EditorSessionAction=z.infer<typeof editorSessionActionSchema>;

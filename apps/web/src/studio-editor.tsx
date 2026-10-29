@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
 import {Player,type PlayerRef} from '@remotion/player';
 import {Copy,Download,LoaderCircle,Plus,RotateCcw,RotateCw,Save,Trash2,Volume2,VolumeX,Scissors,Magnet,ZoomIn,ZoomOut,Play,Pause,Type,Film,Music} from 'lucide-react';
-import {applyEditorAction,type EditorAction} from './studio-timeline-ops';
+import {applyEditorAction,editorSessionActionSchema,type EditorAction} from './studio-timeline-ops';
 import {StudioComposition,timelineFrames,type Timeline,type TimelineOverlay} from './studio-composition';
 export function StudioEditor({initial,sources,assets,onSave,busy,onExport,draftId,sourceDurations={}}:{sourceDurations?:Record<string,number>;initial:Timeline;sources:Record<string,string>;assets:any[];onSave:(timeline:Timeline)=>Promise<void>;busy:boolean;onExport?:()=>Promise<void>;draftId?:string}){
  const storageKey=draftId?`adsurf:studio:timeline:${draftId}`:null;
@@ -27,6 +27,7 @@ export function StudioEditor({initial,sources,assets,onSave,busy,onExport,draftI
  };
  const endDrag=()=>{const d=drag.current;if(!d)return;if(JSON.stringify(d.before)!==JSON.stringify(timeline)){setHistory(h=>[...h.slice(-49),d.before]);setFuture([])}drag.current=null};
  useEffect(()=>{const handle=(e:KeyboardEvent)=>{const target=e.target as HTMLElement;if(target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.code==='Space'){e.preventDefault();togglePlay()}else if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(e.key.toLowerCase()==='s'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();split()}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();remove()}else if(e.key==='ArrowLeft'){e.preventDefault();seek(frame/timeline.fps-1/timeline.fps)}else if(e.key==='ArrowRight'){e.preventDefault();seek(frame/timeline.fps+1/timeline.fps)}};window.addEventListener('keydown',handle);return()=>window.removeEventListener('keydown',handle)});
+ useEffect(()=>{const receive=(event:Event)=>{for(const raw of (event as CustomEvent).detail??[]){const parsed=editorSessionActionSchema.safeParse(raw);if(!parsed.success)continue;const a=parsed.data;if(a.type==='seek')seek(a.time);else if(a.type==='play'){player.current?.play();setPlaying(true)}else if(a.type==='pause'){player.current?.pause();setPlaying(false)}else if(a.type==='zoom')setZoom(a.value);else if(a.type==='snap')setSnap(a.enabled);else if(a.type==='select')setSelection(a.target==='music'?null:a.id?{type:a.target,id:a.id}:null);else if(a.type==='undo')undo();else if(a.type==='redo')redo()}};window.addEventListener('adsurf:editor-session',receive);return()=>window.removeEventListener('adsurf:editor-session',receive)});
  const text=selection?.type==='text'?timeline.overlays.find(o=>o.id===selection.id):null;
  const clip=selection?.type==='clip'?timeline.segments.find(s=>s.id===selection.id):null;
  const musicUrl=assets.find(a=>a.id===timeline.music?.assetId)?.url;

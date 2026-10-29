@@ -11,3 +11,6 @@ coverage/
 
 # Local operating-system files
 .DS_Store
+
+# Generated studio renderer bundle
+studio-render-bundle/

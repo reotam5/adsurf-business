@@ -12,7 +12,7 @@ export const contentSchema = z.object({title:z.string().min(1).max(240),descript
 export type NodeContent = z.infer<typeof contentSchema>;
 export type Revision = {version:number;content:NodeContent;dependencies:Record<string,number>;createdAt:string;origin:"manual"|"assistant"|"generation"|"restore"};
 export type StudioNode = {id:string;kind:NodeKind;label:string;currentVersion:number;approvedVersion:number|null;revisions:Revision[]};
-export type StudioDocument = {schemaVersion:1;nodes:StudioNode[];appliedProposals?:string[];messages:{id:string;role:"user"|"assistant";text:string;createdAt:string;proposals?:unknown[];baseRevision?:number}[]};
+export type StudioDocument = {schemaVersion:1;nodes:StudioNode[];appliedProposals?:string[];messages:{id:string;role:"user"|"assistant";text:string;createdAt:string;proposals?:unknown[];editorSessionActions?:unknown[];baseRevision?:number}[]};
 export class StudioError extends Error {constructor(public status:number,message:string){super(message)}}
 export const emptyStudio = ():StudioDocument => ({schemaVersion:1,nodes:[],messages:[]});
 export const current = (node:StudioNode) => node.revisions.find(r=>r.version===node.currentVersion)!;
