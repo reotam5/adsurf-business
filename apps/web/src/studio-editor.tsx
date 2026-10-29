@@ -15,6 +15,7 @@ export function StudioEditor({initial,sources,assets,onSave,busy,onExport,draftI
  const [workspace,setWorkspace]=useState<'edit'|'materials'>('edit'),[assetQuery,setAssetQuery]=useState(''),[menu,setMenu]=useState<{x:number;y:number;type:'clip'|'text';id:string}|null>(null);
  const available=libraryClips??Object.entries(sources).map(([key])=>{const [clipNodeId,v]=key.split(':');return {clipNodeId,clipVersion:Number(v),title:`シーン ${clipNodeId}`,duration:sourceDurations[key]??5}});
  const filtered=available.filter(c=>c.title.toLowerCase().includes(assetQuery.toLowerCase()));
+ useEffect(()=>{window.dispatchEvent(new CustomEvent('adsurf:editor-state',{detail:{dirty}}));return()=>{window.dispatchEvent(new CustomEvent('adsurf:editor-state',{detail:{dirty:false}}))}},[dirty]);
  const total=timelineFrames(timeline)/timeline.fps;
  const insert=(key:string,time:number)=>{const source=available.find(c=>`${c.clipNodeId}:${c.clipVersion}`===key);if(!source)return;const id=crypto.randomUUID();dispatch({type:'insert-clip',id,clipNodeId:source.clipNodeId,clipVersion:source.clipVersion,duration:source.duration,targetStart:time});setSelection({type:'clip',id})};
  const openMenu=(e:React.MouseEvent,type:'clip'|'text',id:string)=>{e.preventDefault();setSelection({type,id});setMenu({x:Math.min(e.clientX,window.innerWidth-225),y:Math.min(e.clientY,window.innerHeight-235),type,id})};
