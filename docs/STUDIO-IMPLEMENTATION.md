@@ -40,3 +40,13 @@ Source templates: character `ea4357b280767e3505698e9e3df1685721c5e50b8d9413b7202
 - Local Remotion shared-composition render successful (4-second fixture, 480x854) with readable Japanese overlays. Not a live-provider or full-flow completion claim.
 - Assistant and dedicated task worker added but AI switch OFF. Proposals do not auto-approve/spend. Main entry now product explanation/chat; manual add is secondary. Local drafts saved. Scene replacement helper preserves layers and requires explicit keep timing/ripple for changed duration.
 - Next: generation task persistence, asset ingestion, resource/storyboard orchestration, authenticated export job and render worker, actual staging deployment and full journey. Budget ask only after exact scoped provider test pricing is established. Music rights still open. Production untouched.
+
+### 14:25 generation/export checkpoint
+
+Persistent image pipeline now checkpoints authored prompt, submission boundary, provider task ID and resulting project asset. Changed item/source versions preserve output for review rather than applying silently. Ambiguous submission becomes reconciliation-required, not automatic retry. Provider-status failures keep existing job ID for recheck. Source images verified/scoped; provider output download is HTTPS-only, rejects private/reserved IPs, pins DNS resolution, blocks redirects, limits bytes/pixels and decodes/re-encodes images.
+
+Authenticated export job/read endpoints and dedicated unprivileged renderer image added. Renderer receives only validated stored composition, downloads tenant-scoped media, renders the same React component, writes derived MP4 and preserves source version IDs. Renderer not deployed yet. AI/image/render switches remain off.
+
+Existing staging video reused locally (no paid generation) in 4-second two-segment export with Japanese overlays. H264 480x854, 4 seconds, 928718 bytes; actual exported frame visually inspected (coffee source and legible Japanese overlay). No music track in this test, audio/music parity still unverified. No claim of complete AI-first-cut readiness.
+
+All unit/contract tests, isolated Postgres API test, desktop/mobile chat/manual/editor fixture tests and full build repeated successfully. No AI spend. More work remains: video task pipeline, populated automatic first-cut creative edits/music, link import, upload UX, end-to-end task UI, source revision selection, staging real-generation trials after bounded budget, complete customer journey/export parity.

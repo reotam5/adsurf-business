@@ -13,7 +13,7 @@ const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
 const referenceDigest=(refs:BoundReference[])=>digest(JSON.stringify(refs));
 export function validateAuthorInput(input:AuthorInput){
  if(!input.templateText.trim()||!input.templateVersion)throw new StudioError(400,"Missing source template");
- const refs=z.array(referenceSchema).min(1).max(20).parse(input.references);
+ const refs=z.array(referenceSchema).max(20).parse(input.references);
  if(new Set(refs.map(r=>r.assetId)).size!==refs.length)throw new StudioError(400,"Reference image cannot have conflicting roles");
  if(input.templateId==="character-sheet"&&(refs.length!==2||refs[0].role!=="face"||refs[1].role!=="outfit"))throw new StudioError(400,"Character sheet needs face first and outfit second");
  if(input.templateId==="prop-sheet"&&(refs.length!==1||!["prop","product"].includes(refs[0].role)))throw new StudioError(400,"Prop sheet needs one prop/product reference");

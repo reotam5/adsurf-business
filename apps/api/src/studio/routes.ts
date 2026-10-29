@@ -3,7 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/index.js";
 import { projects, assets, generations, studioProjects, studioEvents, studioTasks } from "../db/schema.js";
-import { emptyStudio, studioView, nodeKinds, contentSchema, saveNode, approveNode, restoreNode, makeFirstCut, replaceCompositionScene, getNode, current, StudioError, type StudioDocument } from "./domain.js";
+import { resolveProjectImage } from "./media.js";
+import { templateFor } from "./templates.js";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import {studioS3} from "./media.js";
+import { type BoundReference } from "./prompt-pipeline.js";
+import { emptyStudio, studioView, nodeKinds, contentSchema, saveNode, approveNode, restoreNode, makeFirstCut, replaceCompositionScene, staleReasons, getNode, current, StudioError, type StudioDocument } from "./domain.js";
 const nodeId=z.string().min(1).max(100);
 const operation=z.discriminatedUnion("action",[
  z.object({action:z.literal("save"),id:nodeId.optional(),proposalMessageId:nodeId.optional(),proposalIndex:z.number().int().min(0).optional(),kind:z.enum(nodeKinds),content:contentSchema,dependencyIds:z.array(nodeId).max(100)}).strict(),
@@ -15,6 +20,54 @@ const operation=z.discriminatedUnion("action",[
 const command=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),operation}).strict();
 type SignIn=(req:any,reply:any)=>Promise<{id:string}|null|undefined>;
 export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
+ app.post("/api/projects/:id/studio/exports",async(req:any,reply)=>{
+  const u=await signIn(req,reply);if(!u)return;
+  const body=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),nodeId:nodeId}).strict().safeParse(req.body);
+  if(!body.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid export request"});
+  if(process.env.STUDIO_RENDER_ENABLED!=="true")return reply.code(503).send({error:"書き出し機能を準備中です。編集内容は保存されています。"});
+  try{const result=await db.transaction(async tx=>{
+   const [p]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");if(!p)throw new StudioError(404,"Project not found");
+   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.requestId,body.data.requestId)));if(old)return {taskId:old.id};
+   const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,p.id));if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Save the latest edit first");
+   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId),timeline=current(node).content.composition;if(node.kind!=="composition"||!timeline?.segments.length)throw new StudioError(400,"Choose a populated edit");
+   if(node.approvedVersion!==node.currentVersion||staleReasons(doc,node).length)throw new StudioError(409,"Review and approve this edit version before export");
+   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"export",input:{compositionNodeId:node.id,compositionVersion:node.currentVersion,timeline,document:doc}}).returning();return {taskId:task.id};
+  });return reply.code(202).send(result)}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
+ });
+ app.get("/api/projects/:id/studio/exports/:taskId/file",async(req:any,reply)=>{
+  const u=await signIn(req,reply);if(!u)return;
+  if(!z.string().uuid().safeParse(req.params.id).success||!z.string().uuid().safeParse(req.params.taskId).success)return reply.code(400).send({error:"Invalid export"});
+  const [task]=await db.select().from(studioTasks).where(and(eq(studioTasks.id,req.params.taskId),eq(studioTasks.projectId,req.params.id),eq(studioTasks.userId,u.id),eq(studioTasks.kind,"export")));
+  const output=task?.output as any;if(task?.state!=="complete"||!output?.objectKey)return reply.code(404).send({error:"Export not ready"});
+  const object=await studioS3().send(new GetObjectCommand({Bucket:process.env.R2_BUCKET,Key:output.objectKey}));if(!object.Body)return reply.code(404).send({error:"Export media missing"});
+  reply.header("Content-Type","video/mp4").header("Content-Disposition",`attachment; filename="adsurf-${task.id.slice(0,8)}.mp4"`);return reply.send(object.Body);
+ });
+ app.post("/api/projects/:id/studio/images",async(req:any,reply)=>{
+  const u=await signIn(req,reply);if(!u)return;
+  const body=z.object({requestId:z.string().uuid(),expectedRevision:z.number().int().min(0),nodeId:nodeId}).strict().safeParse(req.body);
+  if(!body.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid image request"});
+  if(process.env.STUDIO_AI_ENABLED!=="true"||process.env.STUDIO_IMAGE_ENABLED!=="true")return reply.code(503).send({error:"画像生成はテスト予算の承認待ちです。",code:"STUDIO_IMAGE_DISABLED"});
+  try{const result=await db.transaction(async tx=>{
+   const [project]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");if(!project)throw new StudioError(404,"Project not found");
+   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old)return {taskId:old.id};
+   const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,project.id)).for("update");if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Project changed. Refresh before generating.");
+   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);await templateFor(node.kind);
+   const references:BoundReference[]=[];
+   for(const depId of Object.keys(current(node).dependencies)){
+    const dep=getNode(doc,depId);if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,"Approve source versions first");
+    const assetId=current(dep).content.assetId;if(!assetId)continue;
+    const role=dep.kind==="character-face"?"face":dep.kind==="character-outfit"?"outfit":dep.kind==="character-sheet"?"character-sheet":dep.kind==="prop"?"prop":dep.kind==="location"?"location":dep.kind==="storyboard"?"storyboard":null;
+    if(!role)continue;const media=await resolveProjectImage(u.id,project.id,assetId);references.push({assetId,nodeId:dep.id,version:dep.currentVersion,role,sha256:media.sha256});
+   }
+   if(node.kind==="character-sheet")references.sort((a,b)=>(a.role==="face"?-1:1)-(b.role==="face"?-1:1));
+   // A prop/location can use its own uploaded base image as the single source.
+   if(["prop","location"].includes(node.kind)&&current(node).content.assetId){const assetId=current(node).content.assetId!;const media=await resolveProjectImage(u.id,project.id,assetId);references.splice(0,references.length,{assetId,nodeId:node.id,version:node.currentVersion,role:node.kind as "prop"|"location",sha256:media.sha256})}
+   if(references.length>8)throw new StudioError(400,"Choose at most eight source images");
+   const active=await tx.select({input:studioTasks.input,state:studioTasks.state,kind:studioTasks.kind}).from(studioTasks).where(eq(studioTasks.projectId,project.id));
+   if(active.some(t=>t.kind==="image"&&(t.input as any)?.nodeId===node.id&&!["complete","failed","review-required"].includes(t.state)))throw new StudioError(409,"This image is already generating or awaiting reconciliation");
+   const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"image",input:{nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
+  });return reply.code(202).send(result)}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
+ });
  app.get("/api/projects/:id/studio/tasks/:taskId",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
   if(!z.string().uuid().safeParse(req.params.taskId).success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid task"});

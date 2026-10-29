@@ -1,0 +1,10 @@
+import {readFile} from 'node:fs/promises';
+import {StudioError,type NodeKind} from './domain.js';
+const files:Partial<Record<NodeKind,string>>={'character-sheet':'generate-character-sheet-prompt.txt',prop:'generate-prop-sheet-prompt.txt',location:'generate-location-sheet-prompt.txt'};
+export async function templateFor(kind:NodeKind){
+ const file=files[kind];if(file)return {id:kind==='prop'?'prop-sheet':kind==='location'?'location-sheet':'character-sheet',version:'mac-20261029-v1',text:await readFile(new URL(`templates/${file}`,import.meta.url),'utf8')};
+ if(kind==='character-face')return {id:'character-face',version:'adsurf-v1',text:'Write one English image prompt for a single clear photorealistic character identity portrait based on the supplied story and character description. Face, hair, expression and age range must be concrete and consistent. No text, logos or watermarks. Return only the final image-generation prompt, not an image or explanations.'};
+ if(kind==='character-outfit')return {id:'character-outfit',version:'adsurf-v1',text:'Write one English image prompt showing the proposed outfit and accessories clearly on a neutral mannequin or flat lay, based on the story setting and supplied outfit description. Describe each garment, material, color and fit. This is a clothing reference, not an identity reference. No new logos, captions or watermarks. Return only the final image-generation prompt.'};
+ if(kind==='storyboard')return {id:'storyboard',version:'adsurf-v1',text:'Study the supplied approved character, prop, product and location references in their assigned roles. Write one English image prompt for a SINGLE scene storyboard frame, preserving identities, outfits, product shape/branding and spatial layout. Describe a visually legible action, shot composition, camera position, lighting and the exact scene moment. Do not copy one reference image layout into the scene or blend prop identity with a person. No overlay/caption/ad text, no dialogue bubbles. Return only the final image-generation prompt.'};
+ throw new StudioError(400,'No image authoring template for this item');
+}

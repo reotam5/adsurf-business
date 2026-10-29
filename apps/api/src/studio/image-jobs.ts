@@ -1,0 +1,42 @@
+import {and,eq} from 'drizzle-orm';
+import {db} from '../db/index.js';
+import {studioTasks,studioProjects} from '../db/schema.js';
+import {getManagedSecret} from '../admin-secrets.js';
+import {type StudioDocument,current,getNode,saveNode} from './domain.js';
+import {authorGenerationPrompt,executeAuthoredImage,type BoundReference,type AuthoredPrompt} from './prompt-pipeline.js';
+import {KiePromptAuthor,KieImageGenerator,queryKieTask} from './kie-provider.js';
+import {resolveProjectImage,ingestStudioImage} from './media.js';
+import {templateFor} from './templates.js';
+export async function runImageTask(task:typeof studioTasks.$inferSelect){
+ if(process.env.STUDIO_IMAGE_ENABLED!=='true')throw new Error('Image generation disabled');
+ const input=task.input as any;const key=await getManagedSecret('kie-api-key');if(!key)throw new Error('AI provider not configured');
+ const checkpoint=(task.output??{}) as {artifact?:AuthoredPrompt;providerTaskId?:string;assetId?:string};
+ const refs=input.references as BoundReference[];
+ const resolve=(r:BoundReference)=>resolveProjectImage(task.userId,task.projectId,r.assetId);
+ if(!checkpoint.artifact){
+  const template=await templateFor(input.kind);
+  const artifact=await authorGenerationPrompt({templateId:template.id,templateVersion:template.version,templateText:template.text,instructions:input.instructions,references:refs},new KiePromptAuthor(key,process.env.KIE_TEXT_MODEL??'deepseek-v4-1-flash'),resolve);
+  checkpoint.artifact=artifact;await db.update(studioTasks).set({output:checkpoint,state:'authored',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));
+ }
+ if(!checkpoint.providerTaskId){
+  // Persist the uncertain boundary BEFORE network submission. If the process dies,
+  // an operator must reconcile; do not create a duplicate paid job automatically.
+  await db.update(studioTasks).set({state:'submitting',output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id));
+  const result=await executeAuthoredImage(checkpoint.artifact,refs,new KieImageGenerator(key),resolve,task.requestId);
+  checkpoint.providerTaskId=result.taskId;await db.update(studioTasks).set({state:'generating',output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return;
+ }
+ let status;try{status=await queryKieTask(key,checkpoint.providerTaskId)}catch{await db.update(studioTasks).set({state:'generating',error:'Temporary provider status error. Existing job retained, not resubmitted.',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
+ if(status.state==='fail')throw new Error(status.error||'Image generation failed');
+ if(status.state!=='success'){await db.update(studioTasks).set({state:'generating',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
+ if(!status.urls.length)throw new Error('Successful image task returned no output');
+ if(!checkpoint.assetId){const asset=await ingestStudioImage(task.userId,task.projectId,status.urls[0]);checkpoint.assetId=asset.id;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}
+ await db.transaction(async tx=>{
+  const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,task.projectId)).for('update');
+  const doc=structuredClone(state.document) as StudioDocument;const node=getNode(doc,input.nodeId);
+  if(node.currentVersion!==input.nodeVersion){await tx.update(studioTasks).set({state:'review-required',output:{...checkpoint,note:'Source item changed while generating. Result is preserved in project assets.'},providerCredits:String(status.credits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
+  for(const [depId,depVersion] of Object.entries(input.dependencies??{}))if(getNode(doc,depId).currentVersion!==depVersion){await tx.update(studioTasks).set({state:'review-required',output:{...checkpoint,note:'Reference version changed. Generated image is preserved, not silently applied.'},providerCredits:String(status.credits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
+  saveNode(doc,{id:node.id,kind:node.kind,content:{...current(node).content,assetId:checkpoint.assetId,prompt:checkpoint.artifact!.prompt},dependencyIds:Object.keys(current(node).dependencies),origin:'generation'});
+  await tx.update(studioProjects).set({revision:state.revision+1,document:doc,updatedAt:new Date()}).where(eq(studioProjects.projectId,task.projectId));
+  await tx.update(studioTasks).set({state:'complete',output:checkpoint,providerCredits:String(status.credits),updatedAt:new Date()}).where(and(eq(studioTasks.id,task.id),eq(studioTasks.projectId,task.projectId)));
+ });
+}
