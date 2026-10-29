@@ -1,0 +1,86 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+
+export const nodeKinds = ["story", "character-face", "character-outfit", "character-sheet", "prop", "location", "storyboard", "clip", "composition"] as const;
+export type NodeKind = typeof nodeKinds[number];
+const text = z.string().max(16000);
+const overlay = z.object({id:z.string().max(100),text:z.string().max(1000),start:z.number().min(0),duration:z.number().positive().max(600),x:z.number().min(0).max(1),y:z.number().min(0).max(1),fontSize:z.number().min(8).max(160),color:z.string().regex(/^#[0-9a-fA-F]{6}$/)}).strict();
+const segment = z.object({id:z.string().max(100),clipNodeId:z.string().max(100),clipVersion:z.number().int().positive(),start:z.number().min(0),trimStart:z.number().min(0),duration:z.number().positive().max(600),volume:z.number().min(0).max(2),transition:z.enum(["cut","fade"])}).strict();
+export const compositionSchema = z.object({width:z.number().int().min(256).max(3840),height:z.number().int().min(256).max(3840),fps:z.number().int().min(24).max(60),segments:z.array(segment).max(80),overlays:z.array(overlay).max(200),music:z.object({assetId:z.string().max(100),volume:z.number().min(0).max(1),rightsConfirmed:z.boolean()}).strict().nullable()}).strict();
+export type Composition = z.infer<typeof compositionSchema>;
+export const contentSchema = z.object({title:z.string().min(1).max(240),description:text.default(""),prompt:text.default(""),assetId:z.string().max(100).optional(),generationId:z.string().max(100).optional(),duration:z.number().positive().max(600).optional(),dialogue:z.string().max(4000).optional(),overlayText:z.string().max(1000).optional(),composition:compositionSchema.optional()}).strict();
+export type NodeContent = z.infer<typeof contentSchema>;
+export type Revision = {version:number;content:NodeContent;dependencies:Record<string,number>;createdAt:string;origin:"manual"|"assistant"|"generation"|"restore"};
+export type StudioNode = {id:string;kind:NodeKind;label:string;currentVersion:number;approvedVersion:number|null;revisions:Revision[]};
+export type StudioDocument = {schemaVersion:1;nodes:StudioNode[];messages:{id:string;role:"user"|"assistant";text:string;createdAt:string}[]};
+export class StudioError extends Error {constructor(public status:number,message:string){super(message)}}
+export const emptyStudio = ():StudioDocument => ({schemaVersion:1,nodes:[],messages:[]});
+export const current = (node:StudioNode) => node.revisions.find(r=>r.version===node.currentVersion)!;
+export function getNode(doc:StudioDocument,id:string){const n=doc.nodes.find(n=>n.id===id);if(!n)throw new StudioError(404,"Studio item not found");return n}
+export function staleReasons(doc:StudioDocument,node:StudioNode,seen=new Set<string>()):string[]{
+ if(seen.has(node.id))return ["Circular dependency"];seen.add(node.id);
+ const reasons:string[]=[];
+ for(const [id,version] of Object.entries(current(node).dependencies)){
+  const dep=doc.nodes.find(n=>n.id===id);
+  if(!dep){reasons.push(`Missing source ${id}`);continue}
+  if(dep.currentVersion!==version)reasons.push(`${dep.label} changed from v${version} to v${dep.currentVersion}`);
+  else if(staleReasons(doc,dep,new Set(seen)).length)reasons.push(`${dep.label} needs review`);
+ }
+ return reasons;
+}
+export function impactedNodes(doc:StudioDocument,id:string):string[]{
+ const affected=new Set([id]);let changed=true;
+ while(changed){changed=false;for(const n of doc.nodes)if(!affected.has(n.id)&&Object.keys(current(n).dependencies).some(d=>affected.has(d))){affected.add(n.id);changed=true}}
+ affected.delete(id);return [...affected];
+}
+export function validateDependencies(doc:StudioDocument,id:string,dependencies:Record<string,number>){
+ for(const [depId,version] of Object.entries(dependencies)){
+  const dep=getNode(doc,depId);
+  if(depId===id||impactedNodes(doc,id).includes(depId))throw new StudioError(400,"Circular dependencies are not allowed");
+  if(dep.currentVersion!==version)throw new StudioError(409,`${dep.label} changed. Refresh before saving.`);
+ }
+}
+export function saveNode(doc:StudioDocument,input:{id?:string;kind:NodeKind;content:NodeContent;dependencyIds:string[];origin?:Revision["origin"]}){
+ const id=input.id??randomUUID();let node=doc.nodes.find(n=>n.id===id);
+ if(input.id&&!node)throw new StudioError(404,"Studio item not found");
+ if(node&&node.kind!==input.kind)throw new StudioError(400,"Item type cannot change");
+ if(!node&&doc.nodes.length>=500)throw new StudioError(400,"Project item limit reached");
+ const dependencies=Object.fromEntries(input.dependencyIds.map(id=>{const n=getNode(doc,id);return [id,n.currentVersion]}));
+ validateDependencies(doc,id,dependencies);
+ const content=contentSchema.parse(input.content);
+ const revision:Revision={version:(node?.currentVersion??0)+1,content,dependencies,createdAt:new Date().toISOString(),origin:input.origin??"manual"};
+ if(node&&node.revisions.length>=250)throw new StudioError(400,"Revision limit reached for this item");
+ if(!node){node={id,kind:input.kind,label:content.title,currentVersion:1,approvedVersion:null,revisions:[]};doc.nodes.push(node)}
+ node.revisions.push(revision);node.currentVersion=revision.version;node.label=content.title;
+ return node;
+}
+export function approveNode(doc:StudioDocument,id:string){
+ const node=getNode(doc,id);const reasons=staleReasons(doc,node);
+ if(reasons.length)throw new StudioError(409,"Review changed sources before approving: "+reasons.join("; "));
+ const deps=Object.keys(current(node).dependencies).map(id=>getNode(doc,id));
+ if(deps.some(d=>d.approvedVersion!==d.currentVersion))throw new StudioError(409,"Approve this item's sources first");
+ if(["character-face","character-outfit","character-sheet","prop","location","storyboard"].includes(node.kind)&&!current(node).content.assetId)throw new StudioError(409,"Add or generate an image before approving");
+ if(node.kind==="clip"&&!current(node).content.generationId&&!current(node).content.assetId)throw new StudioError(409,"Generate or upload the scene video before approving");
+ node.approvedVersion=node.currentVersion;return node;
+}
+export function restoreNode(doc:StudioDocument,id:string,version:number){
+ const node=getNode(doc,id),revision=node.revisions.find(r=>r.version===version);
+ if(!revision)throw new StudioError(404,"Revision not found");
+ // Restore is a new revision, but preserves its historical source bindings.
+ if(node.revisions.length>=250)throw new StudioError(400,"Revision limit reached for this item");
+ const next={...structuredClone(revision),version:node.currentVersion+1,createdAt:new Date().toISOString(),origin:"restore" as const};
+ node.revisions.push(next);node.currentVersion=next.version;node.label=next.content.title;return node;
+}
+export function makeFirstCut(doc:StudioDocument,clipIds:string[],size={width:1080,height:1920}):Composition {
+ const clips=clipIds.map(id=>getNode(doc,id));if(!clips.length)throw new StudioError(400,"Choose scene videos first");
+ let start=0;const overlays:Composition["overlays"]=[];
+ const segments=clips.map(clip=>{
+  if(clip.kind!=="clip"||staleReasons(doc,clip).length||clip.approvedVersion!==clip.currentVersion)throw new StudioError(409,"Approve current scene videos before making the first cut");
+  const content=current(clip).content,duration=content.duration??5;
+  const seg={id:randomUUID(),clipNodeId:clip.id,clipVersion:clip.currentVersion,start,trimStart:0,duration,volume:1,transition:"cut" as const};
+  if(content.overlayText)overlays.push({id:randomUUID(),text:content.overlayText,start,duration,x:.5,y:.8,fontSize:48,color:"#ffffff"});
+  start+=duration;return seg;
+ });
+ return compositionSchema.parse({...size,fps:30,segments,overlays,music:null});
+}
+export function studioView(doc:StudioDocument){return {...doc,nodes:doc.nodes.map(n=>({...n,content:current(n).content,dependencies:current(n).dependencies,staleReasons:staleReasons(doc,n),affectedNodeIds:impactedNodes(doc,n.id),status:staleReasons(doc,n).length?"needs-review":n.approvedVersion===n.currentVersion?"approved":"draft"}))}}

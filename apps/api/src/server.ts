@@ -1,4 +1,5 @@
 import "./env.js";
+import { registerStudioRoutes } from "./studio/routes.js";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
@@ -1003,6 +1004,8 @@ app.post("/api/billing/webhook",{config:{rawBody:true}},async(req:any,reply)=>{
     return{received:true};
   }catch(error:any){app.log.error({err:error,eventType:event.type,mode:eventMode},"Stripe webhook handling failed");return reply.code(500).send({error:"Webhookの処理に失敗しました"});}
 });
+
+registerStudioRoutes(app,signedInForProjectAccess);
 
 const port=Number(process.env.PORT??process.env.API_PORT??3100);
 await app.listen({port,host:"0.0.0.0"});

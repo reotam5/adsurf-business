@@ -234,3 +234,19 @@ export const assemblies = pgTable("assemblies", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// Studio is isolated from legacy notebooks/briefs. Every accepted edit is atomic.
+export const studioProjects = pgTable("studio_projects", {
+ projectId:uuid("project_id").primaryKey().references(()=>projects.id,{onDelete:"cascade"}),
+ revision:integer("revision").notNull().default(0),
+ document:jsonb("document").notNull(),
+ updatedAt:timestamp("updated_at").notNull().defaultNow(),
+});
+export const studioEvents = pgTable("studio_events", {
+ id:uuid("id").primaryKey().defaultRandom(),
+ projectId:uuid("project_id").notNull().references(()=>projects.id,{onDelete:"cascade"}),
+ requestId:uuid("request_id").notNull(),
+ revision:integer("revision").notNull(),
+ action:text("action").notNull(),
+ createdAt:timestamp("created_at").notNull().defaultNow(),
+},table=>({requestKey:uniqueIndex("studio_event_request_idx").on(table.projectId,table.requestId)}));

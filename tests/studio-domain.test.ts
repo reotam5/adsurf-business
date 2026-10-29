@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {emptyStudio,saveNode,approveNode,restoreNode,staleReasons,makeFirstCut,current,impactedNodes} from '../apps/api/src/studio/domain.ts';
+const content=(title:string)=>({title,description:'',prompt:''});
+test('editing story retains downstream work but marks transitive versions stale',()=>{
+ const d=emptyStudio();const s=saveNode(d,{kind:'story',content:content('Story'),dependencyIds:[]});approveNode(d,s.id);
+ const p=saveNode(d,{kind:'prop',content:{...content('Bottle'),assetId:'asset'},dependencyIds:[s.id]});approveNode(d,p.id);
+ const b=saveNode(d,{kind:'storyboard',content:{...content('Board'),assetId:'board'},dependencyIds:[p.id]});approveNode(d,b.id);
+ saveNode(d,{id:s.id,kind:'story',content:content('New story'),dependencyIds:[]});
+ assert.equal(d.nodes.length,3);assert.equal(current(b).content.assetId,'board');assert.equal(staleReasons(d,p).length,1);assert.equal(staleReasons(d,b).length,1);assert.equal(impactedNodes(d,s.id).length,2);
+ assert.throws(()=>approveNode(d,b.id),/changed sources/);
+});
+test('unaffected branch stays approved, restoration is additive',()=>{
+ const d=emptyStudio();const a=saveNode(d,{kind:'story',content:content('A'),dependencyIds:[]});const b=saveNode(d,{kind:'story',content:content('B'),dependencyIds:[]});approveNode(d,b.id);
+ saveNode(d,{id:a.id,kind:'story',content:content('A2'),dependencyIds:[]});restoreNode(d,a.id,1);
+ assert.equal(a.currentVersion,3);assert.equal(a.revisions.length,3);assert.equal(current(a).content.title,'A');assert.equal(b.approvedVersion,b.currentVersion);
+});
+test('cycles and approval without media rejected',()=>{
+ const d=emptyStudio();const a=saveNode(d,{kind:'story',content:content('A'),dependencyIds:[]});const b=saveNode(d,{kind:'prop',content:content('B'),dependencyIds:[a.id]});
+ assert.throws(()=>saveNode(d,{id:a.id,kind:'story',content:content('A'),dependencyIds:[b.id]}),/Circular/);
+ approveNode(d,a.id);assert.throws(()=>approveNode(d,b.id),/image/);
+});
+test('first cut binds exact scene revisions with editable overlays',()=>{
+ const d=emptyStudio();const c=saveNode(d,{kind:'clip',content:{...content('Clip'),assetId:'video',duration:4,overlayText:'Try it today'},dependencyIds:[]});approveNode(d,c.id);
+ const cut=makeFirstCut(d,[c.id]);assert.equal(cut.segments[0].duration,4);assert.equal(cut.overlays[0].text,'Try it today');assert.equal(cut.segments[0].clipVersion,1);assert.equal(cut.music,null);
+ saveNode(d,{id:c.id,kind:'clip',content:{...content('Clip v2'),assetId:'new'},dependencyIds:[]});assert.throws(()=>makeFirstCut(d,[c.id]),/Approve/);assert.equal(cut.segments[0].clipVersion,1);
+});
+test('restored dependency is not silently rebound to a newer source',()=>{
+ const d=emptyStudio();const a=saveNode(d,{kind:'story',content:content('A'),dependencyIds:[]});const b=saveNode(d,{kind:'storyboard',content:content('B'),dependencyIds:[a.id]});saveNode(d,{id:a.id,kind:'story',content:content('A2'),dependencyIds:[]});restoreNode(d,b.id,1);assert.equal(current(b).dependencies[a.id],1);assert.ok(staleReasons(d,b).length);
+});

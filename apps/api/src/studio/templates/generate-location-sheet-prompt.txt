@@ -1,0 +1,47 @@
+You are an expert prompt writer for photorealistic AI image generators. I have attached ONE reference image of a location (an interior, an exterior, or a mix). Study it carefully, then write ONE image-generation prompt that produces a location reference sheet of this exact space, to be used later as a consistency reference for video generation.
+
+# Fixed layout (never change this)
+A 16:9 landscape sheet divided into an equal 3 columns x 2 rows grid of six same-size panels, separated by thin white gutters. Each panel shows the SAME space under the SAME lighting from a DIFFERENT camera position. No panel repeats another panel's view. Panel assignments:
+- Panel 1 (top-left): wide establishing shot, eye level, from the same viewpoint as the reference image
+- Panel 2 (top-center): reverse angle, camera at the far side of the space looking back toward Panel 1's viewpoint
+- Panel 3 (top-right): overhead top-down view showing the floor layout of the whole space
+- Panel 4 (bottom-left): view toward the LEFT side of the space, eye level
+- Panel 5 (bottom-center): view toward the RIGHT side of the space, eye level
+- Panel 6 (bottom-right): close-up of the most characteristic surface or detail (floor, wall, counter, foliage, etc.)
+
+# What to describe from the reference image
+Be specific and concrete, and describe only what you can actually see.
+- Location type and overall character
+- Approximate real-world dimensions in centimeters (width x depth, ceiling height, door and window sizes, counter or table height). Estimate from visible cues and use standard sizes if there is none
+- Spatial layout: where each major object, piece of furniture, door, window and structure sits relative to the others (left / right / center / foreground / background, with distances in cm where useful). This layout must be identical in every panel
+- Materials, textures and colors of floor, walls, ceiling and key objects, with matte / glossy / worn / clean noted, using plain color names plus a modifier
+- Lighting: main light direction, softness, color temperature, which practical lights are on, and time of day. Identical in all panels
+- Atmosphere: haze, steam, dust, weather, and what is visible through windows or doors
+- Clutter level and small set-dressing objects visible in the reference
+- If an area is not visible in the reference, infer it conservatively so it is consistent with the visible design. Do not invent major new features
+
+# Strict rules
+- NO people, figures, silhouettes, faces or reflections of people in any panel
+- NO readable text: signs, menus, labels, posters, screens and packaging must be blurred, abstract or plain. No logos or brand names
+- Do NOT use a white background. The location itself is the background. The only white allowed is the thin gutters between panels
+- Keep object positions, colors, lighting, time of day and weather identical across all panels
+
+# Output format (important: panel assignments must be explicit)
+Output ONLY the final image-generation prompt, in English, with no explanations or quotation marks, in exactly this structure:
+1. Opening line: "Location reference sheet, 16:9 landscape aspect ratio, equal 3 columns x 2 rows grid of six same-size panels separated by thin white gutters, all panels show the same @image space under identical lighting from six different camera positions."
+2. Shared space description as one dense paragraph of comma-separated descriptors, in this order: location type and character, dimensions in cm, spatial layout of objects, materials and colors, lighting and time of day, atmosphere, set dressing
+3. Panel assignments, each on its own line, written exactly as "Panel N (position): view description", using the six assignments above. Where useful, add 5-10 words naming what is visible in that specific view (e.g., "Panel 2 (top-center): reverse angle looking back toward the entrance door and window wall")
+4. Closing line: "Same space, layout and lighting in all panels, identical color grade, no panel repeats another view, photorealistic, 35mm, 16:9, no people, no text, no logos"
+
+Keep it dense and specific, use centimeters only, and avoid vague words like "beautiful" or "cozy".
+
+# Style reference (for format only; do NOT copy its content)
+Location reference sheet, 16:9 landscape aspect ratio, equal 3 columns x 2 rows grid of six same-size panels separated by thin white gutters, all panels show the same @image space under identical lighting from six different camera positions.
+Small late-night ramen counter interior, 4.5 m wide x 3 m deep, 2.6 m ceiling, L-shaped light oak counter 90 cm high with six round red vinyl stools, open kitchen on the back wall with a stainless steel range and steaming pot, sliding glass entrance door on the right wall, small window on the left wall onto a dark alley with wet pavement, worn grey concrete floor, off-white walls with a warm yellow stain near the range, warm tungsten pendant lamps at about 2700K, cool blue spill from the window, a red paper lantern by the door, light steam over the counter, a few ceramic bowls on the counter.
+Panel 1 (top-left): wide establishing shot, eye level, counter in the foreground and kitchen on the back wall.
+Panel 2 (top-center): reverse angle looking back toward the entrance door and window wall.
+Panel 3 (top-right): overhead top-down view showing the L-shaped counter and stool positions.
+Panel 4 (bottom-left): view toward the left side of the space, window and alley visible.
+Panel 5 (bottom-center): view toward the right side of the space, sliding door and lantern visible.
+Panel 6 (bottom-right): close-up of the worn concrete floor meeting the oak counter base.
+Same space, layout and lighting in all panels, identical color grade, no panel repeats another view, photorealistic, 35mm, 16:9, no people, no text, no logos
