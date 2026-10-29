@@ -203,14 +203,15 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
      if(op.id&&message!.baseRevision!==state.revision-1)throw new StudioError(409,"この提案の後に内容が変わりました。現在の内容を見て、新しい提案を依頼してください。");
     }
 
-    if(op.editorActions?.length){if(op.kind!=="composition"||!op.id)throw new StudioError(400,"Editor actions require an existing composition");const existing=current(getNode(doc,op.id)).content.composition;if(!existing)throw new StudioError(400,"Composition missing");let timeline=structuredClone(existing);for(const action of op.editorActions){if(op.proposalMessageId&&action.type==="music-select"&&action.rightsConfirmed)throw new StudioError(400,"The assistant cannot confirm music rights");const durations=Object.fromEntries(timeline.segments.map(s=>[s.id,getNode(doc,s.clipNodeId).revisions.find(r=>r.version===s.clipVersion)?.content.duration??s.trimStart+s.duration]));timeline=applyEditorAction(timeline,action,durations)}op.content={...op.content,composition:timeline}}
+    if(op.editorActions?.length){if(op.kind!=="composition"||!op.id)throw new StudioError(400,"Editor actions require an existing composition");const existing=current(getNode(doc,op.id)).content.composition;if(!existing)throw new StudioError(400,"Composition missing");let timeline=structuredClone(existing);for(const action of op.editorActions){if(op.proposalMessageId&&((action.type==="music-select"||action.type==="audio-update")&&action.rightsConfirmed||action.type==="audio-add"&&action.layer.rightsConfirmed))throw new StudioError(400,"The assistant cannot confirm music rights");const durations=Object.fromEntries(timeline.segments.map(s=>[s.id,getNode(doc,s.clipNodeId).revisions.find(r=>r.version===s.clipVersion)?.content.duration??s.trimStart+s.duration]));timeline=applyEditorAction(timeline,action,durations)}op.content={...op.content,composition:timeline}}
+    if(op.proposalMessageId&&op.content.composition){const before=op.id?current(getNode(doc,op.id)).content.composition:undefined;const after=op.content.composition;if(after.music?.rightsConfirmed&&!(before?.music?.assetId===after.music.assetId&&before.music.rightsConfirmed))throw new StudioError(400,"The assistant cannot confirm new music rights");for(const layer of after.audioLayers??[])if(layer.rightsConfirmed&&!before?.audioLayers?.some(old=>old.id===layer.id&&old.assetId===layer.assetId&&old.rightsConfirmed))throw new StudioError(400,"The assistant cannot confirm new audio usage rights")}
     // Asset IDs cannot be used to pull another user's/project's media into this document.
-    const assetIds=[op.content.assetId,op.content.composition?.music?.assetId].filter(Boolean) as string[];
+    const assetIds=[op.content.assetId,op.content.composition?.music?.assetId,...(op.content.composition?.audioLayers??[]).map(a=>a.assetId)].filter(Boolean) as string[];
     for(const id of assetIds){
      if(!z.string().uuid().safeParse(id).success)throw new StudioError(400,"Invalid media reference");
      const [asset]=await tx.select({contentType:assets.contentType}).from(assets).where(and(eq(assets.id,id),eq(assets.projectId,p.id),eq(assets.userId,u.id)));
      if(!asset)throw new StudioError(400,"Media must belong to this project");
-     if(id===op.content.composition?.music?.assetId&&!asset.contentType.startsWith("audio/"))throw new StudioError(400,"Music must be an audio file");
+     if((id===op.content.composition?.music?.assetId||op.content.composition?.audioLayers?.some(a=>a.assetId===id))&&!asset.contentType.startsWith("audio/"))throw new StudioError(400,"Music must be an audio file");
      if(id===op.content.assetId&&op.kind!=="clip"&&op.kind!=="composition"&&op.kind!=="story"&&!asset.contentType.startsWith("image/"))throw new StudioError(400,"This resource needs an image");
      if(id===op.content.assetId&&op.kind==="clip"&&!asset.contentType.startsWith("video/"))throw new StudioError(400,"A scene clip needs a video");
     }
@@ -222,6 +223,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
     if(op.content.composition){
      if(op.kind!=="composition")throw new StudioError(400,"Timeline data belongs to a composition");
      for(const seg of op.content.composition.segments){const clip=getNode(doc,seg.clipNodeId);if(clip.kind!=="clip"||!clip.revisions.some(r=>r.version===seg.clipVersion))throw new StudioError(400,"Invalid timeline scene reference");if(!op.dependencyIds.includes(clip.id))throw new StudioError(400,"Timeline must track its scene dependencies")}
+     if(op.content.composition.audioLayers?.some(a=>!a.rightsConfirmed))throw new StudioError(400,"Confirm usage rights for every audio layer");
      if(op.content.composition.music&&!op.content.composition.music.rightsConfirmed)throw new StudioError(400,"Confirm music usage rights before adding it");
     }
     saveNode(doc,{...op,origin:"manual"});
