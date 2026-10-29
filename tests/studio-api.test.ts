@@ -50,3 +50,25 @@ test('assistant and manual typed editor commands apply the same timeline with ow
  const inserted=await call({action:'save',id:'edit',kind:'composition',content:{title:'Edit',description:'',prompt:'',composition:edit},dependencyIds:[clip.id],editorActions:[{type:'insert-clip',id:'inserted',clipNodeId:clip.id,clipVersion:1,duration:2,targetStart:0}]},Number(state.revision)+1);assert.equal(inserted.statusCode,200);assert.equal(inserted.json().nodes.find((n:any)=>n.id==='edit').content.composition.segments.length,3);
  const foreign=await call({action:'save',id:'edit',kind:'composition',content:{title:'Edit',description:'',prompt:'',composition:edit},dependencyIds:[clip.id],editorActions:[{type:'insert-clip',id:'foreign',clipNodeId:'not-in-this-project',clipVersion:1,duration:2,targetStart:0}]},Number(state.revision)+2);assert.notEqual(foreign.statusCode,200);
 });
+
+test('guided journey preserves approved branches, versioned first cut, and export snapshots',async()=>{
+ const p=randomUUID();await sql`INSERT INTO projects(id,user_id,name) VALUES(${p},'fixture-owner','Guided journey')`;let revision=0;let state:any;
+ const act=async(operation:any,status=200)=>{const response=await app.inject({method:'POST',url:`/api/projects/${p}/studio/commands`,payload:{requestId:randomUUID(),expectedRevision:revision,operation}});assert.equal(response.statusCode,status,response.body);if(status===200){state=response.json();revision=state.revision}return response};
+ const save=async(kind:string,title:string,dependencyIds:string[],extra:any={})=>{await act({action:'save',kind,content:{title,description:'Visual fixture, not a generated result',prompt:'',...extra},dependencyIds});return state.nodes.at(-1).id};
+ const approve=async(id:string)=>act({action:'approve',id});
+ const image=randomUUID(),video=randomUUID();await sql`INSERT INTO assets(id,project_id,user_id,content_type) VALUES(${image},${p},'fixture-owner','image/png'),(${video},${p},'fixture-owner','video/mp4')`;
+ const story=await save('story','Visual coffee story',[]);await approve(story);
+ const alternative=await save('story','Alternative visual story',[]);await approve(alternative);
+ const prop=await save('prop','Coffee cup',[story],{assetId:image});await approve(prop);
+ const board=await save('storyboard','Opening action',[story,prop],{assetId:image});await approve(board);
+ const clip=await save('clip','Lift cup',[board],{assetId:video,duration:4,overlayText:'香りを楽しむ、一杯。'});await approve(clip);
+ await act({action:'first-cut',clipIds:[clip],width:480,height:854});const editId=state.nodes.at(-1).id;let edit=state.nodes.at(-1);assert.equal(edit.content.composition.overlays.length,1);assert.equal(edit.content.composition.segments[0].clipVersion,1);
+ const exportCall=(requestId=randomUUID())=>app.inject({method:'POST',url:`/api/projects/${p}/studio/exports`,payload:{requestId,expectedRevision:revision,nodeId:editId}});
+ process.env.STUDIO_RENDER_ENABLED='true';try{
+ assert.equal((await exportCall()).statusCode,409);await approve(editId);const requestId=randomUUID(),queued=await exportCall(requestId);assert.equal(queued.statusCode,202,queued.body);const taskId=queued.json().taskId;assert.equal((await exportCall(requestId)).json().taskId,taskId);assert.equal((await exportCall()).statusCode,409);
+ const [snapshot]=await sql`SELECT input FROM studio_tasks WHERE id=${taskId}`;assert.equal(snapshot.input.timeline.overlays[0].text,'香りを楽しむ、一杯。');
+ await act({action:'save',id:story,kind:'story',content:{title:'Revised visual coffee story',description:'New opening',prompt:''},dependencyIds:[]});assert.equal(state.nodes.find((n:any)=>n.id===alternative).status,'approved');assert.equal(state.nodes.find((n:any)=>n.id===clip).status,'needs-review');assert.equal(state.nodes.find((n:any)=>n.id===editId).content.composition.segments[0].clipVersion,1);assert.equal((await exportCall()).statusCode,409);
+ await sql`UPDATE studio_tasks SET state='complete' WHERE id=${taskId}`;assert.equal((await exportCall()).statusCode,409);const [unchanged]=await sql`SELECT input FROM studio_tasks WHERE id=${taskId}`;assert.deepEqual(unchanged.input,snapshot.input);
+ const foreign=await app.inject({method:'POST',url:`/api/projects/${p}/studio/exports`,headers:{'x-user':'fixture-other'},payload:{requestId:randomUUID(),expectedRevision:revision,nodeId:editId}});assert.equal(foreign.statusCode,404);
+ }finally{process.env.STUDIO_RENDER_ENABLED='false'}
+});
