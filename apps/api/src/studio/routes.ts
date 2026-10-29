@@ -63,7 +63,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
   if(process.env.STUDIO_RENDER_ENABLED!=="true")return reply.code(503).send({error:"書き出し機能を準備中です。編集内容は保存されています。"});
   try{const result=await db.transaction(async tx=>{
    const [p]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");if(!p)throw new StudioError(404,"Project not found");
-   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.requestId,body.data.requestId)));if(old)return {taskId:old.id};
+   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.requestId,body.data.requestId)));if(old){if(old.kind!=="export"||(old.input as any)?.compositionNodeId!==body.data.nodeId)throw new StudioError(409,"Request ID already belongs to another operation");return {taskId:old.id}}
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,p.id));if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Save the latest edit first");
    const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId),timeline=current(node).content.composition;if(node.kind!=="composition"||!timeline?.segments.length)throw new StudioError(400,"Choose a populated edit");
    if(node.approvedVersion!==node.currentVersion||staleReasons(doc,node).length)throw new StudioError(409,"Review and approve this edit version before export");
