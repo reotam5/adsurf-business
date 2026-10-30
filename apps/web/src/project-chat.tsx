@@ -292,6 +292,7 @@ export function ProjectChat({project,hasActivePlan,onGenerate,onCredits,onProjec
   else text=t("chat.21e1f306",{v0:option.label.replace("秒","")});
   setChoiceGroup(null);setError("");
   if(group!=="creator"){void sendWithAttachments(text);return;}
+  if(creation.enabled){setUploading(true);setError('');try{if(!option.media)throw new Error('キャラクター画像がありません');const source=await fetch(option.media);if(!source.ok)throw new Error('キャラクター画像を読み込めません');const image=await source.blob();const fd=new FormData();fd.append('file',new File([image],`${option.slug}-portrait.jpg`,{type:image.type}));const uploaded=await fetch(`/api/projects/${p.id}/studio/media`,{method:'POST',credentials:'include',body:fd});const result=await uploaded.json();if(!uploaded.ok)throw new Error(result.error);await creation.selectCharacter(result.asset.id,option.label,option.slug??'');}catch(e:any){setError(e.message)}finally{setUploading(false)}return;}
   const staged=stagedAttachments,attachmentPreviews=staged.map(item=>item.previewUrl),previews=[...(option.media?[option.media]:[]),...attachmentPreviews],optimisticRequest={requestId:crypto.randomUUID(),createdAt:new Date().toISOString()};followInitialBottom.current=false;scrollToRequest.current=optimisticRequest.requestId;setStagedAttachments([]);
   setMessages(old=>[...attachCurrentPlanSnapshot(old,project,ctx),{role:"user",text,assetIds:[],assetPreviews:previews,createdAt:optimisticRequest.createdAt,requestId:optimisticRequest.requestId}]);
   setBusy(true);setUploading(true);setStatus(t("chat.bd196c99"));
