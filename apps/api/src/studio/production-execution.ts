@@ -34,7 +34,7 @@ export async function acceptProduction(input:{projectId:string;userId:string;pla
   const [parent]=await tx.insert(studioTasks).values({projectId:input.projectId,userId:input.userId,requestId:input.requestId,baseRevision:state.revision,kind:'production',state:'active',input:{planId:input.planId,mode:input.mode},output:batch}).returning();return {taskId:parent.id,replayed:false};
  });
 }
-export async function advanceProduction(parent:typeof studioTasks.$inferSelect){
+export async function advanceProduction(parent:typeof studioTasks.$inferSelect,resolveImage:typeof resolveProjectImage=resolveProjectImage){
  return db.transaction(async tx=>{
   await tx.select({id:projects.id}).from(projects).where(eq(projects.id,parent.projectId)).for('update');
   const [latest]=await tx.select().from(studioTasks).where(eq(studioTasks.id,parent.id)).for('update');if(!latest||latest.state!=='active')return;
@@ -50,7 +50,7 @@ export async function advanceProduction(parent:typeof studioTasks.$inferSelect){
    const node=rebindProductionItem(doc,batch,ready),references:BoundReference[]=[];
    if(item.kind==='image')await templateFor(node.kind,current(node).content.imageMode);
    const deps=item.kind==='video'?approvedReferenceNodes(doc,node):Object.keys(current(node).dependencies).map(id=>getNode(doc,id));
-   for(const dep of deps){if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,'Production sources need review');const assetId=current(dep).content.assetId;if(!assetId)continue;const roles:Record<string,BoundReference['role']>={'character-face':'face','character-outfit':'outfit','character-sheet':'character-sheet',prop:'prop',location:'location',storyboard:'storyboard'};const role=roles[dep.kind];if(!role)continue;const media=await resolveProjectImage(parent.userId,parent.projectId,assetId);references.push({assetId,nodeId:dep.id,version:dep.currentVersion,role,sha256:media.sha256})}
+   for(const dep of deps){if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,'Production sources need review');const assetId=current(dep).content.assetId;if(!assetId)continue;const roles:Record<string,BoundReference['role']>={'character-face':'face','character-outfit':'outfit','character-sheet':'character-sheet',prop:'prop',location:'location',storyboard:'storyboard'};const role=roles[dep.kind];if(!role)continue;const media=await resolveImage(parent.userId,parent.projectId,assetId);references.push({assetId,nodeId:dep.id,version:dep.currentVersion,role,sha256:media.sha256})}
    if(node.kind==='character-sheet')references.sort((a,b)=>(a.role==='face'?-1:1)-(b.role==='face'?-1:1));if(references.length>(item.kind==='video'?9:8))throw new StudioError(400,'Too many production reference images');
    const input={...(child.input as object),nodeVersion:node.currentVersion,kind:node.kind,imageMode:current(node).content.imageMode,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references,...(item.kind==='video'?{duration:item.duration,aspectRatio:'9:16',speechRequested:false}:{})};
    await tx.update(studioTasks).set({state:'queued',input,updatedAt:new Date()}).where(eq(studioTasks.id,child.id));item.state='ready';
