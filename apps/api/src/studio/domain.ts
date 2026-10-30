@@ -133,6 +133,6 @@ export function approvedReferenceNodes(doc:StudioDocument,node:StudioNode){
  };
  for(const id of Object.keys(current(node).dependencies))visit(id);
  // Combined sheets supersede their source face/outfit for downstream scenes.
- const usedInSheets=new Set([...collected.values()].filter(n=>n.kind==="character-sheet").flatMap(n=>Object.keys(current(n).dependencies)));
+ const usedInSheets=new Set([...collected.values()].filter(n=>n.kind==="character-sheet"||((n.kind==="prop"||n.kind==="location")&&current(n).content.imageMode==="reference-sheet")).flatMap(n=>Object.keys(current(n).dependencies)));
  return [...collected.values()].filter(n=>!usedInSheets.has(n.id));
 }

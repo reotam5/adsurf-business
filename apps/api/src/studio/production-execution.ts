@@ -1,3 +1,4 @@
+import{validateSceneSpecSheets}from'./spec-sheet-gate.js';
 import {and,eq} from 'drizzle-orm';
 import {db} from '../db/index.js';
 import {projects,studioProjects,studioTasks,studioEvents} from '../db/schema.js';
@@ -48,8 +49,9 @@ export async function advanceProduction(parent:typeof studioTasks.$inferSelect,r
    // Capability check at EACH scheduling boundary. Video never piggybacks image approval.
    if(process.env.STUDIO_AI_ENABLED!=='true'||process.env.STUDIO_IMAGE_ENABLED!=='true'||item.kind==='video'&&process.env.STUDIO_VIDEO_ENABLED!=='true')continue;
    const node=rebindProductionItem(doc,batch,ready),references:BoundReference[]=[];
+   if(node.kind==='storyboard'||node.kind==='clip')validateSceneSpecSheets(doc,node.id);
    if(item.kind==='image')await templateFor(node.kind,current(node).content.imageMode);
-   const deps=item.kind==='video'?approvedReferenceNodes(doc,node):Object.keys(current(node).dependencies).map(id=>getNode(doc,id));
+   const deps=(item.kind==='video'||node.kind==='storyboard')?approvedReferenceNodes(doc,node):Object.keys(current(node).dependencies).map(id=>getNode(doc,id));
    for(const dep of deps){if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,'Production sources need review');const assetId=current(dep).content.assetId;if(!assetId)continue;const roles:Record<string,BoundReference['role']>={'character-face':'face','character-outfit':'outfit','character-sheet':'character-sheet',prop:'prop',location:'location',storyboard:'storyboard'};const role=roles[dep.kind];if(!role)continue;const media=await resolveImage(parent.userId,parent.projectId,assetId);references.push({assetId,nodeId:dep.id,version:dep.currentVersion,role,sha256:media.sha256})}
    if(node.kind==='character-sheet')references.sort((a,b)=>(a.role==='face'?-1:1)-(b.role==='face'?-1:1));if(references.length>(item.kind==='video'?9:8))throw new StudioError(400,'Too many production reference images');
    const input={...(child.input as object),nodeVersion:node.currentVersion,kind:node.kind,imageMode:current(node).content.imageMode,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references,...(item.kind==='video'?{duration:item.duration,aspectRatio:'9:16',speechRequested:false}:{})};

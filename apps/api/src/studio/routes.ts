@@ -1,3 +1,4 @@
+import{validateSceneSpecSheets}from'./spec-sheet-gate.js';
 import {quoteProduction,acceptProduction,cancelProduction} from "./production-execution.js";
 import {acceptProductionPlan} from "./production-plan.js";
 import {isDeepStrictEqual} from "node:util";
@@ -98,10 +99,9 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const [project]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");if(!project)throw new StudioError(404,"Project not found");
    const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old){if(old.kind!=="image"||(old.input as any)?.nodeId!==body.data.nodeId)throw new StudioError(409,"Request ID already belongs to another operation");return {taskId:old.id}}
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,project.id)).for("update");if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Project changed. Refresh before generating.");
-   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(staleReasons(doc,node).length)throw new StudioError(409,"Review changed sources before generating");await templateFor(node.kind,current(node).content.imageMode);
+   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(staleReasons(doc,node).length)throw new StudioError(409,"Review changed sources before generating");await templateFor(node.kind,current(node).content.imageMode);if(node.kind==="storyboard")validateSceneSpecSheets(doc,node.id);
    const references:BoundReference[]=[];
-   for(const depId of Object.keys(current(node).dependencies)){
-    const dep=getNode(doc,depId);if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,"Approve source versions first");
+   for(const dep of node.kind==="storyboard"?approvedReferenceNodes(doc,node):Object.keys(current(node).dependencies).map(id=>getNode(doc,id))){if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,"Approve source versions first");
     const assetId=current(dep).content.assetId;if(!assetId)continue;
     const role=dep.kind==="character-face"?"face":dep.kind==="character-outfit"?"outfit":dep.kind==="character-sheet"?"character-sheet":dep.kind==="prop"?"prop":dep.kind==="location"?"location":dep.kind==="storyboard"?"storyboard":null;
     if(!role)continue;const media=await resolveProjectImage(u.id,project.id,assetId);references.push({assetId,nodeId:dep.id,version:dep.currentVersion,role,sha256:media.sha256});
@@ -126,7 +126,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old){if(old.kind!=="video"||(old.input as any)?.nodeId!==body.data.nodeId)throw new StudioError(409,"Request ID already belongs to another operation");return {taskId:old.id}}
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,project.id)).for("update");if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Project changed. Refresh before generating.");
    const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(node.kind!=="clip")throw new StudioError(400,"Choose a scene video item");if(staleReasons(doc,node).length)throw new StudioError(409,"Review changed sources before generating");if(!Object.keys(current(node).dependencies).some(id=>getNode(doc,id).kind==="storyboard"))throw new StudioError(409,"Scene video must depend on an approved storyboard");
-   const references:BoundReference[]=[];
+   validateSceneSpecSheets(doc,node.id);const references:BoundReference[]=[];
    for(const dep of approvedReferenceNodes(doc,node)){if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,"Approve source versions first");
     const assetId=current(dep).content.assetId;if(!assetId)continue;
     const role=dep.kind==="character-face"?"face":dep.kind==="character-outfit"?"outfit":dep.kind==="character-sheet"?"character-sheet":dep.kind==="prop"?"prop":dep.kind==="location"?"location":dep.kind==="storyboard"?"storyboard":null;
