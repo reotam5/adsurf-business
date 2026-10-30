@@ -50,7 +50,7 @@ async function tick(){
    doc.messages.push({id:task.requestId,role:"user",text:String(input.message),createdAt:now,assetIds:(input.imageBindings??[]).map((b:any)=>b.assetId)},{id:task.id,role:"assistant",text:result.result.message,createdAt:now,proposals:result.result.proposals,productionPlan:result.result.productionPlan,creationActions:result.result.creationActions,editorSessionActions:result.result.editorSessionActions,baseRevision:task.baseRevision,sourceVersions:Object.fromEntries((input.document?.nodes??[]).map((n:any)=>[n.id,n.currentVersion]))});
    const revision=(state?.revision??0)+1;
    await tx.insert(studioProjects).values({projectId:task.projectId,revision,document:doc}).onConflictDoUpdate({target:studioProjects.projectId,set:{revision,document:doc,updatedAt:new Date()}});
-   await tx.update(studioTasks).set({state:"complete",output:result.result,providerCredits:String(result.providerCredits),updatedAt:new Date()}).where(and(eq(studioTasks.id,task.id),eq(studioTasks.state,"running")));
+   await tx.update(studioTasks).set({state:"complete",output:{...result.result,...("creativeReview" in result?{creativeReview:result.creativeReview,qualityPassed:(result as any).qualityPassed,steps:(result as any).steps}:{})},providerCredits:String(result.providerCredits),updatedAt:new Date()}).where(and(eq(studioTasks.id,task.id),eq(studioTasks.state,"running")));
   });
  }catch(e:any){await db.update(studioTasks).set({state:"reconciliation-required",error:String(e.message??e).slice(0,800),updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}
 }
