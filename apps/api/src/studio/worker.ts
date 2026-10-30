@@ -41,7 +41,7 @@ async function tick(){
    const doc=structuredClone(state?.document??emptyStudio()) as StudioDocument;
    if(!doc.messages.length&&input.document?.messages?.length)doc.messages=structuredClone(input.document.messages);
    const now=new Date().toISOString();
-   doc.messages.push({id:task.requestId,role:"user",text:String(input.message),createdAt:now},{id:task.id,role:"assistant",text:result.result.message,createdAt:now,proposals:result.result.proposals,creationActions:result.result.creationActions,editorSessionActions:result.result.editorSessionActions,baseRevision:task.baseRevision});
+   doc.messages.push({id:task.requestId,role:"user",text:String(input.message),createdAt:now},{id:task.id,role:"assistant",text:result.result.message,createdAt:now,proposals:result.result.proposals,creationActions:result.result.creationActions,editorSessionActions:result.result.editorSessionActions,baseRevision:task.baseRevision,sourceVersions:Object.fromEntries((input.document?.nodes??[]).map((n:any)=>[n.id,n.currentVersion]))});
    const revision=(state?.revision??0)+1;
    await tx.insert(studioProjects).values({projectId:task.projectId,revision,document:doc}).onConflictDoUpdate({target:studioProjects.projectId,set:{revision,document:doc,updatedAt:new Date()}});
    await tx.update(studioTasks).set({state:"complete",output:result.result,providerCredits:String(result.providerCredits),updatedAt:new Date()}).where(and(eq(studioTasks.id,task.id),eq(studioTasks.state,"running")));

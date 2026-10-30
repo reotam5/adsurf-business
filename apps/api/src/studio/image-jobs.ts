@@ -4,7 +4,7 @@ import {and,eq} from 'drizzle-orm';
 import {db} from '../db/index.js';
 import {studioTasks,studioProjects} from '../db/schema.js';
 import {getManagedSecret} from '../admin-secrets.js';
-import {type StudioDocument,current,getNode,saveNode} from './domain.js';
+import {type StudioDocument,current,getNode,staleReasons,saveNode} from './domain.js';
 import {authorGenerationPrompt,executeAuthoredImage,type BoundReference,type AuthoredPrompt} from './prompt-pipeline.js';
 import {KiePromptAuthor,KieImageGenerator,queryKieTask} from './kie-provider.js';
 import {resolveProjectImage,ingestStudioImage} from './media.js';
@@ -37,7 +37,7 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
  await db.transaction(async tx=>{
   const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,task.projectId)).for('update');
   const doc=structuredClone(state.document) as StudioDocument;const node=getNode(doc,input.nodeId);
-  if(node.currentVersion!==input.nodeVersion||refs.some(r=>{const n=getNode(doc,r.nodeId);return n.currentVersion!==r.version||n.approvedVersion!==r.version&&r.nodeId!==node.id})){await tx.update(studioTasks).set({state:'review-required',output:{...checkpoint,note:'Source item changed while generating. Result is preserved in project assets.'},providerCredits:String(status.credits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
+  if(staleReasons(doc,node).length||node.currentVersion!==input.nodeVersion||refs.some(r=>{const n=getNode(doc,r.nodeId);return n.currentVersion!==r.version||n.approvedVersion!==r.version&&r.nodeId!==node.id})){await tx.update(studioTasks).set({state:'review-required',output:{...checkpoint,note:'Source item changed while generating. Result is preserved in project assets.'},providerCredits:String(status.credits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
   for(const [depId,depVersion] of Object.entries(input.dependencies??{}))if(getNode(doc,depId).currentVersion!==depVersion){await tx.update(studioTasks).set({state:'review-required',output:{...checkpoint,note:'Reference version changed. Generated image is preserved, not silently applied.'},providerCredits:String(status.credits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
   saveNode(doc,{id:node.id,kind:node.kind,content:{...current(node).content,assetId:checkpoint.assetId,prompt:checkpoint.artifact!.prompt},dependencyIds:Object.keys(current(node).dependencies),origin:'generation'});
   recordGenerationResult(doc,{taskId:task.id,nodeId:node.id,kind:'image'});

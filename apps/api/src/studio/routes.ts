@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from "node:util";
 import {applyEditorAction,editorActionSchema} from "./editor-actions.js";
 import { randomUUID } from "node:crypto";
 import { getStudioPriceCard,quoteCredits,signQuote,verifyQuote,studioMessageHash } from "./pricing.js";
@@ -87,9 +88,9 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
   if(process.env.STUDIO_AI_ENABLED!=="true"||process.env.STUDIO_IMAGE_ENABLED!=="true")return reply.code(503).send({error:"画像生成はテスト予算の承認待ちです。",code:"STUDIO_IMAGE_DISABLED"});
   try{const result=await db.transaction(async tx=>{
    const [project]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");if(!project)throw new StudioError(404,"Project not found");
-   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old)return {taskId:old.id};
+   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old){if(old.kind!=="image"||(old.input as any)?.nodeId!==body.data.nodeId)throw new StudioError(409,"Request ID already belongs to another operation");return {taskId:old.id}}
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,project.id)).for("update");if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Project changed. Refresh before generating.");
-   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);await templateFor(node.kind);
+   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(staleReasons(doc,node).length)throw new StudioError(409,"Review changed sources before generating");await templateFor(node.kind);
    const references:BoundReference[]=[];
    for(const depId of Object.keys(current(node).dependencies)){
     const dep=getNode(doc,depId);if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,"Approve source versions first");
@@ -114,9 +115,9 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
   if(process.env.STUDIO_AI_ENABLED!=="true"||process.env.STUDIO_VIDEO_ENABLED!=="true")return reply.code(503).send({error:"動画生成はテスト予算の承認待ちです。",code:"STUDIO_VIDEO_DISABLED"});
   try{const result=await db.transaction(async tx=>{
    const [project]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");if(!project)throw new StudioError(404,"Project not found");
-   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old)return {taskId:old.id};
+   const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old){if(old.kind!=="video"||(old.input as any)?.nodeId!==body.data.nodeId)throw new StudioError(409,"Request ID already belongs to another operation");return {taskId:old.id}}
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,project.id)).for("update");if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Project changed. Refresh before generating.");
-   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(node.kind!=="clip")throw new StudioError(400,"Choose a scene video item");if(!Object.keys(current(node).dependencies).some(id=>getNode(doc,id).kind==="storyboard"))throw new StudioError(409,"Scene video must depend on an approved storyboard");
+   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(node.kind!=="clip")throw new StudioError(400,"Choose a scene video item");if(staleReasons(doc,node).length)throw new StudioError(409,"Review changed sources before generating");if(!Object.keys(current(node).dependencies).some(id=>getNode(doc,id).kind==="storyboard"))throw new StudioError(409,"Scene video must depend on an approved storyboard");
    const references:BoundReference[]=[];
    for(const dep of approvedReferenceNodes(doc,node)){if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,"Approve source versions first");
     const assetId=current(dep).content.assetId;if(!assetId)continue;
@@ -146,7 +147,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const [p]=await tx.select({id:projects.id,name:projects.name,productDescription:projects.productDescription,businessUrl:projects.businessUrl}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");
    if(!p)return null;
    const [prior]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,p.id),eq(studioTasks.requestId,parsed.data.requestId)));
-   if(prior)return {taskId:prior.id};
+   if(prior){if(prior.kind!=="assistant"||(prior.input as any)?.message!==parsed.data.message||JSON.stringify(((prior.input as any)?.imageBindings??[]).map((b:any)=>b.assetId))!==JSON.stringify(parsed.data.assetIds))throw new StudioError(409,"Request ID already belongs to another message");return {taskId:prior.id}}
    await tx.insert(studioProjects).values({projectId:p.id,document:emptyStudio()}).onConflictDoNothing();
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,p.id)).for("update");
    if((state?.revision??0)!==parsed.data.expectedRevision)return {conflict:true};
@@ -172,7 +173,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
  app.get("/api/projects/:id/studio/tasks",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
   if(!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid project"});
-  const tasks=await db.select({id:studioTasks.id,kind:studioTasks.kind,state:studioTasks.state,error:studioTasks.error,createdAt:studioTasks.createdAt,output:studioTasks.output}).from(studioTasks).where(and(eq(studioTasks.projectId,req.params.id),eq(studioTasks.userId,u.id))).orderBy(studioTasks.createdAt).limit(100);
+  const tasks=await db.select({id:studioTasks.id,requestId:studioTasks.requestId,kind:studioTasks.kind,state:studioTasks.state,error:studioTasks.error,createdAt:studioTasks.createdAt,output:studioTasks.output}).from(studioTasks).where(and(eq(studioTasks.projectId,req.params.id),eq(studioTasks.userId,u.id))).orderBy(studioTasks.createdAt).limit(100);
   return {tasks:tasks.map(t=>({...t,output:t.kind==="export"&&t.state==="complete"?{downloadUrl:`/api/projects/${req.params.id}/studio/exports/${t.id}/file`}:t.output&&typeof t.output==="object"?{assetId:(t.output as any).assetId,note:(t.output as any).note}:null}))};
  });
  app.get("/api/projects/:id/studio",async(req:any,reply)=>{
@@ -204,7 +205,8 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
      if(doc.appliedProposals?.includes(`${op.proposalMessageId}:${op.proposalIndex}`))throw new StudioError(409,"This proposal was already applied");
      const message=doc.messages.find(m=>m.id===op.proposalMessageId);
      const proposal=(message?.proposals??[])[op.proposalIndex??-1] as any;
-     if(!proposal||JSON.stringify({id:proposal.id,kind:proposal.kind,content:proposal.content,dependencyIds:proposal.dependencyIds,editorActions:proposal.editorActions})!==JSON.stringify({id:op.id,kind:op.kind,content:op.content,dependencyIds:op.dependencyIds,editorActions:op.editorActions}))throw new StudioError(400,"Proposal does not match its original content");
+     if(!proposal||!isDeepStrictEqual({id:proposal.id,kind:proposal.kind,content:proposal.content,dependencyIds:proposal.dependencyIds,editorActions:proposal.editorActions},{id:op.id,kind:op.kind,content:op.content,dependencyIds:op.dependencyIds,editorActions:op.editorActions}))throw new StudioError(400,"Proposal does not match its original content");
+     if(message?.sourceVersions&&op.dependencyIds.some(id=>message.sourceVersions?.[id]!==getNode(doc,id).currentVersion))throw new StudioError(409,"提案が参照する素材が変わりました。現在の内容を見て、新しい提案を依頼してください。");
      if(op.id&&message!.baseRevision!==state.revision-1)throw new StudioError(409,"この提案の後に内容が変わりました。現在の内容を見て、新しい提案を依頼してください。");
     }
 
@@ -231,7 +233,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
      if(op.content.composition.audioLayers?.some(a=>!a.rightsConfirmed))throw new StudioError(400,"Confirm usage rights for every audio layer");
      if(op.content.composition.music&&!op.content.composition.music.rightsConfirmed)throw new StudioError(400,"Confirm music usage rights before adding it");
     }
-    saveNode(doc,{...op,origin:"manual"});
+    saveNode(doc,{...op,origin:op.proposalMessageId?"assistant":"manual"});
     if(op.proposalMessageId)doc.appliedProposals=[...(doc.appliedProposals??[]),`${op.proposalMessageId}:${op.proposalIndex}`];
    }else if(op.action==="replace-scene")replaceCompositionScene(doc,op.id,op.clipId,op.version,op.mode);
    else if(op.action==="approve")approveNode(doc,op.id);
