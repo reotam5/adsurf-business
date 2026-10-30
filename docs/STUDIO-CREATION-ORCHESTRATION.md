@@ -21,3 +21,8 @@ Existing ProjectChat is the creation surface. The assistant receives approved/st
 - A single approved batch never runs unquoted work and never exceeds its maximum.
 - Dependency chain, partial failure, reload, process restart, duplicate acceptance, source edits during work, a late provider completion and cancelled budget quote all tested using real database transactions and scripted providers.
 - Actual provider behavior is validated only after a new case-specific budget approval, never inferred from these tests.
+
+## Implemented source boundaries
+
+- add0fd8: whole material inventory schema, graph validation, atomic graph acceptance, read-only readiness and chat plan acceptance. No production spend/task effects.
+- Next local budget module signs exact inventory/node-version/content snapshot with canonical JSON hashing, item and aggregate caps from verified price card, tenant/request/expiry binding. Tampered token, changed content, changed tenant and changed rates reject. It is a pure budget calculation and verification module, not a reservation or scheduler. Does not authorize effects by itself.
