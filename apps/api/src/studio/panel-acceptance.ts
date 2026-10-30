@@ -4,7 +4,7 @@ import{reserveCreditsInTransaction}from'../credit-reservations.js';import{getStu
 // Developer-only until a trusted pixel-review workflow writes this server record.
 // There is intentionally no public endpoint to upload arbitrary "passed" claims.
 async function sourceRecord(tx:any,userId:string,projectId:string,sourceTaskId:string,revision:number){
- const[p]=await tx.select().from(projects).where(and(eq(projects.id,projectId),eq(projects.userId,userId))).for('update');if(!p)throw Error('Project not found');
+ const[p]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,projectId),eq(projects.userId,userId))).for('update');if(!p)throw Error('Project not found');
  const[state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,projectId)).for('update');if(!state||state.revision!==revision)throw Error('Project changed');
  const[t]=await tx.select().from(studioTasks).where(and(eq(studioTasks.id,sourceTaskId),eq(studioTasks.projectId,projectId),eq(studioTasks.userId,userId))).for('update');const review=t?.output?.inspectedPanelManifest;
  if(!review||review.provenance!=='developer-pixel-inspection-v1'||!review.viewInstructions||!review.inspectedAt||t.input.kind!=='prop')throw Error('Server pixel-review manifest missing');
