@@ -168,7 +168,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const [notebook]=await tx.select().from(notebooks).where(eq(notebooks.projectId,p.id));
    const document=structuredClone((state?.document as StudioDocument)??emptyStudio());
    if(!document.messages.length&&Array.isArray(notebook?.chatMessages)){document.messages=(notebook.chatMessages as any[]).filter(m=>['user','assistant'].includes(m.role)).slice(-100).map((m:any,i:number)=>({...m,id:`legacy:${m.requestId??i}:${m.role}`,role:m.role,text:String(m.text??''),createdAt:m.createdAt??new Date().toISOString()}))}
-   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:parsed.data.requestId,baseRevision:state?.revision??0,kind:"assistant",input:{billing,imageBindings,message:parsed.data.message,document,product:{name:p.name,description:p.productDescription,url:p.businessUrl}}}).returning();
+   const [task]=await tx.insert(studioTasks).values({projectId:p.id,userId:u.id,requestId:parsed.data.requestId,baseRevision:state?.revision??0,kind:"assistant",input:{billing,imageBindings,creativeOrchestration:process.env.STUDIO_CREATIVE_ORCHESTRATION==="true"&&(!document.nodes.some(n=>n.kind==="story"&&n.approvedVersion===n.currentVersion)||/新しい.*ストーリー|新しい.*企画|新規.*商品/.test(parsed.data.message)),message:parsed.data.message,document,product:{name:p.name,description:p.productDescription,url:p.businessUrl}}}).returning();
    return {taskId:task.id};
   });
   }catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}

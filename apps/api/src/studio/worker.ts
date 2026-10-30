@@ -1,3 +1,4 @@
+import {runCreativeStories} from "./creative-runner.js";
 import {withPaidTask} from "./test-budget.js";
 import {advanceProduction} from "./production-execution.js";
 import "../env.js";
@@ -38,7 +39,7 @@ async function tick(){
   const assistant=new KieStudioAssistant(key,process.env.KIE_TEXT_MODEL??"claude-sonnet-5");
   const images=await Promise.all((input.imageBindings??[]).map(async(binding:any)=>{const image=await resolveProjectImage(task.userId,task.projectId,binding.assetId);if(image.sha256!==binding.sha256)throw new Error("Source image changed; reconciliation required");return {assetId:binding.assetId,url:image.url}}));
   const productEvidence=await readProductLink(input.message);
-  const result=await withPaidTask(task,()=>assistant.respond({...input,images,productEvidence}));
+  const result=await withPaidTask(task,()=>input.creativeOrchestration?runCreativeStories(task,key,{...input,images,productEvidence}):assistant.respond({...input,images,productEvidence}));
   await settleStudioTask(task,result.providerCredits);
   await db.transaction(async tx=>{
    // Serializes with all manual edits without locking while the provider runs.

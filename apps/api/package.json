@@ -17,6 +17,8 @@
     "@extractus/article-extractor": "^9.0.1",
     "@fastify/cors": "^11.1.0",
     "@fastify/multipart": "^9.2.1",
+    "@langchain/langgraph": "^1.5.3",
+    "@langchain/langgraph-checkpoint-postgres": "^1.1.2",
     "better-auth": "^1.3.7",
     "cheerio": "^1.2.0",
     "dotenv": "^16.6.1",
