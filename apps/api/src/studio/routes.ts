@@ -1,3 +1,4 @@
+import {acceptProductionPlan} from "./production-plan.js";
 import {isDeepStrictEqual} from "node:util";
 import {applyEditorAction,editorActionSchema} from "./editor-actions.js";
 import { randomUUID } from "node:crypto";
@@ -16,6 +17,7 @@ import { type BoundReference } from "./prompt-pipeline.js";
 import { emptyStudio, studioView, nodeKinds, contentSchema, saveNode, approveNode, restoreNode, makeFirstCut, replaceCompositionScene, staleReasons, approvedReferenceNodes, getNode, current, StudioError, type StudioDocument } from "./domain.js";
 const nodeId=z.string().min(1).max(100);
 const operation=z.discriminatedUnion("action",[
+ z.object({action:z.literal("accept-production-plan"),messageId:nodeId}).strict(),
  z.object({action:z.literal("save"),id:nodeId.optional(),proposalMessageId:nodeId.optional(),proposalIndex:z.number().int().min(0).optional(),kind:z.enum(nodeKinds),content:contentSchema,dependencyIds:z.array(nodeId).max(100),editorActions:z.array(editorActionSchema).max(100).optional()}).strict(),
  z.object({action:z.literal("replace-scene"),id:nodeId,clipId:nodeId,version:z.number().int().positive(),mode:z.enum(["keep-timing","ripple"])}).strict(),
  z.object({action:z.literal("approve"),id:nodeId}).strict(),
@@ -90,7 +92,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const [project]=await tx.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id))).for("update");if(!project)throw new StudioError(404,"Project not found");
    const [old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,project.id),eq(studioTasks.requestId,body.data.requestId)));if(old){if(old.kind!=="image"||(old.input as any)?.nodeId!==body.data.nodeId)throw new StudioError(409,"Request ID already belongs to another operation");return {taskId:old.id}}
    const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,project.id)).for("update");if(!state||state.revision!==body.data.expectedRevision)throw new StudioError(409,"Project changed. Refresh before generating.");
-   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(staleReasons(doc,node).length)throw new StudioError(409,"Review changed sources before generating");await templateFor(node.kind);
+   const doc=state.document as StudioDocument,node=getNode(doc,body.data.nodeId);if(staleReasons(doc,node).length)throw new StudioError(409,"Review changed sources before generating");await templateFor(node.kind,current(node).content.imageMode);
    const references:BoundReference[]=[];
    for(const depId of Object.keys(current(node).dependencies)){
     const dep=getNode(doc,depId);if(dep.approvedVersion!==dep.currentVersion)throw new StudioError(409,"Approve source versions first");
@@ -105,7 +107,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    const active=await tx.select({input:studioTasks.input,state:studioTasks.state,kind:studioTasks.kind}).from(studioTasks).where(eq(studioTasks.projectId,project.id));
    if(active.some(t=>t.kind==="image"&&(t.input as any)?.nodeId===node.id&&!["complete","failed","review-required"].includes(t.state)))throw new StudioError(409,"This image is already generating or awaiting reconciliation");
    const billing=await billTask(tx,{projectId:project.id,userId:u.id,requestId:body.data.requestId,kind:"image",nodeId:node.id,revision:state.revision,quoteToken:body.data.quoteToken});
-   const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"image",input:{billing,nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
+   const [task]=await tx.insert(studioTasks).values({projectId:project.id,userId:u.id,requestId:body.data.requestId,baseRevision:state.revision,kind:"image",input:{billing,nodeId:node.id,nodeVersion:node.currentVersion,kind:node.kind,imageMode:current(node).content.imageMode,dependencies:current(node).dependencies,instructions:JSON.stringify({item:current(node).content,dependencies:Object.keys(current(node).dependencies).map(id=>({kind:getNode(doc,id).kind,content:current(getNode(doc,id)).content}))}),references}}).returning();return {taskId:task.id};
   });return reply.code(202).send(result)}catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
  });
  app.post("/api/projects/:id/studio/videos",async(req:any,reply)=>{
@@ -200,7 +202,8 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    if(previous)return {revision:state.revision,...studioView(state.document as StudioDocument),replayed:true};
    if(state.revision!==cmd.expectedRevision)throw new StudioError(409,"This project changed in another tab. Refresh before saving. Your unsaved edit is still available.");
    const doc=structuredClone(state.document) as StudioDocument,op=cmd.operation;
-   if(op.action==="save"){
+   if(op.action==="accept-production-plan"){const message=doc.messages.find(m=>m.id===op.messageId);if(!message?.productionPlan)throw new StudioError(404,"Production inventory not found");acceptProductionPlan(doc,message.productionPlan);}
+   else if(op.action==="save"){
     if(op.proposalMessageId){
      if(doc.appliedProposals?.includes(`${op.proposalMessageId}:${op.proposalIndex}`))throw new StudioError(409,"This proposal was already applied");
      const message=doc.messages.find(m=>m.id===op.proposalMessageId);

@@ -17,7 +17,7 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
  const refs=input.references as BoundReference[];
  const resolve=(r:BoundReference)=>resolveProjectImage(task.userId,task.projectId,r.assetId);
  if(!checkpoint.artifact){
-  const template=await templateFor(input.kind);
+  const template=await templateFor(input.kind,input.imageMode);
   const artifact=await authorGenerationPrompt({templateId:template.id,templateVersion:template.version,templateText:template.text,instructions:input.instructions,references:refs},new KiePromptAuthor(key,process.env.KIE_TEXT_MODEL??'deepseek-v4-1-flash',fetch,async credits=>{checkpoint.authorCredits=credits;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}),resolve);
   checkpoint.artifact=artifact;await db.update(studioTasks).set({output:checkpoint,state:'authored',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));
  }
