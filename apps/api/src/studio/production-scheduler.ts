@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {current,getNode,saveNode,staleReasons,StudioError,type StudioDocument} from './domain.js';
 import {productionSnapshot,type ProductionBudget} from './production-budget.js';
-export type BatchItem={key:string;nodeId:string;version:number;preparedVersion?:number;kind:'image'|'video';duration?:number;providerCreditCap:number;appCredits:number;state:'waiting'|'ready'|'running'|'review'|'approved'|'failed'|'reconcile';taskId?:string;resultVersion?:number;error?:string};
+export type BatchItem={key:string;nodeId:string;version:number;preparedVersion?:number;kind:'image'|'video';duration?:number;assetQuality?:{maxRepairs:1;reviewMaxProviderCredits:number};providerCreditCap:number;appCredits:number;state:'waiting'|'ready'|'running'|'review'|'approved'|'failed'|'reconcile';taskId?:string;resultVersion?:number;error?:string};
 export type ProductionBatch={id:string;planId:string;planHash:string;snapshotHash:string;requestId:string;reservationKey:string;reusedVersions?:Record<string,number>;approvedBudget:ProductionBudget;items:BatchItem[];state:'active'|'paused'|'complete';reason?:string;createdAt:string};
 // Call only after verified customer scope plus atomic credit reservation. This function never grants either.
 export function makeProductionBatch(doc:StudioDocument,quote:ProductionBudget,reservationKey:string):ProductionBatch{

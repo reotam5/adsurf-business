@@ -62,7 +62,7 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    if(parsed.data.nodeId)getNode((state?.document as StudioDocument)??emptyStudio(),parsed.data.nodeId);
    const {message,assetIds,...parameters}=parsed.data;if(parsed.data.kind==="assistant"&&!message)throw new StudioError(400,"Message required for assistant quote");
    const card=getStudioPriceCard(),quote={version:1 as const,...parameters,...(message?{messageHash:studioMessageHash(message,assetIds)}:{}),projectId:p.id,userId:u.id,...quoteCredits(card,parsed.data.kind,parsed.data.duration),priceCardVersion:card.version,expiresAt:new Date(Date.now()+5*60000).toISOString(),nonce:randomUUID()};
-   return {quoteToken:signQuote(quote,process.env.STUDIO_QUOTE_SECRET??""),appCredits:quote.appCredits,kind:quote.kind,expiresAt:quote.expiresAt,priceCardVersion:card.version};
+   return {quoteToken:signQuote(quote,process.env.STUDIO_QUOTE_SECRET??""),appCredits:quote.appCredits,kind:quote.kind,assetQuality:quote.assetQuality,expiresAt:quote.expiresAt,priceCardVersion:card.version};
   }catch(error){if(error instanceof StudioError)return reply.code(error.status).send({error:error.message});throw error}
  });
 
