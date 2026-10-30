@@ -265,3 +265,11 @@ export const studioTasks = pgTable("studio_tasks", {
  createdAt:timestamp("created_at").notNull().defaultNow(),
  updatedAt:timestamp("updated_at").notNull().defaultNow(),
 },t=>({requestKey:uniqueIndex("studio_task_request_idx").on(t.projectId,t.requestId)}));
+
+// Development provider spending is separate from customer app-credit balances.
+export const studioTestBudgets=pgTable('studio_test_budgets',{
+ id:text('id').primaryKey(),userId:text('user_id').notNull().references(()=>users.id),currency:text('currency').notNull(),capMicrousd:integer('cap_microusd').notNull(),authorityMessageId:text('authority_message_id').notNull(),expiresAt:timestamp('expires_at').notNull(),enabled:boolean('enabled').notNull().default(false),
+});
+export const studioProviderCalls=pgTable('studio_provider_calls',{
+ id:text('id').primaryKey(),budgetId:text('budget_id').notNull().references(()=>studioTestBudgets.id),taskId:uuid('task_id').notNull().references(()=>studioTasks.id),stage:text('stage').notNull(),model:text('model').notNull(),reservedMicrousd:integer('reserved_microusd').notNull(),actualMicrousd:integer('actual_microusd'),state:text('state').notNull().default('reserved'),createdAt:timestamp('created_at').notNull().defaultNow(),
+});

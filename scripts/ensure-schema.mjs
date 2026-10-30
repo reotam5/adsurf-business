@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS studio_events (id uuid PRIMARY KEY DEFAULT gen_random
 CREATE UNIQUE INDEX IF NOT EXISTS studio_event_request_idx ON studio_events(project_id,request_id);
 CREATE TABLE IF NOT EXISTS studio_tasks (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,request_id uuid NOT NULL,base_revision integer NOT NULL,kind text NOT NULL,state text NOT NULL DEFAULT 'queued',input jsonb NOT NULL,output jsonb,error text,provider_credits text,created_at timestamp NOT NULL DEFAULT now(),updated_at timestamp NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX IF NOT EXISTS studio_task_request_idx ON studio_tasks(project_id,request_id);
+CREATE TABLE IF NOT EXISTS studio_test_budgets(id text PRIMARY KEY,user_id text NOT NULL REFERENCES "user"(id),currency text NOT NULL,cap_microusd integer NOT NULL,authority_message_id text NOT NULL,expires_at timestamp NOT NULL,enabled boolean NOT NULL DEFAULT false);
+CREATE TABLE IF NOT EXISTS studio_provider_calls(id text PRIMARY KEY,budget_id text NOT NULL REFERENCES studio_test_budgets(id),task_id uuid NOT NULL REFERENCES studio_tasks(id),stage text NOT NULL,model text NOT NULL,reserved_microusd integer NOT NULL,actual_microusd integer,state text NOT NULL DEFAULT 'reserved',created_at timestamp NOT NULL DEFAULT now());
+
 `);
   // Additive, idempotent fields for persisted production chat context.
   // IF EXISTS keeps a fresh database bootstrap safe; the normal initial schema

@@ -1,3 +1,5 @@
+import {reserveTestCall,settleTestCall} from "./test-budget.js";
+import {requestText} from "./text-provider.js";
 import { z } from "zod";
 import { StudioError } from "./domain.js";
 import type { ImageGenerator, PromptAuthor } from "./prompt-pipeline.js";
@@ -5,12 +7,11 @@ const safeUrl=z.string().url().refine(s=>s.startsWith("https://"),"Provider medi
 export class KiePromptAuthor implements PromptAuthor {
  constructor(private key:string,readonly model:string,private fetcher:typeof fetch=fetch,private onCredits?:(credits:number)=>Promise<void>){}
  async author(input:Parameters<PromptAuthor["author"]>[0]){
-  const body=await this.call({model:this.model,instructions:input.system,stream:false,input:[{role:"user",content:[{type:"input_text",text:JSON.stringify({creativeTemplate:input.template,task:input.instructions,images:input.images.map(i=>({assetId:i.assetId,role:i.role}))})},...input.images.map(i=>({type:"input_image",image_url:safeUrl.parse(i.url)}))]}]});
-  const result=body.response??body.data?.response??body.data??body;
-  if(this.onCredits){const credits=Number(result.credits_consumed??body.credits_consumed);if(!Number.isFinite(credits)||credits<0)throw new Error("Prompt author usage could not be verified");await this.onCredits(credits)}
-  return (result.output??[]).flatMap((o:any)=>o.content??[]).filter((c:any)=>c.type==="output_text").map((c:any)=>c.text).join("");
+  const result=await requestText(this.key,this.model,{instructions:input.system,text:JSON.stringify({creativeTemplate:input.template,task:input.instructions,images:input.images.map(i=>({assetId:i.assetId,role:i.role}))}),images:input.images,maxTokens:4096},this.fetcher);
+  if(this.onCredits)await this.onCredits(result.credits);
+  return result.text;
  }
- private async call(payload:any){const r=await this.fetcher("https://api.kie.ai/openai/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${this.key}`,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(120000)});const body:any=await r.json().catch(()=>null);if(!r.ok||!body||body.error||body.code&&Number(body.code)!==200)throw new Error("Prompt author failed. No image job was submitted.");return body}
+
 }
 export class KieImageGenerator implements ImageGenerator {
  readonly model="nano-banana-pro";
@@ -18,6 +19,7 @@ export class KieImageGenerator implements ImageGenerator {
  async generate(input:Parameters<ImageGenerator["generate"]>[0]){
   if(input.images.length>8)throw new StudioError(400,"This image model supports at most eight references");
   if(input.prompt.length>20000)throw new StudioError(400,"Authored image prompt is too long");
+  await reserveTestCall('image',this.model,90000);
   const response=await this.fetcher("https://api.kie.ai/api/v1/jobs/createTask",{method:"POST",headers:{Authorization:`Bearer ${this.key}`,"Content-Type":"application/json"},body:JSON.stringify({model:this.model,input:{prompt:input.prompt,image_input:input.images.map(i=>safeUrl.parse(i.url)),aspect_ratio:input.aspectRatio,resolution:"1K",output_format:"png"}}),signal:AbortSignal.timeout(90000)});
   const body:any=await response.json().catch(()=>null);if(!response.ok||Number(body?.code)!==200||!body?.data?.taskId)throw new Error("Image provider did not confirm a task. Do not automatically resubmit.");return {taskId:String(body.data.taskId)};
  }

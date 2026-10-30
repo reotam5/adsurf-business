@@ -1,3 +1,4 @@
+import {settleTestCall} from "./test-budget.js";
 import {recordGenerationResult} from "./journey.js";
 import {settleStudioTask} from "./billing.js";
 import {and,eq} from 'drizzle-orm';
@@ -18,7 +19,7 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
  const resolve=(r:BoundReference)=>resolveProjectImage(task.userId,task.projectId,r.assetId);
  if(!checkpoint.artifact){
   const template=await templateFor(input.kind,input.imageMode);
-  const artifact=await authorGenerationPrompt({templateId:template.id,templateVersion:template.version,templateText:template.text,instructions:input.instructions,references:refs},new KiePromptAuthor(key,process.env.KIE_TEXT_MODEL??'deepseek-v4-1-flash',fetch,async credits=>{checkpoint.authorCredits=credits;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}),resolve);
+  const artifact=await authorGenerationPrompt({templateId:template.id,templateVersion:template.version,templateText:template.text,instructions:input.instructions,references:refs},new KiePromptAuthor(key,process.env.KIE_TEXT_MODEL??'claude-sonnet-5',fetch,async credits=>{checkpoint.authorCredits=credits;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}),resolve);
   checkpoint.artifact=artifact;await db.update(studioTasks).set({output:checkpoint,state:'authored',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));
  }
  if(!checkpoint.providerTaskId){
@@ -29,8 +30,9 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
   checkpoint.providerTaskId=result.taskId;await db.update(studioTasks).set({state:'generating',output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return;
  }
  let status;try{status=await queryKieTask(key,checkpoint.providerTaskId)}catch{await db.update(studioTasks).set({state:'generating',error:'Temporary provider status error. Existing job retained, not resubmitted.',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
- if(status.state==='fail'){await settleStudioTask(task,(checkpoint.authorCredits??NaN)+status.credits);throw new Error(status.error||'Image generation failed')};
+ if(status.state==='fail'){await settleTestCall(process.env.NODE_ENV==='development'?`${task.id}:image`:null,status.credits);await settleStudioTask(task,(checkpoint.authorCredits??NaN)+status.credits);throw new Error(status.error||'Image generation failed')};
  if(status.state!=='success'){await db.update(studioTasks).set({state:'generating',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
+ await settleTestCall(process.env.NODE_ENV==='development'?`${task.id}:image`:null,status.credits);
  if(!status.urls.length)throw new Error('Successful image task returned no output');
  if(!checkpoint.assetId){const asset=await ingestStudioImage(task.userId,task.projectId,status.urls[0]);checkpoint.assetId=asset.id;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}
  await settleStudioTask(task,(checkpoint.authorCredits??NaN)+status.credits);
