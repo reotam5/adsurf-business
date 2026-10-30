@@ -10,7 +10,7 @@ export interface PromptAuthor {readonly model:string;author(input:{system:string
 export interface ImageGenerator {readonly model:string;generate(input:{prompt:string;images:{url:string;role:string;assetId:string}[];aspectRatio:"16:9"|"9:16";idempotencyKey:string}):Promise<{taskId:string}>}
 export type ResolveImage=(reference:BoundReference)=>Promise<{url:string;sha256:string}>;
 const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
-const referenceDigest=(refs:BoundReference[])=>digest(JSON.stringify(refs));
+const referenceDigest=(refs:BoundReference[])=>digest(JSON.stringify(refs.map(r=>({assetId:r.assetId,nodeId:r.nodeId,version:r.version,role:r.role,sha256:r.sha256}))));
 export function validateAuthorInput(input:AuthorInput){
  if(!input.templateText.trim()||!input.templateVersion)throw new StudioError(400,"Missing source template");
  const refs=z.array(referenceSchema).max(20).parse(input.references);
