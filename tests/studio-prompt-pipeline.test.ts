@@ -19,7 +19,7 @@ test('role reversal or changed source is rejected before image spend',async()=>{
 import {KieStudioAssistant} from '../apps/api/src/studio/assistant.ts';
 test('assistant makes structured proposals without mutating or approving project',async()=>{
  const document={schemaVersion:1 as const,nodes:[],messages:[]};let payload:any;
- const assistant=new KieStudioAssistant('fixture-secret','gpt-5-6-sol',async(_url,options)=>{payload=JSON.parse(options?.body as string);return new Response(JSON.stringify({output:[{content:[{type:'output_text',text:JSON.stringify({message:'提案です',proposals:[{kind:'story',content:{title:'Story',description:'Story text',prompt:''},dependencyIds:[],reason:'Reason'}]})}]}],credits_consumed:1}),{status:200})});
+ const assistant=new KieStudioAssistant('fixture-secret','gpt-5-6-sol',async(_url,options)=>{payload=JSON.parse(options?.body as string);return new Response(JSON.stringify({status:"completed",usage:{output_tokens:100},output:[{type:"message",content:[{type:'output_text',text:JSON.stringify({message:'提案です',proposals:[{kind:'story',content:{title:'Story',description:'Story text',prompt:''},dependencyIds:[],reason:'Reason'}]})}]}],credits_consumed:1}),{status:200})});
  const result=await assistant.respond({message:'Make an ad',document,product:{name:'Coffee',description:'Coffee',url:null},images:[]});assert.equal(result.result.proposals.length,1);assert.equal(document.nodes.length,0);assert.equal(payload.stream,false);assert.equal(result.providerCredits,1);
 });
 
