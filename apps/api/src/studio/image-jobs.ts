@@ -48,7 +48,7 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
    const repairCredits=Object.values(quality.repairCheckpoints??{}).reduce((n:number,c:any)=>n+Number(c.authorCredits??0)+Number(c.imageCredits??0),0);
    totalCredits+=Number(quality.reviewCredits??0)+repairCredits;
    if(quality.phase!=='ready-for-owner-review'){await settleStudioTask(task,totalCredits);await db.update(studioTasks).set({state:'review-required',output:{...checkpoint,qualityState:'quality-blocked',note:'Asset quality checks did not pass within the approved repair limit. Results preserved, not applied.'},providerCredits:String(totalCredits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
-   checkpoint.assetId=quality.candidateId;
+   checkpoint.assetId=quality.candidateId;checkpoint.artifact=quality.repairCheckpoints?.['asset-repair-1']?.artifact??checkpoint.artifact;
   }catch(e){if(e instanceof AssetQualityPending){await db.update(studioTasks).set({state:'generating',output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}throw e}
  }
  await settleStudioTask(task,totalCredits);
