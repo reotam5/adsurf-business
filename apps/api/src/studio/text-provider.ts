@@ -11,7 +11,7 @@ export function compileTextRequest(model:string,input:TextRequest){
  const blocks=input.images.map(i=>{const u=new URL(i.url);if(u.protocol!=='https:')throw new StudioError(400,'Image reference must use HTTPS');return {type:'image',source:{type:'url',url:u.href}}});
  // Messages image blocks follow the upstream primary vision contract. Kie proxy
  // compatibility remains an explicit live-validation gate, not a proven fact.
- return {url:'https://api.kie.ai/claude/v1/messages',payload:{model,stream:false,thinkingFlag:false,max_tokens:input.maxTokens,messages:[{role:'user',content:[{type:'text',text:input.instructions+'\n\n'+input.text},...blocks]}]}};
+ return {url:'https://api.kie.ai/claude/v1/messages',payload:{model,stream:false,thinkingFlag:false,max_tokens:input.maxTokens,messages:[{role:'user',content:blocks.length?[{type:'text',text:input.instructions+'\n\n'+input.text},...blocks]:input.instructions+'\n\n'+input.text}]}};
 }
 export async function requestText(key:string,model:string,input:TextRequest,fetcher:typeof fetch=fetch){
  const request=compileTextRequest(model,input);const config=process.env.STUDIO_TEXT_CALL_CAP_VERIFIED==='true'?Number(process.env.STUDIO_TEXT_CALL_MAX_MICROUSD):NaN;
