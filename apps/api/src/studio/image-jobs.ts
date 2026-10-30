@@ -1,3 +1,5 @@
+import{validateLocationGrid}from'./location-sheet-layout.js';
+import{fetchProviderOutput}from'./media.js';
 import {validateProductionPreflight} from './production-preflight.js';
 import {settleTestCall} from "./test-budget.js";
 import {recordGenerationResult} from "./journey.js";
@@ -40,6 +42,10 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
  if(!status.urls.length)throw new Error('Successful image task returned no output');
  if(!checkpoint.assetId){const asset=await ingestStudioImage(task.userId,task.projectId,status.urls[0]);checkpoint.assetId=asset.id;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}
  await settleStudioTask(task,(checkpoint.authorCredits??NaN)+status.credits);
+ if(input.kind==='location'&&input.imageMode==='reference-sheet'){
+  const candidate=await resolveProjectImage(task.userId,task.projectId,checkpoint.assetId!);const grid=await validateLocationGrid(await fetchProviderOutput(candidate.url,12*1024*1024));
+  if(!grid.passed){await db.update(studioTasks).set({state:'review-required',output:{...checkpoint,qualityState:'quality-blocked',qualityEvidence:{code:'DETERMINISTIC_GRID_VETO',scores:grid.scores},note:'Location sheet failed equal-grid layout check. Output preserved in project media, not applied or approved.'},providerCredits:String(status.credits),updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return}
+ }
  await db.transaction(async tx=>{
   const [state]=await tx.select().from(studioProjects).where(eq(studioProjects.projectId,task.projectId)).for('update');
   const doc=structuredClone(state.document) as StudioDocument;const node=getNode(doc,input.nodeId);
