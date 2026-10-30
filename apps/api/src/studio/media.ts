@@ -28,7 +28,7 @@ export async function fetchProviderOutput(url:string,maxBytes:number){
  const resolved=await lookup(parsed.hostname,{all:true});if(!resolved.length||resolved.some(a=>privateAddress(a.address)))throw new Error('Private provider output URL blocked');
  return new Promise<Buffer>((resolve,reject)=>{
   const chosen=resolved[0];
-  const req=httpsRequest(parsed,{method:'GET',lookup:((_hostname:any,_options:any,callback:any)=>callback(null,chosen.address,chosen.family)) as any},res=>{
+  const req=httpsRequest(parsed,{method:'GET',lookup:((_hostname:any,_options:any,callback:any)=>_options?.all?callback(null,[chosen]):callback(null,chosen.address,chosen.family)) as any},res=>{
    if(res.statusCode!==200){res.resume();reject(new Error('Provider output could not be downloaded'));return}
    if(Number(res.headers['content-length'])>maxBytes){res.destroy();reject(new Error('Provider output too large'));return}
    const chunks:Buffer[]=[];let size=0;
