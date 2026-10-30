@@ -32,6 +32,7 @@ async function tick(){
   if(task.kind==="video"){await withPaidTask(task,()=>runVideoTask(task));return}
   if(task.kind==="image"){await withPaidTask(task,()=>runImageTask(task));return}
   if(task.kind!=="assistant")throw new Error("Unsupported studio task");
+  const approved=(task.input as any)?.billing?.quote;if(approved?.model!==(process.env.KIE_TEXT_MODEL??'claude-sonnet-5'))throw new Error('Approved chat model changed');
   const key=await getManagedSecret("kie-api-key");if(!key)throw new Error("AI connection is not configured");
   const input=task.input as any;
   const assistant=new KieStudioAssistant(key,process.env.KIE_TEXT_MODEL??"claude-sonnet-5");

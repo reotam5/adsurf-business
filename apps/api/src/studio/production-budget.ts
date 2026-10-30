@@ -3,7 +3,7 @@ import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
 import {current,getNode,staleReasons,StudioError,type StudioDocument} from './domain.js';
 import {quoteCredits,type PriceCard} from './pricing.js';
-const itemSchema=z.object({key:z.string(),nodeId:z.string(),version:z.number().int().positive(),kind:z.enum(['image','video']),duration:z.number().int().min(4).max(15).optional(),providerCreditCap:z.number().positive(),appCredits:z.number().int().positive()}).strict();
+const itemSchema=z.object({key:z.string(),nodeId:z.string(),version:z.number().int().positive(),model:z.string(),promptAuthorModel:z.string(),kind:z.enum(['image','video']),duration:z.number().int().min(4).max(15).optional(),providerCreditCap:z.number().positive(),appCredits:z.number().int().positive()}).strict();
 export const productionBudgetSchema=z.object({version:z.literal(1),projectId:z.string().uuid(),userId:z.string(),planId:z.string(),planHash:z.string(),snapshotHash:z.string(),requestId:z.string().uuid(),revision:z.number().int().min(0),mode:z.enum(['images','full']),priceCardVersion:z.string(),expiresAt:z.string().datetime(),items:z.array(itemSchema).min(1).max(100),appCredits:z.number().int().positive()}).strict();
 export type ProductionBudget=z.infer<typeof productionBudgetSchema>;
 // Binds the exact selected inventory and every current revision, never a model-supplied price.
