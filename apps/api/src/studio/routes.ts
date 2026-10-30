@@ -18,6 +18,7 @@ import { type BoundReference } from "./prompt-pipeline.js";
 import { emptyStudio, studioView, nodeKinds, contentSchema, saveNode, approveNode, restoreNode, makeFirstCut, replaceCompositionScene, staleReasons, approvedReferenceNodes, getNode, current, StudioError, type StudioDocument } from "./domain.js";
 const nodeId=z.string().min(1).max(100);
 const operation=z.discriminatedUnion("action",[
+ z.object({action:z.literal("import-legacy-video"),generationId:z.string().uuid()}).strict(),
  z.object({action:z.literal("accept-production-plan"),messageId:nodeId}).strict(),
  z.object({action:z.literal("save"),id:nodeId.optional(),proposalMessageId:nodeId.optional(),proposalIndex:z.number().int().min(0).optional(),kind:z.enum(nodeKinds),content:contentSchema,dependencyIds:z.array(nodeId).max(100),editorActions:z.array(editorActionSchema).max(100).optional()}).strict(),
  z.object({action:z.literal("replace-scene"),id:nodeId,clipId:nodeId,version:z.number().int().positive(),mode:z.enum(["keep-timing","ripple"])}).strict(),
@@ -207,7 +208,10 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
    if(previous)return {revision:state.revision,...studioView(state.document as StudioDocument),replayed:true};
    if(state.revision!==cmd.expectedRevision)throw new StudioError(409,"This project changed in another tab. Refresh before saving. Your unsaved edit is still available.");
    const doc=structuredClone(state.document) as StudioDocument,op=cmd.operation;
-   if(op.action==="accept-production-plan"){const message=doc.messages.find(m=>m.id===op.messageId);if(!message?.productionPlan)throw new StudioError(404,"Production inventory not found");acceptProductionPlan(doc,message.productionPlan);}
+   if(op.action==='import-legacy-video'){
+    const [g]=await tx.select().from(generations).where(and(eq(generations.id,op.generationId),eq(generations.projectId,p.id),eq(generations.userId,u.id)));if(!g||g.state!=='complete'||!g.outputKey)throw new StudioError(400,'Choose a completed video from this project');
+    const existing=doc.nodes.find(n=>n.kind==='clip'&&current(n).content.generationId===g.id);if(!existing){const [project]=await tx.select().from(projects).where(eq(projects.id,p.id));const clip=saveNode(doc,{kind:'clip',content:{title:'Imported completed video',description:'Flattened existing video. Original captions and audio are not separate layers.',prompt:'',generationId:g.id,duration:project.targetDuration},dependencyIds:[]});approveNode(doc,clip.id);saveNode(doc,{kind:'composition',content:{title:'Edit completed video',description:'Existing video as one editable clip',prompt:'',composition:makeFirstCut(doc,[clip.id])},dependencyIds:[clip.id]})}
+   }else if(op.action==="accept-production-plan"){const message=doc.messages.find(m=>m.id===op.messageId);if(!message?.productionPlan)throw new StudioError(404,"Production inventory not found");acceptProductionPlan(doc,message.productionPlan);}
    else if(op.action==="save"){
     if(op.proposalMessageId){
      if(doc.appliedProposals?.includes(`${op.proposalMessageId}:${op.proposalIndex}`))throw new StudioError(409,"This proposal was already applied");

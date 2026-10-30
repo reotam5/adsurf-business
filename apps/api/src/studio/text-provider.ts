@@ -16,7 +16,7 @@ export function compileTextRequest(model:string,input:TextRequest){
 export async function requestText(key:string,model:string,input:TextRequest,fetcher:typeof fetch=fetch){
  const request=compileTextRequest(model,input);const config=process.env.STUDIO_TEXT_CALL_CAP_VERIFIED==='true'?Number(process.env.STUDIO_TEXT_CALL_MAX_MICROUSD):NaN;
  const spending=await reserveTestCall('text',model,config);const r=await fetcher(request.url,{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify(request.payload),signal:AbortSignal.timeout(120000)});const body:any=await r.json().catch(()=>null);
- if(!r.ok||!body||body.error||body.code&&Number(body.code)!==200)throw new Error('Text provider did not confirm a response. Reconcile before retrying.');
+ if(!r.ok||!body||body.error||body.code&&Number(body.code)!==200)throw new Error(`Text provider response rejected (HTTP ${r.status}, code ${String(body?.code??body?.error?.type??'none').slice(0,80)}, message ${String(body?.msg??body?.error?.message??'unavailable').replace(/https?:\/\/\S+/g,'[url]').slice(0,300)}). Reconcile before retrying.`);
  const result=body.data??body;const credits=Number(result.credits_consumed??body.credits_consumed);
  if(!Number.isFinite(credits)||credits<0)throw new Error('Text provider usage could not be verified');
  await settleTestCall(spending,credits);
