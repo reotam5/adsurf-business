@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {StudioError} from './domain.js';
 // A deployment must configure a verified price card. Missing/invalid prices block
 // billing rather than falling back to an invented estimate or zero-cost call.
-export const priceCardSchema=z.object({version:z.string().min(1),textModel:z.string().min(1).optional(),imageModel:z.string().min(1).optional(),videoModel:z.string().min(1).optional(),verifiedAt:z.string().datetime(),sourceUrls:z.array(z.string().url()).min(1),assistantMaxProviderCredits:z.number().positive(),imageProviderCredits:z.number().positive(),promptAuthorMaxProviderCredits:z.number().positive(),videoProviderCreditsPerSecond:z.number().positive(),providerCreditUsd:z.number().positive(),usdToJpy:z.number().positive(),appCreditYen:z.number().positive(),marginMultiplier:z.number().min(1),expiresAt:z.string().datetime()}).strict();
+export const priceCardSchema=z.object({version:z.string().min(1),textModel:z.string().min(1).optional(),imageModel:z.string().min(1).optional(),videoModel:z.string().min(1).optional(),verifiedAt:z.string().datetime(),sourceUrls:z.array(z.string().url()).min(1),assistantMaxProviderCredits:z.number().positive(),imageProviderCredits:z.number().positive(),promptAuthorMaxProviderCredits:z.number().positive(),videoProviderCreditsPerSecond:z.number().positive().optional(),providerCreditUsd:z.number().positive(),usdToJpy:z.number().positive(),appCreditYen:z.number().positive(),marginMultiplier:z.number().min(1),expiresAt:z.string().datetime()}).strict();
 export type PriceCard=z.infer<typeof priceCardSchema>;
 export type Quote={version:1;projectId:string;userId:string;kind:'assistant'|'image'|'video';model?:string;promptAuthorModel?:string;requestId:string;messageHash?:string;nodeId?:string;revision:number;duration?:number;aspectRatio?:"9:16"|"16:9";speechRequested?:boolean;providerCreditCap:number;appCredits:number;priceCardVersion:string;expiresAt:string;nonce:string};
 export function getStudioPriceCard():PriceCard{
@@ -12,9 +12,10 @@ export function getStudioPriceCard():PriceCard{
  if(!card.textModel||card.textModel!==(process.env.KIE_TEXT_MODEL??'claude-sonnet-5')||card.imageModel!=='nano-banana-pro'||card.videoModel!=='bytedance/seedance-2')throw new StudioError(503,'Model selection and verified rate card do not match');return card;
 }
 export function quoteCredits(card:PriceCard,kind:Quote['kind'],duration?:number){
+ if(kind==='video'&&!card.videoProviderCreditsPerSecond)throw new StudioError(503,'Video pricing is not configured');
  if(kind==='video'&&(!Number.isInteger(duration)||(duration??0)<4||(duration??0)>15))throw new StudioError(400,'Unsupported scene duration');
  const model=kind==='assistant'?(card.textModel??'claude-sonnet-5'):kind==='image'?(card.imageModel??'nano-banana-pro'):(card.videoModel??'bytedance/seedance-2');
- const providerCreditCap=kind==='assistant'?card.assistantMaxProviderCredits:card.promptAuthorMaxProviderCredits+(kind==='image'?card.imageProviderCredits:card.videoProviderCreditsPerSecond*duration!);
+ const providerCreditCap=kind==='assistant'?card.assistantMaxProviderCredits:card.promptAuthorMaxProviderCredits+(kind==='image'?card.imageProviderCredits:card.videoProviderCreditsPerSecond!*duration!);
  return {model,promptAuthorModel:card.textModel??'claude-sonnet-5',providerCreditCap,appCredits:Math.ceil(providerCreditCap*card.providerCreditUsd*card.usdToJpy/card.appCreditYen*card.marginMultiplier)};
 }
 const quoteSchema=z.object({version:z.literal(1),projectId:z.string().uuid(),userId:z.string(),kind:z.enum(['assistant','image','video']),model:z.string().optional(),promptAuthorModel:z.string().optional(),requestId:z.string().uuid(),messageHash:z.string().optional(),nodeId:z.string().optional(),revision:z.number().int().min(0),duration:z.number().optional(),aspectRatio:z.enum(["9:16","16:9"]).optional(),speechRequested:z.boolean().optional(),providerCreditCap:z.number().positive(),appCredits:z.number().int().positive(),priceCardVersion:z.string(),expiresAt:z.string().datetime(),nonce:z.string().uuid()}).strict();
