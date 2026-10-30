@@ -17,14 +17,14 @@ async function sourceRecord(tx:any,userId:string,projectId:string,sourceTaskId:s
 }
 export async function quoteInspectedPanel(input:{userId:string;projectId:string;sourceTaskId:string;revision:number;slotId:string;requestId:string}){
  if(process.env.NODE_ENV!=='development'||process.env.STUDIO_PANEL_REPAIR_ENABLED!=='true')throw Error('Panel validation disabled');
- return db.transaction(async tx=>{const{task,review}=await sourceRecord(tx,input.userId,input.projectId,input.sourceTaskId,input.revision);const r:PanelQuoteRequest={...input,nodeId:task.input.nodeId,manifest:review.manifest};return quotePanelRepair(r,getStudioPriceCard(),process.env.STUDIO_QUOTE_SECRET??'')});
+ return db.transaction(async tx=>{const{task,review}=await sourceRecord(tx,input.userId,input.projectId,input.sourceTaskId,input.revision);const r:PanelQuoteRequest={...input,nodeId:task.input.nodeId,viewInstructions:review.viewInstructions[input.slotId],manifest:review.manifest};return quotePanelRepair(r,getStudioPriceCard(),process.env.STUDIO_QUOTE_SECRET??'')});
 }
 export async function acceptInspectedPanel(input:{userId:string;projectId:string;sourceTaskId:string;revision:number;slotId:string;requestId:string;quoteToken:string}){
  if(process.env.NODE_ENV!=='development'||process.env.STUDIO_PANEL_REPAIR_ENABLED!=='true'||process.env.STUDIO_IMAGE_ENABLED!=='true')throw Error('Panel validation disabled');
  return db.transaction(async tx=>{const{task,review}=await sourceRecord(tx,input.userId,input.projectId,input.sourceTaskId,input.revision);
  const[old]=await tx.select().from(studioTasks).where(and(eq(studioTasks.projectId,input.projectId),eq(studioTasks.requestId,input.requestId)));if(old){if((old.input as any)?.panelRepair?.sourceTaskId!==input.sourceTaskId||(old.input as any)?.panelRepair?.scope?.slotId!==input.slotId)throw Error('Request collision');return{taskId:old.id}}
  if(typeof review.viewInstructions[input.slotId]!=='string'||!review.viewInstructions[input.slotId].trim())throw Error('Panel-specific instructions missing');
- const{quote,scope}=verifyPanelRepairQuote({...input,nodeId:task.input.nodeId,manifest:review.manifest},input.quoteToken,getStudioPriceCard(),process.env.STUDIO_QUOTE_SECRET??'');
+ const{quote,scope}=verifyPanelRepairQuote({...input,nodeId:task.input.nodeId,viewInstructions:review.viewInstructions[input.slotId],manifest:review.manifest},input.quoteToken,getStudioPriceCard(),process.env.STUDIO_QUOTE_SECRET??'');
  const reservationKey=`studio:${input.projectId}:${input.requestId}`;const reserved=await reserveCreditsInTransaction(tx,{userId:input.userId,projectId:input.projectId,amount:quote.appCredits,kind:'studio_reserve',description:'Inspected single-panel repair reservation',idempotencyKey:reservationKey});if(!reserved.ok)throw Error('Insufficient credits');
  const[created]=await tx.insert(studioTasks).values({projectId:input.projectId,userId:input.userId,requestId:input.requestId,baseRevision:input.revision,kind:'image',input:{...task.input,billing:{quote,reservationKey},panelRepair:{sourceTaskId:input.sourceTaskId,bindingHash:quote.messageHash,scope,manifest:review.manifest,viewInstructions:review.viewInstructions[input.slotId]}}}).returning();return{taskId:created.id};
  });
