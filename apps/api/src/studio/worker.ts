@@ -1,3 +1,4 @@
+import{runPanelTask}from'./panel-task.js';
 import {runCreativeStories} from "./creative-runner.js";
 import {withPaidTask} from "./test-budget.js";
 import {advanceProduction} from "./production-execution.js";
@@ -31,7 +32,7 @@ async function tick(){
  if(!task)return;
  try{
   if(task.kind==="video"){await withPaidTask(task,()=>runVideoTask(task));return}
-  if(task.kind==="image"){await withPaidTask(task,()=>runImageTask(task));return}
+  if(task.kind==="image"){if((task.input as any)?.panelRepair){if(process.env.STUDIO_PANEL_REPAIR_ENABLED!=="true")throw Error("Panel repair integration disabled");await runPanelTask(task)}else await withPaidTask(task,()=>runImageTask(task));return}
   if(task.kind!=="assistant")throw new Error("Unsupported studio task");
   const approved=(task.input as any)?.billing?.quote;if(approved?.model!==(process.env.KIE_TEXT_MODEL??'claude-sonnet-5'))throw new Error('Approved chat model changed');
   const key=await getManagedSecret("kie-api-key");if(!key)throw new Error("AI connection is not configured");
