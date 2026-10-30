@@ -163,3 +163,9 @@ Export API and worker enforce current render limits 1920px per dimension, 30fps,
 - Assistant proposals carry input node versions; changed referenced versions reject application. Stale ancestor changes block generation submission and result attachment. Media already produced is retained for review, never silently relinked.
 - UI locks cover rapid action clicks and existing composer send. Pending task IDs/request IDs survive reload; ambiguous assistant submission remains blocked for reconciliation, never blindly resubmitted.
 - Staging capability switches remain false for assistant/image/video/export. No provider calls, AI budget reuse or production deployment. Old worker remains unchanged. Isolated renderer deployment and provider rights/rate/output-cap checks remain open.
+
+## Original knowledge-prompt runtime audit
+
+Live Mac source verified2026-10-29: Desktop/adsurf/prompts has character-sheet, prop-sheet, location-sheet prompt text and cinedance-block-library.skill. Three text files match copied source SHA256 exactly; extracted cinedance-block-library/SKILL.md matches39489-byte runtime library. Image pipeline authors final prompt with same bound input images before sending authored prompt to image generator. Video author loads the creative block library and compiles its authored prompt with role-bound images. Chat story planner, standalone face/outfit and storyboard templates are implementation-authored, not the user's original files. This distinction is not hidden.
+
+Audit found deployed dist omitted non-code templates despite code references. Fixed API build to copy templates into dist/studio/templates. Runtime-template test loads compiled modules and checks all four exact hashes. This corrects packaging, not live-provider validation. All paid capability switches remain false; no real generation is claimed to have used these prompts yet.
