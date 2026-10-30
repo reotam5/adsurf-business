@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { getStudioPriceCard,quoteCredits,signQuote,verifyQuote,studioMessageHash } from "./pricing.js";
 import {reserveCreditsInTransaction} from "../credit-reservations.js";
 import type { FastifyInstance } from "fastify";
-import { and, eq } from "drizzle-orm";
+import { and, eq,desc } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/index.js";
 import { projects, assets, generations, notebooks, studioProjects, studioEvents, studioTasks } from "../db/schema.js";
@@ -180,8 +180,8 @@ export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
  app.get("/api/projects/:id/studio/tasks",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
   if(!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid project"});
-  const tasks=await db.select({id:studioTasks.id,requestId:studioTasks.requestId,kind:studioTasks.kind,state:studioTasks.state,error:studioTasks.error,createdAt:studioTasks.createdAt,output:studioTasks.output}).from(studioTasks).where(and(eq(studioTasks.projectId,req.params.id),eq(studioTasks.userId,u.id))).orderBy(studioTasks.createdAt).limit(100);
-  return {tasks:tasks.map(t=>({...t,output:t.kind==="production"?{planId:(t.output as any)?.planId,mode:(t.output as any)?.approvedBudget?.mode,reason:(t.output as any)?.reason,items:(t.output as any)?.items?.map((i:any)=>({key:i.key,nodeId:i.nodeId,taskId:i.taskId}))}:t.kind==="export"&&t.state==="complete"?{downloadUrl:`/api/projects/${req.params.id}/studio/exports/${t.id}/file`}:t.output&&typeof t.output==="object"?{assetId:(t.output as any).assetId,note:(t.output as any).note}:null}))};
+  const tasks=await db.select({id:studioTasks.id,requestId:studioTasks.requestId,kind:studioTasks.kind,state:studioTasks.state,error:studioTasks.error,createdAt:studioTasks.createdAt,output:studioTasks.output}).from(studioTasks).where(and(eq(studioTasks.projectId,req.params.id),eq(studioTasks.userId,u.id))).orderBy(desc(studioTasks.createdAt)).limit(100);
+  return {tasks:tasks.reverse().map(t=>({...t,output:t.kind==="production"?{planId:(t.output as any)?.planId,mode:(t.output as any)?.approvedBudget?.mode,reason:(t.output as any)?.reason,items:(t.output as any)?.items?.map((i:any)=>({key:i.key,nodeId:i.nodeId,taskId:i.taskId}))}:t.kind==="export"&&t.state==="complete"?{downloadUrl:`/api/projects/${req.params.id}/studio/exports/${t.id}/file`}:t.output&&typeof t.output==="object"?{assetId:(t.output as any).assetId,note:(t.output as any).note}:null}))};
  });
  app.get("/api/projects/:id/studio",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;
