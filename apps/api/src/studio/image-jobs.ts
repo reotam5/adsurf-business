@@ -1,3 +1,4 @@
+import {validateProductionPreflight} from './production-preflight.js';
 import {settleTestCall} from "./test-budget.js";
 import {recordGenerationResult} from "./journey.js";
 import {settleStudioTask} from "./billing.js";
@@ -17,12 +18,15 @@ export async function runImageTask(task:typeof studioTasks.$inferSelect){
  if(Date.now()-task.createdAt.getTime()>60*60*1000)throw new Error('Provider task exceeded one hour. Reconcile existing task before starting another.');
  const refs=input.references as BoundReference[];
  const resolve=(r:BoundReference)=>resolveProjectImage(task.userId,task.projectId,r.assetId);
+ const preflight=async()=>{const[state]=await db.select().from(studioProjects).where(eq(studioProjects.projectId,task.projectId));if(!state)throw new Error('Production document missing');const parents=input.productionId?await db.select({state:studioTasks.state,output:studioTasks.output}).from(studioTasks).where(and(eq(studioTasks.projectId,task.projectId),eq(studioTasks.kind,'production'))):[];validateProductionPreflight(state.document as StudioDocument,input,parents)};
  if(!checkpoint.artifact){
+  await preflight();
   const template=await templateFor(input.kind,input.imageMode);
   const artifact=await authorGenerationPrompt({templateId:template.id,templateVersion:template.version,templateText:template.text,instructions:input.instructions,references:refs},new KiePromptAuthor(key,process.env.KIE_TEXT_MODEL??'claude-sonnet-5',fetch,async credits=>{checkpoint.authorCredits=credits;await db.update(studioTasks).set({output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id))}),resolve);
   checkpoint.artifact=artifact;await db.update(studioTasks).set({output:checkpoint,state:'authored',updatedAt:new Date()}).where(eq(studioTasks.id,task.id));
  }
  if(!checkpoint.providerTaskId){
+  await preflight();
   // Persist the uncertain boundary BEFORE network submission. If the process dies,
   // an operator must reconcile; do not create a duplicate paid job automatically.
   await db.update(studioTasks).set({state:'submitting',output:checkpoint,updatedAt:new Date()}).where(eq(studioTasks.id,task.id));
