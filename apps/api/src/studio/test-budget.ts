@@ -14,4 +14,16 @@ export async function reserveTestCall(stage:'text'|'image'|'video',model:string,
   const[used]=await tx.select({amount:sql<number>`coalesce(sum(coalesce(${studioProviderCalls.actualMicrousd},${studioProviderCalls.reservedMicrousd})),0)`}).from(studioProviderCalls).where(eq(studioProviderCalls.budgetId,budgetId));if(Number(used?.amount??0)+maxMicrousd>b.capMicrousd)throw new Error('Cumulative development test budget would be exceeded');
   await tx.insert(studioProviderCalls).values({id,budgetId,taskId:ctx.taskId,stage,model,reservedMicrousd:maxMicrousd});});return id;
 }
-export async function settleTestCall(id:string|null,credits:number){if(!id)return;const {db}=await import('../db/index.js');if(!Number.isFinite(credits)||credits<0)throw new Error('Actual provider spend is unverified');const actual=Math.ceil(credits*5000);const[call]=await db.select().from(studioProviderCalls).where(eq(studioProviderCalls.id,id));if(!call)throw new Error('Provider spending reservation missing');await db.update(studioProviderCalls).set({actualMicrousd:actual,state:actual>call.reservedMicrousd?'overrun':'complete'}).where(and(eq(studioProviderCalls.id,id),eq(studioProviderCalls.state,'reserved')));if(actual>call.reservedMicrousd){await db.update(studioTestBudgets).set({enabled:false}).where(eq(studioTestBudgets.id,call.budgetId));throw new Error('Provider exceeded verified call cap. All further test spending stopped')}}
+export async function settleTestCall(id:string|null,credits:number){
+ if(!id)return;const {db}=await import('../db/index.js');if(!Number.isFinite(credits)||credits<0)throw new Error('Actual provider spend is unverified');const actual=Math.ceil(credits*5000);if(!Number.isSafeInteger(actual))throw new Error('Actual provider spend exceeds supported accounting range');
+ const [found]=await db.select().from(studioProviderCalls).where(eq(studioProviderCalls.id,id));if(!found)throw new Error('Provider spending reservation missing');
+ const overrun=await db.transaction(async tx=>{
+  // Same lock order as reservation: no new call can slip between recording an
+  // overrun and disabling the cumulative grant.
+  await tx.select().from(studioTestBudgets).where(eq(studioTestBudgets.id,found.budgetId)).for('update');
+  const[call]=await tx.select().from(studioProviderCalls).where(eq(studioProviderCalls.id,id)).for('update');if(!call)throw new Error('Provider spending reservation missing');
+  if(call.state!=='reserved'){if(call.actualMicrousd!==actual)throw new Error('Provider usage changed; reconciliation required');return call.state==='overrun'}
+  const exceeded=actual>call.reservedMicrousd;await tx.update(studioProviderCalls).set({actualMicrousd:actual,state:exceeded?'overrun':'complete'}).where(eq(studioProviderCalls.id,id));
+  if(exceeded)await tx.update(studioTestBudgets).set({enabled:false}).where(eq(studioTestBudgets.id,call.budgetId));return exceeded;
+ });if(overrun)throw new Error('Provider exceeded verified call cap. All further test spending stopped');
+}

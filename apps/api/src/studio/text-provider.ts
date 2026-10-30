@@ -19,8 +19,8 @@ export async function requestText(key:string,model:string,input:TextRequest,fetc
  if(!r.ok||!body||body.error||body.code&&Number(body.code)!==200)throw new Error('Text provider did not confirm a response. Reconcile before retrying.');
  const result=body.data??body;const credits=Number(result.credits_consumed??body.credits_consumed);
  if(!Number.isFinite(credits)||credits<0)throw new Error('Text provider usage could not be verified');
+ await settleTestCall(spending,credits);
  const text=(result.content??[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');if(!text.trim())throw new Error('Text provider returned no text');
  const outputTokens=Number(result.usage?.output_tokens);if(!Number.isFinite(outputTokens)||outputTokens>input.maxTokens)throw new Error('Output token enforcement could not be verified');
- await settleTestCall(spending,credits);
  return {text,credits,usage:result.usage,stopReason:result.stop_reason};
 }
