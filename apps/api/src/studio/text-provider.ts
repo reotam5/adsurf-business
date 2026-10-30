@@ -4,10 +4,16 @@ export type TextRequest={instructions:string;text:string;images:{url:string}[];m
 // Only reviewed model/routes may be added. A known name with an incompatible
 // API must not silently fall back to the old Responses adapter.
 export function compileTextRequest(model:string,input:TextRequest){
- if(model!=='claude-sonnet-5')throw new StudioError(503,'This text model has no verified bounded adapter');
+ if(!['claude-sonnet-5','gpt-5-6-sol'].includes(model))throw new StudioError(503,'This text model has no verified bounded adapter');
  if(!Number.isInteger(input.maxTokens)||input.maxTokens<128||input.maxTokens>8192)throw new StudioError(400,'Invalid output token limit');
  if(input.images.length>8)throw new StudioError(400,'Too many source images');
  if(Buffer.byteLength(input.instructions+input.text,'utf8')>120000)throw new StudioError(400,'Production context exceeds the reviewed input budget');
+ if(model==='gpt-5-6-sol'){
+  const images=input.images.map(i=>{const u=new URL(i.url);if(u.protocol!=='https:')throw new StudioError(400,'Image reference must use HTTPS');return {type:'input_image',image_url:u.href}});
+  // Kie documents no output-limit field here. Reserve against the entire
+  // 272K context on both sides, using the higher cache-write input price.
+  return {url:'https://api.kie.ai/codex/v1/responses',payload:{model,stream:false,reasoning:{effort:'low'},input:[{role:'user',content:[{type:'input_text',text:input.instructions+'\n\n'+input.text},...images]}]}};
+ }
  const blocks=input.images.map(i=>{const u=new URL(i.url);if(u.protocol!=='https:')throw new StudioError(400,'Image reference must use HTTPS');return {type:'image',source:{type:'url',url:u.href}}});
  // Messages image blocks follow the upstream primary vision contract. Kie proxy
  // compatibility remains an explicit live-validation gate, not a proven fact.
@@ -20,7 +26,8 @@ export async function requestText(key:string,model:string,input:TextRequest,fetc
  const result=body.data??body;const credits=Number(result.credits_consumed??body.credits_consumed);
  if(!Number.isFinite(credits)||credits<0)throw new Error('Text provider usage could not be verified');
  await settleTestCall(spending,credits);
- const text=(result.content??[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');if(!text.trim())throw new Error('Text provider returned no text');
- const outputTokens=Number(result.usage?.output_tokens);if(!Number.isFinite(outputTokens)||outputTokens>input.maxTokens)throw new Error('Output token enforcement could not be verified');
+ const text=(model==='gpt-5-6-sol'?(result.output??[]).filter((x:any)=>x.type==='message').flatMap((x:any)=>x.content??[]).map((x:any)=>({...x,type:x.type==='output_text'?'text':x.type})):result.content??[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');if(!text.trim())throw new Error('Text provider returned no text');
+ const outputTokens=Number(result.usage?.output_tokens);if(!Number.isFinite(outputTokens)||outputTokens>(model==='gpt-5-6-sol'?272000:input.maxTokens))throw new Error('Output token enforcement could not be verified');
+ if(model==='gpt-5-6-sol'&&result.status!=='completed')throw new Error('Text provider response incomplete');
  return {text,credits,usage:result.usage,stopReason:result.stop_reason};
 }
