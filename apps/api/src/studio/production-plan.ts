@@ -20,6 +20,12 @@ export function validateProductionPlan(doc:StudioDocument,raw:unknown){
   if(m.kind==='clip'&&!m.dependsOn.some(k=>byKey.get(k)?.kind==='storyboard'))throw new StudioError(400,'Scene video needs a storyboard');
   if(m.baseReferenceNodeId){const n=getNode(doc,m.baseReferenceNodeId);if(n.approvedVersion!==n.currentVersion||staleReasons(doc,n).length||!current(n).content.assetId)throw new StudioError(409,'Base reference needs approved current image')}
  }
+ // Base images are only preparation. Every inventoried prop/location must have
+ // its own same-kind sheet, and scene dependencies must bind sheets, not photos.
+ for(const m of plan.materials){
+  if((m.kind==='prop'||m.kind==='location')&&m.imageMode==='base-image'&&!plan.materials.some(sheet=>sheet.kind===m.kind&&sheet.imageMode==='reference-sheet'&&sheet.baseReferenceKey===m.key))throw new StudioError(400,'Every prop/location base needs its own individual spec sheet');
+  if(m.kind==='storyboard'||m.kind==='clip')for(const dep of m.dependsOn){const ref=byKey.get(dep)!;if((ref.kind==='prop'||ref.kind==='location')&&ref.imageMode!=='reference-sheet')throw new StudioError(400,'Scene dependencies must bind individual spec sheets, not base images')}
+ }
  // Stable hash binds complete selected story and inventory, independent of JSON object key ordering.
  const normalized={storyId:plan.storyId,storyVersion:plan.storyVersion,materials:plan.materials.map(m=>({key:m.key,kind:m.kind,title:m.title,description:m.description,purpose:m.purpose,dependsOn:m.dependsOn,existingNodeId:m.existingNodeId??null,baseReferenceNodeId:m.baseReferenceNodeId??null,baseReferenceKey:m.baseReferenceKey??null,imageMode:m.imageMode??null}))};
  return {plan,order,hash:createHash('sha256').update(JSON.stringify(normalized)).digest('hex')};
