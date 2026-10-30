@@ -1,3 +1,4 @@
+import {advanceProduction} from "./production-execution.js";
 import "../env.js";
 import {resolveProjectImage} from "./media.js";
 import {readProductLink} from "./product-link.js";
@@ -14,12 +15,14 @@ import { emptyStudio,type StudioDocument } from "./domain.js";
 // off until a new case-specific AI test budget is approved. No silent retries.
 async function tick(){
  if(process.env.STUDIO_AI_ENABLED!=="true")return;
+ const batches=await db.select().from(studioTasks).where(and(eq(studioTasks.kind,'production'),eq(studioTasks.state,'active'))).limit(20);
+ for(const batch of batches){try{await advanceProduction(batch)}catch(e:any){await db.update(studioTasks).set({state:'paused',error:String(e.message??e).slice(0,800),updatedAt:new Date()}).where(eq(studioTasks.id,batch.id))}}
  // An interrupted provider call is not retried. Recover stale executions as
  // explicit review states before taking new work.
  const cutoff=new Date(Date.now()-10*60*1000);
  await db.update(studioTasks).set({state:"reconciliation-required",error:"Worker was interrupted. Verify provider activity before retrying.",updatedAt:new Date()}).where(and(inArray(studioTasks.state,["running","submitting"]),lt(studioTasks.updatedAt,cutoff)));
  const task=await db.transaction(async tx=>{
-  const [task]=await tx.select().from(studioTasks).where(and(inArray(studioTasks.kind,["assistant","image","video"]),inArray(studioTasks.state,["queued","authored","generating"]))).orderBy(studioTasks.createdAt).limit(1).for("update",{skipLocked:true});
+  const [task]=await tx.select().from(studioTasks).where(and(inArray(studioTasks.kind,["assistant",...(process.env.STUDIO_IMAGE_ENABLED==="true"?["image"]:[]),...(process.env.STUDIO_VIDEO_ENABLED==="true"?["video"]:[])]),inArray(studioTasks.state,["queued","authored","generating"]))).orderBy(studioTasks.createdAt).limit(1).for("update",{skipLocked:true});
   if(!task)return null;
   await tx.update(studioTasks).set({state:"running",updatedAt:new Date()}).where(eq(studioTasks.id,task.id));return task;
  });

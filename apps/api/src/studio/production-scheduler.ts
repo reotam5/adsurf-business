@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
-import {current,getNode,staleReasons,StudioError,type StudioDocument} from './domain.js';
+import {current,getNode,saveNode,staleReasons,StudioError,type StudioDocument} from './domain.js';
 import {productionSnapshot,type ProductionBudget} from './production-budget.js';
-export type BatchItem={key:string;nodeId:string;version:number;kind:'image'|'video';duration?:number;providerCreditCap:number;appCredits:number;state:'waiting'|'ready'|'running'|'review'|'approved'|'failed'|'reconcile';taskId?:string;resultVersion?:number;error?:string};
+export type BatchItem={key:string;nodeId:string;version:number;preparedVersion?:number;kind:'image'|'video';duration?:number;providerCreditCap:number;appCredits:number;state:'waiting'|'ready'|'running'|'review'|'approved'|'failed'|'reconcile';taskId?:string;resultVersion?:number;error?:string};
 export type ProductionBatch={id:string;planId:string;planHash:string;snapshotHash:string;requestId:string;reservationKey:string;approvedBudget:ProductionBudget;items:BatchItem[];state:'active'|'paused'|'complete';reason?:string;createdAt:string};
 // Call only after verified customer scope plus atomic credit reservation. This function never grants either.
 export function makeProductionBatch(doc:StudioDocument,quote:ProductionBudget,reservationKey:string):ProductionBatch{
@@ -16,7 +16,7 @@ export function productionSchedule(doc:StudioDocument,batch:ProductionBatch,task
  for(const [id,v]of Object.entries(plan.baselineVersions)){const n=getNode(doc,id);if(n.currentVersion!==v||n.approvedVersion!==v||staleReasons(doc,n).length)return {paused:true,reason:'Reused source changed',ready:[]}}
  let running=0;const byKey=new Map(batch.items.map(i=>[i.key,i]));const ready:{key:string;nodeId:string;requestId:string;dependencyVersions:Record<string,number>}[]=[];
  for(const item of batch.items){const node=getNode(doc,item.nodeId),task=tasks.find(t=>t.requestId===productionTaskRequestId(batch.id,item.key));
-  if(task){if(['queued','running','authored','submitting','generating'].includes(task.state))running++;if(task.state==='reconciliation-required')return {paused:true,reason:'Provider submission needs reconciliation',ready:[]};continue}
+  if(task&&task.state!=='waiting-dependencies'){if(['queued','running','authored','submitting','generating'].includes(task.state))running++;if(['failed','review-required','reconciliation-required'].includes(task.state))return {paused:true,reason:'Provider submission needs reconciliation',ready:[]};continue}
   // No new provider request if the authorized item was changed by a person or another plan.
   if(node.currentVersion!==item.version)return {paused:true,reason:'Planned item changed before generation',ready:[]};
   const material=plan.plan.materials.find(m=>m.key===item.key)!;const dependencies:Record<string,number>={[plan.storyId]:plan.storyVersion};let eligible=true;
@@ -30,4 +30,16 @@ export function productionSchedule(doc:StudioDocument,batch:ProductionBatch,task
   if(eligible)ready.push({key:item.key,nodeId:item.nodeId,requestId:productionTaskRequestId(batch.id,item.key),dependencyVersions:dependencies});
  }
  return {paused:false,reason:null,ready:ready.slice(0,Math.max(0,Math.min(4,concurrency)-running))};
+}
+
+export function rebindProductionItem(doc:StudioDocument,batch:ProductionBatch,ready:{key:string;dependencyVersions:Record<string,number>}){
+ const item=batch.items.find(i=>i.key===ready.key);if(!item)throw new StudioError(404,'Production item missing');const node=getNode(doc,item.nodeId);
+ if(node.currentVersion!==item.version||current(node).origin!=='assistant')throw new StudioError(409,'Planned item changed');
+ const prior=current(node);if(Object.keys(prior.dependencies).sort().join()!==Object.keys(ready.dependencyVersions).sort().join())throw new StudioError(409,'Production dependencies changed');
+ // The caller must derive this decision under the project lock using productionSchedule.
+ if(Object.entries(ready.dependencyVersions).some(([id,v])=>getNode(doc,id).currentVersion!==v))throw new StudioError(409,'Dependency changed');
+ if(Object.entries(ready.dependencyVersions).some(([id,v])=>prior.dependencies[id]!==v)){
+  const revised=saveNode(doc,{id:node.id,kind:node.kind,content:structuredClone(prior.content),dependencyIds:Object.keys(ready.dependencyVersions),origin:'assistant'});item.version=revised.currentVersion;item.preparedVersion=revised.currentVersion;
+ }
+ return getNode(doc,item.nodeId);
 }

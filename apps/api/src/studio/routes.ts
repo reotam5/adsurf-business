@@ -1,3 +1,4 @@
+import {quoteProduction,acceptProduction,cancelProduction} from "./production-execution.js";
 import {acceptProductionPlan} from "./production-plan.js";
 import {isDeepStrictEqual} from "node:util";
 import {applyEditorAction,editorActionSchema} from "./editor-actions.js";
@@ -34,6 +35,10 @@ async function billTask(tx:any,input:{projectId:string;userId:string;kind:"assis
  return {quote,reservationKey};
 }
 export function registerStudioRoutes(app:FastifyInstance,signIn:SignIn){
+ const productionRequest=z.object({planId:nodeId,requestId:z.string().uuid(),revision:z.number().int().min(0),mode:z.enum(['images','full'])}).strict();
+ for(const action of ['quote','accept'] as const)app.post(`/api/projects/:id/studio/production/${action}`,async(req:any,reply)=>{const u=await signIn(req,reply);if(!u)return;const schema=action==='accept'?productionRequest.extend({quoteToken:z.string().min(1).max(64000)}):productionRequest;const b=schema.safeParse(req.body);if(!b.success||!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:'Invalid production request'});try{return action==='quote'?await quoteProduction({...b.data,projectId:req.params.id,userId:u.id}):reply.code(202).send(await acceptProduction({...b.data,projectId:req.params.id,userId:u.id,quoteToken:(b.data as any).quoteToken}))}catch(e){if(e instanceof StudioError)return reply.code(e.status).send({error:e.message});throw e}});
+ app.post('/api/projects/:id/studio/production/:taskId/cancel',async(req:any,reply)=>{const u=await signIn(req,reply);if(!u)return;if(!z.string().uuid().safeParse(req.params.id).success||!z.string().uuid().safeParse(req.params.taskId).success)return reply.code(400).send({error:'Invalid production'});try{return await cancelProduction({projectId:req.params.id,userId:u.id,taskId:req.params.taskId})}catch(e){if(e instanceof StudioError)return reply.code(e.status).send({error:e.message});throw e}});
+
  app.get("/api/projects/:id/studio/media",async(req:any,reply)=>{
   const u=await signIn(req,reply);if(!u)return;if(!z.string().uuid().safeParse(req.params.id).success)return reply.code(400).send({error:"Invalid project"});
   const [p]=await db.select({id:projects.id}).from(projects).where(and(eq(projects.id,req.params.id),eq(projects.userId,u.id)));if(!p)return reply.code(404).send({error:"Project not found"});

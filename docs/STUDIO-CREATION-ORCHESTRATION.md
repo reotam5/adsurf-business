@@ -27,3 +27,12 @@ Existing ProjectChat is the creation surface. The assistant receives approved/st
 - add0fd8: whole material inventory schema, graph validation, atomic graph acceptance, read-only readiness and chat plan acceptance. No production spend/task effects.
 - Next local budget module signs exact inventory/node-version/content snapshot with canonical JSON hashing, item and aggregate caps from verified price card, tenant/request/expiry binding. Tampered token, changed content, changed tenant and changed rates reject. It is a pure budget calculation and verification module, not a reservation or scheduler. Does not authorize effects by itself.
 - Local pure scheduler decision module binds an accepted reservation key, derives stable per-item request IDs, bounds concurrent ready work, requires reviewed internal results, checks result media/version/origin, pauses on story/reused-source changes and ambiguous provider state. It remains read-only. There is no claim of durable enqueue or billing until transaction-backed reservation/child-task creation and settlement integration exist.
+
+## 2026-10-29 transaction-backed batch progress (source only)
+
+- Whole-production acceptance verifies exact signed scope, snapshot, customer, request, revision and rate card under the project lock.
+- Image-only versus full production is signed explicitly. A full plan cannot start while video capability is disabled. Worker claiming independently filters disabled image/video routes.
+- All child allocations are reserved in one transaction using the existing per-account bucket-aware ledger. No additional parent debit exists. Insufficient balance rolls back every child/reservation. Stable child IDs replay without another debit.
+- Durable children wait for dependencies. Scheduler creates explicit internal revisions for proven reviewed upstream generation results instead of rewriting historical revisions. Other edits pause the batch.
+- Cancellation marks only never-submitted waiting/queued jobs cancelled under row locks, then idempotently refunds their original reservations. Running/uncertain jobs remain for reconciliation; cancellation never pretends those costs are zero.
+- Not staged yet. Real provider rates/caps/model capabilities and cumulative development budget enforcement still need verification. Existing chat aggregate review/accept UI and result-review continuation are not complete. No paid execution is authorized by merely creating a batch.
