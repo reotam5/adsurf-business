@@ -349,7 +349,7 @@ function PromptPreview({ prompt }: { prompt: string }) {
   return (
     <div className="wf-prompt-structured">
       {sections.map((s, i) => (
-        <details key={i} open={i === 0 || s.title === "THE SCRIPT" || s.title === "ASSETS"}>
+        <details key={i}>
           <summary>{s.title || "導入"}</summary>
           <div className="wf-prompt-section-body">{s.body.join("\n")}</div>
         </details>
@@ -366,6 +366,7 @@ function SceneCard({ project, story, scene, onChanged }: { project: any; story: 
   const [config, setConfig] = useState<any>(scene.config ?? {});
   const [instruction, setInstruction] = useState("");
   const [showFix, setShowFix] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   useEffect(() => { setPrompt(scene.prompt); setRefIds((scene.refAssetIds ?? []).map(String)); setConfig(scene.config ?? {}); }, [scene.id, scene.updatedAt]);
@@ -375,7 +376,7 @@ function SceneCard({ project, story, scene, onChanged }: { project: any; story: 
 
   const save = async (patch: any) => {
     setBusy("save"); setError("");
-    try { await api(`/projects/${p.id}/workflow/scenes/${scene.id}`, { method: "PATCH", body: JSON.stringify(patch) }); await onChanged(); }
+    try { await api(`/projects/${p.id}/workflow/scenes/${scene.id}`, { method: "PATCH", body: JSON.stringify(patch) }); setEditing(false); await onChanged(); }
     catch (e: any) { setError(e.message); } finally { setBusy(""); }
   };
   const redraft = async () => {
@@ -393,6 +394,7 @@ function SceneCard({ project, story, scene, onChanged }: { project: any; story: 
     } catch (e: any) { setError(e.message); } finally { setBusy(""); }
   };
   const dirty = prompt !== scene.prompt || JSON.stringify(refIds) !== JSON.stringify((scene.refAssetIds ?? []).map(String));
+  const summary = scene.prompt.split("\n").filter((l: string) => l.trim()).slice(0, 2).join(" / ");
   return (
     <section className="wf-scene">
       <header className="wf-scene-head">
@@ -401,18 +403,30 @@ function SceneCard({ project, story, scene, onChanged }: { project: any; story: 
         <span className={`wf-state wf-state-${scene.state}`}>{scene.state === "complete" ? "完了" : scene.state === "generating" ? "生成中" : scene.state === "failed" ? "失敗" : "下書き"}</span>
         {(scene.promptVersions?.length ?? 0) > 0 && <span className="wf-versions">v{(scene.promptVersions?.length ?? 0) + 1}</span>}
       </header>
-      <label className="wf-label">プロンプト(Shotcaller形式・編集可)</label>
-      <textarea className="wf-textarea wf-prompt-edit" rows={8} maxLength={8000} value={prompt} disabled={generating} onChange={(e) => setPrompt(e.target.value)} />
-      <PromptPreview prompt={prompt} />
-      <label className="wf-label">参照アセット(選択順 = @image0, @image1…)</label>
-      <AssetPicker assets={project.assets ?? []} selected={refIds} onChange={setRefIds} max={model?.maxRefs ?? 9} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onChanged(); setRefIds((cur) => [...cur, id]); }} />
-      <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="video" />
+      {!editing && <p className="wf-prompt-summary">{summary}</p>}
+      {editing && (
+        <>
+          <textarea className="wf-textarea wf-prompt-edit" rows={6} maxLength={8000} value={prompt} disabled={generating} onChange={(e) => setPrompt(e.target.value)} />
+          <PromptPreview prompt={prompt} />
+        </>
+      )}
       {error && <div className="error-msg">{error}</div>}
       <div className="wf-actions">
-        {dirty && !generating && <button className="secondary-button" disabled={busy === "save"} onClick={() => void save({ prompt, refAssetIds: refIds, config })}>変更を保存</button>}
+        {!editing && !generating && <button className="text-button" onClick={() => setEditing(true)}>プロンプトを編集</button>}
+        {editing && !generating && <button className="secondary-button" disabled={busy === "save" || !dirty} onClick={() => void save({ prompt, refAssetIds: refIds, config })}>{busy === "save" ? "保存中…" : "保存"}</button>}
+        {editing && !generating && <button className="text-button" onClick={() => { setPrompt(scene.prompt); setEditing(false); }}>やめる</button>}
         <button className="primary-button" disabled={generating || !!busy || !prompt.trim()} onClick={() => void generate()}><Play size={14} /> {generating ? `生成中… ${gen?.progress ?? 0}%` : "このシーンを生成"}</button>
-        {!generating && <button className="secondary-button" onClick={() => setShowFix(!showFix)}><RefreshCw size={13} /> 修正</button>}
+        {!generating && !editing && <button className="secondary-button" onClick={() => setShowFix(!showFix)}><RefreshCw size={13} /> 修正</button>}
       </div>
+      {!editing && (
+        <details className="wf-sub">
+          <summary>参照アセット・画角/長さ</summary>
+          <label className="wf-label">参照アセット(選択順 = @image0, @image1…)</label>
+          <AssetPicker assets={project.assets ?? []} selected={refIds} onChange={setRefIds} max={model?.maxRefs ?? 9} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onChanged(); setRefIds((cur) => [...cur, id]); }} />
+          <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="video" />
+          {!generating && <button className="secondary-button" disabled={busy === "save" || !dirty} onClick={() => void save({ prompt, refAssetIds: refIds, config })}>変更を保存</button>}
+        </details>
+      )}
       {showFix && !generating && (
         <div className="wf-fixbox">
           <textarea className="wf-textarea" rows={2} placeholder="このシーンだけ修正したい内容(例: セリフを関西弁に、夜景を夕景に)" value={instruction} onChange={(e) => setInstruction(e.target.value)} />

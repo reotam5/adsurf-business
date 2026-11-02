@@ -962,10 +962,10 @@ h5,h6{font-size:12px}
 .wf-hero-button { font-size: 15px; padding: 12px 22px; border-radius: 12px; }
 
 /* chat-led scene builder */
-.wf-chat-layout{display:grid;grid-template-columns:minmax(300px,5fr) minmax(340px,7fr);gap:20px;align-items:start}
+.wf-chat-layout{display:grid;grid-template-columns:minmax(340px,1fr) minmax(340px,1fr);gap:20px;align-items:start}
 @media (max-width: 900px){.wf-chat-layout{grid-template-columns:1fr}}
 .wf-chat{display:flex;flex-direction:column;gap:10px;position:sticky;top:12px}
-.wf-chat-messages{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow-y:auto;padding:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:14px}
+.wf-chat-messages{display:flex;flex-direction:column;gap:10px;max-height:560px;min-height:280px;overflow-y:auto;padding:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:14px}
 .wf-chat-msg{display:flex}
 .wf-chat-msg.user{justify-content:flex-end}
 .wf-chat-bubble{max-width:85%;padding:10px 14px;border-radius:14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
@@ -976,3 +976,9 @@ h5,h6{font-size:12px}
 .wf-chat-input{flex:1;resize:vertical}
 .wf-chat-send{flex-shrink:0}
 .wf-scenes-side{display:flex;flex-direction:column;gap:14px}
+/* dense scene cards: summary-first, edit on demand */
+.wf-prompt-summary{margin:4px 0 8px;font-size:13px;color:var(--muted);line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wf-sub{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
+.wf-sub summary{font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
+.wf-scene .wf-actions{margin-top:8px}
+.wf-scene{padding:14px 16px;margin:10px 0}
