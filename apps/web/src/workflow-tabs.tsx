@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Star, Upload, Wand2, Play, RefreshCw, ImagePlus } from "lucide-react";
+import { Star, Upload, Wand2, Play, RefreshCw, ImagePlus, X } from "lucide-react";
 
 const api = async (path: string, options: RequestInit = {}) => {
   const headers = new Headers(options.headers);
@@ -116,15 +116,39 @@ export function WorkflowAssetsTab({ project, onProjectUpdated }: { project: any;
   const p = project.project;
   const [assets, setAssets] = useState<Asset[]>(project.assets ?? []);
   const [filter, setFilter] = useState("all");
+  const [preview, setPreview] = useState<Asset | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [uploading, setUploading] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => { setAssets(project.assets ?? []); }, [project.assets]);
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPreview(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview]);
   const toggleFav = async (a: Asset) => {
     setAssets((cur) => cur.map((x) => x.id === a.id ? { ...x, favorite: !a.favorite } : x));
     try { await api(`/projects/${p.id}/assets/${a.id}/favorite`, { method: "POST", body: JSON.stringify({ favorite: !a.favorite }) }); } catch {}
   };
+  const uploadFiles = async (files: FileList | File[]) => {
+    const images = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (!images.length) return;
+    setUploading((n) => n + images.length);
+    for (const f of images) {
+      try { await uploadAsset(p.id, f); } catch {}
+      setUploading((n) => n - 1);
+    }
+    await onProjectUpdated?.();
+  };
   const filtered = assets.filter((a) => filter === "all" ? true : filter === "fav" ? a.favorite : (a.kind ?? "upload") === filter);
   return (
-    <div className="detail-panel wf-panel">
+    <div
+      className={`detail-panel wf-panel${dragOver ? " wf-dropzone-active" : ""}`}
+      onDragOver={(e) => { e.preventDefault(); if (e.dataTransfer.types.includes("Files")) setDragOver(true); }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDragOver(false); }}
+      onDrop={(e) => { e.preventDefault(); setDragOver(false); void uploadFiles(e.dataTransfer.files); }}
+    >
       <div className="panel-heading"><div><h3>アセット</h3><p>アップロードと生成結果のライブラリ。お気に入りや生成物は各ワークフローの参照に使えます。</p></div>
         <button className="primary-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> アップロード</button></div>
       <div className="wf-filter-row">
@@ -132,91 +156,178 @@ export function WorkflowAssetsTab({ project, onProjectUpdated }: { project: any;
           <button key={id} className={`wf-chip${filter === id ? " active" : ""}`} onClick={() => setFilter(id)}>{label}</button>
         ))}
       </div>
+      {dragOver && <div className="wf-drop-hint">ここに画像をドロップしてアップロード</div>}
       <div className="wf-asset-grid">
         {filtered.map((a) => (
-          <div key={a.id} className="wf-asset">
+          <div key={a.id} className="wf-asset wf-asset-clickable" onClick={() => a.url && setPreview(a)}>
             {a.url && a.contentType.startsWith("image/") ? <img src={a.url} alt={a.fileName} loading="lazy" /> : a.url && a.contentType.startsWith("video/") ? <video src={a.url} muted playsInline preload="metadata" /> : <div className="wf-ref-empty" />}
-            <button type="button" className={`wf-fav${a.favorite ? " on" : ""}`} onClick={() => void toggleFav(a)} aria-label="お気に入り"><Star size={14} fill={a.favorite ? "currentColor" : "none"} /></button>
+            <button type="button" className={`wf-fav${a.favorite ? " on" : ""}`} onClick={(e) => { e.stopPropagation(); void toggleFav(a); }} aria-label="お気に入り"><Star size={14} fill={a.favorite ? "currentColor" : "none"} /></button>
             {a.kind === "generated" && <span className="wf-ref-kind">生成</span>}
             <div className="wf-asset-name" title={a.fileName}>{a.fileName}</div>
           </div>
         ))}
         {!filtered.length && <div className="wf-empty">アセットがまだありません</div>}
       </div>
-      <input ref={fileInput} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; await uploadAsset(p.id, f); await onProjectUpdated?.(); }} />
+      {uploading > 0 && <div className="wf-uploading">アップロード中… ({uploading}件)</div>}
+      <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={async (e) => { const files = e.target.files; e.target.value = ""; if (!files?.length) return; await uploadFiles(files); }} />
+      {preview && (
+        <div className="wf-lightbox" onClick={() => setPreview(null)}>
+          <button type="button" className="wf-lightbox-close" onClick={() => setPreview(null)} aria-label="閉じる"><X size={20} /></button>
+          <div className="wf-lightbox-body" onClick={(e) => e.stopPropagation()}>
+            {preview.contentType.startsWith("video/")
+              ? <video src={preview.url ?? undefined} controls autoPlay playsInline />
+              : <img src={preview.url ?? undefined} alt={preview.fileName} />}
+            <div className="wf-lightbox-name">{preview.fileName}</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-function ImageWorkflowTab({ project, type, onProjectUpdated }: { project: any; type: "character_sheet" | "prop_sheet"; onProjectUpdated?: () => Promise<void> | void }) {
+// Game-creator style character tab: big visual stage, numbered visual steps,
+// technical settings tucked into an advanced section.
+export function CharacterSheetTab({ project, onProjectUpdated }: { project: any; onProjectUpdated?: () => Promise<void> | void }) {
   const p = project.project;
   const models = useModels();
-  const isChar = type === "character_sheet";
   const [modelId, setModelId] = useState("nano-banana-pro");
   const [config, setConfig] = useState<any>({});
   const [face, setFace] = useState<string[]>([]);
   const [outfit, setOutfit] = useState<string[]>([]);
   const [outfitMode, setOutfitMode] = useState<"image" | "text">("image");
   const [outfitText, setOutfitText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { generations, reload } = useGenerations(p.id, []);
+  const model = models?.imageModels?.find((m: any) => m.id === modelId);
+  const imageAssets = (project.assets ?? []).filter((a: Asset) => a.contentType?.startsWith("image/"));
+  const latestDone = generations.find((g: any) => g.type === "character_sheet" && g.state === "complete" && g.outputUrl);
+  const faceAsset = imageAssets.find((a: Asset) => a.id === face[0]);
+  const outfitAsset = imageAssets.find((a: Asset) => a.id === outfit[0]);
+  const ready = face.length === 1 && (outfitMode === "image" ? outfit.length === 1 : outfitText.trim().length > 0);
+
+  const submit = async () => {
+    setBusy(true); setError("");
+    try {
+      await api(`/projects/${p.id}/workflow/character-sheet`, { method: "POST", body: JSON.stringify({ faceAssetId: face[0], outfitAssetId: outfitMode === "image" ? outfit[0] : undefined, outfitText: outfitMode === "text" ? outfitText : undefined, model: modelId, config }) });
+      await reload(); await onProjectUpdated?.();
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="detail-panel wf-panel wf-creator">
+      <div className="wf-stage">
+        {latestDone ? (
+          <img className="wf-stage-img" src={latestDone.outputUrl} alt="最新のキャラクターシート" />
+        ) : (
+          <div className="wf-stage-duo">
+            <div className={`wf-stage-slot${faceAsset ? " filled" : ""}`}>
+              {faceAsset ? <img src={faceAsset.url} alt="顔" /> : <span>顔</span>}
+            </div>
+            <div className={`wf-stage-slot${outfitAsset ? " filled" : ""}`}>
+              {outfitAsset ? <img src={outfitAsset.url} alt="衣装" /> : <span>{outfitMode === "text" && outfitText.trim() ? "衣装(説明文)" : "衣装"}</span>}
+            </div>
+          </div>
+        )}
+        <div className="wf-stage-caption">{latestDone ? "最新のキャラクターシート" : "選択するとここにプレビューされます"}</div>
+      </div>
+
+      <div className="wf-step">
+        <div className="wf-step-head"><span className="wf-step-num">1</span><h4>顔を選ぶ</h4></div>
+        <AssetPicker assets={project.assets ?? []} selected={face} onChange={(ids) => setFace(ids.slice(-1))} max={1} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onProjectUpdated?.(); setFace([id]); }} />
+      </div>
+
+      <div className="wf-step">
+        <div className="wf-step-head"><span className="wf-step-num">2</span><h4>衣装を決める</h4></div>
+        <div className="wf-filter-row">
+          <button className={`wf-chip${outfitMode === "image" ? " active" : ""}`} onClick={() => setOutfitMode("image")}>画像で選ぶ</button>
+          <button className={`wf-chip${outfitMode === "text" ? " active" : ""}`} onClick={() => setOutfitMode("text")}>言葉で指定</button>
+        </div>
+        {outfitMode === "image" ? (
+          <AssetPicker assets={project.assets ?? []} selected={outfit} onChange={(ids) => setOutfit(ids.slice(-1))} max={1} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onProjectUpdated?.(); setOutfit([id]); }} />
+        ) : (
+          <textarea className="wf-textarea" rows={3} placeholder="例: ネイビーのスリーピーススーツ、水色シャツ、ダークネクタイ" value={outfitText} onChange={(e) => setOutfitText(e.target.value)} />
+        )}
+      </div>
+
+      <details className="wf-advanced">
+        <summary>詳細設定（モデル・画質）</summary>
+        <label className="wf-label">モデル</label>
+        <div className="wf-config-row"><select value={modelId} onChange={(e) => setModelId(e.target.value)}>{models?.imageModels?.map((m: any) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
+        <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="image" />
+      </details>
+
+      {error && <div className="error-msg">{error}</div>}
+      <div className="wf-actions wf-actions-hero">
+        <button className="primary-button wf-hero-button" disabled={!ready || busy} onClick={() => void submit()}><Wand2 size={16} /> {busy ? "開始しています…" : "キャラクターシートを生成"}</button>
+        <Estimate models={models} kind="image" modelId={modelId} />
+      </div>
+      <GenerationHistory generations={generations} type="character_sheet" />
+    </div>
+  );
+}
+// Game-workbench style prop tab: the object is front and center, references
+// are chosen visually, technical settings tucked away.
+export function PropSheetTab({ project, onProjectUpdated }: { project: any; onProjectUpdated?: () => Promise<void> | void }) {
+  const p = project.project;
+  const models = useModels();
+  const [modelId, setModelId] = useState("nano-banana-pro");
+  const [config, setConfig] = useState<any>({});
   const [refs, setRefs] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { generations, reload } = useGenerations(p.id, []);
   const model = models?.imageModels?.find((m: any) => m.id === modelId);
+  const imageAssets = (project.assets ?? []).filter((a: Asset) => a.contentType?.startsWith("image/"));
+  const latestDone = generations.find((g: any) => g.type === "prop_sheet" && g.state === "complete" && g.outputUrl);
+  const refAssets = refs.map((id) => imageAssets.find((a: Asset) => a.id === id)).filter(Boolean) as Asset[];
+  const ready = refs.length >= 1;
 
   const submit = async () => {
     setBusy(true); setError("");
     try {
-      if (isChar) {
-        await api(`/projects/${p.id}/workflow/character-sheet`, { method: "POST", body: JSON.stringify({ faceAssetId: face[0], outfitAssetId: outfitMode === "image" ? outfit[0] : undefined, outfitText: outfitMode === "text" ? outfitText : undefined, model: modelId, config }) });
-      } else {
-        await api(`/projects/${p.id}/workflow/prop-sheet`, { method: "POST", body: JSON.stringify({ assetIds: refs, model: modelId, config }) });
-      }
+      await api(`/projects/${p.id}/workflow/prop-sheet`, { method: "POST", body: JSON.stringify({ assetIds: refs, model: modelId, config }) });
       await reload(); await onProjectUpdated?.();
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
-  const ready = isChar ? (face.length === 1 && (outfitMode === "image" ? outfit.length === 1 : outfitText.trim().length > 0)) : refs.length >= 1;
   return (
-    <div className="detail-panel wf-panel">
-      <div className="panel-heading"><div><h3>{isChar ? "キャラクターシート" : "プロップシート"}</h3><p>{isChar ? "顔の参照 + 衣装(画像または説明文)から3面キャラクターシートを生成します。" : "対象物の画像から6面プロップシートを生成します。動画の一貫性参照に使えます。"}</p></div></div>
-      <label className="wf-label">モデル</label>
-      <div className="wf-config-row"><select value={modelId} onChange={(e) => setModelId(e.target.value)}>{models?.imageModels?.map((m: any) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
-      <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="image" />
-      {isChar ? (
-        <>
-          <label className="wf-label">顔の参照(1枚)</label>
-          <AssetPicker assets={project.assets ?? []} selected={face} onChange={(ids) => setFace(ids.slice(-1))} max={1} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onProjectUpdated?.(); setFace([id]); }} />
-          <label className="wf-label">衣装</label>
-          <div className="wf-filter-row">
-            <button className={`wf-chip${outfitMode === "image" ? " active" : ""}`} onClick={() => setOutfitMode("image")}>参照画像</button>
-            <button className={`wf-chip${outfitMode === "text" ? " active" : ""}`} onClick={() => setOutfitMode("text")}>説明文</button>
+    <div className="detail-panel wf-panel wf-creator">
+      <div className="wf-stage">
+        {latestDone ? (
+          <img className="wf-stage-img" src={latestDone.outputUrl} alt="最新のプロップシート" />
+        ) : refAssets.length ? (
+          <div className="wf-stage-duo">
+            {refAssets.slice(0, 4).map((a) => <div key={a.id} className="wf-stage-slot filled"><img src={a.url ?? undefined} alt={a.fileName} /></div>)}
           </div>
-          {outfitMode === "image" ? (
-            <AssetPicker assets={project.assets ?? []} selected={outfit} onChange={(ids) => setOutfit(ids.slice(-1))} max={1} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onProjectUpdated?.(); setOutfit([id]); }} />
-          ) : (
-            <textarea className="wf-textarea" rows={3} placeholder="例: ネイビーのスリーピーススーツ、水色シャツ、ダークネクタイ" value={outfitText} onChange={(e) => setOutfitText(e.target.value)} />
-          )}
-        </>
-      ) : (
-        <>
-          <label className="wf-label">プロップの参照画像(1枚以上{model ? `・最大${model.maxRefs}枚` : ""})</label>
-          <AssetPicker assets={project.assets ?? []} selected={refs} onChange={setRefs} max={model?.maxRefs ?? 8} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onProjectUpdated?.(); setRefs((cur) => [...cur, id]); }} />
-        </>
-      )}
+        ) : (
+          <div className="wf-stage-duo"><div className="wf-stage-slot"><span>プロップ</span></div></div>
+        )}
+        <div className="wf-stage-caption">{latestDone ? "最新のプロップシート" : refAssets.length ? "選んだ参照画像" : "参照画像を選ぶとここにプレビューされます"}</div>
+      </div>
+
+      <div className="wf-step">
+        <div className="wf-step-head"><span className="wf-step-num">1</span><h4>プロップの画像を選ぶ{model ? `（最大${model.maxRefs}枚）` : ""}</h4><p className="wf-step-sub">いろいろな角度の画像を入れると、6面シートの精度が上がります</p></div>
+        <AssetPicker assets={project.assets ?? []} selected={refs} onChange={setRefs} max={model?.maxRefs ?? 8} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onProjectUpdated?.(); setRefs((cur) => [...cur, id]); }} />
+      </div>
+
+      <details className="wf-advanced">
+        <summary>詳細設定（モデル・画質）</summary>
+        <label className="wf-label">モデル</label>
+        <div className="wf-config-row"><select value={modelId} onChange={(e) => setModelId(e.target.value)}>{models?.imageModels?.map((m: any) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
+        <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="image" />
+      </details>
+
       {error && <div className="error-msg">{error}</div>}
-      <div className="wf-actions">
-        <button className="primary-button" disabled={!ready || busy} onClick={() => void submit()}><Wand2 size={14} /> {busy ? "開始しています…" : "シートを生成"}</button>
+      <div className="wf-actions wf-actions-hero">
+        <button className="primary-button wf-hero-button" disabled={!ready || busy} onClick={() => void submit()}><Wand2 size={16} /> {busy ? "開始しています…" : "プロップシートを生成"}</button>
         <Estimate models={models} kind="image" modelId={modelId} />
       </div>
-      <GenerationHistory generations={generations} type={type} />
+      <GenerationHistory generations={generations} type="prop_sheet" />
     </div>
   );
 }
-
-export const CharacterSheetTab = (props: any) => <ImageWorkflowTab {...props} type="character_sheet" />;
-export const PropSheetTab = (props: any) => <ImageWorkflowTab {...props} type="prop_sheet" />;
 
 // ---------------------------------------------------------------------------
 function PromptPreview({ prompt }: { prompt: string }) {
@@ -318,54 +429,105 @@ export function VideoScenesTab({ project, onProjectUpdated }: { project: any; on
   const p = project.project;
   const models = useModels();
   const [stories, setStories] = useState<any[]>([]);
-  const [story, setStory] = useState("");
+  const [storyId, setStoryId] = useState("");
   const [videoModel, setVideoModel] = useState("bytedance/seedance-2-5");
   const [config, setConfig] = useState<any>({});
+  const [messages, setMessages] = useState<{ role: "user" | "agent"; text: string }[]>([]);
+  const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const chatEnd = useRef<HTMLDivElement>(null);
+
   const load = useCallback(async () => {
     try {
       const data = await api(`/projects/${p.id}/workflow/stories`);
       const enriched = (data.stories ?? []).map((st: any) => ({ ...st, videoModelInfo: models?.videoModels?.find((m: any) => m.id === st.videoModel) }));
       setStories(enriched);
+      if (!storyId && enriched.length) setStoryId(enriched[enriched.length - 1].id);
     } catch {}
-  }, [p.id, models]);
+  }, [p.id, models, storyId]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!stories.some((st) => st.scenes?.some((sc: any) => sc.state === "generating" || sc.state === "queued"))) return;
     const timer = window.setInterval(() => void load(), 5000);
     return () => window.clearInterval(timer);
   }, [stories, load]);
+  useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy]);
 
-  const createStory = async () => {
-    setBusy(true); setError("");
-    try { await api(`/projects/${p.id}/workflow/stories`, { method: "POST", body: JSON.stringify({ story, videoModel, config }) }); setStory(""); await load(); }
-    catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  const activeStory = stories.find((st) => st.id === storyId) ?? null;
+  const send = async () => {
+    const text = input.trim();
+    if (!text || busy) return;
+    setInput(""); setBusy(true); setError("");
+    setMessages((m) => [...m, { role: "user", text }]);
+    try {
+      const data = await api(`/projects/${p.id}/workflow/chat`, {
+        method: "POST",
+        body: JSON.stringify({ message: text, storyId: storyId || undefined, videoModel: storyId ? undefined : videoModel, config: storyId ? undefined : config }),
+      });
+      if (data.story?.id && data.story.id !== storyId) setStoryId(data.story.id);
+      setMessages((m) => [...m, { role: "agent", text: data.reply ?? "シーン案を更新しました。" }]);
+      await load();
+      await onProjectUpdated?.();
+    } catch (e: any) {
+      setMessages((m) => [...m, { role: "agent", text: `エラー: ${e.message}` }]);
+    } finally { setBusy(false); }
   };
   const model = models?.videoModels?.find((m: any) => m.id === videoModel);
+
   return (
     <div className="detail-panel wf-panel">
-      <div className="panel-heading"><div><h3>動画シーン</h3><p>物語を全文書くと、Shotcaller形式のシーンプロンプトに分割されます。各シーンは独立して参照選択・編集・生成できます。</p></div></div>
-      <label className="wf-label">物語(全文)</label>
-      <textarea className="wf-textarea" rows={5} maxLength={4000} placeholder="物語全体を書いてください。シーンごとのプロンプトはAIが作成します。(4000文字まで)" value={story} onChange={(e) => setStory(e.target.value)} />
-      <label className="wf-label">モデル</label>
-      <div className="wf-config-row"><select value={videoModel} onChange={(e) => setVideoModel(e.target.value)}>{models?.videoModels?.map((m: any) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
-      <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="video" />
-      {error && <div className="error-msg">{error}</div>}
-      <div className="wf-actions">
-        <button className="primary-button" disabled={!story.trim() || busy} onClick={() => void createStory()}><Wand2 size={14} /> {busy ? "シーン案を作成しています…" : "シーン案を作成"}</button>
-        <div>
-          <Estimate models={models} kind="video" modelId={videoModel} perScene />
-          {models?.storyBreakdownCredits != null && <div className="wf-estimate"><small>シーン案の作成: AI分割費 推定 {models.storyBreakdownCredits} クレジット</small></div>}
+      <div className="panel-heading"><div><h3>動画シーン</h3><p>監督AIとチャットしながらシーンを作ります。話しかけると横のShotcallerカードが育っていきます。気に入ったシーンから順に「生成」できます。</p></div></div>
+      <div className="wf-chat-layout">
+        <div className="wf-chat">
+          <div className="wf-chat-messages">
+            {!messages.length && (
+              <div className="wf-chat-msg agent">
+                <div className="wf-chat-bubble">どんな動画を作りましょうか?物語やシーンのイメージを教えてください。シーン案は右にカードとして並びます。</div>
+              </div>
+            )}
+            {messages.map((m, i) => (
+              <div key={i} className={`wf-chat-msg ${m.role}`}><div className="wf-chat-bubble">{m.text}</div></div>
+            ))}
+            {busy && <div className="wf-chat-msg agent"><div className="wf-chat-bubble wf-chat-thinking">考えています…</div></div>}
+            <div ref={chatEnd} />
+          </div>
+          {!storyId && (
+            <details className="wf-advanced">
+              <summary>詳細設定(モデル・尺・画角)</summary>
+              <label className="wf-label">モデル</label>
+              <div className="wf-config-row"><select value={videoModel} onChange={(e) => setVideoModel(e.target.value)}>{models?.videoModels?.map((m: any) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
+              <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="video" />
+              <Estimate models={models} kind="video" modelId={videoModel} perScene />
+            </details>
+          )}
+          {error && <div className="error-msg">{error}</div>}
+          <div className="wf-chat-input-row">
+            <textarea
+              className="wf-textarea wf-chat-input"
+              rows={2}
+              maxLength={4000}
+              placeholder={storyId ? "シーンの変更・追加・物語の続きなどを話しかけてください" : "物語を話しかけてください。シーン案を作ります"}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send(); }}
+            />
+            <button className="primary-button wf-chat-send" disabled={!input.trim() || busy} onClick={() => void send()}><Wand2 size={14} /> 送信</button>
+          </div>
+        </div>
+        <div className="wf-scenes-side">
+          {stories.length > 1 && (
+            <div className="wf-config-row">
+              <select value={storyId} onChange={(e) => setStoryId(e.target.value)}>
+                {stories.map((st) => <option key={st.id} value={st.id}>{st.story.slice(0, 24)}… ({st.videoModelInfo?.label ?? st.videoModel})</option>)}
+              </select>
+            </div>
+          )}
+          {activeStory?.scenes?.map((sc: any) => <SceneCard key={sc.id} project={project} story={activeStory} scene={sc} onChanged={async () => { await load(); await onProjectUpdated?.(); }} />)}
+          {!activeStory && <div className="wf-empty">まだシーン案がありません。左のチャットで物語を話しかけると、ここにシーンカードが並びます。</div>}
+          {activeStory && !activeStory.scenes?.length && <div className="wf-empty">チャットで指示するとシーンカードがここに育ちます。</div>}
         </div>
       </div>
-      {stories.map((st) => (
-        <div key={st.id} className="wf-story">
-          <details className="wf-story-story"><summary>物語(作成: {new Date(st.createdAt).toLocaleString("ja-JP")} / {st.videoModelInfo?.label ?? st.videoModel})</summary><p>{st.story}</p></details>
-          {st.scenes?.map((sc: any) => <SceneCard key={sc.id} project={project} story={st} scene={sc} onChanged={async () => { await load(); await onProjectUpdated?.(); }} />)}
-        </div>
-      ))}
-      {!stories.length && <div className="wf-empty">まだシーン案がありません。上に物語を書いて「シーン案を作成」を押してください。</div>}
     </div>
   );
 }
