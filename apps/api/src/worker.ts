@@ -266,9 +266,10 @@ async function failGeneration(g:any,message:string){
  await settleReservedCredits({userId:g.userId,projectId:g.projectId,generationId:g.id,reservationKey:`reserve:${g.id}`,chargeAmount:incurred,kind:"generation_refund",description:"失敗したショット生成の未使用クレジット返還",idempotencyKey:`refund:${g.id}`});
 }
 // Poll asset-producing workflow generations (character sheet / prop sheet /
-// video scene). Reserves settle to the provider's actual creditsConsumed;
-// failures refund the unused reservation. Mirrors the ad-video settle/refund
-// flow; the ad pipeline itself is untouched.
+// video scene). No reservations are held (user direction 2026-11-02): the
+// actual provider creditsConsumed are charged on completion, and only the
+// LLM cost already consumed is charged on failure. The ad pipeline itself is
+// untouched.
 async function pollWorkflowGenerations(){
  if(!s3||!env.bucket)return;
  let active:any[]=[];
@@ -284,7 +285,7 @@ async function pollWorkflowGenerations(){
    if(state==="fail"){
     await db.update(workflowGenerations).set({state:"failed",errorMessage:String(data.failMsg??"generation failed").slice(0,500),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
     if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
-    if(reservationKey)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_refund",description:"失敗したワークフロー生成のクレジット返還",idempotencyKey:"wf-settle:"+reservationKey});
+    if(reservationKey&&llmCredits>0)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_settlement",description:`失敗したワークフロー生成のLLM実費（Kie ${llmCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
     continue;
    }
    if(state!=="success"){

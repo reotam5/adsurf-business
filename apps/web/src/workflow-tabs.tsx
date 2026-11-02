@@ -108,7 +108,7 @@ function useGenerations(projectId: string, deps: any[] = []) {
 function Estimate({ models, kind, modelId, perScene }: { models: any; kind: "image" | "video"; modelId: string; perScene?: boolean }) {
   const est = models?.estimates?.[kind]?.[modelId];
   if (est == null) return null;
-  return <div className="wf-estimate">{perScene ? "シーンあたり " : ""}推定 {est} クレジット <small>(実費精算・失敗時返還)</small></div>;
+  return <div className="wf-estimate">{perScene ? "シーンあたり " : ""}推定 {est} クレジット <small>(完了時に実費のみ精算)</small></div>;
 }
 
 // ---------------------------------------------------------------------------
