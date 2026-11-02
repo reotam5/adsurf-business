@@ -70,6 +70,10 @@ export const assets = pgTable("assets", {
   fileName: text("file_name").notNull(),
   contentType: text("content_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
+  favorite: boolean("favorite").notNull().default(false),
+  // "upload" (user-provided) or "generated" (produced by a workflow generation)
+  kind: text("kind").notNull().default("upload"),
+  sourceWorkflowGenerationId: uuid("source_workflow_generation_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -145,6 +149,31 @@ export const generations = pgTable("generations", {
   creditsReserved: integer("credits_reserved").notNull().default(0),
   providerCostUsd: text("provider_cost_usd"),
   priceCardVersion: text("price_card_version").notNull(),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Asset-producing generations from the three generation workflows
+// (character sheet, prop sheet, video scenes). Separate from `generations`,
+// which is tied to the existing shot/ad pipeline (shots.id NOT NULL there).
+export const workflowGenerations = pgTable("workflow_generations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  // "character_sheet" | "prop_sheet" | "video_scene"
+  type: text("type").notNull(),
+  provider: text("provider").notNull().default("kie"),
+  model: text("model").notNull(),
+  prompt: text("prompt").notNull(),
+  inputAssetIds: jsonb("input_asset_ids").notNull().default([]),
+  config: jsonb("config").notNull().default({}),
+  state: text("state").notNull().default("queued"),
+  providerTaskId: text("provider_task_id"),
+  progress: integer("progress").notNull().default(0),
+  outputAssetId: uuid("output_asset_id"),
+  creditsReserved: integer("credits_reserved").notNull().default(0),
+  providerCostUsd: text("provider_cost_usd"),
   errorMessage: text("error_message"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
