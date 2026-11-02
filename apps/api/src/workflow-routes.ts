@@ -13,9 +13,9 @@ import { randomUUID } from "node:crypto";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { db } from "./db/index.js";
-import { assets, creditLedger, projects, workflowGenerations, workflowScenes, workflowStories } from "./db/schema.js";
+import { assets, creditLedger, projects, users, workflowGenerations, workflowScenes, workflowStories } from "./db/schema.js";
 import { getManagedSecret } from "./admin-secrets.js";
-import { getAvailableCreditBalance, settleReservedCredits } from "./credit-reservations.js";
+import { availableBalance, settleReservedCredits } from "./credit-reservations.js";
 import {
   WORKFLOW_IMAGE_MODELS, WORKFLOW_VIDEO_MODELS, WORKFLOW_LLM_MODEL, WORKFLOW_PRICE_CARD_VERSION,
   WORKFLOW_LLM_RESERVE_PROVIDER_CREDITS, imageModel, videoModel,
@@ -177,13 +177,14 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     const chargeKey = "wf-charge:" + randomUUID();
     let g: any;
     try {
-      await precheckWorkflowSpend(u.id);
-      const [row] = await db.insert(workflowGenerations).values({
-        projectId: project.id, userId: u.id, type: "character_sheet", model: modelId, prompt: "",
-        inputAssetIds: wanted, config: { ...cfg, llmProviderCredits: 0, reservationKey: chargeKey },
-        state: "generating", providerTaskId: null, creditsReserved: 0,
-      }).returning();
-      g = row;
+      g = await gatedWorkflowStart(u.id, async (tx) => {
+        const [row] = await tx.insert(workflowGenerations).values({
+          projectId: project.id, userId: u.id, type: "character_sheet", model: modelId, prompt: "",
+          inputAssetIds: wanted, config: { ...cfg, llmProviderCredits: 0, reservationKey: chargeKey },
+          state: "generating", providerTaskId: null, creditsReserved: 0,
+        }).returning();
+        return row;
+      });
     } catch (e: any) {
       if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
@@ -191,6 +192,10 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
 
     let llmCredits = 0;
     try {
+      // Durable pending marker BEFORE the provider call: a crash between
+      // provider billing and our settle leaves a reconcileable record, never a
+      // silent loss. Closed by settleActualDurable or the worker settle.
+      await openPendingSettlement(u.id, project.id, chargeKey, "キャラクターシート生成の実費精算");
       const llm = await kieLlm(characterLlmRequest({ faceUrl, outfitUrl, outfitText: outfitAssetId ? undefined : outfitText }));
       llmCredits = llm.providerCredits;
       const prompt = characterFinalPrompt(llm.text);
@@ -199,7 +204,7 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
       return { generation: { ...g, prompt, providerTaskId: taskId } };
     } catch (e: any) {
       await db.update(workflowGenerations).set({ state: "failed", errorMessage: String(e?.message ?? e).slice(0, 500), updatedAt: new Date() }).where(eq(workflowGenerations.id, g.id));
-      await chargeActualProviderCredits(u.id, project.id, chargeKey, llmCredits, "失敗したキャラクターシート生成のLLM実費");
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llmCredits, description: "失敗したキャラクターシート生成のLLM実費" });
       req.log?.error({ err: String(e?.message ?? e), generationId: g.id }, "workflow character-sheet start failed");
       return reply.code(502).send({ error: `生成を開始できませんでした: ${String(e.message ?? e).slice(0, 300)}` });
     }
@@ -225,13 +230,14 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     const chargeKey = "wf-charge:" + randomUUID();
     let g: any;
     try {
-      await precheckWorkflowSpend(u.id);
-      const [row] = await db.insert(workflowGenerations).values({
-        projectId: project.id, userId: u.id, type: "prop_sheet", model: modelId, prompt: "",
-        inputAssetIds: assetIds, config: { ...cfg, llmProviderCredits: 0, reservationKey: chargeKey },
-        state: "generating", providerTaskId: null, creditsReserved: 0,
-      }).returning();
-      g = row;
+      g = await gatedWorkflowStart(u.id, async (tx) => {
+        const [row] = await tx.insert(workflowGenerations).values({
+          projectId: project.id, userId: u.id, type: "prop_sheet", model: modelId, prompt: "",
+          inputAssetIds: assetIds, config: { ...cfg, llmProviderCredits: 0, reservationKey: chargeKey },
+          state: "generating", providerTaskId: null, creditsReserved: 0,
+        }).returning();
+        return row;
+      });
     } catch (e: any) {
       if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
@@ -239,6 +245,10 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
 
     let llmCredits = 0;
     try {
+      // Durable pending marker BEFORE the provider call: a crash between
+      // provider billing and our settle leaves a reconcileable record, never a
+      // silent loss. Closed by settleActualDurable or the worker settle.
+      await openPendingSettlement(u.id, project.id, chargeKey, "プロップシート生成の実費精算");
       const llm = await kieLlm(propLlmRequest({ imageUrls: urls }));
       llmCredits = llm.providerCredits;
       const prompt = llm.text;
@@ -247,7 +257,7 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
       return { generation: { ...g, prompt, providerTaskId: taskId } };
     } catch (e: any) {
       await db.update(workflowGenerations).set({ state: "failed", errorMessage: String(e?.message ?? e).slice(0, 500), updatedAt: new Date() }).where(eq(workflowGenerations.id, g.id));
-      await chargeActualProviderCredits(u.id, project.id, chargeKey, llmCredits, "失敗したプロップシート生成のLLM実費");
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llmCredits, description: "失敗したプロップシート生成のLLM実費" });
       req.log?.error({ err: String(e?.message ?? e), generationId: g.id }, "workflow prop-sheet start failed");
       return reply.code(502).send({ error: `生成を開始できませんでした: ${String(e.message ?? e).slice(0, 300)}` });
     }
@@ -278,6 +288,10 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
 
     let llmCredits = 0;
     try {
+      // Durable pending marker BEFORE the provider call: a crash between
+      // provider billing and our settle leaves a reconcileable record, never a
+      // silent loss. Closed by settleActualDurable or the worker settle.
+      await openPendingSettlement(u.id, project.id, chargeKey, "シーン案作成の実費精算");
       const llm = await kieLlm(videoPlanLlmRequest({
         plot: story, refs: [], duration: cfg.duration ?? 10, aspectRatio: cfg.aspectRatio ?? "9:16", maxRefs: m.maxRefs,
       }));
@@ -289,10 +303,10 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
         const [sc] = await db.insert(workflowScenes).values({ storyId: st.id, sequence: i, title: scenes[i].title, prompt: scenes[i].prompt }).returning();
         inserted.push(sc);
       }
-      await chargeActualProviderCredits(u.id, project.id, chargeKey, llm.providerCredits, "シーン案作成のLLM実費精算");
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llm.providerCredits, description: "シーン案作成のLLM実費精算" });
       return { story: st, scenes: inserted, llmProviderCredits: llm.providerCredits };
     } catch (e: any) {
-      await chargeActualProviderCredits(u.id, project.id, chargeKey, llmCredits, "失敗したシーン案作成のLLM実費");
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llmCredits, description: "失敗したシーン案作成のLLM実費" });
       req.log?.error({ err: String(e?.message ?? e) }, "workflow story creation failed");
       return reply.code(502).send({ error: `シーン案を作成できませんでした: ${String(e.message ?? e).slice(0, 300)}` });
     }
@@ -343,14 +357,18 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     }
     let llmCredits = 0;
     try {
+      // Durable pending marker BEFORE the provider call: a crash between
+      // provider billing and our settle leaves a reconcileable record, never a
+      // silent loss. Closed by settleActualDurable or the worker settle.
+      await openPendingSettlement(u.id, project.id, chargeKey, "シーン案修正の実費精算");
       const llm = await kieLlm(sceneRedraftLlmRequest({ story: st.story, sceneTitle: scene.title, currentPrompt: scene.prompt, instruction }));
       llmCredits = llm.providerCredits;
       const versions = [...(Array.isArray(scene.promptVersions) ? scene.promptVersions as any[] : []), { prompt: scene.prompt, replacedAt: new Date().toISOString(), instruction }];
       const [updated] = await db.update(workflowScenes).set({ prompt: llm.text, promptVersions: versions, updatedAt: new Date() }).where(eq(workflowScenes.id, scene.id)).returning();
-      await chargeActualProviderCredits(u.id, project.id, chargeKey, llm.providerCredits, "シーン案修正のLLM実費精算");
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llm.providerCredits, description: "シーン案修正のLLM実費精算" });
       return { scene: updated, llmProviderCredits: llm.providerCredits };
     } catch (e: any) {
-      await chargeActualProviderCredits(u.id, project.id, chargeKey, llmCredits, "失敗したシーン案修正のLLM実費");
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llmCredits, description: "失敗したシーン案修正のLLM実費" });
       req.log?.error({ err: String(e?.message ?? e) }, "workflow scene redraft failed");
       return reply.code(502).send({ error: `シーン案を修正できませんでした: ${String(e.message ?? e).slice(0, 300)}` });
     }
@@ -412,13 +430,14 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     const chargeKey = "wf-charge:" + randomUUID();
     let g: any;
     try {
-      await precheckWorkflowSpend(u.id);
-      const [row] = await db.insert(workflowGenerations).values({
-        projectId: project.id, userId: u.id, type: "video_scene", model: st.videoModel, prompt: scene.prompt,
-        inputAssetIds: refIds, config: { ...cfg, sceneId: scene.id, reservationKey: chargeKey },
-        state: "generating", providerTaskId: null, creditsReserved: 0,
-      }).returning();
-      g = row;
+      g = await gatedWorkflowStart(u.id, async (tx) => {
+        const [row] = await tx.insert(workflowGenerations).values({
+          projectId: project.id, userId: u.id, type: "video_scene", model: st.videoModel, prompt: scene.prompt,
+          inputAssetIds: refIds, config: { ...cfg, sceneId: scene.id, reservationKey: chargeKey },
+          state: "generating", providerTaskId: null, creditsReserved: 0,
+        }).returning();
+        return row;
+      });
     } catch (e: any) {
       if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
@@ -480,29 +499,99 @@ class WorkflowEligibilityError extends Error {
 // literal rule ("Negative allowed, they can't generate more from negative
 // tho"). No estimate check and no encumbrance: a start at 0 or low positive
 // balance is allowed and will be charged actual cost afterwards, which may
-// take the balance negative. Concurrent starts each see the pre-charge
-// balance, so a burst can overshoot further negative - disclosed, allowed by
-// the rule. Tightening (block at 0, or balance-minus-in-flight-estimate) is a
-// one-line change if the user wants it.
+// take the balance negative. The check runs inside a users-row FOR UPDATE
+// transaction - the same lock used by reserveCredits and settleReservedCredits -
+// so the decision is race-consistent with concurrent charges and reserves
+// across all spend flows. Starts made while the balance is still
+// non-negative can overshoot further negative, because actual charges settle
+// only after the provider work finishes - that window is inherent to the
+// user's actual-use rule, not an added restriction and not an approved
+// bound on parallel unpaid exposure. A per-user concurrency cap was raised
+// with the user as the bounding choice and is intentionally NOT implemented
+// until they decide.
+// Gate + start atomically: the balance<0 check and the start row insert share
+// one users-row FOR UPDATE transaction (the same lock reserveCredits and
+// settleReservedCredits take), so a start decision can never race a concurrent
+// charge or reserve from any flow.
+async function gatedWorkflowStart<T>(userId: string, start: (tx: any) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+    const balance = await availableBalance(tx, userId);
+    if (balance < 0) throw new WorkflowEligibilityError(balance);
+    return start(tx);
+  });
+}
+
 async function precheckWorkflowSpend(userId: string) {
-  const balance = await getAvailableCreditBalance(userId);
-  if (balance < 0) throw new WorkflowEligibilityError(balance);
+  await db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+    const balance = await availableBalance(tx, userId);
+    if (balance < 0) throw new WorkflowEligibilityError(balance);
+  });
 }
 
 function insufficientWorkflowCredits(e: WorkflowEligibilityError) {
   return { error: `クレジット残高がありません（現在: ${e.balance}）。チャージすると生成できます。実費は完了後に精算されます。`, code: "INSUFFICIENT_CREDITS", balance: e.balance };
 }
 
-// Charge the actual provider credits consumed (no reservation was held).
-// settleReservedCredits with an unmatched key charges directly from the
-// user's buckets; excess over balance is carried as pack debt.
-async function chargeActualProviderCredits(userId: string, projectId: string, chargeKey: string, providerCredits: number, description: string) {
-  const chargeAmount = workflowBilledAppCredits(providerCredits);
-  if (!chargeAmount) return;
-  // Never swallowed: a settlement failure is a lost charge. Log loudly.
+// Charge the ACTUAL provider credits consumed (never the estimate). The
+// charge may take the balance negative - allowed per user direction; new
+// starts are then blocked by the balance<0 gate. Settlement is idempotent via
+// the chargeKey (wf-settle:<chargeKey> marker inside settleReservedCredits).
+// A settlement failure is never silently dropped: a durable pending marker
+// (0-amount generation_settlement_pending ledger row keyed
+// wf-settle-pending:<chargeKey>) is written BEFORE the provider call, updated
+// with the known charge amount on failure, and retried by the worker sweep
+// until it lands. A crash between provider billing and our settle leaves the
+// marker with an unknown amount, which the sweep flags for manual
+// reconciliation - provider-accepted usage is never treated as free.
+type PendingSettlement = { chargeAmount: number | null; chargeKey: string; description: string };
+
+async function openPendingSettlement(userId: string, projectId: string, chargeKey: string, description: string) {
+  const pending: PendingSettlement = { chargeAmount: null, chargeKey, description };
+  await db.insert(creditLedger).values({
+    userId, projectId, amount: 0, kind: "generation_settlement_pending", creditBucket: "pack",
+    reservationKey: chargeKey, description: JSON.stringify(pending),
+    idempotencyKey: "wf-settle-pending:" + chargeKey,
+  }).onConflictDoNothing();
+}
+
+async function settleActualDurable(args: { userId: string; projectId: string; chargeKey: string; providerCredits: number; description: string }) {
+  const chargeAmount = workflowBilledAppCredits(args.providerCredits);
+  if (!chargeAmount) {
+    await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey, "wf-settle-pending:" + args.chargeKey)).catch(() => {});
+    return;
+  }
+  try {
+    await settleReservedCredits({
+      userId: args.userId, projectId: args.projectId, reservationKey: args.chargeKey, chargeAmount,
+      kind: "generation_settlement", description: args.description,
+      idempotencyKey: "wf-settle:" + args.chargeKey,
+    });
+    await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey, "wf-settle-pending:" + args.chargeKey)).catch(() => {});
+  } catch (err) {
+    console.error("WORKFLOW SETTLE FAILED - worker sweep will retry; reconciliation needed if this persists", { userId: args.userId, projectId: args.projectId, chargeKey: args.chargeKey, chargeAmount, err: String(err) });
+    const pending: PendingSettlement = { chargeAmount, chargeKey: args.chargeKey, description: args.description };
+    await db.insert(creditLedger).values({
+      userId: args.userId, projectId: args.projectId, amount: 0, kind: "generation_settlement_pending", creditBucket: "pack",
+      reservationKey: args.chargeKey, description: JSON.stringify(pending),
+      idempotencyKey: "wf-settle-pending:" + args.chargeKey,
+    }).onConflictDoNothing().catch(() => {});
+    await db.update(creditLedger).set({ description: JSON.stringify(pending) })
+      .where(eq(creditLedger.idempotencyKey, "wf-settle-pending:" + args.chargeKey)).catch(() => {});
+  }
+}
+
+// Retry hook for the worker sweep: settle a recorded pending charge.
+// Idempotent - if the original settle actually landed, the marker inside
+// settleReservedCredits short-circuits, and the pending marker is removed.
+export async function retryPendingWorkflowSettlement(userId: string, projectId: string, pending: PendingSettlement) {
+  if (pending.chargeAmount == null) return false;
   await settleReservedCredits({
-    userId, projectId, reservationKey: chargeKey, chargeAmount,
-    kind: "generation_settlement", description,
-    idempotencyKey: "wf-settle:" + chargeKey,
-  }).catch((err) => console.error("WORKFLOW CHARGE FAILED - reconciliation needed", { userId, projectId, chargeKey, chargeAmount, err: String(err) }));
+    userId, projectId, reservationKey: pending.chargeKey, chargeAmount: pending.chargeAmount,
+    kind: "generation_settlement", description: pending.description,
+    idempotencyKey: "wf-settle:" + pending.chargeKey,
+  });
+  await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey, "wf-settle-pending:" + pending.chargeKey));
+  return true;
 }

@@ -275,17 +275,37 @@ async function pollWorkflowGenerations(){
  let active:any[]=[];
  try{active=await db.select().from(workflowGenerations).where(eq(workflowGenerations.state,"generating"));}catch(e){console.warn("workflow generation poll failed",e);return;}
  for(const wg of active){
-  if(!wg.providerTaskId)continue;
+  const cfg:any=wg.config??{};
+  const reservationKey=String(cfg.reservationKey??"");
+  if(!wg.providerTaskId){
+   // Provider acceptance is UNKNOWN for this row: createTask's response (or the
+   // route itself) was lost before the taskId was recorded. It is not free
+   // usage and not releasable: after a grace window, flag the row as needing
+   // manual reconciliation and stop polling it.
+   const ageMs=Date.now()-new Date(wg.createdAt).getTime();
+   if(ageMs>15*60*1000){
+    await db.update(workflowGenerations).set({state:"failed",errorMessage:"生成開始の結果を確認できませんでした。プロバイダ側で受理された可能性があるため、照合が必要です。",config:{...cfg,needsReconciliation:true},updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id)).catch((e)=>console.warn("workflow reconciliation flag failed",wg.id,e));
+    if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId))).catch(()=>{});
+    console.error("WORKFLOW START UNRECONCILED - provider may have accepted a task whose id was lost",{generationId:wg.id,reservationKey});
+   }
+   continue;
+  }
   try{
    const data=await kieTaskInfo(wg.providerTaskId);
    const state=String(data.state??"").toLowerCase();
-   const cfg:any=wg.config??{};
    const llmCredits=Number(cfg.llmProviderCredits??0);
-   const reservationKey=String(cfg.reservationKey??"");
    if(state==="fail"){
+    // Charge ACTUAL consumption on failure too: LLM cost already consumed plus
+    // whatever the provider metered for the failed task (may be 0). Settle
+    // BEFORE marking the row terminal - a settle failure keeps the row
+    // 'generating' so the next poll retries (idempotent via wf-settle:<key>).
+    const incurred=llmCredits+Number(data.creditsConsumed??0);
+    if(reservationKey&&incurred>0){
+     await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(incurred),kind:"generation_settlement",description:`失敗したワークフロー生成の実費（Kie ${incurred.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
+     await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
+    }
     await db.update(workflowGenerations).set({state:"failed",errorMessage:String(data.failMsg??"generation failed").slice(0,500),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
     if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
-    if(reservationKey&&llmCredits>0)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_settlement",description:`失敗したワークフロー生成のLLM実費（Kie ${llmCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey}).catch((err)=>console.error("WORKFLOW SETTLE FAILED - reconciliation needed",{generationId:wg.id,reservationKey,charge:billedAppCredits(llmCredits),err:String(err)}));
     continue;
    }
    if(state!=="success"){
@@ -294,22 +314,63 @@ async function pollWorkflowGenerations(){
    }
    const url=kieOutputUrl(data);if(!url)throw new Error("Kieの生成結果URLがありません");
    const isVideo=wg.type==="video_scene";
-   const bytes=await fetchKieOutput(url);
-   const key=`generated/${wg.userId}/${wg.projectId}/workflow-${wg.id}.${isVideo?"mp4":"png"}`;
-   const contentType=isVideo?"video/mp4":"image/png";
-   await s3.send(new PutObjectCommand({Bucket:env.bucket!,Key:key,Body:bytes,ContentType:contentType}));
-   const label=wg.type==="character_sheet"?"キャラクターシート":wg.type==="prop_sheet"?"プロップシート":"動画シーン";
-   const [asset]=await db.insert(assets).values({userId:wg.userId,projectId:wg.projectId,objectKey:key,fileName:`${label}_${new Date().toISOString().slice(0,10)}.${isVideo?"mp4":"png"}`,contentType,sizeBytes:bytes.length,kind:"generated",sourceWorkflowGenerationId:wg.id} as any).returning();
    const providerCredits=llmCredits+Number(data.creditsConsumed??0);
-   await db.update(workflowGenerations).set({state:"complete",progress:100,outputAssetId:asset.id,providerCostUsd:String(providerCredits*env.kieCreditUsd),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
+   // Idempotent output upload: if a previous poll died after uploading but
+   // before settling, the stored outputAssetId is reused instead of inserting
+   // a duplicate asset row.
+   let assetId=wg.outputAssetId as string|null;
+   if(!assetId){
+    const bytes=await fetchKieOutput(url);
+    const key=`generated/${wg.userId}/${wg.projectId}/workflow-${wg.id}.${isVideo?"mp4":"png"}`;
+    const contentType=isVideo?"video/mp4":"image/png";
+    await s3.send(new PutObjectCommand({Bucket:env.bucket!,Key:key,Body:bytes,ContentType:contentType}));
+    const label=wg.type==="character_sheet"?"キャラクターシート":wg.type==="prop_sheet"?"プロップシート":"動画シーン";
+    const [asset]=await db.insert(assets).values({userId:wg.userId,projectId:wg.projectId,objectKey:key,fileName:`${label}_${new Date().toISOString().slice(0,10)}.${isVideo?"mp4":"png"}`,contentType,sizeBytes:bytes.length,kind:"generated",sourceWorkflowGenerationId:wg.id} as any).returning();
+    assetId=asset.id;
+    await db.update(workflowGenerations).set({outputAssetId:assetId,updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
+   }
+   // Settle the ACTUAL provider cost BEFORE marking the row terminal. If the
+   // settle throws, the row stays 'generating' and the next poll retries;
+   // the settle itself is idempotent via wf-settle:<reservationKey>.
+   if(reservationKey){
+    await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(providerCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
+    await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
+   }
+   await db.update(workflowGenerations).set({state:"complete",progress:100,outputAssetId:assetId,providerCostUsd:String(providerCredits*env.kieCreditUsd),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
    if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"complete",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
-   if(reservationKey)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(providerCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey}).catch((err)=>console.error("WORKFLOW SETTLE FAILED - reconciliation needed",{generationId:wg.id,reservationKey,charge:billedAppCredits(providerCredits),err:String(err)}));
-  }catch(e){console.warn("workflow generation processing failed",wg.id,e);}
+  }catch(e){console.error("workflow generation processing failed (will retry)",wg.id,e);}
+ }
+}
+
+// Retry pending workflow settlements recorded by the routes (durable
+// generation_settlement_pending markers). Markers with a known charge amount
+// are retried until the idempotent settle lands; markers with an unknown
+// amount (crash between provider billing and settle) are alerted for manual
+// reconciliation, never silently dropped.
+async function sweepWorkflowPendingSettlements(){
+ let markers:any[]=[];
+ try{markers=await db.select().from(creditLedger).where(eq(creditLedger.kind,"generation_settlement_pending"));}catch(e){console.warn("workflow settlement sweep failed",e);return;}
+ for(const m of markers){
+  let pending:any=null;
+  try{pending=JSON.parse(String(m.description??"{}"));}catch{}
+  const chargeAmount=Number(pending?.chargeAmount);
+  const chargeKey=String(pending?.chargeKey??m.reservationKey??"");
+  if(!chargeKey){console.error("WORKFLOW SETTLEMENT MARKER UNPARSEABLE - manual reconciliation",{ledgerId:m.id});continue;}
+  if(Number.isFinite(chargeAmount)&&chargeAmount>0){
+   try{
+    await settleReservedCredits({userId:m.userId,projectId:m.projectId,reservationKey:chargeKey,chargeAmount,kind:"generation_settlement",description:String(pending.description??"ワークフロー生成の実費精算"),idempotencyKey:"wf-settle:"+chargeKey});
+    await db.delete(creditLedger).where(eq(creditLedger.id,m.id)).catch(()=>{});
+   }catch(e){console.error("WORKFLOW SETTLE RETRY FAILED - will retry; reconciliation needed if this persists",{ledgerId:m.id,chargeKey,chargeAmount,err:String(e)});}
+  }else{
+   const ageMs=Date.now()-new Date(m.createdAt).getTime();
+   if(ageMs>60*60*1000)console.error("WORKFLOW SETTLEMENT UNKNOWN AMOUNT - provider may have billed an unrecorded call; manual reconciliation",{ledgerId:m.id,chargeKey});
+  }
  }
 }
 
 async function reconcileVideos(){
  await pollWorkflowGenerations();
+ await sweepWorkflowPendingSettlements();
  if(!await kieApiKey()||!s3||!env.bucket)return;const active=await db.select().from(generations).where(eq(generations.state,"generating"));
  for(let g of active){try{
   if(g.providerState==="video_generating"&&g.providerTaskId){const data=await kieTaskInfo(g.providerTaskId);const state=String(data.state??"").toLowerCase();if(state==="fail"){await failGeneration(g,String(data.failMsg??"video generation failed"));continue;}const reportedProgress=Number(data.progress);if(Number.isFinite(reportedProgress)){const progress=Math.max(Number(g.progress??0),Math.min(99,Math.max(0,Math.round(reportedProgress))));if(progress!==Number(g.progress??0)){await db.update(generations).set({progress,updatedAt:new Date()}).where(eq(generations.id,g.id));g={...g,progress};}}if(state!=="success")continue;const url=kieOutputUrl(data);if(!url)throw new Error("Kieの生成動画URLがありません");const spend=Number(data.creditsConsumed??0)*env.kieCreditUsd;if(["bytedance/seedance-2","bytedance/seedance-2-fast","bytedance/seedance-2-mini","bytedance/seedance-2-5","kling-4.0/reference-to-video","grok-imagine-video-1-5-preview","wan/3-0-video","wan/2-7-r2v","kling-3.0-omni/reference-to-video","vidu-q4/reference-to-video"].includes(g.model)){const outputKey=`generated/${g.userId}/${g.projectId}/${g.id}.mp4`;await db.update(generations).set({providerState:"saving",progress:95,updatedAt:new Date()}).where(eq(generations.id,g.id));const rawVideo=await fetchKieOutput(url);await s3!.send(new PutObjectCommand({Bucket:env.bucket!,Key:outputKey,Body:rawVideo,ContentType:"video/mp4"}));g={...g,outputKey,providerCostUsd:String(Number(g.providerCostUsd??0)+spend)};await db.update(generations).set({outputKey,providerCostUsd:g.providerCostUsd,providerState:"success",updatedAt:new Date()}).where(eq(generations.id,g.id));await settleGeneration(g);continue;}const visualKey=`generated/${g.userId}/${g.projectId}/${g.id}-visual.mp4`;await saveKieOutput(url,visualKey,"video/mp4");const [shot]=await db.select().from(shots).where(eq(shots.id,g.shotId));const preferReading=env.ttsModel!=="google/gemini-2-5-pro-tts";const voText=String((preferReading?shot?.voReading:shot?.voLine)||shot?.voReading||shot?.voLine||"").trim();const onCameraText=String((preferReading?shot?.onCameraReading:shot?.onCameraLine)||shot?.onCameraReading||shot?.onCameraLine||"").trim();let voTaskId:string|null=null,onCameraTaskId:string|null=null;
