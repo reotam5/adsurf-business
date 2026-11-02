@@ -54,12 +54,15 @@ async function kieCreateTask(model: string, input: Record<string, unknown>): Pro
 }
 
 // gpt-6-luna via the Kie Responses API. Returns { text, providerCredits }.
-// Hard cost bounds (no discretion): input payload capped by characters (worst
-// case ~1 token/char for Japanese) and output capped via max_output_tokens.
-const LLM_MAX_INPUT_CHARS = 10000;
+// Hard cost bounds (no discretion): output capped via max_output_tokens; input
+// capped by UTF-8 BYTES (a conservative token bound: BPE can emit at most ~1
+// token per byte). The budget fits the real assembled requests: fixed
+// instructions (Shotcaller skill ~58.5k chars) + capped user inputs
+// (story 4000 / scene prompt 8000 / instruction 2000 chars, Japanese 3 bytes/char).
+const LLM_MAX_INPUT_BYTES = 120000;
 async function kieLlm(request: { instructions: string; input: any[] }): Promise<{ text: string; providerCredits: number }> {
-  const inputChars = request.instructions.length + JSON.stringify(request.input).length;
-  if (inputChars > LLM_MAX_INPUT_CHARS) throw new Error(`Kie LLM: input ${inputChars} chars exceeds hard cap ${LLM_MAX_INPUT_CHARS}`);
+  const inputBytes = Buffer.byteLength(request.instructions, "utf8") + Buffer.byteLength(JSON.stringify(request.input), "utf8");
+  if (inputBytes > LLM_MAX_INPUT_BYTES) throw new Error(`Kie LLM: input ${inputBytes} bytes exceeds hard cap ${LLM_MAX_INPUT_BYTES}`);
   const response = await fetch(LLM_ENDPOINT, {
     method: "POST",
     headers: { Authorization: `Bearer ${await kieApiKey()}`, "Content-Type": "application/json" },
@@ -216,8 +219,9 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     const modelId = String(req.body?.videoModel ?? "") as WorkflowVideoModelId;
     const m = videoModel(modelId);
     if (!m) return reply.code(400).send({ error: "動画モデルを選んでください" });
-    const story = String(req.body?.story ?? "").trim().slice(0, 10000);
+    const story = String(req.body?.story ?? "").trim();
     if (!story) return reply.code(400).send({ error: "物語(ストーリー)を書いてください" });
+    if (story.length > 4000) return reply.code(400).send({ error: "物語は4000文字以内にしてください" });
     const cfg = { ...m.defaults, ...(req.body?.config ?? {}) } as VideoModelConfig;
 
     const reserve = workflowBilledAppCredits(WORKFLOW_LLM_RESERVE_PROVIDER_CREDITS);
@@ -273,8 +277,9 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     if (!scene) return reply.code(404).send({ error: "シーンが見つかりません" });
     const [st] = await db.select().from(workflowStories).where(and(eq(workflowStories.id, scene.storyId), eq(workflowStories.projectId, project.id)));
     if (!st) return reply.code(404).send({ error: "シーンが見つかりません" });
-    const instruction = String(req.body?.instruction ?? "").trim().slice(0, 2000);
+    const instruction = String(req.body?.instruction ?? "").trim();
     if (!instruction) return reply.code(400).send({ error: "修正内容を書いてください" });
+    if (instruction.length > 2000) return reply.code(400).send({ error: "修正内容は2000文字以内にしてください" });
 
     const reserve = workflowBilledAppCredits(WORKFLOW_LLM_RESERVE_PROVIDER_CREDITS);
     const reservation = await deps.reserveUserCredits({ userId: u.id, projectId: project.id, amount: reserve, kind: "generation_reserve", description: "シーン案の修正(仮引当)", idempotencyKey: "wf-reserve:" + randomUUIDshort() });
@@ -304,6 +309,7 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     if (typeof req.body?.prompt === "string") {
       const next = req.body.prompt.trim();
       if (!next) return reply.code(400).send({ error: "プロンプトを空にできません" });
+      if (next.length > 8000) return reply.code(400).send({ error: "プロンプトは8000文字以内にしてください" });
       if (next !== scene.prompt) updates.promptVersions = [...(Array.isArray(scene.promptVersions) ? scene.promptVersions as any[] : []), { prompt: scene.prompt, replacedAt: new Date().toISOString(), instruction: "(直接編集)" }];
       updates.prompt = next;
     }

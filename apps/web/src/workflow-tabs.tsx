@@ -291,7 +291,7 @@ function SceneCard({ project, story, scene, onChanged }: { project: any; story: 
         {(scene.promptVersions?.length ?? 0) > 0 && <span className="wf-versions">v{(scene.promptVersions?.length ?? 0) + 1}</span>}
       </header>
       <label className="wf-label">プロンプト(Shotcaller形式・編集可)</label>
-      <textarea className="wf-textarea wf-prompt-edit" rows={8} value={prompt} disabled={generating} onChange={(e) => setPrompt(e.target.value)} />
+      <textarea className="wf-textarea wf-prompt-edit" rows={8} maxLength={8000} value={prompt} disabled={generating} onChange={(e) => setPrompt(e.target.value)} />
       <PromptPreview prompt={prompt} />
       <label className="wf-label">参照アセット(選択順 = @image0, @image1…)</label>
       <AssetPicker assets={project.assets ?? []} selected={refIds} onChange={setRefIds} max={model?.maxRefs ?? 9} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onChanged(); setRefIds((cur) => [...cur, id]); }} />
@@ -347,7 +347,7 @@ export function VideoScenesTab({ project, onProjectUpdated }: { project: any; on
     <div className="detail-panel wf-panel">
       <div className="panel-heading"><div><h3>動画シーン</h3><p>物語を全文書くと、Shotcaller形式のシーンプロンプトに分割されます。各シーンは独立して参照選択・編集・生成できます。</p></div></div>
       <label className="wf-label">物語(全文)</label>
-      <textarea className="wf-textarea" rows={5} placeholder="物語全体を書いてください。シーンごとのプロンプトはAIが作成します。" value={story} onChange={(e) => setStory(e.target.value)} />
+      <textarea className="wf-textarea" rows={5} maxLength={4000} placeholder="物語全体を書いてください。シーンごとのプロンプトはAIが作成します。(4000文字まで)" value={story} onChange={(e) => setStory(e.target.value)} />
       <label className="wf-label">モデル</label>
       <div className="wf-config-row"><select value={videoModel} onChange={(e) => setVideoModel(e.target.value)}>{models?.videoModels?.map((m: any) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
       <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="video" />
