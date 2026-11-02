@@ -1,0 +1,61 @@
+1 continuous shot. Total 10 seconds, no cuts. Real-time throughout, no slow motion. Cuts fall between lines and never inside a word.
+
+Style: 8K photorealism, real organic film grain and halation, high dynamic range, large-format film look. NOT a 3D render, NOT a game engine, NOT a game-cutscene aesthetic, NOT a cartoon.
+Operating style: intimate romantic-drama closeness, in-camera feel, tactile textures, shallow depth of field on faces, photochemical look.
+Texture: matte non-reflective surfaces, lived-in worn materials, organic grain, no digital gloss, no plastic sheen.
+Skin: pore-level realism, fine vellus hair, natural asymmetry, no smoothing, no retouching.
+Technical: real-time 24fps, true 180-degree shutter with a real 1/48 second exposure on every frame, genuine photographic motion blur, each frame blending smoothly into the next. No flicker, no warping, no morphing, no frame interpolation, no frame blending, no ghosting, no high-shutter video crispness.
+
+NO ON-SCREEN TEXT — CRITICAL: no on-screen text of any kind anywhere in frame at any point. No captions, no subtitles, no burned-in dialogue, no auto-captions, no lower thirds, no titles, no credits, no watermarks, no logos, no timecode, no UI overlays. The frame is clean of all overlay graphics from first frame to last.
+
+THE SCRIPT — CRITICAL: these are the only words spoken in this take, spoken exactly as written, in this order, each by its assigned speaker. Nothing improvised, added, paraphrased, reordered, or skipped.
+1. @image1: "ごめん。。。。"
+2. @image0: "冗談だよ。"
+   (one second of silence)
+3. @image0: "それよりこれ、おぼえてる？"
+4. @image1: "あー。入社した日も食べたよね"
+
+ONE MOUTH SPEAKS AT A TIME — CRITICAL: each numbered line belongs to exactly one person, and only that person's mouth forms those words. Every listener's mouth stays closed or resting. Breathing, sighing, and small reactions stay allowed on listeners; only word-forming is exclusive.
+
+THE LANGUAGE — CRITICAL: every word spoken is Japanese with natural native pronunciation, rhythm, and intonation. No English words, no other language at any point.
+
+THE STAGING — CRITICAL: They are close colleagues with a deep, unspoken bond. The atmosphere shifts from sad to warm, playful, and nostalgic. 
+
+ASSETS:
+@image0 = the woman. 165cm, warm fair skin rendering true and natural. Long straight brown hair with bangs. Wearing a tailored black blazer over a white t-shirt, wide-leg black trousers. Clean clear face. Voice: warm mezzo, slightly husky. THIS SCENE: in the left foreground, back/shoulder to camera, teasing him, pulling out the noodles. 100% match to the reference.
+@image1 = the man. 175cm, warm fair skin rendering true and natural. Short dark hair. Wearing a navy blue three-piece suit, light blue shirt, dark tie. Clean clear face. Voice: low baritone, gentle. THIS SCENE: on the right, facing her, looking shy and apologetic, then smiling warmly with recognition. 100% match to the reference.
+@image2 = the rooftop. Nighttime city skyline with bokeh lights, an illuminated tower resembling Tokyo Tower with Christmas lights in the distance, metal fence in the foreground. Controls geography and light.
+@image3 = a sealed Cup Noodle Seafood. White cup with blue and orange checkered patterns, blue SEAFOOD lettering. 100% match to the reference.
+@image4 = a sealed Cup Noodle Curry. White cup with yellow and orange checkered patterns, yellow MINI and black CURRY lettering. 100% match to the reference.
+@image5 = the composition and lighting reference for the first frame. Over-the-shoulder shot from behind the woman (left), looking at the man's face (right) illuminated by the city lights.
+
+GEOMETRY MAP: 
+Matching @image5. Camera is positioned behind the woman's left shoulder. @image0 is in the left foreground, mostly out of focus, her back to the camera. @image1 is on the right, facing her, his face in sharp focus. The Tokyo Tower is softly blurred in the background.
+
+FIRST FRAME: matching the composition of @image5 exactly. @image0 is in the left foreground, facing @image1. @image1 is looking at her with a slightly sad, apologetic expression. No empty establishing hold.
+
+LENS LOCK = 47° (50mm) over-the-shoulder two-shot. No focal drift.
+
+CAMERA: gentle handheld — floating, riding breath, small organic corrections. Never locked, never stabilized, never gimbal-glide.
+
+LIGHT: cold winter night ambient, lit by the warm, colorful bokeh of the city and the bright glow of the Christmas Tokyo Tower. Faces are edge-lit by the city. @image1's face is partially in shadow but his expression is clear.
+COLOUR: ~50% cool dark blue and black from the winter night; ~30% warm amber and multi-colored city lights; ~20% bright red, blue, and yellow from the Cup Noodle packaging.
+
+ATMOSPHERE: crisp, clean winter air, blacks lifted at every plane. Natural bloom at the city lights. No plumes, no banks, no wisps.
+
+ACTION TIMING:
+0.0–10.0s: Matching @image5. @image1 looks down, saying "ごめん。。。。" with a guilty expression. He pauses. @image0 laughs, a genuine, warm laugh, and says "冗談だよ。" She reaches out with her right hand (visible in the frame) and lightly taps his shoulder. @image1 looks up, blushing slightly, and gives a wry, embarrassed smile. There is a comfortable beat of silence. @image0 reaches down and pulls out the two Cup Noodles from @image3 and @image4, bringing them up into the frame between them, saying "それよりこれ、おぼえてる？" @image1's eyes light up with recognition as he looks at the cups, and he laughs shyly, saying "あー。入社した日も食べたよね" 
+
+PHYSICS: the heavy cups being pulled from the bag, the playful tap on the shoulder, contact shadows. Nothing floats.
+
+ACTING: @image1's initial guilt turns into a shy, embarrassed laugh. @image0 is playful and warm (conveyed through her voice and body language). Their smiles are genuine and comfortable. Natural blinking. No frozen mask-face.
+
+AUDIO: fully diegetic.
+Line 1 — @image1, 0.5–2.0s: "ごめん。。。。" — quiet, guilty, apologetic. A long pause follows.
+Line 2 — @image0, 3.5–4.5s: "冗談だよ。" — a genuine, warm laugh in her voice.
+Silence 4.5–5.5s — the playful tap on the shoulder, rustling fabric.
+Line 3 — @image0, 5.5–7.5s: "それよりこれ、おぼえてる？" — curious, playful, nostalgic. Slow pacing.
+Line 4 — @image1, 8.0–10.0s: "あー。入社した日も食べたよね" — a shy laugh, warm reminiscence, taking his time.
+These are the only words spoken. No music, no score, no added foley beyond what is physically in frame.
+
+LOCKS: the sequence runs in order — the apology, the joke, the tap, the noodles, the memory. The composition starts exactly from @image5. Same identities, same wardrobe. Light direction and temperature identical. The air holds uniform density. Skin reads true cinematic matte — zero shine, real fine even pore texture, rendering true and natural, never plastic. No CGI, no rendered look, no AI smoothness, no frozen posing, no stabilized glide.

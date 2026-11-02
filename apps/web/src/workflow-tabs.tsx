@@ -105,10 +105,10 @@ function useGenerations(projectId: string, deps: any[] = []) {
   return { generations, reload: load };
 }
 
-function Estimate({ models, kind, modelId }: { models: any; kind: "image" | "video"; modelId: string }) {
+function Estimate({ models, kind, modelId, perScene }: { models: any; kind: "image" | "video"; modelId: string; perScene?: boolean }) {
   const est = models?.estimates?.[kind]?.[modelId];
   if (est == null) return null;
-  return <div className="wf-estimate">推定 {est} クレジット <small>(実費精算・失敗時返還)</small></div>;
+  return <div className="wf-estimate">{perScene ? "シーンあたり " : ""}推定 {est} クレジット <small>(実費精算・失敗時返還)</small></div>;
 }
 
 // ---------------------------------------------------------------------------
@@ -354,7 +354,10 @@ export function VideoScenesTab({ project, onProjectUpdated }: { project: any; on
       {error && <div className="error-msg">{error}</div>}
       <div className="wf-actions">
         <button className="primary-button" disabled={!story.trim() || busy} onClick={() => void createStory()}><Wand2 size={14} /> {busy ? "シーン案を作成しています…" : "シーン案を作成"}</button>
-        <Estimate models={models} kind="video" modelId={videoModel} />
+        <div>
+          <Estimate models={models} kind="video" modelId={videoModel} perScene />
+          {models?.storyBreakdownCredits != null && <div className="wf-estimate"><small>シーン案の作成: AI分割費 推定 {models.storyBreakdownCredits} クレジット</small></div>}
+        </div>
       </div>
       {stories.map((st) => (
         <div key={st.id} className="wf-story">

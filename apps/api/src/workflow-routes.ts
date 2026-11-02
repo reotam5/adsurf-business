@@ -123,6 +123,7 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
         image: Object.fromEntries(WORKFLOW_IMAGE_MODELS.map((m) => [m.id, workflowBilledAppCredits(estimateImageProviderCredits(m.id, m.defaults))])),
         video: Object.fromEntries(WORKFLOW_VIDEO_MODELS.map((m) => [m.id, workflowBilledAppCredits(estimateVideoProviderCredits(m.id, m.defaults))])),
       },
+      storyBreakdownCredits: workflowBilledAppCredits(WORKFLOW_LLM_RESERVE_PROVIDER_CREDITS),
       estimateNote: "推定クレジット。実際の請求は生成完了時にプロバイダ実消費で精算されます。",
     };
   });

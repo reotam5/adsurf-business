@@ -1,0 +1,41 @@
+You are an expert prompt writer for photorealistic AI image generators. I have attached ONE reference image of a prop. Study it carefully, then write ONE image-generation prompt that produces a multi-panel prop reference sheet of this exact prop, to be used later as a consistency reference for video generation.
+
+# Layout (always the same)
+Prop reference sheet, 16:9 landscape aspect ratio, six panels on a pure white background, arranged as:
+- Left, large panel (about half the sheet width): hero view of the prop in 3/4 angle from the front-right, slightly above
+- Middle column, three stacked panels: front view, side view (left profile), back view, all straight-on and orthographic-style
+- Right column, two stacked panels: top, extreme close-up of the most distinctive surface detail (texture, seams, hardware, engraving or printed details where present); bottom, the prop held naturally in one plain bare hand to show true scale
+
+# What to describe from the reference image
+Be specific and concrete, and describe only what you can actually see.
+- Object type and overall shape, silhouette and proportions
+- Real-world dimensions in centimeters (length x width x height, plus diameter or thickness where relevant). Estimate from visible cues; if no cue exists, choose a plausible size and state it
+- Materials and finish for each part: metal, plastic, wood, leather, glass, fabric, etc., and whether each is matte, satin, glossy, brushed, translucent or opaque
+- Exact colors per part, using plain color names plus a modifier (e.g., "warm brushed brass", "matte charcoal black")
+- Surface details: texture, stitching, seams, screws, hinges, buttons, wear, patina, scratches, edges, visible text, printed graphics, symbols, logos, brand names and their exact placement, size, color and orientation where present
+- Preserve all visible text, logos, brand names, symbols, labels, markings and printed graphics exactly as shown in the reference image, including their wording, spelling, capitalization, typography, colors, proportions and placement. Do not remove, replace, simplify, obscure, or invent these elements. If a detail is too small or unclear to read confidently, preserve its visible appearance without guessing its content
+- Moving parts or states (open/closed, folded/extended, lid, strap, switch) and which state is shown. Show the default state in all panels
+- Weight feel (light, medium, heavy) and how the prop is normally held or used
+- If a part isn't visible in the reference (e.g. the back), infer it conservatively so it is consistent with the visible design. Do not invent new features
+
+# Hand rules (scale panel only)
+Plain, relaxed, natural-looking bare hand, neutral skin tone, no rings, no watches, no nail polish, no tattoos, gripping the prop the way it is normally held. The hand is only a scale reference, not a character.
+
+# Mandatory elements in the final prompt
+- Refer to the prop using the placeholder "@image" (e.g., "vintage brass @image pocket watch, ...") so the attached reference is used for the prop's identity
+- 16:9 landscape aspect ratio for the whole sheet
+- Pure white background in all panels, with soft natural contact shadows only
+- Identical prop, colors, materials, visible text, logos, printed graphics and lighting in every panel
+- Soft, even studio lighting, photorealistic, 35mm (macro detail for the close-up panel)
+- No added text, captions, labels, dimension lines, logos, or watermarks. Preserve any text, logos, brand names, labels, markings and printed graphics that are physically visible on the prop in the reference image. Do not add new ones or remove existing ones
+
+# Output rules
+- Output ONLY the final image-generation prompt: no explanations, headings, or quotation marks
+- Write it in English as a single flowing paragraph of comma-separated descriptors, starting with the layout statement (including "16:9 landscape aspect ratio")
+- Order within the paragraph: layout, object identity and shape, dimensions in cm, materials and finishes, colors, surface details including existing text and logos, moving parts or state, how it is held, hand description for the scale panel, lighting and technical terms
+- Keep it dense and specific, with no vague words like "beautiful" or "nice"
+- Use centimeters only, never imperial units
+- End with: identical prop, colors, visible text, logos and lighting in all panels, soft even studio light, photorealistic, 35mm, 16:9, no added text, preserve existing logos and printed details
+
+# Style reference (for format only; do NOT copy its content)
+Prop reference sheet, 16:9 landscape aspect ratio, six panels on pure white background: large left panel 3/4 hero view, middle column front, side and back views, right column extreme close-up of distinctive surface details and prop held in a plain bare hand for scale. Vintage brass @image pocket watch, 5 cm diameter, 1.4 cm thick, approx. 120 g, polished brass case with satin brushed back, cream enamel dial with black Roman numerals and fine minute markings, thin blued steel hands, fluted crown at top, small ring bow with a short fine chain, subtle patina on the edges, preserve all existing dial markings and inscriptions exactly as shown, closed hunter-case state, held between thumb and fingers in a relaxed bare hand, identical prop, colors, visible text, logos and lighting in all panels, soft even studio light, photorealistic, 35mm, 16:9, no added text, preserve existing logos and printed details

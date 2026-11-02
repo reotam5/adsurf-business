@@ -1,0 +1,1 @@
+{a}. Describe only what is worn on the body: clothing, footwear, and worn accessories (glasses, earrings, jewelry, watches, hats, scarves, belts). Ignore anything held, carried, or incidental, such as bags, backpacks, cups, phones, umbrellas, flowers, or other props, and never include them. Also ignore the pose, motion, background, and environment.
