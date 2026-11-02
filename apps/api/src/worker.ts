@@ -295,7 +295,10 @@ async function pollWorkflowGenerations(){
       await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_settlement",description:`開始結果不明のワークフロー生成のLLM実費（Kie ${llmCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey}).catch((e)=>console.error("WORKFLOW SETTLE FAILED - reconciliation needed",{generationId:wg.id,reservationKey,err:String(e)}));
       await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
      }
-     await db.insert(creditLedger).values({userId:wg.userId,projectId:wg.projectId,generationId:wg.id,amount:0,kind:"generation_reconciliation_pending",creditBucket:"pack",reservationKey,description:JSON.stringify({generationId:wg.id,reason:"provider task acceptance unknown - taskId lost",knownLlmProviderCredits:llmCredits}),idempotencyKey:"wf-recon:"+wg.id}).onConflictDoNothing().catch(()=>{});
+     // NOTE: no generationId column here - credit_ledger.generation_id references
+     // the legacy generations table, not workflow_generations; the workflow
+     // generation id travels in the description JSON. Caught by evidence run.
+     await db.insert(creditLedger).values({userId:wg.userId,projectId:wg.projectId,amount:0,kind:"generation_reconciliation_pending",creditBucket:"pack",reservationKey,description:JSON.stringify({generationId:wg.id,reason:"provider task acceptance unknown - taskId lost",knownLlmProviderCredits:llmCredits}),idempotencyKey:"wf-recon:"+wg.id}).onConflictDoNothing().catch((e)=>console.error("WORKFLOW RECONCILIATION MARKER FAILED",{generationId:wg.id,err:String(e)}));
      if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId))).catch(()=>{});
      console.error("WORKFLOW START UNRECONCILED - provider may have accepted a task whose id was lost; durable marker wf-recon:" + wg.id,{generationId:wg.id,reservationKey});
     }
