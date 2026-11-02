@@ -148,6 +148,8 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
 
   // ---- character sheet -----------------------------------------------------
   app.post("/api/projects/:id/workflow/character-sheet", async (req: any, reply: any) => {
+    if (process.env.WORKFLOW_STARTS_ENABLED === "0") return reply.code(503).send({ error: "生成機能は現在メンテナンス中です。もうしばらくお待ちください。" });
+
     const ctx = await ownedProject(req, reply, deps);
     if (!ctx) return;
     const { u, project } = ctx;
@@ -192,6 +194,8 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
 
   // ---- prop sheet ----------------------------------------------------------
   app.post("/api/projects/:id/workflow/prop-sheet", async (req: any, reply: any) => {
+    if (process.env.WORKFLOW_STARTS_ENABLED === "0") return reply.code(503).send({ error: "生成機能は現在メンテナンス中です。もうしばらくお待ちください。" });
+
     const ctx = await ownedProject(req, reply, deps);
     if (!ctx) return;
     const { u, project } = ctx;
@@ -231,6 +235,8 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
 
   // ---- video: story -> scene drafts ---------------------------------------
   app.post("/api/projects/:id/workflow/stories", async (req: any, reply: any) => {
+    if (process.env.WORKFLOW_STARTS_ENABLED === "0") return reply.code(503).send({ error: "生成機能は現在メンテナンス中です。もうしばらくお待ちください。" });
+
     const ctx = await ownedProject(req, reply, deps);
     if (!ctx) return;
     const { u, project } = ctx;
@@ -292,6 +298,8 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
 
   // Re-draft one scene with a fix instruction; other scenes are untouched.
   app.post("/api/projects/:id/workflow/scenes/:sceneId/redraft", async (req: any, reply: any) => {
+    if (process.env.WORKFLOW_STARTS_ENABLED === "0") return reply.code(503).send({ error: "生成機能は現在メンテナンス中です。もうしばらくお待ちください。" });
+
     const ctx = await ownedProject(req, reply, deps);
     if (!ctx) return;
     const { u, project } = ctx;
@@ -354,6 +362,8 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
   // Generate one scene. Scene references are mapped to the prompt's @imageN
   // placeholders in the order selected (user controls the mapping).
   app.post("/api/projects/:id/workflow/scenes/:sceneId/generate", async (req: any, reply: any) => {
+    if (process.env.WORKFLOW_STARTS_ENABLED === "0") return reply.code(503).send({ error: "生成機能は現在メンテナンス中です。もうしばらくお待ちください。" });
+
     const ctx = await ownedProject(req, reply, deps);
     if (!ctx) return;
     const { u, project } = ctx;
