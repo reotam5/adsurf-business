@@ -288,17 +288,18 @@ async function pollWorkflowGenerations(){
     // taskId (a slow-but-alive createTask must reattach, not be orphaned).
     const flagged=await db.update(workflowGenerations).set({state:"failed",errorMessage:"生成開始の結果を確認できませんでした。プロバイダ側で受理された可能性があるため、照合が必要です。",config:{...cfg,needsReconciliation:true},updatedAt:new Date()}).where(and(eq(workflowGenerations.id,wg.id),isNull(workflowGenerations.providerTaskId),eq(workflowGenerations.state,"generating"))).returning({id:workflowGenerations.id}).catch((e)=>{console.warn("workflow reconciliation flag failed",wg.id,e);return [];});
     if(flagged.length){
-     // Settle the KNOWN LLM cost (idempotent); any provider-side task charge
-     // cannot be confirmed without the taskId and stays a durable obligation.
+     // The route already settled the known LLM cost under wf-settle:<key>; any
+     // provider-side TASK charge cannot be confirmed without the taskId and
+     // stays a durable obligation in the reconciliation marker below. A late
+     // taskId attach revives the row and the task settles under
+     // wf-settle:<key>:task, so no stage can skip another.
      const llmCredits=Number(cfg.llmProviderCredits??0);
-     if(reservationKey&&llmCredits>0){
-      await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_settlement",description:`開始結果不明のワークフロー生成のLLM実費（Kie ${llmCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey}).catch((e)=>console.error("WORKFLOW SETTLE FAILED - reconciliation needed",{generationId:wg.id,reservationKey,err:String(e)}));
-      await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
-     }
      // NOTE: no generationId column here - credit_ledger.generation_id references
      // the legacy generations table, not workflow_generations; the workflow
-     // generation id travels in the description JSON. Caught by evidence run.
-     await db.insert(creditLedger).values({userId:wg.userId,projectId:wg.projectId,amount:0,kind:"generation_reconciliation_pending",creditBucket:"pack",reservationKey,description:JSON.stringify({generationId:wg.id,reason:"provider task acceptance unknown - taskId lost",knownLlmProviderCredits:llmCredits}),idempotencyKey:"wf-recon:"+wg.id}).onConflictDoNothing().catch((e)=>console.error("WORKFLOW RECONCILIATION MARKER FAILED",{generationId:wg.id,err:String(e)}));
+     // generation id travels in the description JSON. The reservationKey gets a
+     // :recon suffix so this 0-amount marker can never satisfy a settlement
+     // idempotency pre-check. Both caught by evidence runs.
+     await db.insert(creditLedger).values({userId:wg.userId,projectId:wg.projectId,amount:0,kind:"generation_reconciliation_pending",creditBucket:"pack",reservationKey:reservationKey?reservationKey+":recon":null,description:JSON.stringify({generationId:wg.id,reason:"provider task acceptance unknown - taskId lost",knownLlmProviderCredits:llmCredits}),idempotencyKey:"wf-recon:"+wg.id}).onConflictDoNothing().catch((e)=>console.error("WORKFLOW RECONCILIATION MARKER FAILED",{generationId:wg.id,err:String(e)}));
      if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId))).catch(()=>{});
      console.error("WORKFLOW START UNRECONCILED - provider may have accepted a task whose id was lost; durable marker wf-recon:" + wg.id,{generationId:wg.id,reservationKey});
     }
@@ -314,11 +315,11 @@ async function pollWorkflowGenerations(){
     // whatever the provider metered for the failed task (may be 0). Settle
     // BEFORE marking the row terminal - a settle failure keeps the row
     // 'generating' so the next poll retries (idempotent via wf-settle:<key>).
-    const incurred=llmCredits+Number(data.creditsConsumed??0);
-    if(reservationKey&&incurred>0){
-     await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(incurred),kind:"generation_settlement",description:`失敗したワークフロー生成の実費（Kie ${incurred.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
-     await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
+    const taskCredits=Number(data.creditsConsumed??0);
+    if(reservationKey&&taskCredits>0){
+     await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey:reservationKey+":task",chargeAmount:billedAppCredits(taskCredits),kind:"generation_settlement",description:`失敗したワークフロー生成の実費（Kie ${taskCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey+":task"});
     }
+    await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
     await db.update(workflowGenerations).set({state:"failed",errorMessage:String(data.failMsg??"generation failed").slice(0,500),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
     if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
     continue;
@@ -328,15 +329,16 @@ async function pollWorkflowGenerations(){
     continue;
    }
    const isVideo=wg.type==="video_scene";
-   const providerCredits=llmCredits+Number(data.creditsConsumed??0);
-   // Settle the ACTUAL provider cost as soon as it is known, BEFORE the output
-   // download/upload. A download/R2 failure must not block billing: the row
-   // keeps retrying the asset steps, and the settle itself is idempotent via
-   // wf-settle:<reservationKey> so the retry does not double-charge.
-   if(reservationKey){
-    await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(providerCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
-    await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
+   const taskCredits=Number(data.creditsConsumed??0);
+   const providerCredits=llmCredits+taskCredits;
+   // Settle the ACTUAL provider TASK cost as soon as it is known, BEFORE the
+   // output download/upload (the route already settled the LLM stage under
+   // wf-settle:<key>). The task stage uses a distinct :task key so a prior
+   // LLM-only settlement can never cause it to be skipped. Idempotent.
+   if(reservationKey&&taskCredits>0){
+    await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey:reservationKey+":task",chargeAmount:billedAppCredits(taskCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${taskCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey+":task"});
    }
+   await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
    const url=kieOutputUrl(data);if(!url)throw new Error("Kieの生成結果URLがありません");
    // Idempotent output upload: if a previous poll died after uploading but
    // before settling, the stored outputAssetId is reused instead of inserting
@@ -371,7 +373,14 @@ async function pollWorkflowGenerations(){
 // are retried until the idempotent settle lands; markers with an unknown
 // amount (crash between provider billing and settle) are alerted for manual
 // reconciliation, never silently dropped.
+let lastReconAlertCount=-1;
 async function sweepWorkflowPendingSettlements(){
+ // Operational visibility: unreconciled provider-acceptance rows are a live
+ // queue, not a silent ledger state. Alert whenever the count changes.
+ try{
+  const recon=await db.select({id:creditLedger.id}).from(creditLedger).where(eq(creditLedger.kind,"generation_reconciliation_pending"));
+  if(recon.length!==lastReconAlertCount){lastReconAlertCount=recon.length;if(recon.length>0)console.error("WORKFLOW RECONCILIATION QUEUE - manual usage reconciliation needed",{openMarkers:recon.length});}
+ }catch(e){console.warn("workflow reconciliation count failed",e);}
  let markers:any[]=[];
  try{markers=await db.select().from(creditLedger).where(eq(creditLedger.kind,"generation_settlement_pending"));}catch(e){console.warn("workflow settlement sweep failed",e);return;}
  for(const m of markers){

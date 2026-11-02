@@ -23,7 +23,7 @@ import {
   workflowBilledAppCredits, type ImageModelConfig, type VideoModelConfig,
   type WorkflowImageModelId, type WorkflowVideoModelId,
 } from "./workflow-models.js";
-import { characterLlmRequest, propLlmRequest, videoPlanLlmRequest, sceneRedraftLlmRequest, characterFinalPrompt } from "./workflow-prompts.js";
+import { characterLlmRequest, propLlmRequest, videoPlanLlmRequest, sceneRedraftLlmRequest, sceneChatLlmRequest, characterFinalPrompt } from "./workflow-prompts.js";
 
 const s3 = process.env.R2_ENDPOINT
   ? new S3Client({ region: "auto", endpoint: process.env.R2_ENDPOINT, credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID!, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY! } })
@@ -93,6 +93,21 @@ async function kieLlm(request: { instructions: string; input: any[] }): Promise<
     || String(body.output_text ?? "");
   if (!text.trim()) throw new Error("Kie LLM: empty response");
   return { text: text.trim(), providerCredits: Number(body.credits_consumed ?? 0) };
+}
+
+function parseSceneChatJson(raw: string): { reply: string; scenes: { title: string; prompt: string }[] } {
+  const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const start = clean.indexOf("{");
+  const end = clean.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("シーン案の出力を読み取れませんでした");
+  const parsed = JSON.parse(clean.slice(start, end + 1));
+  const replyText = String(parsed?.reply ?? "").trim() || "シーン案を更新しました。";
+  const list = Array.isArray(parsed?.scenes) ? parsed.scenes : [];
+  if (!list.length) throw new Error("シーン案の出力を読み取れませんでした");
+  return {
+    reply: replyText,
+    scenes: list.map((item: any, i: number) => ({ title: String(item?.title ?? `シーン ${i + 1}`).slice(0, 200), prompt: String(item?.prompt ?? "").trim() })).filter((s: any) => s.prompt),
+  };
 }
 
 function parseScenesJson(raw: string): { title: string; prompt: string }[] {
@@ -199,9 +214,11 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
       const llm = await kieLlm(characterLlmRequest({ faceUrl, outfitUrl, outfitText: outfitAssetId ? undefined : outfitText }));
       llmCredits = llm.providerCredits;
       const prompt = characterFinalPrompt(llm.text);
-      // Persist the known LLM cost and prompt BEFORE the next provider step, so
-      // a crash leaves the exact owed amount on the row (reconcilable).
+      // Persist and settle the known LLM cost BEFORE the next provider step:
+      // the LLM stage is billed immediately under wf-settle:<key>; the worker
+      // later bills only the task's creditsConsumed under wf-settle:<key>:task.
       await db.update(workflowGenerations).set({ prompt, config: { ...cfg, llmProviderCredits: llm.providerCredits, reservationKey: chargeKey } }).where(eq(workflowGenerations.id, g.id));
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llm.providerCredits, description: "キャラクターシート生成のLLM実費精算" });
       const taskId = await kieCreateTask(modelId, buildImageInput(modelId, prompt, outfitUrl ? [faceUrl, outfitUrl] : [faceUrl], cfg));
       await attachProviderTaskId(g.id, taskId);
       return { generation: { ...g, prompt, providerTaskId: taskId } };
@@ -255,8 +272,9 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
       const llm = await kieLlm(propLlmRequest({ imageUrls: urls }));
       llmCredits = llm.providerCredits;
       const prompt = llm.text;
-      // Persist the known LLM cost and prompt BEFORE the next provider step.
+      // Persist and settle the known LLM cost BEFORE the next provider step.
       await db.update(workflowGenerations).set({ prompt, config: { ...cfg, llmProviderCredits: llm.providerCredits, reservationKey: chargeKey } }).where(eq(workflowGenerations.id, g.id));
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llm.providerCredits, description: "プロップシート生成のLLM実費精算" });
       const taskId = await kieCreateTask(modelId, buildImageInput(modelId, prompt, urls, cfg));
       await attachProviderTaskId(g.id, taskId);
       return { generation: { ...g, prompt, providerTaskId: taskId } };
@@ -339,6 +357,96 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
       out.push({ ...st, scenes: withGen });
     }
     return { stories: out };
+  });
+
+  // ---- video: chat-driven scene building ----------------------------------
+  // The user chats with the agent; each message returns a conversational reply
+  // AND the full updated Shotcaller scene list, which is persisted. Video
+  // generation stays an explicit separate step per scene.
+  app.post("/api/projects/:id/workflow/chat", async (req: any, reply: any) => {
+    if (process.env.WORKFLOW_STARTS_ENABLED === "0") return reply.code(503).send({ error: "生成機能は現在メンテナンス中です。もうしばらくお待ちください。" });
+    const ctx = await ownedProject(req, reply, deps);
+    if (!ctx) return;
+    const { u, project } = ctx;
+    const message = String(req.body?.message ?? "").trim();
+    if (!message) return reply.code(400).send({ error: "メッセージを書いてください" });
+    if (message.length > 4000) return reply.code(400).send({ error: "メッセージは4000文字以内にしてください" });
+    const storyId = String(req.body?.storyId ?? "");
+
+    let st: any = null;
+    let scenes: any[] = [];
+    let modelId: string;
+    let cfg: VideoModelConfig;
+    if (storyId) {
+      const [row] = await db.select().from(workflowStories).where(and(eq(workflowStories.id, storyId), eq(workflowStories.projectId, project.id)));
+      if (!row) return reply.code(404).send({ error: "シーンが見つかりません" });
+      st = row;
+      modelId = st.videoModel;
+      cfg = { ...(st.config as any) } as VideoModelConfig;
+      scenes = await db.select().from(workflowScenes).where(eq(workflowScenes.storyId, st.id)).orderBy(workflowScenes.sequence);
+    } else {
+      modelId = String(req.body?.videoModel ?? "") as WorkflowVideoModelId;
+      const m = videoModel(modelId);
+      if (!m) return reply.code(400).send({ error: "動画モデルを選んでください" });
+      cfg = { ...m.defaults, ...(req.body?.config ?? {}) } as VideoModelConfig;
+    }
+    const mInfo = videoModel(modelId as WorkflowVideoModelId);
+    if (!mInfo) return reply.code(400).send({ error: "動画モデルが無効です" });
+
+    try {
+      await precheckWorkflowSpend(u.id);
+    } catch (e: any) {
+      if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
+      throw e;
+    }
+
+    const chargeKey = "wf-charge:" + randomUUID();
+    let llmCredits = 0;
+    try {
+      // Durable pending marker BEFORE the provider call (crash-reconcilable).
+      await openPendingSettlement(u.id, project.id, chargeKey, "シーンチャットの実費精算");
+      const llm = await kieLlm(sceneChatLlmRequest({
+        story: st ? st.story : message,
+        scenes: scenes.map((s: any) => ({ title: s.title, prompt: s.prompt })),
+        message, duration: cfg.duration ?? 10, aspectRatio: cfg.aspectRatio ?? "9:16", maxRefs: mInfo.maxRefs,
+      }));
+      llmCredits = llm.providerCredits;
+      // Stamp the known LLM amount onto the pending marker immediately.
+      await db.update(creditLedger).set({ description: JSON.stringify({ chargeAmount: workflowBilledAppCredits(llmCredits), chargeKey, description: "シーンチャットの実費精算" } satisfies PendingSettlement) }).where(eq(creditLedger.idempotencyKey, "wf-settle-pending:" + chargeKey)).catch(() => {});
+      const parsed = parseSceneChatJson(llm.text);
+      if (!st) {
+        const [row] = await db.insert(workflowStories).values({ projectId: project.id, userId: u.id, story: message, videoModel: modelId, config: cfg }).returning();
+        st = row;
+      }
+      const existing = await db.select().from(workflowScenes).where(eq(workflowScenes.storyId, st.id)).orderBy(workflowScenes.sequence);
+      const out = [];
+      for (let i = 0; i < parsed.scenes.length; i++) {
+        const next = parsed.scenes[i];
+        if (i < existing.length) {
+          const cur = existing[i];
+          if (cur.prompt !== next.prompt || cur.title !== next.title) {
+            const versions = [...(Array.isArray(cur.promptVersions) ? cur.promptVersions as any[] : []), { prompt: cur.prompt, replacedAt: new Date().toISOString(), instruction: message.slice(0, 500) }];
+            const [upd] = await db.update(workflowScenes).set({ title: next.title, prompt: next.prompt, promptVersions: versions, updatedAt: new Date() }).where(eq(workflowScenes.id, cur.id)).returning();
+            out.push(upd);
+          } else out.push(cur);
+        } else {
+          const [ins] = await db.insert(workflowScenes).values({ storyId: st.id, sequence: i, title: next.title, prompt: next.prompt }).returning();
+          out.push(ins);
+        }
+      }
+      // Scenes the agent dropped are removed only while still ungenerated.
+      for (let i = parsed.scenes.length; i < existing.length; i++) {
+        const cur = existing[i];
+        if (!["queued", "generating", "complete"].includes(cur.state)) await db.delete(workflowScenes).where(eq(workflowScenes.id, cur.id));
+        else out.push(cur);
+      }
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llmCredits, description: "シーンチャットの実費精算" });
+      return { reply: parsed.reply, story: st, scenes: out, llmProviderCredits: llmCredits };
+    } catch (e: any) {
+      await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llmCredits, description: "失敗したシーンチャットのLLM実費" });
+      req.log?.error({ err: String(e?.message ?? e) }, "workflow scene chat failed");
+      return reply.code(502).send({ error: `シーン案を更新できませんでした: ${String(e.message ?? e).slice(0, 300)}` });
+    }
   });
 
   // Re-draft one scene with a fix instruction; other scenes are untouched.
