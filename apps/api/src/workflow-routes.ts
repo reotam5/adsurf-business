@@ -558,9 +558,12 @@ type PendingSettlement = { chargeAmount: number | null; chargeKey: string; descr
 
 async function openPendingSettlement(userId: string, projectId: string, chargeKey: string, description: string) {
   const pending: PendingSettlement = { chargeAmount: null, chargeKey, description };
+  // NOTE: the marker's reservationKey carries a :pending suffix on purpose -
+  // settleReservedCredits treats any 0-amount row with the settlement
+  // reservationKey as already-settled, which would silently skip the charge.
   await db.insert(creditLedger).values({
     userId, projectId, amount: 0, kind: "generation_settlement_pending", creditBucket: "pack",
-    reservationKey: chargeKey, description: JSON.stringify(pending),
+    reservationKey: chargeKey + ":pending", description: JSON.stringify(pending),
     idempotencyKey: "wf-settle-pending:" + chargeKey,
   }).onConflictDoNothing();
 }
@@ -595,7 +598,7 @@ async function settleActualDurable(args: { userId: string; projectId: string; ch
     const pending: PendingSettlement = { chargeAmount, chargeKey: args.chargeKey, description: args.description };
     await db.insert(creditLedger).values({
       userId: args.userId, projectId: args.projectId, amount: 0, kind: "generation_settlement_pending", creditBucket: "pack",
-      reservationKey: args.chargeKey, description: JSON.stringify(pending),
+      reservationKey: args.chargeKey + ":pending", description: JSON.stringify(pending),
       idempotencyKey: "wf-settle-pending:" + args.chargeKey,
     }).onConflictDoNothing().catch(() => {});
     await db.update(creditLedger).set({ description: JSON.stringify(pending) })
