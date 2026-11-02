@@ -1,5 +1,5 @@
 import "./env.js";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -284,9 +284,21 @@ async function pollWorkflowGenerations(){
    // manual reconciliation and stop polling it.
    const ageMs=Date.now()-new Date(wg.createdAt).getTime();
    if(ageMs>15*60*1000){
-    await db.update(workflowGenerations).set({state:"failed",errorMessage:"生成開始の結果を確認できませんでした。プロバイダ側で受理された可能性があるため、照合が必要です。",config:{...cfg,needsReconciliation:true},updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id)).catch((e)=>console.warn("workflow reconciliation flag failed",wg.id,e));
-    if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId))).catch(()=>{});
-    console.error("WORKFLOW START UNRECONCILED - provider may have accepted a task whose id was lost",{generationId:wg.id,reservationKey});
+    // Conditional update: only flag if the route has not meanwhile recorded a
+    // taskId (a slow-but-alive createTask must reattach, not be orphaned).
+    const flagged=await db.update(workflowGenerations).set({state:"failed",errorMessage:"生成開始の結果を確認できませんでした。プロバイダ側で受理された可能性があるため、照合が必要です。",config:{...cfg,needsReconciliation:true},updatedAt:new Date()}).where(and(eq(workflowGenerations.id,wg.id),isNull(workflowGenerations.providerTaskId),eq(workflowGenerations.state,"generating"))).returning({id:workflowGenerations.id}).catch((e)=>{console.warn("workflow reconciliation flag failed",wg.id,e);return [];});
+    if(flagged.length){
+     // Settle the KNOWN LLM cost (idempotent); any provider-side task charge
+     // cannot be confirmed without the taskId and stays a durable obligation.
+     const llmCredits=Number(cfg.llmProviderCredits??0);
+     if(reservationKey&&llmCredits>0){
+      await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_settlement",description:`開始結果不明のワークフロー生成のLLM実費（Kie ${llmCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey}).catch((e)=>console.error("WORKFLOW SETTLE FAILED - reconciliation needed",{generationId:wg.id,reservationKey,err:String(e)}));
+      await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
+     }
+     await db.insert(creditLedger).values({userId:wg.userId,projectId:wg.projectId,generationId:wg.id,amount:0,kind:"generation_reconciliation_pending",creditBucket:"pack",reservationKey,description:JSON.stringify({generationId:wg.id,reason:"provider task acceptance unknown - taskId lost",knownLlmProviderCredits:llmCredits}),idempotencyKey:"wf-recon:"+wg.id}).onConflictDoNothing().catch(()=>{});
+     if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId))).catch(()=>{});
+     console.error("WORKFLOW START UNRECONCILED - provider may have accepted a task whose id was lost; durable marker wf-recon:" + wg.id,{generationId:wg.id,reservationKey});
+    }
    }
    continue;
   }
@@ -312,9 +324,17 @@ async function pollWorkflowGenerations(){
     const reported=Number(data.progress);if(Number.isFinite(reported)){const progress=Math.max(Number(wg.progress??0),Math.min(99,Math.max(0,Math.round(reported))));if(progress!==Number(wg.progress??0))await db.update(workflowGenerations).set({progress,updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));}
     continue;
    }
-   const url=kieOutputUrl(data);if(!url)throw new Error("Kieの生成結果URLがありません");
    const isVideo=wg.type==="video_scene";
    const providerCredits=llmCredits+Number(data.creditsConsumed??0);
+   // Settle the ACTUAL provider cost as soon as it is known, BEFORE the output
+   // download/upload. A download/R2 failure must not block billing: the row
+   // keeps retrying the asset steps, and the settle itself is idempotent via
+   // wf-settle:<reservationKey> so the retry does not double-charge.
+   if(reservationKey){
+    await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(providerCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
+    await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
+   }
+   const url=kieOutputUrl(data);if(!url)throw new Error("Kieの生成結果URLがありません");
    // Idempotent output upload: if a previous poll died after uploading but
    // before settling, the stored outputAssetId is reused instead of inserting
    // a duplicate asset row.
@@ -336,13 +356,6 @@ async function pollWorkflowGenerations(){
      assetId=asset.id;
     }
     await db.update(workflowGenerations).set({outputAssetId:assetId,updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
-   }
-   // Settle the ACTUAL provider cost BEFORE marking the row terminal. If the
-   // settle throws, the row stays 'generating' and the next poll retries;
-   // the settle itself is idempotent via wf-settle:<reservationKey>.
-   if(reservationKey){
-    await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(providerCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
-    await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
    }
    await db.update(workflowGenerations).set({state:"complete",progress:100,outputAssetId:assetId,providerCostUsd:String(providerCredits*env.kieCreditUsd),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
    if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"complete",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));

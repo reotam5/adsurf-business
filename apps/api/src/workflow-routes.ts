@@ -199,8 +199,11 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
       const llm = await kieLlm(characterLlmRequest({ faceUrl, outfitUrl, outfitText: outfitAssetId ? undefined : outfitText }));
       llmCredits = llm.providerCredits;
       const prompt = characterFinalPrompt(llm.text);
+      // Persist the known LLM cost and prompt BEFORE the next provider step, so
+      // a crash leaves the exact owed amount on the row (reconcilable).
+      await db.update(workflowGenerations).set({ prompt, config: { ...cfg, llmProviderCredits: llm.providerCredits, reservationKey: chargeKey } }).where(eq(workflowGenerations.id, g.id));
       const taskId = await kieCreateTask(modelId, buildImageInput(modelId, prompt, outfitUrl ? [faceUrl, outfitUrl] : [faceUrl], cfg));
-      await db.update(workflowGenerations).set({ prompt, providerTaskId: taskId, config: { ...cfg, llmProviderCredits: llm.providerCredits, reservationKey: chargeKey } }).where(eq(workflowGenerations.id, g.id));
+      await attachProviderTaskId(g.id, taskId);
       return { generation: { ...g, prompt, providerTaskId: taskId } };
     } catch (e: any) {
       await db.update(workflowGenerations).set({ state: "failed", errorMessage: String(e?.message ?? e).slice(0, 500), updatedAt: new Date() }).where(eq(workflowGenerations.id, g.id));
@@ -252,8 +255,10 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
       const llm = await kieLlm(propLlmRequest({ imageUrls: urls }));
       llmCredits = llm.providerCredits;
       const prompt = llm.text;
+      // Persist the known LLM cost and prompt BEFORE the next provider step.
+      await db.update(workflowGenerations).set({ prompt, config: { ...cfg, llmProviderCredits: llm.providerCredits, reservationKey: chargeKey } }).where(eq(workflowGenerations.id, g.id));
       const taskId = await kieCreateTask(modelId, buildImageInput(modelId, prompt, urls, cfg));
-      await db.update(workflowGenerations).set({ prompt, providerTaskId: taskId, config: { ...cfg, llmProviderCredits: llm.providerCredits, reservationKey: chargeKey } }).where(eq(workflowGenerations.id, g.id));
+      await attachProviderTaskId(g.id, taskId);
       return { generation: { ...g, prompt, providerTaskId: taskId } };
     } catch (e: any) {
       await db.update(workflowGenerations).set({ state: "failed", errorMessage: String(e?.message ?? e).slice(0, 500), updatedAt: new Date() }).where(eq(workflowGenerations.id, g.id));
@@ -296,6 +301,9 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
         plot: story, refs: [], duration: cfg.duration ?? 10, aspectRatio: cfg.aspectRatio ?? "9:16", maxRefs: m.maxRefs,
       }));
       llmCredits = llm.providerCredits;
+      // Record the known LLM charge on the durable pending marker immediately,
+      // so a crash before settle leaves an auto-retryable known amount.
+      await db.update(creditLedger).set({ description: JSON.stringify({ chargeAmount: workflowBilledAppCredits(llm.providerCredits), chargeKey, description: "シーン案作成の実費精算" } satisfies PendingSettlement) }).where(eq(creditLedger.idempotencyKey, "wf-settle-pending:" + chargeKey)).catch(() => {});
       const scenes = parseScenesJson(llm.text);
       const [st] = await db.insert(workflowStories).values({ projectId: project.id, userId: u.id, story, videoModel: modelId, config: cfg }).returning();
       const inserted = [];
@@ -363,6 +371,7 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
       await openPendingSettlement(u.id, project.id, chargeKey, "シーン案修正の実費精算");
       const llm = await kieLlm(sceneRedraftLlmRequest({ story: st.story, sceneTitle: scene.title, currentPrompt: scene.prompt, instruction }));
       llmCredits = llm.providerCredits;
+      await db.update(creditLedger).set({ description: JSON.stringify({ chargeAmount: workflowBilledAppCredits(llm.providerCredits), chargeKey, description: "シーン案修正の実費精算" } satisfies PendingSettlement) }).where(eq(creditLedger.idempotencyKey, "wf-settle-pending:" + chargeKey)).catch(() => {});
       const versions = [...(Array.isArray(scene.promptVersions) ? scene.promptVersions as any[] : []), { prompt: scene.prompt, replacedAt: new Date().toISOString(), instruction }];
       const [updated] = await db.update(workflowScenes).set({ prompt: llm.text, promptVersions: versions, updatedAt: new Date() }).where(eq(workflowScenes.id, scene.id)).returning();
       await settleActualDurable({ userId: u.id, projectId: project.id, chargeKey, providerCredits: llm.providerCredits, description: "シーン案修正のLLM実費精算" });
@@ -445,7 +454,7 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
 
     try {
       const taskId = await kieCreateTask(st.videoModel, buildVideoInput(st.videoModel as WorkflowVideoModelId, scene.prompt, urls, cfg));
-      await db.update(workflowGenerations).set({ providerTaskId: taskId }).where(eq(workflowGenerations.id, g.id));
+      await attachProviderTaskId(g.id, taskId);
       await db.update(workflowScenes).set({ state: "generating", latestGenerationId: g.id, updatedAt: new Date() }).where(eq(workflowScenes.id, scene.id));
       return { generation: { ...g, providerTaskId: taskId } };
     } catch (e: any) {
@@ -554,6 +563,18 @@ async function openPendingSettlement(userId: string, projectId: string, chargeKe
     reservationKey: chargeKey, description: JSON.stringify(pending),
     idempotencyKey: "wf-settle-pending:" + chargeKey,
   }).onConflictDoNothing();
+}
+
+// Attach the provider taskId to a start row. This REVIVES a row that the
+// worker already flagged as unknown-acceptance (createTask returned after the
+// grace window): the row goes back to 'generating' so polling and settlement
+// resume, and the durable reconciliation marker is closed.
+async function attachProviderTaskId(generationId: string, taskId: string, extraConfig?: Record<string, unknown>) {
+  const [row] = await db.select({ config: workflowGenerations.config }).from(workflowGenerations).where(eq(workflowGenerations.id, generationId));
+  const config = { ...((row?.config as any) ?? {}), ...(extraConfig ?? {}) };
+  delete config.needsReconciliation;
+  await db.update(workflowGenerations).set({ providerTaskId: taskId, state: "generating", errorMessage: null, config, updatedAt: new Date() }).where(eq(workflowGenerations.id, generationId));
+  await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey, "wf-recon:" + generationId)).catch(() => {});
 }
 
 async function settleActualDurable(args: { userId: string; projectId: string; chargeKey: string; providerCredits: number; description: string }) {
