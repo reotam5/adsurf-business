@@ -1,12 +1,12 @@
 // Routes for the three generation workflows: character sheet, prop sheet and
 // story -> per-scene Shotcaller video generation.
-// Credit flow (user direction 2026-11-02): no upfront reservations. The UI
-// shows the verified estimate; the route pre-checks the available balance
-// against the estimate plus any in-flight workflow estimates, then the worker
-// settles the ACTUAL provider creditsConsumed after completion (LLM-only cost
-// when a later step fails). Over-balance excess is carried as pack debt via
-// the existing settlement path, same as the ad-video pipeline. No production
-// billing code is touched.
+// Credit flow (user direction 2026-11-02, verified iMessage "Negative allowed,
+// they can't generate more from negative tho"): NO upfront deduction. Actual
+// provider cost is charged after the work completes (or LLM-only cost when a
+// later step fails); the charge MAY take the balance negative, and any
+// non-positive balance blocks new generation starts. Negative balances are
+// carried by the existing settlement path (pack debt), exactly like the
+// ad-video pipeline overage rule. No production billing code is touched.
 
 import { and, desc, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -67,14 +67,12 @@ async function kieCreateTask(model: string, input: Record<string, unknown>): Pro
 // instructions (Shotcaller skill ~58.5k chars) + capped user inputs
 // (story 4000 / scene prompt 8000 / instruction 2000 chars, Japanese 3 bytes/char).
 const LLM_MAX_INPUT_BYTES = 120000;
-// Hard upper bound for one LLM call's provider credits, from the verified
-// gpt-6-luna rate card (https://kie.ai/gpt-6-sol-and-luna: input 6cr/1M tok,
-// cache writes 7.5cr/1M tok, output 30cr/1M tok). Our caps: input <=120kB
-// (<=120k tokens worst case) and output <=8192 tokens, so one call can cost at
-// most 120000*7.5/1e6 + 8192*30/1e6 = ~1.15 Kie credits. 2 credits gives ~74%
-// headroom. Eligibility checks use this bound, never the typical estimate, so
-// settlement can never exceed the pre-checked amount (no debt possible).
-const WORKFLOW_LLM_MAX_PROVIDER_CREDITS = 2;
+// Token caps keep one LLM call's cost small (gpt-6-luna rate card:
+// input 6cr/1M tok, cache writes 7.5cr/1M, output 30cr/1M; caps: input <=120kB,
+// output <=8192 tokens -> typical worst ~1.15 Kie credits). These caps limit
+// provider spend per call; they are NOT a billing guarantee (multimodal image
+// tokenization is metered by the provider).
+
 async function kieLlm(request: { instructions: string; input: any[] }): Promise<{ text: string; providerCredits: number }> {
   const inputBytes = Buffer.byteLength(request.instructions, "utf8") + Buffer.byteLength(JSON.stringify(request.input), "utf8");
   if (inputBytes > LLM_MAX_INPUT_BYTES) throw new Error(`Kie LLM: input ${inputBytes} bytes exceeds hard cap ${LLM_MAX_INPUT_BYTES}`);
@@ -176,21 +174,18 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     const faceUrl = await signedAssetUrl(rows.find((a: any) => a.id === faceAssetId));
     const outfitUrl = outfitAssetId ? await signedAssetUrl(rows.find((a: any) => a.id === outfitAssetId)) : undefined;
 
-    const bound = imageStartBound(modelId, cfg);
     const chargeKey = "wf-charge:" + randomUUID();
     let g: any;
     try {
-      g = await db.transaction(async (tx) => {
-        await precheckWorkflowSpend(tx, u.id, bound);
-        const [row] = await tx.insert(workflowGenerations).values({
-          projectId: project.id, userId: u.id, type: "character_sheet", model: modelId, prompt: "",
-          inputAssetIds: wanted, config: { ...cfg, llmProviderCredits: 0, reservationKey: chargeKey },
-          state: "generating", providerTaskId: null, creditsReserved: 0,
-        }).returning();
-        return row;
-      });
+      await precheckWorkflowSpend(u.id);
+      const [row] = await db.insert(workflowGenerations).values({
+        projectId: project.id, userId: u.id, type: "character_sheet", model: modelId, prompt: "",
+        inputAssetIds: wanted, config: { ...cfg, llmProviderCredits: 0, reservationKey: chargeKey },
+        state: "generating", providerTaskId: null, creditsReserved: 0,
+      }).returning();
+      g = row;
     } catch (e: any) {
-      if (e instanceof WorkflowEligibilityError) return reply.code(402).send({ error: `最低必要残高: ${e.required}クレジット（現在の残高: ${e.balance}）。実費のみ完了後に精算されます。`, code: "INSUFFICIENT_CREDITS", required: e.required, balance: e.balance });
+      if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
     }
 
@@ -227,21 +222,18 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     if (rows.length !== assetIds.length) return reply.code(400).send({ error: "参照画像がプロジェクト内に見つかりません" });
     const urls = await Promise.all(assetIds.map(async (id: string) => signedAssetUrl(rows.find((a: any) => a.id === id))));
 
-    const bound = imageStartBound(modelId, cfg);
     const chargeKey = "wf-charge:" + randomUUID();
     let g: any;
     try {
-      g = await db.transaction(async (tx) => {
-        await precheckWorkflowSpend(tx, u.id, bound);
-        const [row] = await tx.insert(workflowGenerations).values({
-          projectId: project.id, userId: u.id, type: "prop_sheet", model: modelId, prompt: "",
-          inputAssetIds: assetIds, config: { ...cfg, llmProviderCredits: 0, reservationKey: chargeKey },
-          state: "generating", providerTaskId: null, creditsReserved: 0,
-        }).returning();
-        return row;
-      });
+      await precheckWorkflowSpend(u.id);
+      const [row] = await db.insert(workflowGenerations).values({
+        projectId: project.id, userId: u.id, type: "prop_sheet", model: modelId, prompt: "",
+        inputAssetIds: assetIds, config: { ...cfg, llmProviderCredits: 0, reservationKey: chargeKey },
+        state: "generating", providerTaskId: null, creditsReserved: 0,
+      }).returning();
+      g = row;
     } catch (e: any) {
-      if (e instanceof WorkflowEligibilityError) return reply.code(402).send({ error: `最低必要残高: ${e.required}クレジット（現在の残高: ${e.balance}）。実費のみ完了後に精算されます。`, code: "INSUFFICIENT_CREDITS", required: e.required, balance: e.balance });
+      if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
     }
 
@@ -276,15 +268,11 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     if (story.length > 4000) return reply.code(400).send({ error: "物語は4000文字以内にしてください" });
     const cfg = { ...m.defaults, ...(req.body?.config ?? {}) } as VideoModelConfig;
 
-    const bound = llmStartBound();
     const chargeKey = "wf-charge:" + randomUUID();
     try {
-      await db.transaction(async (tx) => {
-        await precheckWorkflowSpend(tx, u.id, bound);
-        await tx.insert(creditLedger).values({ userId: u.id, projectId: project.id, amount: 0, kind: "generation_intent", creditBucket: "pack", reservationKey: chargeKey + ":intent", description: "シーン案作成の利用チェック", idempotencyKey: "wf-intent:" + chargeKey });
-      });
+      await precheckWorkflowSpend(u.id);
     } catch (e: any) {
-      if (e instanceof WorkflowEligibilityError) return reply.code(402).send({ error: `最低必要残高: ${e.required}クレジット（現在の残高: ${e.balance}）。実費のみ完了後に精算されます。`, code: "INSUFFICIENT_CREDITS", required: e.required, balance: e.balance });
+      if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
     }
 
@@ -346,15 +334,11 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     if (!instruction) return reply.code(400).send({ error: "修正内容を書いてください" });
     if (instruction.length > 2000) return reply.code(400).send({ error: "修正内容は2000文字以内にしてください" });
 
-    const bound = llmStartBound();
     const chargeKey = "wf-charge:" + randomUUID();
     try {
-      await db.transaction(async (tx) => {
-        await precheckWorkflowSpend(tx, u.id, bound);
-        await tx.insert(creditLedger).values({ userId: u.id, projectId: project.id, amount: 0, kind: "generation_intent", creditBucket: "pack", reservationKey: chargeKey + ":intent", description: "シーン案修正の利用チェック", idempotencyKey: "wf-intent:" + chargeKey });
-      });
+      await precheckWorkflowSpend(u.id);
     } catch (e: any) {
-      if (e instanceof WorkflowEligibilityError) return reply.code(402).send({ error: `最低必要残高: ${e.required}クレジット（現在の残高: ${e.balance}）。実費のみ完了後に精算されます。`, code: "INSUFFICIENT_CREDITS", required: e.required, balance: e.balance });
+      if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
     }
     let llmCredits = 0;
@@ -425,21 +409,18 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     if (rows.length !== refIds.length) return reply.code(400).send({ error: "参照画像がプロジェクト内に見つかりません" });
     const urls = await Promise.all(refIds.map(async (id: string) => signedAssetUrl(rows.find((a: any) => a.id === id), 21600)));
 
-    const bound = workflowBilledAppCredits(estimateVideoProviderCredits(st.videoModel as WorkflowVideoModelId, cfg));
     const chargeKey = "wf-charge:" + randomUUID();
     let g: any;
     try {
-      g = await db.transaction(async (tx) => {
-        await precheckWorkflowSpend(tx, u.id, bound);
-        const [row] = await tx.insert(workflowGenerations).values({
-          projectId: project.id, userId: u.id, type: "video_scene", model: st.videoModel, prompt: scene.prompt,
-          inputAssetIds: refIds, config: { ...cfg, sceneId: scene.id, reservationKey: chargeKey },
-          state: "generating", providerTaskId: null, creditsReserved: 0,
-        }).returning();
-        return row;
-      });
+      await precheckWorkflowSpend(u.id);
+      const [row] = await db.insert(workflowGenerations).values({
+        projectId: project.id, userId: u.id, type: "video_scene", model: st.videoModel, prompt: scene.prompt,
+        inputAssetIds: refIds, config: { ...cfg, sceneId: scene.id, reservationKey: chargeKey },
+        state: "generating", providerTaskId: null, creditsReserved: 0,
+      }).returning();
+      g = row;
     } catch (e: any) {
-      if (e instanceof WorkflowEligibilityError) return reply.code(402).send({ error: `最低必要残高: ${e.required}クレジット（現在の残高: ${e.balance}）。実費のみ完了後に精算されます。`, code: "INSUFFICIENT_CREDITS", required: e.required, balance: e.balance });
+      if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
     }
 
@@ -491,66 +472,37 @@ async function serializeGeneration(g: any) {
 
 function randomUUIDshort() { return randomUUID(); }
 
-// Billed hard bound for one in-flight workflow generation: the fixed
-// per-config task rate plus the bounded LLM maximum for image flows.
-function generationBound(type: string, model: string, cfg: any): number {
-  try {
-    if (type === "video_scene") return workflowBilledAppCredits(estimateVideoProviderCredits(model as WorkflowVideoModelId, (cfg ?? {}) as VideoModelConfig));
-    return workflowBilledAppCredits(WORKFLOW_LLM_MAX_PROVIDER_CREDITS + estimateImageProviderCredits(model as WorkflowImageModelId, (cfg ?? {}) as ImageModelConfig));
-  } catch { return 0; }
-}
-
-// Sum of hard bounds for this user's in-flight workflow spend: 'generating'
-// rows (task rate + LLM bound) plus LLM-only intent rows (LLM bound each).
-async function inFlightWorkflowBound(executor: any, userId: string): Promise<number> {
-  const rows = await executor.select({ type: workflowGenerations.type, model: workflowGenerations.model, config: workflowGenerations.config })
-    .from(workflowGenerations).where(and(eq(workflowGenerations.userId, userId), eq(workflowGenerations.state, "generating"), sql`${workflowGenerations.createdAt} > now() - interval '2 hours'`));
-  let total = 0;
-  for (const r of rows) total += generationBound(r.type, r.model, r.config);
-  const [intentRow] = await executor.select({ n: sql<number>`count(*)` }).from(creditLedger)
-    .where(and(eq(creditLedger.userId, userId), eq(creditLedger.kind, "generation_intent"), sql`${creditLedger.createdAt} > now() - interval '2 hours'`));
-  total += Number(intentRow?.n ?? 0) * workflowBilledAppCredits(WORKFLOW_LLM_MAX_PROVIDER_CREDITS);
-  return total;
-}
-
 class WorkflowEligibilityError extends Error {
-  constructor(public balance: number, public required: number) { super("insufficient credits"); }
+  constructor(public balance: number) { super("insufficient credits"); }
 }
 
-// Pre-check under a per-user advisory lock: every insert of a generation row
-// or LLM intent row runs inside this lock, so concurrent requests serialize
-// and in-flight accounting is exact. Throws WorkflowEligibilityError.
-async function precheckWorkflowSpend(tx: any, userId: string, bound: number) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
-  const [row] = await tx.select({
-    total: sql<number>`coalesce(sum(${creditLedger.amount}) filter (where coalesce(${creditLedger.creditBucket}, 'pack') = 'pack'), 0)
-      + coalesce(sum(${creditLedger.amount}) filter (where ${creditLedger.creditBucket} = 'monthly' and ${creditLedger.expiresAt} > now()), 0)`,
-  }).from(creditLedger).where(eq(creditLedger.userId, userId));
-  const balance = Number(row?.total ?? 0);
-  const inFlight = await inFlightWorkflowBound(tx, userId);
-  if (balance < bound + inFlight) throw new WorkflowEligibilityError(balance, bound + inFlight);
+// New starts are blocked only while the balance is NEGATIVE - the user's
+// literal rule ("Negative allowed, they can't generate more from negative
+// tho"). No estimate check and no encumbrance: a start at 0 or low positive
+// balance is allowed and will be charged actual cost afterwards, which may
+// take the balance negative. Concurrent starts each see the pre-charge
+// balance, so a burst can overshoot further negative - disclosed, allowed by
+// the rule. Tightening (block at 0, or balance-minus-in-flight-estimate) is a
+// one-line change if the user wants it.
+async function precheckWorkflowSpend(userId: string) {
+  const balance = await getAvailableCreditBalance(userId);
+  if (balance < 0) throw new WorkflowEligibilityError(balance);
 }
 
-// Eligibility bound for an image workflow (character/prop) and a video scene.
-function imageStartBound(modelId: WorkflowImageModelId, cfg: ImageModelConfig): number {
-  return workflowBilledAppCredits(WORKFLOW_LLM_MAX_PROVIDER_CREDITS + estimateImageProviderCredits(modelId, cfg));
-}
-function llmStartBound(): number {
-  return workflowBilledAppCredits(WORKFLOW_LLM_MAX_PROVIDER_CREDITS);
+function insufficientWorkflowCredits(e: WorkflowEligibilityError) {
+  return { error: `クレジット残高がありません（現在: ${e.balance}）。チャージすると生成できます。実費は完了後に精算されます。`, code: "INSUFFICIENT_CREDITS", balance: e.balance };
 }
 
 // Charge the actual provider credits consumed (no reservation was held).
 // settleReservedCredits with an unmatched key charges directly from the
 // user's buckets; excess over balance is carried as pack debt.
 async function chargeActualProviderCredits(userId: string, projectId: string, chargeKey: string, providerCredits: number, description: string) {
-  try {
-    const chargeAmount = workflowBilledAppCredits(providerCredits);
-    if (chargeAmount) await settleReservedCredits({
-      userId, projectId, reservationKey: chargeKey, chargeAmount,
-      kind: "generation_settlement", description,
-      idempotencyKey: "wf-settle:" + chargeKey,
-    }).catch((err) => console.error("Workflow charge failed", err));
-  } finally {
-    await db.delete(creditLedger).where(and(eq(creditLedger.userId, userId), eq(creditLedger.kind, "generation_intent"), eq(creditLedger.reservationKey, chargeKey + ":intent"))).catch(() => {});
-  }
+  const chargeAmount = workflowBilledAppCredits(providerCredits);
+  if (!chargeAmount) return;
+  // Never swallowed: a settlement failure is a lost charge. Log loudly.
+  await settleReservedCredits({
+    userId, projectId, reservationKey: chargeKey, chargeAmount,
+    kind: "generation_settlement", description,
+    idempotencyKey: "wf-settle:" + chargeKey,
+  }).catch((err) => console.error("WORKFLOW CHARGE FAILED - reconciliation needed", { userId, projectId, chargeKey, chargeAmount, err: String(err) }));
 }

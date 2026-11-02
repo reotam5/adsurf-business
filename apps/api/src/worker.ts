@@ -285,7 +285,7 @@ async function pollWorkflowGenerations(){
    if(state==="fail"){
     await db.update(workflowGenerations).set({state:"failed",errorMessage:String(data.failMsg??"generation failed").slice(0,500),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
     if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
-    if(reservationKey&&llmCredits>0)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_settlement",description:`失敗したワークフロー生成のLLM実費（Kie ${llmCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
+    if(reservationKey&&llmCredits>0)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_settlement",description:`失敗したワークフロー生成のLLM実費（Kie ${llmCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey}).catch((err)=>console.error("WORKFLOW SETTLE FAILED - reconciliation needed",{generationId:wg.id,reservationKey,charge:billedAppCredits(llmCredits),err:String(err)}));
     continue;
    }
    if(state!=="success"){
@@ -303,7 +303,7 @@ async function pollWorkflowGenerations(){
    const providerCredits=llmCredits+Number(data.creditsConsumed??0);
    await db.update(workflowGenerations).set({state:"complete",progress:100,outputAssetId:asset.id,providerCostUsd:String(providerCredits*env.kieCreditUsd),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
    if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"complete",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
-   if(reservationKey)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(providerCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
+   if(reservationKey)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(providerCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey}).catch((err)=>console.error("WORKFLOW SETTLE FAILED - reconciliation needed",{generationId:wg.id,reservationKey,charge:billedAppCredits(providerCredits),err:String(err)}));
   }catch(e){console.warn("workflow generation processing failed",wg.id,e);}
  }
 }
