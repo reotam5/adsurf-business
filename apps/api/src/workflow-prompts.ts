@@ -66,18 +66,48 @@ export function videoPlanLlmRequest(opts: {
   const refLines = refs.map((r, i) => `@image${i} = ${r.label} (${r.kind})`).join("\n");
   const content: LlmContentPart[] = [];
   for (const r of refs) content.push({ type: "input_image", image_url: r.url });
+  const refInstruction = refs.length
+    ? `Hard constraints: total ${opts.duration} seconds per scene, ${opts.aspectRatio} aspect ratio, exactly the ${refs.length} attached reference image(s) available as @image0..@image${refs.length - 1}:\n${refLines}`
+    : `Hard constraints: total ${opts.duration} seconds per scene, ${opts.aspectRatio} aspect ratio. No reference images are attached yet - in each scene's ASSETS section, describe every needed reference (character, prop, background, product) with an @imageN placeholder and a precise visual description, numbered in order of first use in that scene's prompt. The user will attach actual images to those placeholders later.`;
   content.push({
     type: "input_text",
     text: [
-      `Using the Shotcaller skill in the system prompt, turn the following plot into ${opts.sceneCount ?? 1} scene prompt(s) for the video model.`,
-      `Hard constraints: total ${opts.duration} seconds per scene, ${opts.aspectRatio} aspect ratio, exactly the ${refs.length} attached reference image(s) available as @image0..@image${refs.length - 1}:`,
-      refLines,
+      `Using the Shotcaller skill in the system prompt, turn the following full story into ${opts.sceneCount ?? "the right number of"} scene prompt(s) for the video model - one complete, independent Shotcaller-format prompt per scene.`,
+      refInstruction,
       ``,
-      `PLOT:`,
+      `FULL STORY:`,
       opts.plot,
       ``,
-      `Output format: return ONLY a JSON array of scenes, each {"title": string, "prompt": string} where prompt is the complete Shotcaller-format scene prompt (as in the example in the system prompt). No commentary.`,
+      `Output format: return ONLY a JSON array of scenes, each {"title": string (short Japanese scene title), "prompt": string} where prompt is the complete Shotcaller-format scene prompt (as in the example in the system prompt). No commentary.`,
     ].join("\n"),
   });
   return { instructions: SHOTCALLER_SKILL + "\n\n# Format example (the user's own scene prompt)\n" + VIDEO_EXAMPLE_PROMPT, input: [{ role: "user", content }] };
+}
+
+// Re-draft ONE scene with a fix instruction. Only this scene changes.
+export function sceneRedraftLlmRequest(opts: { story: string; sceneTitle: string; currentPrompt: string; instruction: string }): LlmRequest {
+  return {
+    instructions: SHOTCALLER_SKILL + "\n\n# Format example (the user's own scene prompt)\n" + VIDEO_EXAMPLE_PROMPT,
+    input: [{
+      role: "user",
+      content: [{
+        type: "input_text",
+        text: [
+          "You previously wrote this Shotcaller-format scene prompt for one scene of the story below.",
+          "Rewrite ONLY this scene's prompt applying the user's fix instruction. Keep everything else about the scene intact.",
+          "Return ONLY the complete rewritten prompt text (no JSON, no commentary).",
+          "",
+          "FULL STORY (context only):",
+          opts.story,
+          "",
+          `SCENE: ${opts.sceneTitle}`,
+          "CURRENT PROMPT:",
+          opts.currentPrompt,
+          "",
+          "FIX INSTRUCTION:",
+          opts.instruction,
+        ].join("\n"),
+      }],
+    }],
+  };
 }

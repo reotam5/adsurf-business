@@ -179,6 +179,35 @@ export const workflowGenerations = pgTable("workflow_generations", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+// Video tab: user writes one full story; the system drafts one Shotcaller-format
+// prompt per scene. Each scene is independent: its own prompt, references,
+// settings, edits and generation state - editing one never rewrites the others.
+export const workflowStories = pgTable("workflow_stories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  story: text("story").notNull(),
+  videoModel: text("video_model").notNull(),
+  config: jsonb("config").notNull().default({}),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const workflowScenes = pgTable("workflow_scenes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  storyId: uuid("story_id").notNull().references(() => workflowStories.id, { onDelete: "cascade" }),
+  sequence: integer("sequence").notNull(),
+  title: text("title").notNull().default(""),
+  prompt: text("prompt").notNull().default(""),
+  promptVersions: jsonb("prompt_versions").notNull().default([]),
+  refAssetIds: jsonb("ref_asset_ids").notNull().default([]),
+  config: jsonb("config").notNull().default({}),
+  state: text("state").notNull().default("draft"),
+  latestGenerationId: uuid("latest_generation_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 // Shared, content-free TTS calibration. Samples are pooled across accounts;
 // they contain only an opaque idempotency key and aggregate speech measurements.
 export const speechCalibrationSamples = pgTable("speech_calibration_samples", {

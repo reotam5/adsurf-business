@@ -20,6 +20,7 @@ import { users, sessions, projects, assets, notebooks, briefs, shots, generation
 import { deleteManagedSecret, getManagedSecret, getManagedSecretStatus, isManagedSecretName, managedSecretDefinitions, saveManagedSecret } from "./admin-secrets.js";
 import { audioScriptForScene, estimateJapaneseMora, estimateSpeechMoraRate, speechPaceBucket, speechTextFromScenes, speechVoiceCohort } from "./speech-budget.js";
 import { getAvailableCreditBalance, reserveCredits, settleReservedCredits } from "./credit-reservations.js";
+import { registerWorkflowRoutes } from "./workflow-routes.js";
 
 const app = Fastify({ logger: true, bodyLimit: 12 * 1024 * 1024 });
 const activeChatRequests = new Set<string>();
@@ -157,7 +158,7 @@ async function currentPlanForUser(userId:string,syncCustomerPaymentMethod=false,
 const aiInfluencerIds=["mio","nana","hina","ren","sora","yui","kai","mei"];
 function planFeatureLimits(planKey:unknown){const key=String(planKey??"starter");const aiInfluencerCount=key==="starter"?1:key==="growth"?4:aiInfluencerIds.length;return{maxProjects:key==="starter"?3:key==="growth"?30:null,aiInfluencerCount,aiInfluencerIds:aiInfluencerIds.slice(0,aiInfluencerCount),canLandscape:key!=="starter"}}
 async function signedInAndSubscribed(req:any,reply:any){const user=await signedIn(req,reply);if(!user)return null;if(process.env.NODE_ENV==="development"){req.adsurfPlanKey="studio";req.adsurfHasPlan=true;return user}const plan=await currentPlanForUser(user.id);req.adsurfPlanKey=plan?.key??"starter";req.adsurfHasPlan=!!plan?.hasAccess;if(!plan?.hasAccess){reply.code(402).send({error:"動画生成には月額プランの登録が必要です。",code:"VIDEO_SUBSCRIPTION_REQUIRED"});return null}return user}
-async function signedInForProjectAccess(req:any,reply:any){const user=await signedIn(req,reply);if(!user)return null;if(process.env.NODE_ENV==="development"||isAdminUser(user)){req.adsurfPlanKey="studio";req.adsurfHasPlan=true;return user}const plan=await currentPlanForUser(user.id);req.adsurfPlanKey=plan?.key??"starter";req.adsurfHasPlan=!!plan?.hasAccess;if(plan?.hasAccess)return user;const trial=await chatTrialForUser(user.id);if(!trial.active){reply.code(402).send({error:"無料お試し期間が終了しました。チャットを続けるには月額プランを選んでください。",code:"CHAT_TRIAL_EXPIRED"});return null}req.adsurfChatTrial=trial;return user}
+export async function signedInForProjectAccess(req:any,reply:any){const user=await signedIn(req,reply);if(!user)return null;if(process.env.NODE_ENV==="development"||isAdminUser(user)){req.adsurfPlanKey="studio";req.adsurfHasPlan=true;return user}const plan=await currentPlanForUser(user.id);req.adsurfPlanKey=plan?.key??"starter";req.adsurfHasPlan=!!plan?.hasAccess;if(plan?.hasAccess)return user;const trial=await chatTrialForUser(user.id);if(!trial.active){reply.code(402).send({error:"無料お試し期間が終了しました。チャットを続けるには月額プランを選んでください。",code:"CHAT_TRIAL_EXPIRED"});return null}req.adsurfChatTrial=trial;return user}
 
 async function autoRecharge(userId:string,settings:any){
   const context=await billingContext(userId,settings);
@@ -167,7 +168,7 @@ async function autoRecharge(userId:string,settings:any){
   try{await currentPlanForUser(userId,true);const customer=await client.customers.retrieve(customerId);if(customer.deleted||!customer.invoice_settings.default_payment_method)return false;const price=await client.prices.retrieve(settings.reloadPriceId);const pack=packs.find(p=>p.priceId===price.id);if(!pack||!price.unit_amount)return false;const hour=Math.floor(Date.now()/3600000);await client.paymentIntents.create({amount:price.unit_amount,currency:price.currency,customer:customerId,payment_method:String(customer.invoice_settings.default_payment_method),confirm:true,off_session:true,metadata:{userId,credits:String(pack.credits),productKey:pack.key,automaticReload:"true",stripeMode:mode},description:"AdSurf クレジット自動チャージ"},{idempotencyKey:`adsurf-auto-reload:${userId}:${hour}`});return true;}catch(e){app.log.warn({err:e,userId},"automatic credit reload failed");await db.update(billingSettings).set({autoReloadEnabled:false,updatedAt:new Date()}).where(eq(billingSettings.userId,userId));return false;}
 }
 
-async function reserveUserCredits(input:any){
+export async function reserveUserCredits(input:any){
   const result=await reserveCredits(input);
   const [settings]=await db.select().from(billingSettings).where(eq(billingSettings.userId,input.userId));
   if(!settings?.autoReloadEnabled||!settings?.autoReloadArmed||Number(input.amount??0)<=0)return result;
@@ -176,7 +177,7 @@ async function reserveUserCredits(input:any){
   const autoReloadStarted=await autoRecharge(input.userId,settings);
   return{...result,autoReloadStarted};
 }
-function insufficientCreditResponse(result:any){
+export function insufficientCreditResponse(result:any){
   return{error:result.autoReloadStarted?"自動チャージを開始しました。決済が反映されたら、もう一度操作してください。":"クレジットが不足しています。パックを追加して操作を続けられます。",code:"INSUFFICIENT_CREDITS",required:Number(result.required??0),balance:Number(result.balance??0),autoReloadStarted:!!result.autoReloadStarted};
 }
 function billingReturnUrl(returnPath:any,fallbackPath:string,params:Record<string,string>){
@@ -402,7 +403,7 @@ app.get("/api/projects/:id", async (req: any, reply) => {
   const rawShots = brief ? await db.select().from(shots).where(eq(shots.briefId,brief.id)).orderBy(shots.sequence) : [];
   const clipList = await Promise.all(rawShots.map(async shot=>{const [generation]=shot.activeGenerationId?await db.select().from(generations).where(eq(generations.id,shot.activeGenerationId)).limit(1):await db.select().from(generations).where(eq(generations.shotId,shot.id)).orderBy(desc(generations.createdAt)).limit(1);return{...shot,generation:generation?{id:generation.id,state:generation.state,providerState:generation.providerState,progress:generation.progress,errorMessage:generation.errorMessage,prompt:generation.prompt}:null};}));
   const projectAssets=await db.select().from(assets).where(eq(assets.projectId,p.id));
-  const assetList=await Promise.all(projectAssets.map(async a=>({id:a.id,fileName:a.fileName,contentType:a.contentType,createdAt:a.createdAt,attribution:(notebook?.projectContext as any)?.referenceAttribution?.[a.id]??null,url:s3&&bucket?await getSignedUrl(s3,new GetObjectCommand({Bucket:bucket,Key:a.objectKey}),{expiresIn:600}):null})));
+  const assetList=await Promise.all(projectAssets.map(async a=>({id:a.id,fileName:a.fileName,contentType:a.contentType,createdAt:a.createdAt,favorite:(a as any).favorite===true,kind:String((a as any).kind??"upload"),attribution:(notebook?.projectContext as any)?.referenceAttribution?.[a.id]??null,url:s3&&bucket?await getSignedUrl(s3,new GetObjectCommand({Bucket:bucket,Key:a.objectKey}),{expiresIn:600}):null})));
   const exports = await db.select().from(assemblies).where(eq(assemblies.projectId,p.id)).orderBy(desc(assemblies.createdAt));
   const sceneData=Array.isArray((brief?.content as any)?.scenes)?(brief!.content as any).scenes:[];const projectContext:any=notebook?.projectContext??{};const sanitizedScenes=sceneData.map((scene:any)=>{const clean={...scene};delete clean.keyframeRef;delete clean.referenceAssetIds;delete clean.referenceImagePlan;return clean;});const cleanBriefContent:any={...(brief?.content as any)};delete cleanBriefContent.referenceImagePrompt;delete cleanBriefContent.referenceImageAssetId;delete cleanBriefContent.referenceImagePlan;const clientBrief=brief?{...brief,content:{...cleanBriefContent,scenes:sanitizedScenes}}:brief;const shotsWithContext=clipList.map((shot:any,i:number)=>({...shot,...sanitizedScenes[i]}));
   const videoModels=["bytedance/seedance-2","bytedance/seedance-2-mini","bytedance/seedance-2-fast","bytedance/seedance-2-5","kling-4.0/reference-to-video","grok-imagine-video-1-5-preview","wan/3-0-video","wan/2-7-r2v","kling-3.0-omni/reference-to-video","vidu-q4/reference-to-video"];
@@ -1015,4 +1016,6 @@ app.post("/api/kie/video-callback",async(req:any,reply)=>{
 });
 
 const port=Number(process.env.PORT??process.env.API_PORT??3100);
+registerWorkflowRoutes(app,{signedInForProjectAccess,reserveUserCredits,insufficientCreditResponse});
+
 await app.listen({port,host:"0.0.0.0"});

@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import sharp from "sharp";
 import { assemblies } from "./db/schema.js";
 import { db } from "./db/index.js";
-import { jobs, projects, notebooks, briefs, shots, assets, generations, creditLedger } from "./db/schema.js";
+import { jobs, projects, notebooks, briefs, shots, assets, generations, creditLedger, workflowGenerations, workflowScenes } from "./db/schema.js";
 import { getManagedSecret } from "./admin-secrets.js";
 import { settleReservedCredits } from "./credit-reservations.js";
 import { audioScriptForScene, estimateJapaneseMora, estimateSpeechMoraRate, recordSpeechCalibration, speechPaceBucket, speechTextFromScenes, speechVoiceCohort, spokenTextForTts, stripAudioTags } from "./speech-budget.js";
@@ -265,7 +265,50 @@ async function failGeneration(g:any,message:string){
  await db.update(generations).set({state:"failed",providerState:"fail",errorMessage:japaneseVideoFailure(message),updatedAt:new Date()}).where(eq(generations.id,g.id));await db.update(shots).set({state:"failed",updatedAt:new Date()}).where(eq(shots.id,g.shotId));
  await settleReservedCredits({userId:g.userId,projectId:g.projectId,generationId:g.id,reservationKey:`reserve:${g.id}`,chargeAmount:incurred,kind:"generation_refund",description:"失敗したショット生成の未使用クレジット返還",idempotencyKey:`refund:${g.id}`});
 }
+// Poll asset-producing workflow generations (character sheet / prop sheet /
+// video scene). Reserves settle to the provider's actual creditsConsumed;
+// failures refund the unused reservation. Mirrors the ad-video settle/refund
+// flow; the ad pipeline itself is untouched.
+async function pollWorkflowGenerations(){
+ if(!s3||!env.bucket)return;
+ let active:any[]=[];
+ try{active=await db.select().from(workflowGenerations).where(eq(workflowGenerations.state,"generating"));}catch(e){console.warn("workflow generation poll failed",e);return;}
+ for(const wg of active){
+  if(!wg.providerTaskId)continue;
+  try{
+   const data=await kieTaskInfo(wg.providerTaskId);
+   const state=String(data.state??"").toLowerCase();
+   const cfg:any=wg.config??{};
+   const llmCredits=Number(cfg.llmProviderCredits??0);
+   const reservationKey=String(cfg.reservationKey??"");
+   if(state==="fail"){
+    await db.update(workflowGenerations).set({state:"failed",errorMessage:String(data.failMsg??"generation failed").slice(0,500),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
+    if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
+    if(reservationKey)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(llmCredits),kind:"generation_refund",description:"失敗したワークフロー生成のクレジット返還",idempotencyKey:"wf-settle:"+reservationKey});
+    continue;
+   }
+   if(state!=="success"){
+    const reported=Number(data.progress);if(Number.isFinite(reported)){const progress=Math.max(Number(wg.progress??0),Math.min(99,Math.max(0,Math.round(reported))));if(progress!==Number(wg.progress??0))await db.update(workflowGenerations).set({progress,updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));}
+    continue;
+   }
+   const url=kieOutputUrl(data);if(!url)throw new Error("Kieの生成結果URLがありません");
+   const isVideo=wg.type==="video_scene";
+   const bytes=await fetchKieOutput(url);
+   const key=`generated/${wg.userId}/${wg.projectId}/workflow-${wg.id}.${isVideo?"mp4":"png"}`;
+   const contentType=isVideo?"video/mp4":"image/png";
+   await s3.send(new PutObjectCommand({Bucket:env.bucket!,Key:key,Body:bytes,ContentType:contentType}));
+   const label=wg.type==="character_sheet"?"キャラクターシート":wg.type==="prop_sheet"?"プロップシート":"動画シーン";
+   const [asset]=await db.insert(assets).values({userId:wg.userId,projectId:wg.projectId,objectKey:key,fileName:`${label}_${new Date().toISOString().slice(0,10)}.${isVideo?"mp4":"png"}`,contentType,sizeBytes:bytes.length,kind:"generated",sourceWorkflowGenerationId:wg.id} as any).returning();
+   const providerCredits=llmCredits+Number(data.creditsConsumed??0);
+   await db.update(workflowGenerations).set({state:"complete",progress:100,outputAssetId:asset.id,providerCostUsd:String(providerCredits*env.kieCreditUsd),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
+   if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"complete",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
+   if(reservationKey)await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey,chargeAmount:billedAppCredits(providerCredits),kind:"generation_settlement",description:`ワークフロー生成の実費精算（Kie ${providerCredits.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey});
+  }catch(e){console.warn("workflow generation processing failed",wg.id,e);}
+ }
+}
+
 async function reconcileVideos(){
+ await pollWorkflowGenerations();
  if(!await kieApiKey()||!s3||!env.bucket)return;const active=await db.select().from(generations).where(eq(generations.state,"generating"));
  for(let g of active){try{
   if(g.providerState==="video_generating"&&g.providerTaskId){const data=await kieTaskInfo(g.providerTaskId);const state=String(data.state??"").toLowerCase();if(state==="fail"){await failGeneration(g,String(data.failMsg??"video generation failed"));continue;}const reportedProgress=Number(data.progress);if(Number.isFinite(reportedProgress)){const progress=Math.max(Number(g.progress??0),Math.min(99,Math.max(0,Math.round(reportedProgress))));if(progress!==Number(g.progress??0)){await db.update(generations).set({progress,updatedAt:new Date()}).where(eq(generations.id,g.id));g={...g,progress};}}if(state!=="success")continue;const url=kieOutputUrl(data);if(!url)throw new Error("Kieの生成動画URLがありません");const spend=Number(data.creditsConsumed??0)*env.kieCreditUsd;if(["bytedance/seedance-2","bytedance/seedance-2-fast","bytedance/seedance-2-mini","bytedance/seedance-2-5","kling-4.0/reference-to-video","grok-imagine-video-1-5-preview","wan/3-0-video","wan/2-7-r2v","kling-3.0-omni/reference-to-video","vidu-q4/reference-to-video"].includes(g.model)){const outputKey=`generated/${g.userId}/${g.projectId}/${g.id}.mp4`;await db.update(generations).set({providerState:"saving",progress:95,updatedAt:new Date()}).where(eq(generations.id,g.id));const rawVideo=await fetchKieOutput(url);await s3!.send(new PutObjectCommand({Bucket:env.bucket!,Key:outputKey,Body:rawVideo,ContentType:"video/mp4"}));g={...g,outputKey,providerCostUsd:String(Number(g.providerCostUsd??0)+spend)};await db.update(generations).set({outputKey,providerCostUsd:g.providerCostUsd,providerState:"success",updatedAt:new Date()}).where(eq(generations.id,g.id));await settleGeneration(g);continue;}const visualKey=`generated/${g.userId}/${g.projectId}/${g.id}-visual.mp4`;await saveKieOutput(url,visualKey,"video/mp4");const [shot]=await db.select().from(shots).where(eq(shots.id,g.shotId));const preferReading=env.ttsModel!=="google/gemini-2-5-pro-tts";const voText=String((preferReading?shot?.voReading:shot?.voLine)||shot?.voReading||shot?.voLine||"").trim();const onCameraText=String((preferReading?shot?.onCameraReading:shot?.onCameraLine)||shot?.onCameraReading||shot?.onCameraLine||"").trim();let voTaskId:string|null=null,onCameraTaskId:string|null=null;

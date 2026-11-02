@@ -162,3 +162,56 @@ export function buildVideoInput(modelId: WorkflowVideoModelId, prompt: string, r
   if (m.supportsDraft) input.draft = cfg.draft ?? false;
   return input;
 }
+
+// ---------------------------------------------------------------------------
+// Provider (Kie) credit rates per configuration, transcribed from each model's
+// pricing card on kie.ai on 2026-11-02 ("no video input" rates - our workflows
+// send text + reference images only):
+//   seedance-2-5:  480p 28, 720p 63, 1080p 158 credits/s  (matches prod rate card)
+//   seedance-2:    480p 19, 720p 41, 1080p 102, 4k 208 credits/s
+//   seedance-2-mini: 480p 3.8, 720p 8.2 credits/s
+//   4o-image-api:  6 credits/image (flat, all sizes)
+//   nano-banana-pro: 18 credits (1K/2K), 24 credits (4K) per image
+//                    (a temporary promo card shows 8/14; list rates are used for
+//                    estimates and the actual charge settles from creditsConsumed)
+//   grok-imagine-image-2-0/image-edit: 4 credits/image
+//   gpt-6-luna: 6 credits/1M input tokens, 30 credits/1M output tokens
+// Estimates use the production billing formula; actual charges settle from the
+// provider's creditsConsumed at task completion (reserve-then-settle, same as
+// the existing ad-video pipeline).
+export const WORKFLOW_PRICE_CARD_VERSION = "workflow-2026-11-v1";
+
+const VIDEO_PROVIDER_CREDITS_PER_SEC: Record<WorkflowVideoModelId, Record<string, number>> = {
+  "bytedance/seedance-2-5": { "480p": 28, "720p": 63, "1080p": 158 },
+  "bytedance/seedance-2": { "480p": 19, "720p": 41, "1080p": 102, "4k": 208 },
+  "bytedance/seedance-2-mini": { "480p": 3.8, "720p": 8.2 },
+};
+
+export function estimateImageProviderCredits(modelId: WorkflowImageModelId, cfg: ImageModelConfig): number {
+  if (modelId === "4o-image-api") return 6;
+  if (modelId === "nano-banana-pro") return (cfg.resolution ?? "2K") === "4K" ? 24 : 18;
+  return 4; // grok-imagine-image-2-0/image-edit
+}
+
+export function estimateVideoProviderCredits(modelId: WorkflowVideoModelId, cfg: VideoModelConfig): number {
+  const m = videoModel(modelId);
+  if (!m) throw new Error(`unknown video model: ${modelId}`);
+  const resolution = cfg.resolution ?? m.defaults.resolution ?? "480p";
+  const rate = VIDEO_PROVIDER_CREDITS_PER_SEC[modelId][resolution];
+  if (!rate) throw new Error(`${m.label} has no verified rate for ${resolution}`);
+  const duration = Math.min(Math.max(cfg.duration ?? m.defaults.duration ?? 10, m.minDuration), m.maxDuration);
+  return rate * duration;
+}
+
+// Flat reserve for one gpt-6-luna prompt-writing call (in provider credits).
+// ~10-60k tokens in/out at 6/30 credits per 1M tokens; 2 credits is a generous cap.
+export const WORKFLOW_LLM_RESERVE_PROVIDER_CREDITS = 2;
+
+// Production billing formula (server.ts costRate / worker.ts billedAppCredits).
+export function workflowBilledAppCredits(providerCredits: number): number {
+  const kieCreditUsd = Number(process.env.KIE_CREDIT_USD ?? 0.005);
+  const usdToJpy = Number(process.env.USD_TO_JPY_RATE ?? 180);
+  const creditYen = Number(process.env.APP_CREDIT_YEN ?? 0.5);
+  const margin = Number(process.env.COST_MARGIN_MULTIPLIER ?? 2.5);
+  return Math.ceil(providerCredits * kieCreditUsd * usdToJpy / creditYen * margin - 1e-9);
+}
