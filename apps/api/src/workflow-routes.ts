@@ -54,11 +54,16 @@ async function kieCreateTask(model: string, input: Record<string, unknown>): Pro
 }
 
 // gpt-6-luna via the Kie Responses API. Returns { text, providerCredits }.
+// Hard cost bounds (no discretion): input payload capped by characters (worst
+// case ~1 token/char for Japanese) and output capped via max_output_tokens.
+const LLM_MAX_INPUT_CHARS = 10000;
 async function kieLlm(request: { instructions: string; input: any[] }): Promise<{ text: string; providerCredits: number }> {
+  const inputChars = request.instructions.length + JSON.stringify(request.input).length;
+  if (inputChars > LLM_MAX_INPUT_CHARS) throw new Error(`Kie LLM: input ${inputChars} chars exceeds hard cap ${LLM_MAX_INPUT_CHARS}`);
   const response = await fetch(LLM_ENDPOINT, {
     method: "POST",
     headers: { Authorization: `Bearer ${await kieApiKey()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: WORKFLOW_LLM_MODEL, instructions: request.instructions, input: request.input }),
+    body: JSON.stringify({ model: WORKFLOW_LLM_MODEL, instructions: request.instructions, input: request.input, max_output_tokens: 8192 }),
     signal: AbortSignal.timeout(180000),
   });
   const raw = await response.text();
