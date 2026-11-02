@@ -84,6 +84,42 @@ export function videoPlanLlmRequest(opts: {
   return { instructions: SHOTCALLER_SKILL + "\n\n# Format example (the user's own scene prompt)\n" + VIDEO_EXAMPLE_PROMPT, input: [{ role: "user", content }] };
 }
 
+// Chat-driven scene editing: the user chats with the agent; the agent replies
+// conversationally AND returns the full updated Shotcaller scene list.
+export function sceneChatLlmRequest(opts: {
+  story: string;
+  scenes: { title: string; prompt: string }[];
+  message: string;
+  duration: number;
+  aspectRatio: string;
+  maxRefs: number;
+}): LlmRequest {
+  return {
+    instructions: SHOTCALLER_SKILL + "\n\n# Format example (the user's own scene prompt)\n" + VIDEO_EXAMPLE_PROMPT,
+    input: [{
+      role: "user",
+      content: [{
+        type: "input_text",
+        text: [
+          "You are the user's Shotcaller scene director. You chat in Japanese and maintain the scene prompts for their video.",
+          `Hard constraints: ${opts.duration} seconds per scene, ${opts.aspectRatio} aspect ratio, at most ${opts.maxRefs} reference images per scene (@imageN placeholders in order of first use).`,
+          "Given the current story, the current scene prompts, and the user's latest message, reply conversationally (Japanese, brief) AND return the FULL updated scene list. Create scenes if none exist yet. Apply the user's requested changes to the relevant scenes only; keep other scenes intact.",
+          "Output format: return ONLY a JSON object {\"reply\": string, \"scenes\": [{\"title\": string, \"prompt\": string}]} where each prompt is a complete Shotcaller-format scene prompt. No commentary outside the JSON.",
+          "",
+          "FULL STORY:",
+          opts.story,
+          "",
+          "CURRENT SCENES:",
+          JSON.stringify(opts.scenes),
+          "",
+          "USER MESSAGE:",
+          opts.message,
+        ].join("\n"),
+      }],
+    }],
+  };
+}
+
 // Re-draft ONE scene with a fix instruction. Only this scene changes.
 export function sceneRedraftLlmRequest(opts: { story: string; sceneTitle: string; currentPrompt: string; instruction: string }): LlmRequest {
   return {
