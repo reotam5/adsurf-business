@@ -320,13 +320,21 @@ async function pollWorkflowGenerations(){
    // a duplicate asset row.
    let assetId=wg.outputAssetId as string|null;
    if(!assetId){
-    const bytes=await fetchKieOutput(url);
-    const key=`generated/${wg.userId}/${wg.projectId}/workflow-${wg.id}.${isVideo?"mp4":"png"}`;
-    const contentType=isVideo?"video/mp4":"image/png";
-    await s3.send(new PutObjectCommand({Bucket:env.bucket!,Key:key,Body:bytes,ContentType:contentType}));
-    const label=wg.type==="character_sheet"?"キャラクターシート":wg.type==="prop_sheet"?"プロップシート":"動画シーン";
-    const [asset]=await db.insert(assets).values({userId:wg.userId,projectId:wg.projectId,objectKey:key,fileName:`${label}_${new Date().toISOString().slice(0,10)}.${isVideo?"mp4":"png"}`,contentType,sizeBytes:bytes.length,kind:"generated",sourceWorkflowGenerationId:wg.id} as any).returning();
-    assetId=asset.id;
+    // Crash-safe idempotency: even if a previous poll died after inserting the
+    // asset but before storing its id, the per-generation asset row is found
+    // and reused instead of duplicated.
+    const [existingAsset]=await db.select().from(assets).where(eq(assets.sourceWorkflowGenerationId,wg.id));
+    if(existingAsset){
+     assetId=existingAsset.id;
+    }else{
+     const bytes=await fetchKieOutput(url);
+     const key=`generated/${wg.userId}/${wg.projectId}/workflow-${wg.id}.${isVideo?"mp4":"png"}`;
+     const contentType=isVideo?"video/mp4":"image/png";
+     await s3.send(new PutObjectCommand({Bucket:env.bucket!,Key:key,Body:bytes,ContentType:contentType}));
+     const label=wg.type==="character_sheet"?"キャラクターシート":wg.type==="prop_sheet"?"プロップシート":"動画シーン";
+     const [asset]=await db.insert(assets).values({userId:wg.userId,projectId:wg.projectId,objectKey:key,fileName:`${label}_${new Date().toISOString().slice(0,10)}.${isVideo?"mp4":"png"}`,contentType,sizeBytes:bytes.length,kind:"generated",sourceWorkflowGenerationId:wg.id} as any).returning();
+     assetId=asset.id;
+    }
     await db.update(workflowGenerations).set({outputAssetId:assetId,updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
    }
    // Settle the ACTUAL provider cost BEFORE marking the row terminal. If the

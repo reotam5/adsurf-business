@@ -513,7 +513,7 @@ class WorkflowEligibilityError extends Error {
 // one users-row FOR UPDATE transaction (the same lock reserveCredits and
 // settleReservedCredits take), so a start decision can never race a concurrent
 // charge or reserve from any flow.
-async function gatedWorkflowStart<T>(userId: string, start: (tx: any) => Promise<T>): Promise<T> {
+export async function gatedWorkflowStart<T>(userId: string, start: (tx: any) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
     const balance = await availableBalance(tx, userId);
