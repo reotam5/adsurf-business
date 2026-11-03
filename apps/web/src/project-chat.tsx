@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DefaultChatTransport, readUIMessageStream, type UIMessage } from "ai";
+import { readUIMessageStream, type UIMessage } from "ai";
+import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import { useChat } from "@ai-sdk/react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Paperclip, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
 import { t } from "./i18n";
@@ -31,7 +32,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
   const fileInput = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
-  const transport = useMemo(() => new DefaultChatTransport({
+  const transport = useMemo(() => new WorkflowChatTransport({
     api: `/api/projects/${projectId}/chat/messages`,
     prepareSendMessagesRequest: ({ body, messages }) => ({ body: { ...body, messages, model } }),
   }), [projectId, model]);
@@ -219,17 +220,6 @@ function Part({ part, onApprove }: { part: any; onApprove: (id: string, approved
     return <img className="chat-image" src={part.url} alt={part.filename ?? ""} />;
   }
   if (part.type === "file") return <a className="chat-file" href={part.url} target="_blank" rel="noreferrer">{part.filename ?? t("chat.file")}</a>;
-  if (part.type === "tool-finishIdeaDraft" && part.input) {
-    const d = part.input;
-    return (
-      <div className="chat-draft">
-        <b>{t("chat.draft.title")}: {d.title}</b>
-        <p>{d.summary}</p>
-        {Array.isArray(d.structure) && <ol>{d.structure.map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>}
-        {d.cta && <p className="chat-draft-cta">{t("chat.draft.cta")}: {d.cta}</p>}
-      </div>
-    );
-  }
   if (part.state === "approval-requested" && part.approval) {
     return (
       <div className="chat-approval">
