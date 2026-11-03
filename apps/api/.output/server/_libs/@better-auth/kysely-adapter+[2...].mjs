@@ -6264,7 +6264,7 @@ const createKyselyAdapter = async (config) => {
 		transaction = true;
 	}
 	if ("fileControl" in db) {
-		const { BunSqliteDialect } = await import("../_11.mjs");
+		const { BunSqliteDialect } = await import("../_12.mjs");
 		dialect = new BunSqliteDialect({ database: db });
 		transaction = true;
 	}
@@ -6281,13 +6281,13 @@ const createKyselyAdapter = async (config) => {
 			if (error !== null && typeof error === "object" && "code" in error && error.code !== "ERR_UNKNOWN_BUILTIN_MODULE") throw error;
 		}
 		if (DatabaseSync && db instanceof DatabaseSync) {
-			const { NodeSqliteDialect } = await import("../_13.mjs");
+			const { NodeSqliteDialect } = await import("../_14.mjs");
 			dialect = new NodeSqliteDialect({ database: db });
 			transaction = true;
 		}
 	}
 	if ("batch" in db && "exec" in db && "prepare" in db) {
-		const { createD1IndexIntrospector, D1SqliteDialect } = await import("../_12.mjs");
+		const { createD1IndexIntrospector, D1SqliteDialect } = await import("../_13.mjs");
 		dialect = new D1SqliteDialect({ database: db });
 		introspectIndexes = createD1IndexIntrospector(db);
 		transaction = false;

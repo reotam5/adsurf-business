@@ -27066,7 +27066,7 @@ function getDefaultStreamCloseDispatcher() {
 * `@workflow/world-vercel` does not evaluate that package at module load.
 */
 async function getDeadline() {
-	const { getDeadline } = await import("../_15.mjs").then((m) => /* @__PURE__ */ __toESM(m.default, 1));
+	const { getDeadline } = await import("../_16.mjs").then((m) => /* @__PURE__ */ __toESM(m.default, 1));
 	return getDeadline();
 }
 // ../../node_modules/@workflow/world-vercel/dist/event-retry.js

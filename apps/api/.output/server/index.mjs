@@ -26,15 +26,14 @@ import "./_libs/workflow.mjs";
 import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "./_libs/drizzle-orm2.mjs";
 import { index, uniqueIndex } from "./_libs/drizzle-orm6.mjs";
 import { drizzle, src_default } from "./_libs/drizzle-orm+postgres.mjs";
-import { ERROR_SLUGS, EncryptionKeyLookupError, EntityConflictError, FatalError, HookConflictError, HookForceClaimedError, HookNotFoundError, RUN_ERROR_CODES, RetryableError, RunExpiredError, RuntimeDecryptionError, SerializationError, StepNotRegisteredError, StreamError, StreamExpiredError, ThrottleError, WorkflowNotRegisteredError, WorkflowRunCancelledError, WorkflowRunFailedError, WorkflowRunNotCompletedError, WorkflowRunNotFoundError, WorkflowRuntimeError, WorkflowStartError, WorkflowWorldError, globalSingleton, parseDurationToDate, pluralize } from "./_libs/@ai-sdk/workflow+[2...].mjs";
 import { gateway } from "./_libs/ai-sdk__gateway.mjs";
+import { ERROR_SLUGS, EncryptionKeyLookupError, EntityConflictError, FatalError, HookConflictError, HookForceClaimedError, HookNotFoundError, RUN_ERROR_CODES, RetryableError, RunExpiredError, RuntimeDecryptionError, SerializationError, StepNotRegisteredError, StreamError, StreamExpiredError, ThrottleError, WorkflowNotRegisteredError, WorkflowRunCancelledError, WorkflowRunFailedError, WorkflowRunNotCompletedError, WorkflowRunNotFoundError, WorkflowRuntimeError, WorkflowStartError, WorkflowWorldError, globalSingleton, parseDurationToDate, pluralize } from "./_libs/@ai-sdk/workflow+[2...].mjs";
 import { DevalueError, bold, createWorld as createWorld$1, createWorld$1 as createWorld$2, default_parse_operations, default_stringify_operations, dim, formatStepName, formatWorkflowName, hint, isVercelWorldTarget, magenta, once, parse, parseStepName, parseWorkflowName, red, resolveWorkflowTargetWorld, stringify, unflatten, withResolvers, workflowDisplayName } from "./_libs/@ai-sdk/workflow+[3...].mjs";
 import { AttributeValidationError, HookSchema, envNumber, getQueueTopicPrefix, getRunQueueNamespace, isLegacySpecVersion, isTerminalWorkflowRunStatus, monotonicFactory, parseWorldCapabilities, resolveQueueNamespace, validateAttributeChanges, validateAttributeEventDataSize, workflowRunIdSchema } from "./_libs/ulid+workflow__world+zod.mjs";
-import { WORKFLOW_DESERIALIZE, WORKFLOW_SERIALIZE } from "./_libs/workflow__serde.mjs";
 import { resumeWebhook as resumeWebhook$1 } from "./_libs/workflow__core+zod.mjs";
 import { getRun, start as start$1 } from "./_libs/@workflow/core+[...].mjs";
+import { WORKFLOW_DESERIALIZE, WORKFLOW_SERIALIZE, asArray, asSchema, convertUint8ArrayToBase64, createIdGenerator, dynamicTool, generateId, getErrorMessage, isAbortError, jsonSchema, tool } from "./_libs/@ai-sdk/gateway+[...].mjs";
 import { require_semver } from "./_libs/semver.mjs";
-import { asArray, asSchema, convertUint8ArrayToBase64, createIdGenerator, dynamicTool, generateId, getErrorMessage, isAbortError, jsonSchema, tool } from "./_libs/@ai-sdk/gateway+[...].mjs";
 import { parse as parse$1 } from "./_libs/acorn.mjs";
 import { workflowEntrypoint } from "./_libs/workflow__core5.mjs";
 import { Readable } from "node:stream";
@@ -283,62 +282,82 @@ const CHAT_MODEL_DEFS$1 = {
 	"gpt-6-sol": { endpoint: "https://api.kie.ai/codex/v1" },
 	"gpt-6-luna": { endpoint: "https://api.kie.ai/codex/v1" }
 };
-async function resolveModel$1(modelId) {
-	if (IS_MOCK$1()) {
-		const { MockLanguageModelV4, simulateReadableStream } = await import("./_libs/_20.mjs");
-		return new MockLanguageModelV4({ doStream: async (options) => {
-			const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
-			const chunks = [{
-				type: "stream-start",
-				warnings: []
-			}];
-			if (hasToolResult) chunks.push({
-				type: "text-start",
-				id: "t2"
-			}, {
-				type: "text-delta",
-				id: "t2",
-				delta: "記憶しました。アイデアを進めましょう。"
-			}, {
-				type: "text-end",
-				id: "t2"
-			}, {
-				type: "finish",
-				finishReason: "stop",
-				usage: {
-					inputTokens: 10,
-					outputTokens: 10,
-					totalTokens: 20
-				}
+async function mockDoStream$1(options) {
+	const { simulateReadableStream } = await import("./_libs/_21.mjs");
+	const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
+	const chunks = [{
+		type: "stream-start",
+		warnings: []
+	}];
+	if (hasToolResult) chunks.push({
+		type: "text-start",
+		id: "t2"
+	}, {
+		type: "text-delta",
+		id: "t2",
+		delta: "記憶しました。アイデアを進めましょう。"
+	}, {
+		type: "text-end",
+		id: "t2"
+	}, {
+		type: "finish",
+		finishReason: "stop",
+		usage: {
+			inputTokens: 10,
+			outputTokens: 10,
+			totalTokens: 20
+		}
+	});
+	else chunks.push({
+		type: "text-start",
+		id: "t1"
+	}, {
+		type: "text-delta",
+		id: "t1",
+		delta: "承知しました。プロジェクトの前提を記憶します。"
+	}, {
+		type: "text-end",
+		id: "t1"
+	}, {
+		type: "tool-call",
+		toolCallId: "call-1",
+		toolName: "remember",
+		input: JSON.stringify({ memory: "モック検証用の記憶" })
+	}, {
+		type: "finish",
+		finishReason: "tool-calls",
+		usage: {
+			inputTokens: 10,
+			outputTokens: 20,
+			totalTokens: 30
+		}
+	});
+	return { stream: simulateReadableStream({ chunks }) };
+}
+async function mockChatModelClass$1() {
+	const { MockLanguageModelV4 } = await import("./_libs/_21.mjs");
+	const { WORKFLOW_SERIALIZE, WORKFLOW_DESERIALIZE } = await import("./_libs/_4.mjs");
+	class MockChatModel extends MockLanguageModelV4 {
+		static [WORKFLOW_SERIALIZE]() {
+			return {};
+		}
+		static [WORKFLOW_DESERIALIZE]() {
+			return new MockChatModel({
+				provider: "mock",
+				modelId: "mock-chat",
+				doStream: mockDoStream$1
 			});
-			else chunks.push({
-				type: "text-start",
-				id: "t1"
-			}, {
-				type: "text-delta",
-				id: "t1",
-				delta: "承知しました。プロジェクトの前提を記憶します。"
-			}, {
-				type: "text-end",
-				id: "t1"
-			}, {
-				type: "tool-call",
-				toolCallId: "call-1",
-				toolName: "remember",
-				input: JSON.stringify({ memory: "モック検証用の記憶" })
-			}, {
-				type: "finish",
-				finishReason: "tool-calls",
-				usage: {
-					inputTokens: 10,
-					outputTokens: 20,
-					totalTokens: 30
-				}
-			});
-			return { stream: simulateReadableStream({ chunks }) };
-		} });
+		}
 	}
-	const { createOpenAI } = await import("./_libs/_10.mjs");
+	return MockChatModel;
+}
+async function resolveModel$1(modelId) {
+	if (IS_MOCK$1()) return new (await (mockChatModelClass$1()))({
+		provider: "mock",
+		modelId: "mock-chat",
+		doStream: mockDoStream$1
+	});
+	const { createOpenAI } = await import("./_libs/_11.mjs");
 	return createOpenAI({
 		name: "kie",
 		baseURL: (CHAT_MODEL_DEFS$1[modelId] ?? CHAT_MODEL_DEFS$1["deepseek-v4-1-flash"]).endpoint,
@@ -6215,7 +6234,7 @@ var init_invocations = __esm({ "../../node_modules/@workflow/core/dist/runtime/i
 	})]);
 } });
 function waitUntil(promise) {
-	import("./_libs/_15.mjs").then((m) => /* @__PURE__ */ __toESM(m.default, 1)).then(({ waitUntil: waitUntil2 }) => {
+	import("./_libs/_16.mjs").then((m) => /* @__PURE__ */ __toESM(m.default, 1)).then(({ waitUntil: waitUntil2 }) => {
 		waitUntil2(promise);
 	});
 }
@@ -8379,7 +8398,7 @@ var CHAT_MODEL_DEFS = {
 };
 async function resolveModel(modelId) {
 	if (IS_MOCK()) {
-		const { MockLanguageModelV4, simulateReadableStream } = await import("./_libs/_20.mjs");
+		const { MockLanguageModelV4, simulateReadableStream } = await import("./_libs/_21.mjs");
 		return new MockLanguageModelV4({ doStream: /* @__PURE__ */ __name(async (options) => {
 			const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
 			const chunks = [{
@@ -8432,7 +8451,7 @@ async function resolveModel(modelId) {
 			return { stream: simulateReadableStream({ chunks }) };
 		}, "doStream") });
 	}
-	const { createOpenAI } = await import("./_libs/_10.mjs");
+	const { createOpenAI } = await import("./_libs/_11.mjs");
 	return createOpenAI({
 		name: "kie",
 		baseURL: (CHAT_MODEL_DEFS[modelId] ?? CHAT_MODEL_DEFS["deepseek-v4-1-flash"]).endpoint,
@@ -8442,7 +8461,7 @@ async function resolveModel(modelId) {
 __name(resolveModel, "resolveModel");
 async function rememberStep(input, { context }) {
 	const { db: db2 } = await import("./_chunks/db2.mjs");
-	const { chatMemories: chatMemories2 } = await import("./_libs/_9.mjs");
+	const { chatMemories: chatMemories2 } = await import("./_libs/_10.mjs");
 	await db2.insert(chatMemories2).values({
 		projectId: context?.projectId,
 		memory: input.memory
@@ -8480,7 +8499,7 @@ __name(consultFixtureStep, "consultFixtureStep");
 })(consultFixtureStep, "step//./dist/chat-workflow//consultFixtureStep");
 async function persistAssistantStep(input) {
 	const { db: db2 } = await import("./_chunks/db2.mjs");
-	const { chatNodes: chatNodes2, chatBranchSelections: chatBranchSelections2 } = await import("./_libs/_9.mjs");
+	const { chatNodes: chatNodes2, chatBranchSelections: chatBranchSelections2 } = await import("./_libs/_10.mjs");
 	const { and, eq, isNull } = await import("./_libs/_.mjs");
 	if (input.updateNodeId) {
 		await db2.update(chatNodes2).set({
@@ -8535,62 +8554,87 @@ var CHAT_MODEL_DEFS2 = {
 	"gpt-6-sol": { endpoint: "https://api.kie.ai/codex/v1" },
 	"gpt-6-luna": { endpoint: "https://api.kie.ai/codex/v1" }
 };
-async function resolveModel2(modelId) {
-	if (IS_MOCK2()) {
-		const { MockLanguageModelV4, simulateReadableStream } = await import("./_libs/_20.mjs");
-		return new MockLanguageModelV4({ doStream: /* @__PURE__ */ __name(async (options) => {
-			const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
-			const chunks = [{
-				type: "stream-start",
-				warnings: []
-			}];
-			if (hasToolResult) chunks.push({
-				type: "text-start",
-				id: "t2"
-			}, {
-				type: "text-delta",
-				id: "t2",
-				delta: "記憶しました。アイデアを進めましょう。"
-			}, {
-				type: "text-end",
-				id: "t2"
-			}, {
-				type: "finish",
-				finishReason: "stop",
-				usage: {
-					inputTokens: 10,
-					outputTokens: 10,
-					totalTokens: 20
-				}
+async function mockDoStream(options) {
+	const { simulateReadableStream } = await import("./_libs/_21.mjs");
+	const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
+	const chunks = [{
+		type: "stream-start",
+		warnings: []
+	}];
+	if (hasToolResult) chunks.push({
+		type: "text-start",
+		id: "t2"
+	}, {
+		type: "text-delta",
+		id: "t2",
+		delta: "記憶しました。アイデアを進めましょう。"
+	}, {
+		type: "text-end",
+		id: "t2"
+	}, {
+		type: "finish",
+		finishReason: "stop",
+		usage: {
+			inputTokens: 10,
+			outputTokens: 10,
+			totalTokens: 20
+		}
+	});
+	else chunks.push({
+		type: "text-start",
+		id: "t1"
+	}, {
+		type: "text-delta",
+		id: "t1",
+		delta: "承知しました。プロジェクトの前提を記憶します。"
+	}, {
+		type: "text-end",
+		id: "t1"
+	}, {
+		type: "tool-call",
+		toolCallId: "call-1",
+		toolName: "remember",
+		input: JSON.stringify({ memory: "モック検証用の記憶" })
+	}, {
+		type: "finish",
+		finishReason: "tool-calls",
+		usage: {
+			inputTokens: 10,
+			outputTokens: 20,
+			totalTokens: 30
+		}
+	});
+	return { stream: simulateReadableStream({ chunks }) };
+}
+__name(mockDoStream, "mockDoStream");
+async function mockChatModelClass() {
+	const { MockLanguageModelV4 } = await import("./_libs/_21.mjs");
+	const { WORKFLOW_SERIALIZE: WORKFLOW_SERIALIZE3, WORKFLOW_DESERIALIZE: WORKFLOW_DESERIALIZE3 } = await import("./_libs/_4.mjs");
+	class MockChatModel extends MockLanguageModelV4 {
+		static {
+			__name(this, "MockChatModel");
+		}
+		static [WORKFLOW_SERIALIZE3]() {
+			return {};
+		}
+		static [WORKFLOW_DESERIALIZE3]() {
+			return new MockChatModel({
+				provider: "mock",
+				modelId: "mock-chat",
+				doStream: mockDoStream
 			});
-			else chunks.push({
-				type: "text-start",
-				id: "t1"
-			}, {
-				type: "text-delta",
-				id: "t1",
-				delta: "承知しました。プロジェクトの前提を記憶します。"
-			}, {
-				type: "text-end",
-				id: "t1"
-			}, {
-				type: "tool-call",
-				toolCallId: "call-1",
-				toolName: "remember",
-				input: JSON.stringify({ memory: "モック検証用の記憶" })
-			}, {
-				type: "finish",
-				finishReason: "tool-calls",
-				usage: {
-					inputTokens: 10,
-					outputTokens: 20,
-					totalTokens: 30
-				}
-			});
-			return { stream: simulateReadableStream({ chunks }) };
-		}, "doStream") });
+		}
 	}
-	const { createOpenAI } = await import("./_libs/_10.mjs");
+	return MockChatModel;
+}
+__name(mockChatModelClass, "mockChatModelClass");
+async function resolveModel2(modelId) {
+	if (IS_MOCK2()) return new (await (mockChatModelClass()))({
+		provider: "mock",
+		modelId: "mock-chat",
+		doStream: mockDoStream
+	});
+	const { createOpenAI } = await import("./_libs/_11.mjs");
 	return createOpenAI({
 		name: "kie",
 		baseURL: (CHAT_MODEL_DEFS2[modelId] ?? CHAT_MODEL_DEFS2["deepseek-v4-1-flash"]).endpoint,
@@ -11663,7 +11707,7 @@ function isJSONValue(value) {
 function isJSONObject(value) {
   return value != null && typeof value === "object" && Object.entries(value).every(([key, val]) => typeof key === "string" && (val === void 0 || isJSONValue(val)));
 }
-var marker\$16, symbol\$16, AISDKError, name\$15, marker\$15, symbol\$15, name\$14, marker\$14, symbol\$14, APICallError, name\$13, marker\$13, symbol\$13, EmptyResponseBodyError, name\$12, marker\$12, symbol\$12, name\$11, marker\$11, symbol\$11, InvalidArgumentError, name\$10, marker\$10, symbol\$10, InvalidPromptError, name\$9, marker\$9, symbol\$9, InvalidResponseDataError, name\$8, marker\$8, symbol\$8, JSONParseError, name\$7, marker\$7, symbol\$7, LoadAPIKeyError, name\$6, marker\$6, symbol\$6, name\$5, marker\$5, symbol\$5, name\$4, marker\$4, symbol\$4, NoSuchModelError, name\$3, marker\$3, symbol\$3, NoSuchProviderReferenceError, name\$2, marker\$2, symbol\$2, TooManyEmbeddingValuesForCallError, name\$1, marker\$1, symbol\$1, TypeValidationError, name, marker, symbol, UnsupportedFunctionalityError;
+var marker\$16, symbol\$16, AISDKError, name\$15, marker\$15, symbol\$15, name\$14, marker\$14, symbol\$14, APICallError, name\$13, marker\$13, symbol\$13, EmptyResponseBodyError, name\$12, marker\$12, symbol\$12, name\$11, marker\$11, symbol\$11, InvalidArgumentError, name\$10, marker\$10, symbol\$10, InvalidPromptError, name\$9, marker\$9, symbol\$9, InvalidResponseDataError, name\$8, marker\$8, symbol\$8, JSONParseError, name\$7, marker\$7, symbol\$7, LoadAPIKeyError, name\$6, marker\$6, symbol\$6, LoadSettingError, name\$5, marker\$5, symbol\$5, name\$4, marker\$4, symbol\$4, NoSuchModelError, name\$3, marker\$3, symbol\$3, NoSuchProviderReferenceError, name\$2, marker\$2, symbol\$2, TooManyEmbeddingValuesForCallError, name\$1, marker\$1, symbol\$1, TypeValidationError, name, marker, symbol, UnsupportedFunctionalityError;
 var init_dist = __esm({
   "../../node_modules/@ai-sdk/provider/dist/index.js"() {
     marker\$16 = "vercel.ai.error";
@@ -11851,6 +11895,21 @@ Error message: \${getErrorMessage(cause)}\`,
     name\$6 = "AI_LoadSettingError";
     marker\$6 = \`vercel.ai.error.\${name\$6}\`;
     symbol\$6 = Symbol.for(marker\$6);
+    LoadSettingError = class extends AISDKError {
+      static {
+        __name(this, "LoadSettingError");
+      }
+      constructor({ message }) {
+        super({
+          name: name\$6,
+          message
+        });
+        this[symbol\$6] = true;
+      }
+      static isInstance(error62) {
+        return AISDKError.hasMarker(error62, marker\$6);
+      }
+    };
     name\$5 = "AI_NoContentGeneratedError";
     marker\$5 = \`vercel.ai.error.\${name\$5}\`;
     symbol\$5 = Symbol.for(marker\$5);
@@ -34602,6 +34661,137 @@ var init_dist3 = __esm({
 });
 
 // ../../node_modules/@ai-sdk/provider-utils/dist/index.js
+var dist_exports = {};
+__export(dist_exports, {
+  DEFAULT_MAX_DOWNLOAD_SIZE: () => DEFAULT_MAX_DOWNLOAD_SIZE,
+  DelayedPromise: () => DelayedPromise,
+  DownloadError: () => DownloadError,
+  EXPERIMENTAL_EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL: () => EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL,
+  EXPERIMENTAL_EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER: () => EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER,
+  EXPERIMENTAL_SPEECH_STREAM_START_FRAME_TYPE: () => SPEECH_STREAM_START_FRAME_TYPE,
+  EXPERIMENTAL_SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE: () => SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE,
+  EXPERIMENTAL_SPEECH_STREAM_TEXT_DONE_FRAME_TYPE: () => SPEECH_STREAM_TEXT_DONE_FRAME_TYPE,
+  EXPERIMENTAL_TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE: () => TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE,
+  EXPERIMENTAL_TRANSCRIPTION_STREAM_START_FRAME_TYPE: () => TRANSCRIPTION_STREAM_START_FRAME_TYPE,
+  EventSourceParserStream: () => EventSourceParserStream,
+  SerializationError: () => SerializationError,
+  StreamingToolCallTracker: () => StreamingToolCallTracker,
+  VERSION: () => VERSION,
+  WORKFLOW_DESERIALIZE: () => WORKFLOW_DESERIALIZE,
+  WORKFLOW_SERIALIZE: () => WORKFLOW_SERIALIZE,
+  asArray: () => asArray,
+  asSchema: () => asSchema,
+  cancelResponseBody: () => cancelResponseBody,
+  combineHeaders: () => combineHeaders,
+  connectToWebSocket: () => connectToWebSocket,
+  convertAsyncIteratorToReadableStream: () => convertAsyncIteratorToReadableStream,
+  convertBase64ToUint8Array: () => convertBase64ToUint8Array,
+  convertImageModelFileToDataUri: () => convertImageModelFileToDataUri,
+  convertInlineFileDataToUint8Array: () => convertInlineFileDataToUint8Array,
+  convertJsonResponseToolStream: () => convertJsonResponseToolStream,
+  convertToBase64: () => convertToBase64,
+  convertToFormData: () => convertToFormData,
+  convertUint8ArrayToBase64: () => convertUint8ArrayToBase64,
+  createBinaryResponseHandler: () => createBinaryResponseHandler,
+  createBinaryStreamResponseHandler: () => createBinaryStreamResponseHandler,
+  createEventSourceResponseHandler: () => createEventSourceResponseHandler,
+  createIdGenerator: () => createIdGenerator,
+  createJsonErrorResponseHandler: () => createJsonErrorResponseHandler,
+  createJsonLinesResponseHandler: () => createJsonLinesResponseHandler,
+  createJsonResponseHandler: () => createJsonResponseHandler,
+  createLanguageModelResponseMetadata: () => createLanguageModelResponseMetadata,
+  createNullLanguageModelUsage: () => createNullLanguageModelUsage,
+  createProviderDefinedToolFactory: () => createProviderDefinedToolFactory,
+  createProviderDefinedToolFactoryWithOutputSchema: () => createProviderDefinedToolFactoryWithOutputSchema,
+  createProviderExecutedToolFactory: () => createProviderExecutedToolFactory,
+  createProviderStreamError: () => createProviderStreamError,
+  createStatusCodeErrorResponseHandler: () => createStatusCodeErrorResponseHandler,
+  createToolNameMapping: () => createToolNameMapping,
+  delay: () => delay,
+  deleteFromApi: () => deleteFromApi,
+  detectMediaType: () => detectMediaType,
+  downloadBlob: () => downloadBlob,
+  dynamicTool: () => dynamicTool,
+  encodePathSegment: () => encodePathSegment,
+  executeTool: () => executeTool,
+  experimental_getToolCaller: () => getToolCaller,
+  experimental_parseSpeechStreamClientFrame: () => parseSpeechStreamClientFrame,
+  experimental_parseSpeechStreamPart: () => parseSpeechStreamPart,
+  experimental_parseTranscriptionStreamClientFrame: () => parseTranscriptionStreamClientFrame,
+  experimental_parseTranscriptionStreamPart: () => parseTranscriptionStreamPart,
+  experimental_serializeSpeechStreamPart: () => serializeSpeechStreamPart,
+  experimental_serializeTranscriptionStreamPart: () => serializeTranscriptionStreamPart,
+  experimental_toolCaller: () => toolCaller,
+  extractLines: () => extractLines,
+  extractResponseHeaders: () => extractResponseHeaders,
+  fetchUntrustedUrl: () => fetchUntrustedUrl,
+  fetchWithValidatedEndpoint: () => fetchWithValidatedEndpoint,
+  fetchWithValidatedRedirects: () => fetchWithValidatedRedirects,
+  filterNullable: () => filterNullable,
+  generateId: () => generateId,
+  getErrorMessage: () => getErrorMessage,
+  getFromApi: () => getFromApi,
+  getRuntimeEnvironmentUserAgent: () => getRuntimeEnvironmentUserAgent,
+  getTopLevelMediaType: () => getTopLevelMediaType,
+  getWebSocketConstructor: () => getWebSocketConstructor,
+  injectJsonInstructionIntoMessages: () => injectJsonInstructionIntoMessages,
+  isAbortError: () => isAbortError,
+  isArrayBuffer: () => isArrayBuffer,
+  isBrowserRuntime: () => isBrowserRuntime,
+  isBuffer: () => isBuffer,
+  isCustomReasoning: () => isCustomReasoning,
+  isExecutableTool: () => isExecutableTool,
+  isFullMediaType: () => isFullMediaType,
+  isNonNullable: () => isNonNullable,
+  isParsableJson: () => isParsableJson,
+  isProviderReference: () => isProviderReference,
+  isProviderStreamError: () => isProviderStreamError,
+  isRecord: () => isRecord,
+  isSameOrigin: () => isSameOrigin,
+  isUint8Array: () => isUint8Array,
+  isUrlSupported: () => isUrlSupported,
+  isValidHostnamePart: () => isValidHostnamePart,
+  jsonSchema: () => jsonSchema,
+  lazySchema: () => lazySchema,
+  loadApiKey: () => loadApiKey,
+  loadOptionalSetting: () => loadOptionalSetting,
+  loadSetting: () => loadSetting,
+  mapReasoningToProviderBudget: () => mapReasoningToProviderBudget,
+  mapReasoningToProviderEffort: () => mapReasoningToProviderEffort,
+  mediaTypeToExtension: () => mediaTypeToExtension,
+  normalizeBatchRequestCounts: () => normalizeBatchRequestCounts,
+  normalizeHeaders: () => normalizeHeaders,
+  parseJSON: () => parseJSON,
+  parseJsonEventStream: () => parseJsonEventStream,
+  parseProviderOptions: () => parseProviderOptions,
+  postFormDataToApi: () => postFormDataToApi,
+  postJsonToApi: () => postJsonToApi,
+  postMultipartStreamToApi: () => postMultipartStreamToApi,
+  postToApi: () => postToApi,
+  readResponseWithSizeLimit: () => readResponseWithSizeLimit,
+  readWebSocketMessageText: () => readWebSocketMessageText,
+  removeUndefinedEntries: () => removeUndefinedEntries,
+  resolve: () => resolve,
+  resolveFullMediaType: () => resolveFullMediaType,
+  resolveProviderReference: () => resolveProviderReference,
+  resolveWith: () => resolveWith,
+  retryWithExponentialBackoff: () => retryWithExponentialBackoff,
+  safeParseJSON: () => safeParseJSON,
+  safeValidateTypes: () => safeValidateTypes,
+  secureJsonParse: () => secureJsonParse,
+  serializeModelOptions: () => serializeModelOptions,
+  stringifyWithBigIntAndCycles: () => stringifyWithBigIntAndCycles,
+  stripFileExtension: () => stripFileExtension,
+  toWebSocketUrl: () => toWebSocketUrl,
+  tool: () => tool,
+  validateBaseURL: () => validateBaseURL,
+  validateDownloadUrl: () => validateDownloadUrl,
+  validateTypes: () => validateTypes,
+  waitForWebSocketBufferDrain: () => waitForWebSocketBufferDrain,
+  withUserAgentSuffix: () => withUserAgentSuffix,
+  withoutTrailingSlash: () => withoutTrailingSlash,
+  zodSchema: () => zodSchema
+});
 function asArray(value) {
   return value === void 0 ? [] : Array.isArray(value) ? value : [
     value
@@ -34807,6 +34997,90 @@ function convertInlineFileDataToUint8Array(data) {
   if (isArrayBuffer(data.data)) return new Uint8Array(data.data);
   return convertBase64ToUint8Array(data.data);
 }
+function convertImageModelFileToDataUri(file2) {
+  if (file2.type === "url") return file2.url;
+  return \`data:\${file2.mediaType};base64,\${typeof file2.data === "string" ? file2.data : convertUint8ArrayToBase64(file2.data)}\`;
+}
+function convertJsonResponseToolStream(toolName) {
+  const responseToolIds = /* @__PURE__ */ new Set();
+  const responseToolsWithDeltas = /* @__PURE__ */ new Set();
+  let hasResponseTool = false;
+  let hasApplicationTool = false;
+  return new TransformStream({
+    transform(part, controller) {
+      switch (part.type) {
+        case "text-start":
+        case "text-delta":
+        case "text-end":
+          return;
+        case "tool-input-start":
+          if (part.toolName === toolName) {
+            responseToolIds.add(part.id);
+            controller.enqueue({
+              type: "text-start",
+              id: part.id,
+              ...part.providerMetadata && {
+                providerMetadata: part.providerMetadata
+              }
+            });
+            return;
+          }
+          break;
+        case "tool-input-delta":
+          if (responseToolIds.has(part.id)) {
+            if (part.delta.length > 0) responseToolsWithDeltas.add(part.id);
+            controller.enqueue({
+              type: "text-delta",
+              id: part.id,
+              delta: part.delta,
+              ...part.providerMetadata && {
+                providerMetadata: part.providerMetadata
+              }
+            });
+            return;
+          }
+          break;
+        case "tool-input-end":
+          if (responseToolIds.has(part.id)) return;
+          break;
+        case "tool-call":
+          if (part.toolName === toolName) {
+            if (!responseToolsWithDeltas.has(part.toolCallId)) controller.enqueue({
+              type: "text-delta",
+              id: part.toolCallId,
+              delta: part.input,
+              ...part.providerMetadata && {
+                providerMetadata: part.providerMetadata
+              }
+            });
+            controller.enqueue({
+              type: "text-end",
+              id: part.toolCallId,
+              ...part.providerMetadata && {
+                providerMetadata: part.providerMetadata
+              }
+            });
+            hasResponseTool = true;
+            return;
+          }
+          if (!part.providerExecuted) hasApplicationTool = true;
+          break;
+        case "finish":
+          if (hasResponseTool && !hasApplicationTool && part.finishReason.unified === "tool-calls") {
+            controller.enqueue({
+              ...part,
+              finishReason: {
+                ...part.finishReason,
+                unified: "stop"
+              }
+            });
+            return;
+          }
+      }
+      controller.enqueue(part);
+    }
+  });
+}
 function convertToFormData(input2, options = {}) {
   const { useArrayBrackets = true } = options;
   const formData = new FormData();
@@ -34874,6 +35148,9 @@ function createProviderStreamError({ message, type, code: code2, statusCode, isR
     value: true
   });
   return error62;
+}
+function isProviderStreamError(error62) {
+  return typeof error62 === "object" && error62 != null && error62[marker\$22] === true;
 }
 function extractResponseHeaders(response) {
   return Object.fromEntries([
@@ -35208,6 +35485,15 @@ function sanitizeRequestHeaders(input2) {
 async function getValidatedFetch(customFetch) {
   return customFetch == null || customFetch === globalThis.fetch ? await getDefaultDownloadFetch() : customFetch;
 }
+async function fetchWithValidatedEndpoint({ url: url2, init, fetch: customFetch, trustedOrigin, redirect = "error" }) {
+  const urlText = url2.toString();
+  const isTrusted = trustedOrigin !== void 0 && isSameOrigin(urlText, trustedOrigin);
+  if (!isTrusted) validateDownloadUrl(urlText);
+  return await (isTrusted && customFetch != null ? customFetch : isTrusted ? globalThis.fetch : await getValidatedFetch(customFetch))(url2, {
+    ...init,
+    redirect
+  });
+}
 async function fetchWithValidatedRedirects({ url: url2, headers, abortSignal, maxRedirects = MAX_DOWNLOAD_REDIRECTS, fetch: customFetch, trustedOrigin }) {
   let currentHeaders = headers === void 0 ? void 0 : sanitizeRequestHeaders(headers);
   const perHopInit = /* @__PURE__ */ __name((redirect) => {
@@ -35352,8 +35638,43 @@ function encodePathSegment(value) {
   const encodedValue = encodeURIComponent(value);
   return encodedValue === "." ? "%252E" : encodedValue === ".." ? "%252E%252E" : encodedValue;
 }
+function extractLines({ text: text2, startLine, endLine }) {
+  if (startLine == null && endLine == null) return text2;
+  const lineEnding = text2.includes("\\r\\n") ? "\\r\\n" : text2.includes("\\n") ? "\\n" : text2.includes("\\r") ? "\\r" : "\\n";
+  const lines = text2.split(lineEnding);
+  const start = Math.max(1, startLine ?? 1) - 1;
+  const end = Math.min(lines.length, endLine ?? lines.length);
+  return lines.slice(start, end).join(lineEnding);
+}
 function filterNullable(...values) {
   return values.filter((value) => value != null);
+}
+function injectJsonInstruction({ prompt, schema, schemaPrefix = schema != null ? DEFAULT_SCHEMA_PREFIX : void 0, schemaSuffix = schema != null ? DEFAULT_SCHEMA_SUFFIX : DEFAULT_GENERIC_SUFFIX }) {
+  return [
+    prompt != null && prompt.length > 0 ? prompt : void 0,
+    prompt != null && prompt.length > 0 ? "" : void 0,
+    schemaPrefix,
+    schema != null ? JSON.stringify(schema) : void 0,
+    schemaSuffix
+  ].filter((line) => line != null).join("\\n");
+}
+function injectJsonInstructionIntoMessages({ messages, schema, schemaPrefix, schemaSuffix }) {
+  const systemMessage = messages[0]?.role === "system" ? {
+    ...messages[0]
+  } : {
+    role: "system",
+    content: ""
+  };
+  systemMessage.content = injectJsonInstruction({
+    prompt: systemMessage.content,
+    schema,
+    schemaPrefix,
+    schemaSuffix
+  });
+  return [
+    systemMessage,
+    ...messages[0]?.role === "system" ? messages.slice(1) : messages
+  ];
 }
 function isBuffer(value) {
   return globalThis.Buffer?.isBuffer(value) ?? false;
@@ -35395,6 +35716,9 @@ function testRegExpFromStart(pattern, value) {
     pattern.lastIndex = lastIndex;
   }
 }
+function isValidHostnamePart(value) {
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\$/i.exec(value)?.[0] === value;
+}
 function loadApiKey({ apiKey, environmentVariableName, apiKeyParameterName = "apiKey", description }) {
   if (typeof apiKey === "string") return apiKey;
   if (apiKey != null) throw new LoadAPIKeyError({
@@ -35417,6 +35741,23 @@ function loadOptionalSetting({ settingValue, environmentVariableName }) {
   if (settingValue != null || typeof process === "undefined") return;
   settingValue = process.env[environmentVariableName];
   if (settingValue == null || typeof settingValue !== "string") return;
+  return settingValue;
+}
+function loadSetting({ settingValue, environmentVariableName, settingName, description }) {
+  if (typeof settingValue === "string") return settingValue;
+  if (settingValue != null) throw new LoadSettingError({
+    message: \`\${description} setting must be a string.\`
+  });
+  if (typeof process === "undefined") throw new LoadSettingError({
+    message: \`\${description} setting is missing. Pass it using the '\${settingName}' parameter. Environment variables are not supported in this environment.\`
+  });
+  settingValue = process.env[environmentVariableName];
+  if (settingValue == null) throw new LoadSettingError({
+    message: \`\${description} setting is missing. Pass it using the '\${settingName}' parameter or the \${environmentVariableName} environment variable.\`
+  });
+  if (typeof settingValue !== "string") throw new LoadSettingError({
+    message: \`\${description} setting must be a string. The value of the \${environmentVariableName} environment variable is not a string.\`
+  });
   return settingValue;
 }
 function isCustomReasoning(reasoning) {
@@ -35446,6 +35787,18 @@ function mapReasoningToProviderEffort({ reasoning, effortMap, providerOptionsEff
     details: \`reasoning "\${reasoning}" is not directly supported by this model. mapped to effort "\${mapped}".\`
   });
   return mapped;
+}
+function mapReasoningToProviderBudget({ reasoning, maxOutputTokens, maxReasoningBudget, minReasoningBudget = 1024, budgetPercentages, warnings }) {
+  if (reasoning === "none") {
+    warnings.push({
+      type: "compatibility",
+      feature: "reasoning",
+      details: \`reasoning "none" is not supported by this model. mapped to the minimum reasoning budget of \${minReasoningBudget} tokens.\`
+    });
+    return minReasoningBudget;
+  }
+  const percentage = budgetPercentages?.[reasoning] ?? DEFAULT_REASONING_BUDGET_PERCENTAGES[reasoning];
+  return Math.min(maxReasoningBudget, Math.max(minReasoningBudget, Math.round(maxOutputTokens * percentage)));
 }
 function mediaTypeToExtension(mediaType) {
   const [_type, subtype = ""] = mediaType.toLowerCase().split("/");
@@ -36403,6 +36756,14 @@ async function safeParseJSON({ text: text2, schema }) {
     };
   }
 }
+function isParsableJson(input2) {
+  try {
+    secureJsonParse(input2);
+    return true;
+  } catch {
+    return false;
+  }
+}
 function parseJsonEventStream({ stream, schema }) {
   return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream()).pipeThrough(new TransformStream({
     async transform({ data }, controller) {
@@ -36498,6 +36859,12 @@ Content-Type: \${mediaType}\\r
 function tool(tool2) {
   return tool2;
 }
+function dynamicTool(tool2) {
+  return {
+    ...tool2,
+    type: "dynamic"
+  };
+}
 function createProviderDefinedToolFactory({ id, inputSchema }) {
   return ({ execute, outputSchema: outputSchema2, needsApproval, toModelOutput, onInputStart, onInputDelta, onInputAvailable, ...args }) => tool({
     type: "provider",
@@ -36576,6 +36943,48 @@ function resolveProviderReference({ reference, provider }) {
     provider,
     reference
   });
+}
+async function retryWithExponentialBackoffInternal(f, { maxRetries, delayInMs, backoffFactor, abortSignal, shouldRetry, getDelayInMs, createRetryError }, errors = []) {
+  try {
+    return await f();
+  } catch (error62) {
+    if (isAbortError(error62)) throw error62;
+    if (maxRetries === 0) throw error62;
+    const errorMessage = getErrorMessage(error62);
+    const newErrors = [
+      ...errors,
+      error62
+    ];
+    const tryNumber = newErrors.length;
+    if (tryNumber > maxRetries) throw createRetryError({
+      message: \`Failed after \${tryNumber} attempts. Last error: \${errorMessage}\`,
+      reason: "maxRetriesExceeded",
+      errors: newErrors
+    });
+    if (await shouldRetry(error62) && tryNumber <= maxRetries) {
+      await delay(getDelayInMs({
+        error: error62,
+        exponentialBackoffDelay: delayInMs
+      }), {
+        abortSignal
+      });
+      return retryWithExponentialBackoffInternal(f, {
+        maxRetries,
+        delayInMs: backoffFactor * delayInMs,
+        backoffFactor,
+        abortSignal,
+        shouldRetry,
+        getDelayInMs,
+        createRetryError
+      }, newErrors);
+    }
+    if (tryNumber === 1) throw error62;
+    throw createRetryError({
+      message: \`Failed after \${tryNumber} attempts with non-retryable error: '\${errorMessage}'\`,
+      reason: "errorNotRetryable",
+      errors: newErrors
+    });
+  }
 }
 function wrapResponseBodyStream({ stream, url: url2, requestBodyValues, statusCode, responseHeaders }) {
   const reader = stream.getReader();
@@ -36706,10 +37115,326 @@ function resolveSync(value) {
   });
   return next;
 }
+function parseSpeechStreamClientFrame(text2) {
+  let value;
+  try {
+    value = secureJsonParse(text2);
+  } catch {
+    return {
+      type: "invalid",
+      message: "malformed JSON"
+    };
+  }
+  if (!isRecord(value)) return {
+    type: "invalid",
+    message: "frame must be a JSON object"
+  };
+  if (typeof value.type !== "string") return {
+    type: "invalid",
+    message: "frame type must be a string"
+  };
+  switch (value.type) {
+    case SPEECH_STREAM_START_FRAME_TYPE: {
+      for (const [field, type] of Object.entries(optionalStartFrameFields)) if (value[field] !== void 0 && typeof value[field] !== type) return {
+        type: "invalid",
+        message: \`\${field} must be a \${type} when present\`
+      };
+      if (value.outputFormat !== void 0 && !isAudioFormat(value.outputFormat)) return {
+        type: "invalid",
+        message: "outputFormat must be an audio format object ({ type, rate? }) when present"
+      };
+      if (value.providerOptions !== void 0 && !isProviderOptions(value.providerOptions)) return {
+        type: "invalid",
+        message: "providerOptions must be an object of provider objects when present"
+      };
+      const frame2 = {
+        type: SPEECH_STREAM_START_FRAME_TYPE
+      };
+      for (const field of Object.keys(optionalStartFrameFields)) if (value[field] !== void 0) frame2[field] = value[field];
+      if (value.outputFormat !== void 0) {
+        const { type, rate } = value.outputFormat;
+        frame2.outputFormat = {
+          type,
+          ...rate !== void 0 && {
+            rate
+          }
+        };
+      }
+      if (value.providerOptions !== void 0) frame2.providerOptions = value.providerOptions;
+      return {
+        type: "start",
+        frame: frame2
+      };
+    }
+    case SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE:
+      if (typeof value.delta !== "string") return {
+        type: "invalid",
+        message: "text-delta frame must have a string delta"
+      };
+      if (value.voice !== void 0 && typeof value.voice !== "string") return {
+        type: "invalid",
+        message: "text-delta voice must be a string when present"
+      };
+      if (value.providerOptions !== void 0 && !isProviderOptions(value.providerOptions)) return {
+        type: "invalid",
+        message: "text-delta providerOptions must be an object of provider objects when present"
+      };
+      return {
+        type: "text-delta",
+        delta: value.delta,
+        ...value.voice !== void 0 && {
+          voice: value.voice
+        },
+        ...value.providerOptions !== void 0 && {
+          providerOptions: value.providerOptions
+        }
+      };
+    case SPEECH_STREAM_TEXT_DONE_FRAME_TYPE:
+      return {
+        type: "text-done"
+      };
+    default:
+      return {
+        type: "unknown"
+      };
+  }
+}
+function serializeSpeechStreamPart(part) {
+  try {
+    if (part.type === "audio" && part.audio instanceof Uint8Array) return JSON.stringify({
+      ...part,
+      audio: convertUint8ArrayToBase64(part.audio)
+    });
+    if (part.type === "error" && isError\$1(part.error)) return JSON.stringify({
+      ...part,
+      error: {
+        name: part.error.name,
+        message: part.error.message
+      }
+    });
+    return JSON.stringify(part);
+  } catch {
+    return;
+  }
+}
+function isError\$1(value) {
+  return value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
+}
+function parseSpeechStreamPart(text2) {
+  let value;
+  try {
+    value = secureJsonParse(text2);
+  } catch {
+    return;
+  }
+  if (!isRecord(value)) return;
+  const part = value;
+  switch (part.type) {
+    case "stream-start": {
+      if (!Array.isArray(part.warnings)) return;
+      const warnings = part.warnings.filter((warning) => !isUnknownWarningType(warning));
+      return warnings.every(isWarning\$1) ? {
+        ...part,
+        warnings
+      } : void 0;
+    }
+    case "audio":
+      return isString\$1(part.audio) && isAudioFormat(part.audioFormat) && isOptional\$1(part.id, isString\$1) && isOptional\$1(part.providerMetadata, isRecord) ? part : void 0;
+    case "finish":
+      return isOptional\$1(part.usage, isUsage) && isOptional\$1(part.providerMetadata, isRecord) ? part : void 0;
+    case "response-metadata": {
+      if (!(isOptional\$1(part.modelId, isString\$1) && isOptional\$1(part.headers, isRecord))) return;
+      const timestamp = part.timestamp;
+      if (timestamp == null) return {
+        ...part,
+        timestamp: void 0
+      };
+      if (typeof timestamp !== "string") return;
+      const revived = new Date(timestamp);
+      return Number.isNaN(revived.getTime()) ? void 0 : {
+        ...part,
+        timestamp: revived
+      };
+    }
+    case "raw":
+      return "rawValue" in part ? part : void 0;
+    case "error":
+      return "error" in part ? part : void 0;
+    default:
+      return;
+  }
+}
+function isString\$1(value) {
+  return typeof value === "string";
+}
+function isOptional\$1(value, check2) {
+  return value === void 0 || check2(value);
+}
+function isUnknownWarningType(value) {
+  return isRecord(value) && isString\$1(value.type) && !knownWarningTypes.has(value.type);
+}
+function isWarning\$1(value) {
+  if (!isRecord(value)) return false;
+  switch (value.type) {
+    case "compatibility":
+    case "unsupported":
+      return isString\$1(value.feature) && isOptional\$1(value.details, isString\$1);
+    case "deprecated":
+      return isString\$1(value.setting) && isString\$1(value.message);
+    case "other":
+      return isString\$1(value.message);
+    default:
+      return false;
+  }
+}
+function isProviderOptions(value) {
+  return isRecord(value) && Object.values(value).every(isRecord);
+}
+function isAudioFormat(value) {
+  return isRecord(value) && isString\$1(value.type) && value.type.length > 0 && isOptional\$1(value.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
+}
+function isUsage(value) {
+  return isRecord(value) && [
+    "inputCharacters",
+    "inputTokens",
+    "outputTokens"
+  ].every((key) => isOptional\$1(value[key], (count) => typeof count === "number"));
+}
 function startsWithStructuredValue(value) {
   if (typeof value !== "string") return false;
   const firstCharacter = value.trimStart()[0];
   return firstCharacter === "{" || firstCharacter === "[";
+}
+function stripFileExtension(filename) {
+  const firstDotIndex = filename.indexOf(".");
+  return firstDotIndex === -1 ? filename : filename.slice(0, firstDotIndex);
+}
+function parseTranscriptionStreamClientFrame(text2) {
+  let value;
+  try {
+    value = secureJsonParse(text2);
+  } catch {
+    return {
+      type: "invalid",
+      message: "malformed JSON"
+    };
+  }
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return {
+    type: "invalid",
+    message: "frame must be a JSON object"
+  };
+  const frame2 = value;
+  if (typeof frame2.type !== "string") return {
+    type: "invalid",
+    message: "frame type must be a string"
+  };
+  switch (frame2.type) {
+    case TRANSCRIPTION_STREAM_START_FRAME_TYPE: {
+      const inputAudioFormat = frame2.inputAudioFormat;
+      if (inputAudioFormat == null || typeof inputAudioFormat !== "object" || Array.isArray(inputAudioFormat) || typeof inputAudioFormat.type !== "string") return {
+        type: "invalid",
+        message: "start frame must have an inputAudioFormat object with a string type"
+      };
+      if (inputAudioFormat.rate !== void 0 && typeof inputAudioFormat.rate !== "number") return {
+        type: "invalid",
+        message: "inputAudioFormat.rate must be a number when present"
+      };
+      if (frame2.providerOptions !== void 0 && (frame2.providerOptions == null || typeof frame2.providerOptions !== "object" || Array.isArray(frame2.providerOptions))) return {
+        type: "invalid",
+        message: "providerOptions must be an object when present"
+      };
+      if (frame2.includeRawChunks !== void 0 && typeof frame2.includeRawChunks !== "boolean") return {
+        type: "invalid",
+        message: "includeRawChunks must be a boolean when present"
+      };
+      return {
+        type: "start",
+        frame: frame2
+      };
+    }
+    case TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE:
+      return {
+        type: "audio-done"
+      };
+    default:
+      return {
+        type: "unknown"
+      };
+  }
+}
+function serializeTranscriptionStreamPart(part) {
+  try {
+    if (part.type === "error" && isError(part.error)) return JSON.stringify({
+      ...part,
+      error: {
+        name: part.error.name,
+        message: part.error.message
+      }
+    });
+    return JSON.stringify(part);
+  } catch {
+    return;
+  }
+}
+function isError(value) {
+  return value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
+}
+function parseTranscriptionStreamPart(text2) {
+  let value;
+  try {
+    value = secureJsonParse(text2);
+  } catch {
+    return;
+  }
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return;
+  const part = value;
+  switch (part.type) {
+    case "stream-start":
+      return Array.isArray(part.warnings) && part.warnings.every(isWarning) ? part : void 0;
+    case "transcript-delta":
+      return isString(part.delta) && isOptional(part.id, isString) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+    case "transcript-partial":
+      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+    case "transcript-final":
+      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.endSecond, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+    case "finish":
+      return isString(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment) && isOptional(part.language, isString) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.usage, isRecord) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+    case "response-metadata": {
+      if (!(isOptional(part.modelId, isString) && isOptional(part.headers, isRecord))) return;
+      const timestamp = part.timestamp;
+      if (timestamp == null) return {
+        ...part,
+        timestamp: void 0
+      };
+      if (typeof timestamp !== "string") return;
+      const revived = new Date(timestamp);
+      return Number.isNaN(revived.getTime()) ? void 0 : {
+        ...part,
+        timestamp: revived
+      };
+    }
+    case "raw":
+      return "rawValue" in part ? part : void 0;
+    case "error":
+      return "error" in part ? part : void 0;
+    default:
+      return;
+  }
+}
+function isString(value) {
+  return typeof value === "string";
+}
+function isNumber(value) {
+  return typeof value === "number";
+}
+function isOptional(value, check2) {
+  return value === void 0 || check2(value);
+}
+function isWarning(value) {
+  return isRecord(value) && isString(value.type);
+}
+function isSegment(value) {
+  return isRecord(value) && isString(value.text) && isNumber(value.startSecond) && isNumber(value.endSecond);
 }
 function validateBaseURL(baseURL) {
   if (baseURL?.trim() === "") throw new InvalidArgumentError({
@@ -36723,6 +37448,29 @@ function withoutTrailingSlash(url2) {
 }
 function isExecutableTool(tool2) {
   return tool2 != null && typeof tool2.execute === "function";
+}
+function isAsyncIterable(obj) {
+  return obj != null && typeof obj[Symbol.asyncIterator] === "function";
+}
+async function* executeTool({ tool: tool2, input: input2, options }) {
+  const result = tool2.execute(input2, options);
+  if (isAsyncIterable(result)) {
+    let lastOutput;
+    for await (const output2 of result) {
+      lastOutput = output2;
+      yield {
+        type: "preliminary",
+        output: output2
+      };
+    }
+    yield {
+      type: "final",
+      output: lastOutput
+    };
+  } else yield {
+    type: "final",
+    output: await result
+  };
 }
 function toolCaller(tool2, definition) {
   return Object.defineProperty({
@@ -36745,7 +37493,7 @@ function stringifyWithBigIntAndCycles(value) {
     return value2;
   });
 }
-var textDecoder\$1, WEBSOCKET_OPEN_STATE, btoa2, atob2, typedArrayTag, arrayBufferByteLength, marker\$22, FETCH_FAILED_ERROR_MESSAGES, RETRYABLE_NETWORK_ERROR_CODES, VERSION, getOriginalFetch\$3, deleteFromApi, imageMediaTypeSignatures, documentMediaTypeSignatures, audioMediaTypeSignaturesWithoutMp4, audioMediaTypeSignatures, videoMediaTypeSignatures, DEFAULT_SNIFF_BYTES, ID3_SCAN_BYTES, stripID3, topLevelSignatureTables, name\$16, marker\$17, symbol\$17, DownloadError, safeNodeFetchPromise, BLOCKED_REQUEST_HEADERS, MAX_DOWNLOAD_REDIRECTS, REDIRECT_STATUS_CODES, SAFE_UNTRUSTED_FIRST_HOP_HEADERS, DEFAULT_MAX_DOWNLOAD_SIZE, EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL, createIdGenerator, generateId, getOriginalFetch\$2, getFromApi, REASONING_LEVELS, suspectProtoRx, suspectConstructorRx, ignoreOverride, defaultOptions, getDefaultOptions, parseCatchDef, integerDateParser, isJsonSchema7AllOfType, emojiRegex, zodPatterns, ALPHA_NUMERIC, primitiveMappings, asAnyOf, parseOptionalDef, parsePipelineDef, parseReadonlyDef, selectParser, getRelativePath, get\$ref, addMeta, getRefs, zod3ToJsonSchema, schemaSymbol, getOriginalFetch\$1, postMultipartStreamToApi, getOriginalFetch, postJsonToApi, postFormDataToApi, postToApi, textDecoder, DEFAULT_MAX_JSON_LINE_BYTES, createJsonErrorResponseHandler, createEventSourceResponseHandler, createJsonResponseHandler, createJsonLinesResponseHandler, createBinaryResponseHandler, createBinaryStreamResponseHandler, name2, marker2, symbol3, SerializationError, StreamingToolCallArgumentState, StreamingToolCallTracker;
+var textDecoder\$1, WEBSOCKET_OPEN_STATE, btoa2, atob2, typedArrayTag, arrayBufferByteLength, marker\$22, DelayedPromise, FETCH_FAILED_ERROR_MESSAGES, RETRYABLE_NETWORK_ERROR_CODES, VERSION, getOriginalFetch\$3, deleteFromApi, imageMediaTypeSignatures, documentMediaTypeSignatures, audioMediaTypeSignaturesWithoutMp4, audioMediaTypeSignatures, videoMediaTypeSignatures, DEFAULT_SNIFF_BYTES, ID3_SCAN_BYTES, stripID3, topLevelSignatureTables, name\$16, marker\$17, symbol\$17, DownloadError, safeNodeFetchPromise, BLOCKED_REQUEST_HEADERS, MAX_DOWNLOAD_REDIRECTS, REDIRECT_STATUS_CODES, SAFE_UNTRUSTED_FIRST_HOP_HEADERS, DEFAULT_MAX_DOWNLOAD_SIZE, EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL, EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER, createIdGenerator, generateId, getOriginalFetch\$2, getFromApi, DEFAULT_SCHEMA_PREFIX, DEFAULT_SCHEMA_SUFFIX, DEFAULT_GENERIC_SUFFIX, REASONING_LEVELS, DEFAULT_REASONING_BUDGET_PERCENTAGES, suspectProtoRx, suspectConstructorRx, ignoreOverride, defaultOptions, getDefaultOptions, parseCatchDef, integerDateParser, isJsonSchema7AllOfType, emojiRegex, zodPatterns, ALPHA_NUMERIC, primitiveMappings, asAnyOf, parseOptionalDef, parsePipelineDef, parseReadonlyDef, selectParser, getRelativePath, get\$ref, addMeta, getRefs, zod3ToJsonSchema, schemaSymbol, getOriginalFetch\$1, postMultipartStreamToApi, getOriginalFetch, postJsonToApi, postFormDataToApi, postToApi, retryWithExponentialBackoff, textDecoder, DEFAULT_MAX_JSON_LINE_BYTES, createJsonErrorResponseHandler, createEventSourceResponseHandler, createJsonResponseHandler, createJsonLinesResponseHandler, createBinaryResponseHandler, createBinaryStreamResponseHandler, createStatusCodeErrorResponseHandler, name2, marker2, symbol3, SerializationError, SPEECH_STREAM_START_FRAME_TYPE, SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE, SPEECH_STREAM_TEXT_DONE_FRAME_TYPE, optionalStartFrameFields, knownWarningTypes, StreamingToolCallArgumentState, StreamingToolCallTracker, TRANSCRIPTION_STREAM_START_FRAME_TYPE, TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE;
 var init_dist4 = __esm({
   "../../node_modules/@ai-sdk/provider-utils/dist/index.js"() {
     init_dist();
@@ -36775,12 +37523,60 @@ var init_dist4 = __esm({
     __name(isArrayBuffer, "isArrayBuffer");
     __name(convertToBase64, "convertToBase64");
     __name(convertInlineFileDataToUint8Array, "convertInlineFileDataToUint8Array");
+    __name(convertImageModelFileToDataUri, "convertImageModelFileToDataUri");
+    __name(convertJsonResponseToolStream, "convertJsonResponseToolStream");
     __name(convertToFormData, "convertToFormData");
     __name(createLanguageModelResponseMetadata, "createLanguageModelResponseMetadata");
     __name(createNullLanguageModelUsage, "createNullLanguageModelUsage");
     __name(createToolNameMapping, "createToolNameMapping");
     marker\$22 = /* @__PURE__ */ Symbol.for("vercel.ai.providerStreamError");
     __name(createProviderStreamError, "createProviderStreamError");
+    __name(isProviderStreamError, "isProviderStreamError");
+    DelayedPromise = class {
+      static {
+        __name(this, "DelayedPromise");
+      }
+      constructor() {
+        this.status = {
+          type: "pending"
+        };
+        this._resolve = void 0;
+        this._reject = void 0;
+      }
+      get promise() {
+        if (this._promise) return this._promise;
+        this._promise = new Promise((resolve2, reject) => {
+          if (this.status.type === "resolved") resolve2(this.status.value);
+          else if (this.status.type === "rejected") reject(this.status.error);
+          this._resolve = resolve2;
+          this._reject = reject;
+        });
+        return this._promise;
+      }
+      resolve(value) {
+        this.status = {
+          type: "resolved",
+          value
+        };
+        if (this._promise) this._resolve?.(value);
+      }
+      reject(error62) {
+        this.status = {
+          type: "rejected",
+          error: error62
+        };
+        if (this._promise) this._reject?.(error62);
+      }
+      isResolved() {
+        return this.status.type === "resolved";
+      }
+      isRejected() {
+        return this.status.type === "rejected";
+      }
+      isPending() {
+        return this.status.type === "pending";
+      }
+    };
     __name(extractResponseHeaders, "extractResponseHeaders");
     __name(getRuntimeEnvironmentUserAgent, "getRuntimeEnvironmentUserAgent");
     __name(isAbortError, "isAbortError");
@@ -37274,6 +38070,7 @@ var init_dist4 = __esm({
       308
     ]);
     __name(getValidatedFetch, "getValidatedFetch");
+    __name(fetchWithValidatedEndpoint, "fetchWithValidatedEndpoint");
     __name(fetchWithValidatedRedirects, "fetchWithValidatedRedirects");
     SAFE_UNTRUSTED_FIRST_HOP_HEADERS = /* @__PURE__ */ new Set([
       "accept",
@@ -37299,7 +38096,9 @@ var init_dist4 = __esm({
     __name(readResponseWithSizeLimit, "readResponseWithSizeLimit");
     __name(downloadBlob, "downloadBlob");
     EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.maxInputBytesPerCall");
+    EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.providerOptionsTransformer");
     __name(encodePathSegment, "encodePathSegment");
+    __name(extractLines, "extractLines");
     __name(filterNullable, "filterNullable");
     createIdGenerator = /* @__PURE__ */ __name(({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", separator = "-" } = {}) => {
       const generator = /* @__PURE__ */ __name(() => {
@@ -37381,14 +38180,21 @@ var init_dist4 = __esm({
         });
       }
     }, "getFromApi");
+    DEFAULT_SCHEMA_PREFIX = "JSON schema:";
+    DEFAULT_SCHEMA_SUFFIX = "You MUST answer with a JSON object that matches the JSON schema above.";
+    DEFAULT_GENERIC_SUFFIX = "You MUST answer with JSON.";
+    __name(injectJsonInstruction, "injectJsonInstruction");
+    __name(injectJsonInstructionIntoMessages, "injectJsonInstructionIntoMessages");
     __name(isBuffer, "isBuffer");
     __name(isNonNullable, "isNonNullable");
     __name(isProviderReference, "isProviderReference");
     __name(isRecord, "isRecord");
     __name(isUrlSupported, "isUrlSupported");
     __name(testRegExpFromStart, "testRegExpFromStart");
+    __name(isValidHostnamePart, "isValidHostnamePart");
     __name(loadApiKey, "loadApiKey");
     __name(loadOptionalSetting, "loadOptionalSetting");
+    __name(loadSetting, "loadSetting");
     REASONING_LEVELS = [
       "minimal",
       "low",
@@ -37399,6 +38205,15 @@ var init_dist4 = __esm({
     ];
     __name(isCustomReasoning, "isCustomReasoning");
     __name(mapReasoningToProviderEffort, "mapReasoningToProviderEffort");
+    DEFAULT_REASONING_BUDGET_PERCENTAGES = {
+      minimal: 0.02,
+      low: 0.1,
+      medium: 0.3,
+      high: 0.6,
+      xhigh: 0.9,
+      max: 0.95
+    };
+    __name(mapReasoningToProviderBudget, "mapReasoningToProviderBudget");
     __name(mediaTypeToExtension, "mediaTypeToExtension");
     __name(normalizeBatchRequestCounts, "normalizeBatchRequestCounts");
     __name(isNonNegativeSafeInteger, "isNonNegativeSafeInteger");
@@ -37795,6 +38610,7 @@ var init_dist4 = __esm({
     __name(safeValidateTypes, "safeValidateTypes");
     __name(parseJSON, "parseJSON");
     __name(safeParseJSON, "safeParseJSON");
+    __name(isParsableJson, "isParsableJson");
     __name(parseJsonEventStream, "parseJsonEventStream");
     __name(parseProviderOptions, "parseProviderOptions");
     getOriginalFetch\$1 = /* @__PURE__ */ __name(() => globalThis.fetch, "getOriginalFetch\$1");
@@ -37954,6 +38770,7 @@ var init_dist4 = __esm({
       }
     }, "postToApi");
     __name(tool, "tool");
+    __name(dynamicTool, "dynamicTool");
     __name(createProviderDefinedToolFactory, "createProviderDefinedToolFactory");
     __name(createProviderDefinedToolFactoryWithOutputSchema, "createProviderDefinedToolFactoryWithOutputSchema");
     __name(createProviderExecutedToolFactory, "createProviderExecutedToolFactory");
@@ -37961,6 +38778,16 @@ var init_dist4 = __esm({
     __name(resolveWith, "resolveWith");
     __name(resolveFullMediaType, "resolveFullMediaType");
     __name(resolveProviderReference, "resolveProviderReference");
+    retryWithExponentialBackoff = /* @__PURE__ */ __name(({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, shouldRetry, getDelayInMs = /* @__PURE__ */ __name(({ exponentialBackoffDelay }) => exponentialBackoffDelay, "getDelayInMs"), createRetryError = /* @__PURE__ */ __name(({ message }) => new Error(message), "createRetryError") }) => async (f) => retryWithExponentialBackoffInternal(f, {
+      maxRetries,
+      delayInMs: initialDelayInMs,
+      backoffFactor,
+      abortSignal,
+      shouldRetry,
+      getDelayInMs,
+      createRetryError
+    }), "retryWithExponentialBackoff");
+    __name(retryWithExponentialBackoffInternal, "retryWithExponentialBackoffInternal");
     textDecoder = new TextDecoder();
     DEFAULT_MAX_JSON_LINE_BYTES = 67108864;
     __name(wrapResponseBodyStream, "wrapResponseBodyStream");
@@ -38120,6 +38947,24 @@ var init_dist4 = __esm({
         })
       };
     }, "createBinaryStreamResponseHandler");
+    createStatusCodeErrorResponseHandler = /* @__PURE__ */ __name(() => async ({ response, url: url2, requestBodyValues }) => {
+      const responseHeaders = extractResponseHeaders(response);
+      const responseBody = await readResponseBodyAsText({
+        response,
+        url: url2
+      });
+      return {
+        responseHeaders,
+        value: new APICallError({
+          message: response.statusText,
+          url: url2,
+          requestBodyValues,
+          statusCode: response.status,
+          responseHeaders,
+          responseBody
+        })
+      };
+    }, "createStatusCodeErrorResponseHandler");
     __name(isJSONSerializable, "isJSONSerializable");
     name2 = "AI_SerializationError";
     marker2 = \`vercel.ai.error.\${name2}\`;
@@ -38142,6 +38987,33 @@ var init_dist4 = __esm({
     };
     __name(serializeModelOptions, "serializeModelOptions");
     __name(resolveSync, "resolveSync");
+    SPEECH_STREAM_START_FRAME_TYPE = "speech-stream.start";
+    SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE = "speech-stream.text-delta";
+    SPEECH_STREAM_TEXT_DONE_FRAME_TYPE = "speech-stream.text-done";
+    optionalStartFrameFields = {
+      instructions: "string",
+      language: "string",
+      speed: "number",
+      voice: "string",
+      includeRawChunks: "boolean"
+    };
+    __name(parseSpeechStreamClientFrame, "parseSpeechStreamClientFrame");
+    __name(serializeSpeechStreamPart, "serializeSpeechStreamPart");
+    __name(isError\$1, "isError\$1");
+    __name(parseSpeechStreamPart, "parseSpeechStreamPart");
+    __name(isString\$1, "isString\$1");
+    __name(isOptional\$1, "isOptional\$1");
+    knownWarningTypes = /* @__PURE__ */ new Set([
+      "compatibility",
+      "deprecated",
+      "other",
+      "unsupported"
+    ]);
+    __name(isUnknownWarningType, "isUnknownWarningType");
+    __name(isWarning\$1, "isWarning\$1");
+    __name(isProviderOptions, "isProviderOptions");
+    __name(isAudioFormat, "isAudioFormat");
+    __name(isUsage, "isUsage");
     __name(startsWithStructuredValue, "startsWithStructuredValue");
     StreamingToolCallArgumentState = class {
       static {
@@ -38464,9 +39336,23 @@ var init_dist4 = __esm({
         toolCall.hasFinished = true;
       }
     };
+    __name(stripFileExtension, "stripFileExtension");
+    TRANSCRIPTION_STREAM_START_FRAME_TYPE = "transcription-stream.start";
+    TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE = "transcription-stream.audio-done";
+    __name(parseTranscriptionStreamClientFrame, "parseTranscriptionStreamClientFrame");
+    __name(serializeTranscriptionStreamPart, "serializeTranscriptionStreamPart");
+    __name(isError, "isError");
+    __name(parseTranscriptionStreamPart, "parseTranscriptionStreamPart");
+    __name(isString, "isString");
+    __name(isNumber, "isNumber");
+    __name(isOptional, "isOptional");
+    __name(isWarning, "isWarning");
+    __name(isSegment, "isSegment");
     __name(validateBaseURL, "validateBaseURL");
     __name(withoutTrailingSlash, "withoutTrailingSlash");
     __name(isExecutableTool, "isExecutableTool");
+    __name(isAsyncIterable, "isAsyncIterable");
+    __name(executeTool, "executeTool");
     __name(toolCaller, "toolCaller");
     __name(getToolCaller, "getToolCaller");
     __name(stringifyWithBigIntAndCycles, "stringifyWithBigIntAndCycles");
@@ -39053,8 +39939,8 @@ var init_test2 = __esm({
 });
 
 // ../../node_modules/@ai-sdk/openai/dist/index.js
-var dist_exports = {};
-__export(dist_exports, {
+var dist_exports2 = {};
+__export(dist_exports2, {
   Experimental_OpenAIRealtimeModel: () => OpenAIRealtimeModel,
   Experimental_OpenAIRealtimeModelLive: () => OpenAIRealtimeModelLive,
   Experimental_OpenAISpeechTranslationModel: () => OpenAISpeechTranslationModel,
@@ -57065,10 +57951,10 @@ var RUN_ERROR_CODES = {
 
 // ../../node_modules/@workflow/errors/dist/index.js
 var BASE_URL = "https://workflow-sdk.dev/err";
-function isError(value) {
+function isError2(value) {
   return typeof value === "object" && value !== null && "name" in value && "message" in value;
 }
-__name(isError, "isError");
+__name(isError2, "isError");
 function appendFramedDetails(title, details) {
   if (details.length === 0) return title;
   const lines = [
@@ -57137,7 +58023,7 @@ Caused by: \${options.cause.stack}\`;
     }
   }
   static is(value) {
-    return isError(value) && value.name === "WorkflowError";
+    return isError2(value) && value.name === "WorkflowError";
   }
 };
 var WorkflowWorldError = class extends WorkflowError {
@@ -57175,7 +58061,7 @@ var WorkflowWorldError = class extends WorkflowError {
     this.reason = options?.reason;
   }
   static is(value) {
-    return isError(value) && value.name === "WorkflowWorldError";
+    return isError2(value) && value.name === "WorkflowWorldError";
   }
 };
 var WorkflowStartError = class extends WorkflowError {
@@ -57187,7 +58073,7 @@ var WorkflowStartError = class extends WorkflowError {
   /** The step whose outcome could not be confirmed. */
   stage;
   constructor(runId, stage, cause) {
-    const causeMessage = isError(cause) ? cause.message : cause === void 0 ? "unknown error" : String(cause);
+    const causeMessage = isError2(cause) ? cause.message : cause === void 0 ? "unknown error" : String(cause);
     super(\`Could not confirm whether workflow run "\${runId}" was \${stage === "queue" ? "queued" : "admitted"}: \${causeMessage}. Retrying with the same hook token is safe while the token is held: it never admits a second run while the first one holds it.\`, {
       cause
     });
@@ -57196,7 +58082,7 @@ var WorkflowStartError = class extends WorkflowError {
     this.stage = stage;
   }
   static is(value) {
-    return isError(value) && value.name === "WorkflowStartError";
+    return isError2(value) && value.name === "WorkflowStartError";
   }
 };
 var WorkflowRuntimeError = class extends WorkflowError {
@@ -57210,7 +58096,7 @@ var WorkflowRuntimeError = class extends WorkflowError {
     this.name = "WorkflowRuntimeError";
   }
   static is(value) {
-    return isError(value) && value.name === "WorkflowRuntimeError";
+    return isError2(value) && value.name === "WorkflowRuntimeError";
   }
 };
 var RuntimeDecryptionError = class extends WorkflowRuntimeError {
@@ -57228,7 +58114,7 @@ var RuntimeDecryptionError = class extends WorkflowRuntimeError {
     }
   }
   static is(value) {
-    return isError(value) && value.name === "RuntimeDecryptionError";
+    return isError2(value) && value.name === "RuntimeDecryptionError";
   }
 };
 var HookConflictError = class extends WorkflowError {
@@ -57253,7 +58139,7 @@ var HookConflictError = class extends WorkflowError {
     if (options?.kind !== void 0) this.kind = options.kind;
   }
   static is(value) {
-    return isError(value) && value.name === "HookConflictError";
+    return isError2(value) && value.name === "HookConflictError";
   }
 };
 var HookForceClaimedError = class extends WorkflowError {
@@ -57277,7 +58163,7 @@ var HookForceClaimedError = class extends WorkflowError {
     }
   }
   static is(value) {
-    return isError(value) && value.name === "HookForceClaimedError";
+    return isError2(value) && value.name === "HookForceClaimedError";
   }
 };
 var StreamError = class extends WorkflowWorldError {
@@ -57294,7 +58180,7 @@ var StreamError = class extends WorkflowWorldError {
     this.name = "StreamError";
   }
   static is(value) {
-    return isError(value) && value.name === "StreamError";
+    return isError2(value) && value.name === "StreamError";
   }
 };
 var FatalError = class extends Error {
@@ -57307,7 +58193,7 @@ var FatalError = class extends Error {
     this.name = "FatalError";
   }
   static is(value) {
-    if (!isError(value)) return false;
+    if (!isError2(value)) return false;
     if (value.name === "FatalError") return true;
     return value.fatal === true;
   }
@@ -57330,7 +58216,7 @@ var RetryableError = class extends Error {
     }
   }
   static is(value) {
-    return isError(value) && value.name === "RetryableError";
+    return isError2(value) && value.name === "RetryableError";
   }
 };
 var FATAL_ERROR_KEY = /* @__PURE__ */ Symbol.for("@workflow/errors//FatalError");
@@ -60207,7 +61093,7 @@ async function resolveModel(modelId) {
       }, "doStream")
     });
   }
-  const { createOpenAI: createOpenAI2 } = await Promise.resolve().then(() => (init_dist5(), dist_exports));
+  const { createOpenAI: createOpenAI2 } = await Promise.resolve().then(() => (init_dist5(), dist_exports2));
   const def = CHAT_MODEL_DEFS[modelId] ?? CHAT_MODEL_DEFS["deepseek-v4-1-flash"];
   return createOpenAI2({
     name: "kie",
@@ -60299,76 +61185,103 @@ var CHAT_MODEL_DEFS2 = {
     endpoint: "https://api.kie.ai/codex/v1"
   }
 };
-async function resolveModel2(modelId) {
-  if (IS_MOCK2()) {
-    const { MockLanguageModelV4: MockLanguageModelV42, simulateReadableStream: simulateReadableStream2 } = await Promise.resolve().then(() => (init_test2(), test_exports));
-    return new MockLanguageModelV42({
-      doStream: /* @__PURE__ */ __name(async (options) => {
-        const seen = JSON.stringify(options.prompt ?? []);
-        const hasToolResult = seen.includes('"tool-result"');
-        const chunks = [
-          {
-            type: "stream-start",
-            warnings: []
-          }
-        ];
-        if (hasToolResult) {
-          chunks.push({
-            type: "text-start",
-            id: "t2"
-          }, {
-            type: "text-delta",
-            id: "t2",
-            delta: "\\u8A18\\u61B6\\u3057\\u307E\\u3057\\u305F\\u3002\\u30A2\\u30A4\\u30C7\\u30A2\\u3092\\u9032\\u3081\\u307E\\u3057\\u3087\\u3046\\u3002"
-          }, {
-            type: "text-end",
-            id: "t2"
-          }, {
-            type: "finish",
-            finishReason: "stop",
-            usage: {
-              inputTokens: 10,
-              outputTokens: 10,
-              totalTokens: 20
-            }
-          });
-        } else {
-          chunks.push({
-            type: "text-start",
-            id: "t1"
-          }, {
-            type: "text-delta",
-            id: "t1",
-            delta: "\\u627F\\u77E5\\u3057\\u307E\\u3057\\u305F\\u3002\\u30D7\\u30ED\\u30B8\\u30A7\\u30AF\\u30C8\\u306E\\u524D\\u63D0\\u3092\\u8A18\\u61B6\\u3057\\u307E\\u3059\\u3002"
-          }, {
-            type: "text-end",
-            id: "t1"
-          }, {
-            type: "tool-call",
-            toolCallId: "call-1",
-            toolName: "remember",
-            input: JSON.stringify({
-              memory: "\\u30E2\\u30C3\\u30AF\\u691C\\u8A3C\\u7528\\u306E\\u8A18\\u61B6"
-            })
-          }, {
-            type: "finish",
-            finishReason: "tool-calls",
-            usage: {
-              inputTokens: 10,
-              outputTokens: 20,
-              totalTokens: 30
-            }
-          });
-        }
-        return {
-          stream: simulateReadableStream2({
-            chunks
-          })
-        };
-      }, "doStream")
+async function mockDoStream(options) {
+  const { simulateReadableStream: simulateReadableStream2 } = await Promise.resolve().then(() => (init_test2(), test_exports));
+  const seen = JSON.stringify(options.prompt ?? []);
+  const hasToolResult = seen.includes('"tool-result"');
+  const chunks = [
+    {
+      type: "stream-start",
+      warnings: []
+    }
+  ];
+  if (hasToolResult) {
+    chunks.push({
+      type: "text-start",
+      id: "t2"
+    }, {
+      type: "text-delta",
+      id: "t2",
+      delta: "\\u8A18\\u61B6\\u3057\\u307E\\u3057\\u305F\\u3002\\u30A2\\u30A4\\u30C7\\u30A2\\u3092\\u9032\\u3081\\u307E\\u3057\\u3087\\u3046\\u3002"
+    }, {
+      type: "text-end",
+      id: "t2"
+    }, {
+      type: "finish",
+      finishReason: "stop",
+      usage: {
+        inputTokens: 10,
+        outputTokens: 10,
+        totalTokens: 20
+      }
+    });
+  } else {
+    chunks.push({
+      type: "text-start",
+      id: "t1"
+    }, {
+      type: "text-delta",
+      id: "t1",
+      delta: "\\u627F\\u77E5\\u3057\\u307E\\u3057\\u305F\\u3002\\u30D7\\u30ED\\u30B8\\u30A7\\u30AF\\u30C8\\u306E\\u524D\\u63D0\\u3092\\u8A18\\u61B6\\u3057\\u307E\\u3059\\u3002"
+    }, {
+      type: "text-end",
+      id: "t1"
+    }, {
+      type: "tool-call",
+      toolCallId: "call-1",
+      toolName: "remember",
+      input: JSON.stringify({
+        memory: "\\u30E2\\u30C3\\u30AF\\u691C\\u8A3C\\u7528\\u306E\\u8A18\\u61B6"
+      })
+    }, {
+      type: "finish",
+      finishReason: "tool-calls",
+      usage: {
+        inputTokens: 10,
+        outputTokens: 20,
+        totalTokens: 30
+      }
     });
   }
-  const { createOpenAI: createOpenAI2 } = await Promise.resolve().then(() => (init_dist5(), dist_exports));
+  return {
+    stream: simulateReadableStream2({
+      chunks
+    })
+  };
+}
+__name(mockDoStream, "mockDoStream");
+async function mockChatModelClass() {
+  const { MockLanguageModelV4: MockLanguageModelV42 } = await Promise.resolve().then(() => (init_test2(), test_exports));
+  const { WORKFLOW_SERIALIZE: WORKFLOW_SERIALIZE3, WORKFLOW_DESERIALIZE: WORKFLOW_DESERIALIZE3 } = await Promise.resolve().then(() => (init_dist4(), dist_exports));
+  class MockChatModel extends MockLanguageModelV42 {
+    static {
+      __name(this, "MockChatModel");
+    }
+    static [WORKFLOW_SERIALIZE3]() {
+      return {};
+    }
+    static [WORKFLOW_DESERIALIZE3]() {
+      const C = MockChatModel;
+      return new C({
+        provider: "mock",
+        modelId: "mock-chat",
+        doStream: mockDoStream
+      });
+    }
+  }
+  return MockChatModel;
+}
+__name(mockChatModelClass, "mockChatModelClass");
+async function resolveModel2(modelId) {
+  if (IS_MOCK2()) {
+    const MockChatModel = await mockChatModelClass();
+    return new MockChatModel({
+      provider: "mock",
+      modelId: "mock-chat",
+      doStream: mockDoStream
+    });
+  }
+  const { createOpenAI: createOpenAI2 } = await Promise.resolve().then(() => (init_dist5(), dist_exports2));
   const def = CHAT_MODEL_DEFS2[modelId] ?? CHAT_MODEL_DEFS2["deepseek-v4-1-flash"];
   return createOpenAI2({
     name: "kie",

@@ -24,11 +24,15 @@ COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY package.json ./package.json
 COPY apps/api/package.json ./apps/api/package.json
 COPY --from=build /app/apps/api/dist ./apps/api/dist
+COPY --from=build /app/apps/api/.output ./apps/api/.output
 ENV NODE_ENV=production
 ENV CHROMIUM_PATH=/usr/bin/chromium
+ENV HOST=0.0.0.0
+ENV NITRO_HOST=0.0.0.0
+ENV NITRO_PORT=3000
 WORKDIR /app/apps/api
 EXPOSE 3000
-CMD ["node", "dist/server.js"]
+CMD ["node", ".output/server/index.mjs"]
 
 FROM api AS worker
 RUN apk add --no-cache ffmpeg ca-certificates fontconfig font-noto-cjk

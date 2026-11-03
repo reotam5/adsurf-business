@@ -8760,7 +8760,7 @@ async function getBaseAdapter(options, handleDirectDatabase) {
 			acc[key] = [];
 			return acc;
 		}, {});
-		const { memoryAdapter } = await import("./_14.mjs");
+		const { memoryAdapter } = await import("./_15.mjs");
 		adapter = memoryAdapter(memoryDB)(options);
 	} else if (typeof options.database === "function") adapter = options.database(options);
 	else adapter = await handleDirectDatabase(options);
@@ -8775,7 +8775,7 @@ async function getBaseAdapter(options, handleDirectDatabase) {
 // ../../node_modules/better-auth/dist/db/adapter-kysely.mjs
 async function getAdapter(options) {
 	return getBaseAdapter(options, async (opts) => {
-		const { createKyselyAdapter, kyselyAdapter } = await import("./_21.mjs");
+		const { createKyselyAdapter, kyselyAdapter } = await import("./_22.mjs");
 		const { kysely, databaseType, transaction } = await createKyselyAdapter(opts);
 		if (!kysely) throw new BetterAuthError("Failed to initialize database adapter");
 		return kyselyAdapter(kysely, {

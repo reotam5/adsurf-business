@@ -1790,7 +1790,7 @@ async function runDelivery(delivery, continuation) {
 		}
 		const dynamicWorkflowScripts = dynamicWorkflowMetadata && !useQuickJSVm(workflowRun) ? compileDynamicWorkflowBundle(effectiveWorkflowCode, workflowRun.workflowName) : void 0;
 		if (useQuickJSVm(workflowRun)) {
-			const { runWorkflowWithQuickJS } = await import("./_19.mjs");
+			const { runWorkflowWithQuickJS } = await import("./_20.mjs");
 			try {
 				const quickjsResult = await runWorkflowWithQuickJS({
 					workflowCode: effectiveWorkflowCode,
