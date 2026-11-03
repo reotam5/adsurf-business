@@ -23,7 +23,7 @@ registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 
 // Mock scenarios, gated to CHAT_MOCK_MODEL=1 and driven by the tail of the
 // prompt so no customer behavior is exercised: a fresh user turn answers text1
-// and calls remember (approval); after remember's result it answers text2 and
+// and calls remember (runs without approval); after remember's result it answers text2 and
 // calls the fixture subagent; after the fixture result it answers final text.
 // A "loop-test" user message keeps requesting the fixture tool so the workflow
 // loop cutoff must force text-only output; toolChoice "none" is always honored.
@@ -163,7 +163,6 @@ export async function chatTurn(payload: {
       description: "プロジェクトについて覚えておくべき永続的な事実を記憶する",
       inputSchema: z.object({ memory: z.string() }),
       contextSchema: z.object({ projectId: z.string() }),
-      needsApproval: true,
       execute: rememberStep as any,
     }),
   };
