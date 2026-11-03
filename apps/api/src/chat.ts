@@ -9,7 +9,7 @@ import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
 // so workflow steps can deserialize them (the registry entry is created when the module loads).
 import "@ai-sdk/openai";
 import { getRun, start } from "workflow/api";
-import { installLlmCapture, llmCaptureEnabled, llmCaptures } from "./chat-debug.js";
+import { installLlmCapture, llmCaptureEnabled, llmCaptureStats, llmCapturesForRuns } from "./chat-debug.js";
 import { db } from "./db/index.js";
 import { chatBranchSelections, chatFiles, chatMemories, chatNodes, chatRuns, projects } from "./db/schema.js";
 import { chatTurn } from "./chat-workflow.js";
@@ -121,12 +121,9 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     if (!user) return;
     const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, req.params.id), eq(projects.userId, user.id))).limit(1);
     if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
-    const caps = llmCaptures();
-    if (!caps.length) return { enabled: true, requests: [] };
-    const runs = await db.select().from(chatRuns).orderBy(asc(chatRuns.createdAt));
-    const owner = (at: number) => { let found: string | null = null; for (const r of runs) { if (r.createdAt.getTime() <= at + 2000) found = r.projectId; else break; } return found; };
-    const mine = caps.filter((c) => owner(c.at) === p.id).slice(-10).reverse();
-    return { enabled: true, requests: mine };
+    const runs = await db.select({ runId: chatRuns.runId }).from(chatRuns).where(eq(chatRuns.projectId, p.id));
+    const { kieRequests, unbound } = llmCaptureStats();
+    return { enabled: true, requests: llmCapturesForRuns(new Set(runs.map((r) => r.runId))), kieRequests, unbound };
   });
 
   app.get("/api/chat/models", async (req: any, reply: any) => {

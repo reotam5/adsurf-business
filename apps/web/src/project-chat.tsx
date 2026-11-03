@@ -234,6 +234,7 @@ function LlmDebugPanel({ requests, onClose }: { requests: any[]; onClose: () => 
               <h4>Other parameters</h4><pre>{json(rest)}</pre>
             </>
           ) : <pre>{String(req.body)}</pre>}
+          <h4>Raw request body (exact string sent)</h4><pre>{req.rawBody ?? "(not stored)"}</pre>
           <h4>Headers (credentials hidden)</h4><pre>{json(req.headers)}</pre>
         </>
       )}
