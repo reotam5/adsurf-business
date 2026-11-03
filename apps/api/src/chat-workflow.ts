@@ -23,8 +23,7 @@ registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 
 // Mock scenarios, gated to CHAT_MOCK_MODEL=1 and driven by the tail of the
 // prompt so no customer behavior is exercised: a fresh user turn answers text1
-// and calls remember (runs without approval); after remember's result it answers text2 and
-// calls the fixture subagent; after the fixture result it answers final text.
+// and calls the fixture subagent; after the fixture result it answers final text.
 // A "loop-test" user message keeps requesting the fixture tool so the workflow
 // loop cutoff must force text-only output; toolChoice "none" is always honored.
 async function mockDoStream(options: any) {
@@ -54,16 +53,12 @@ async function mockDoStream(options: any) {
   } else if (lastRole === "tool" && lastToolName === "fixtureConsult" && seen.includes("loop-test")) {
     chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
-  } else if (lastRole === "tool" && lastToolName === "remember") {
-    chunks.push(meta, ...text("t2", "記憶しました。アイデアを進めましょう。"),
-      call("call-2", "fixtureConsult", { question: "次の一手は?" }),
-      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
   } else if (lastRole === "tool" && lastToolName === "fixtureConsult") {
     chunks.push(meta, ...text("t3", "サブエージェントの提案も反映しました。次はターゲット層を絞りましょう。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
   } else {
     chunks.push(meta, ...text("t1", "承知しました。プロジェクトの前提を記憶します。"),
-      call("call-1", "remember", { memory: "モック検証用の記憶" }),
+      call("call-1", "fixtureConsult", { question: "次の一手は?" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
   }
   return { stream: simulateReadableStream({ chunks }) };
@@ -93,14 +88,6 @@ async function resolveModel(modelId: string) {
   const def = chatModel(modelId);
   if (!def) throw new Error("Unknown chat model");
   return createOpenAI({ name: "kie", baseURL: def.endpoint, apiKey: process.env.KIE_API_KEY }).responses(def.providerId) as any;
-}
-
-async function rememberStep(input: { memory: string }, { context }: any) {
-  "use step";
-  const { db } = await import("./db/index.js");
-  const { chatMemories } = await import("./db/schema.js");
-  await db.insert(chatMemories).values({ projectId: context?.projectId, memory: input.memory });
-  return { remembered: true };
 }
 
 async function consultFixtureStep(input: { question: string }) {
@@ -159,14 +146,8 @@ export async function chatTurn(payload: {
   "use workflow";
   const modelMessages = await convertToModelMessages(payload.messages);
   const tools: Record<string, any> = {
-    remember: tool({
-      description: "プロジェクトについて覚えておくべき永続的な事実を記憶する",
-      inputSchema: z.object({ memory: z.string() }),
-      contextSchema: z.object({ projectId: z.string() }),
-      execute: rememberStep as any,
-    }),
   };
-  const toolsContext: Record<string, any> = { remember: { projectId: payload.projectId } };
+  const toolsContext: Record<string, any> = {};
   if (IS_MOCK()) {
     tools.fixtureConsult = tool({
       description: "fixture subagent",

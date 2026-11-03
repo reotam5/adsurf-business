@@ -11,7 +11,7 @@ import "@ai-sdk/openai";
 import { getRun, start } from "workflow/api";
 import { installLlmCapture, llmCaptureEnabled, llmCaptureStats, llmCapturesForRuns } from "./chat-debug.js";
 import { db } from "./db/index.js";
-import { chatBranchSelections, chatFiles, chatMemories, chatNodes, chatRuns, projects } from "./db/schema.js";
+import { chatBranchSelections, chatFiles, chatNodes, chatRuns, projects } from "./db/schema.js";
 import { chatTurn } from "./chat-workflow.js";
 
 import { CHAT_MODELS, chatModel } from "./chat-models.js";
@@ -70,16 +70,13 @@ function activeBranch(nodes: NodeRow[], selections: (typeof chatBranchSelections
 
 async function projectContext(projectId: string) {
   const [p] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-  const mems = await db.select().from(chatMemories).where(eq(chatMemories.projectId, projectId)).orderBy(asc(chatMemories.createdAt));
-  const memoryText = mems.map((m) => `- ${m.memory}`).join("\n");
   const instructions = [
     "あなたはAdSurfの動画広告ディレクターです。ユーザーと一緒に動画広告のアイデアを育てます。",
-    "日本語で、短く具体的に答えてください。覚えておくべき永続的な事実はrememberツールで記憶できます。",
+    "日本語で、短く具体的に答えてください。",
     p?.name ? `プロジェクト名: ${p.name}` : "",
     p?.productDescription ? `商品/サービス: ${p.productDescription}` : "",
     p?.style ? `スタイル: ${p.style}` : "",
     p?.targetDuration ? `目標尺: ${p.targetDuration}秒` : "",
-    memoryText ? `このプロジェクトの記憶:\n${memoryText}` : "",
   ].filter(Boolean).join("\n");
   return { instructions };
 }
