@@ -53,19 +53,6 @@ const GPT_1K_ONLY = new Set(["27:16", "16:27", "9:8", "8:9"]);
 
 export const IMAGE_MODELS: readonly ImageModelDef[] = [
   {
-    id: "nano-banana-pro", label: "Nano Banana Pro", maxPrompt: 20000, maxRefs: 8,
-    aspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "auto"], aspectRequired: false,
-    resolutions: ["1K", "2K", "4K"], outputFormats: ["png", "jpg"],
-    textModel: "nano-banana-pro", editModel: "nano-banana-pro", refField: "image_input",
-    estimate: { providerCredits: 18, exact: false, source: "https://kie.ai/nano-banana-pro (1K-2K $0.09, 4K $0.12 per image)" },
-  },
-  {
-    id: "grok-imagine-image-2-0", label: "Grok Imagine Image 2.0", maxPrompt: 8000, maxRefs: 5,
-    aspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16"], editAspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16", "auto"], aspectRequired: true,
-    textModel: "grok-imagine-image-2-0/text-to-image", editModel: "grok-imagine-image-2-0/image-edit", refField: "image_urls",
-    estimate: { providerCredits: 4, exact: true, source: "https://kie.ai/grok-imagine-image-2 (4 credits per image)" },
-  },
-  {
     // Older Grok Imagine: grok-imagine/image-to-image. Reference-only; no aspect ratio, resolution or format fields.
     // Docs: https://docs.kie.ai/market/grok-imagine/image-to-image. No price found: never borrow the 2.0 price.
     id: "grok-imagine-image-to-image", label: "Grok Imagine Image-to-Image", maxPrompt: 390000, maxRefs: 5, refsRequired: true,
@@ -81,6 +68,19 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRatios: ["1:1", "3:2", "2:3"], aspectRequired: true, aspectKey: "size",
     textModel: "4o-image-api", editModel: "4o-image-api", refField: "files_url",
     estimate: { providerCredits: 6, exact: false, source: "https://kie.ai/pricing (OpenAI 4o image: from 6 credits per image)" },
+  },
+  {
+    id: "nano-banana-pro", label: "Nano Banana Pro", maxPrompt: 20000, maxRefs: 8,
+    aspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "auto"], aspectRequired: false,
+    resolutions: ["1K", "2K", "4K"], outputFormats: ["png", "jpg"],
+    textModel: "nano-banana-pro", editModel: "nano-banana-pro", refField: "image_input",
+    estimate: { providerCredits: 18, exact: false, source: "https://kie.ai/nano-banana-pro (1K-2K $0.09, 4K $0.12 per image)" },
+  },
+  {
+    id: "grok-imagine-image-2-0", label: "Grok Imagine Image 2.0", maxPrompt: 8000, maxRefs: 5,
+    aspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16"], editAspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16", "auto"], aspectRequired: true,
+    textModel: "grok-imagine-image-2-0/text-to-image", editModel: "grok-imagine-image-2-0/image-edit", refField: "image_urls",
+    estimate: { providerCredits: 4, exact: true, source: "https://kie.ai/grok-imagine-image-2 (4 credits per image)" },
   },
   {
     id: "gpt-image-2-5-flare", label: "GPT Image 2.5 Flare", maxPrompt: 20000, maxRefs: 16,
