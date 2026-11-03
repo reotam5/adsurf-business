@@ -382,7 +382,7 @@ app.post("/api/projects", async (req:any, reply:any) => {
   const targetDuration=Number(b.targetDuration??0);if (!b.name || !(targetDuration===0 || Number.isInteger(targetDuration)&&targetDuration>=4&&targetDuration<=15)) return reply.code(400).send({ error: "動画の長さは4〜15秒で指定してください" });
   const projectLimit=req.adsurfHasPlan?planFeatureLimits(req.adsurfPlanKey).maxProjects:1;
   if(projectLimit!==null){const ownedProjects=await db.select({id:projects.id}).from(projects).where(eq(projects.userId,u.id));if(ownedProjects.length>=projectLimit)return reply.code(403).send({error:`このプランで同時に管理できるプロジェクトは${projectLimit}件までです。既存のプロジェクトを削除するか、プランを変更してください。`,code:"PLAN_PROJECT_LIMIT",limit:projectLimit,count:ownedProjects.length});}
-  const [p] = await db.insert(projects).values({ userId: u.id, name: String(b.name).slice(0,120), businessUrl: b.businessUrl || null, mapsUrl: null, productDescription: b.productDescription || null, style: String(b.style??"未選択"), format: String(b.format??"未選択"), targetDuration, notes: b.notes || null }).returning();
+  const [p] = await db.insert(projects).values({ userId: u.id, name: String(b.name).slice(0,120), businessUrl: b.businessUrl || null, mapsUrl: null, productDescription: b.productDescription || null, style: String(b.style??""), format: String(b.format??""), targetDuration, notes: b.notes || null }).returning();
   await db.insert(notebooks).values({ projectId: p.id });
   return reply.code(201).send(p);
 });
