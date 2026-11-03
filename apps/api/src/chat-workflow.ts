@@ -92,7 +92,7 @@ async function resolveModel(modelId: string) {
   const { createOpenAI } = await import("@ai-sdk/openai");
   const def = chatModel(modelId);
   if (!def) throw new Error("Unknown chat model");
-  return createOpenAI({ name: "kie", baseURL: def.endpoint, apiKey: process.env.KIE_API_KEY }).responses(modelId) as any;
+  return createOpenAI({ name: "kie", baseURL: def.endpoint, apiKey: process.env.KIE_API_KEY }).responses(def.providerId) as any;
 }
 
 async function rememberStep(input: { memory: string }, { context }: any) {
