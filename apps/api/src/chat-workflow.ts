@@ -73,11 +73,6 @@ async function consultFixtureStep(input: { question: string }) {
   return { advice: res?.text ?? "" };
 }
 
-async function debugStep(info: any) {
-  "use step";
-  console.error("CHAT-DEBUG", JSON.stringify(info).slice(0, 2000));
-}
-
 async function persistAssistantStep(input: { projectId: string; parentId: string | null; updateNodeId: string | null; modelId: string; parts: any[]; toolResults: { toolCallId: string; toolName: string; output: any }[] }) {
   "use step";
   const { db } = await import("./db/index.js");
@@ -155,11 +150,6 @@ export async function chatTurn(payload: {
     writable: getWritable<ModelCallStreamPart>(),
     stopWhen: isStepCount(6),
   } as any);
-  await debugStep({
-    keys: Object.keys(result as any),
-    stepContent: ((result as any).steps ?? []).map((st: any) => (st.content ?? []).map((c: any) => c.type)),
-    uiCount: ((result as any).uiMessages ?? []).length,
-  });
   const uiAssistant = ((result as any).uiMessages ?? []).filter((m: any) => m.role === "assistant").pop();
   const modelLast = ((result as any).messages ?? []).filter((m: any) => m.role === "assistant").pop();
   const unwrap = (o: any) => (o && typeof o === "object" && "value" in o ? o.value : o);

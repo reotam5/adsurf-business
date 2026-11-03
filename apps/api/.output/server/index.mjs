@@ -407,18 +407,6 @@ async function consultFixtureStep$1(input) {
 		configurable: true
 	});
 })(consultFixtureStep$1, "step//./src/chat-workflow//consultFixtureStep");
-async function debugStep$1(info) {
-	console.error("CHAT-DEBUG", JSON.stringify(info).slice(0, 2e3));
-}
-(function(__wf_fn, __wf_id) {
-	var __wf_sym = Symbol.for("@workflow/core//registeredSteps");
-	(globalThis[__wf_sym] || (globalThis[__wf_sym] = /* @__PURE__ */ new Map())).set(__wf_id, __wf_fn);
-	__wf_fn.stepId = __wf_id;
-	Object.defineProperty(__wf_fn, "name", {
-		value: "debugStep",
-		configurable: true
-	});
-})(debugStep$1, "step//./src/chat-workflow//debugStep");
 async function persistAssistantStep$1(input) {
 	const { db } = await import("./_libs/_3.mjs");
 	const { chatNodes, chatBranchSelections } = await import("./_libs/_2.mjs");
@@ -8726,19 +8714,6 @@ __name(consultFixtureStep2, "consultFixtureStep");
 		configurable: true
 	});
 })(consultFixtureStep2, "step//./src/chat-workflow//consultFixtureStep");
-async function debugStep(info) {
-	console.error("CHAT-DEBUG", JSON.stringify(info).slice(0, 2e3));
-}
-__name(debugStep, "debugStep");
-(function(__wf_fn, __wf_id) {
-	var __wf_sym = /* @__PURE__ */ Symbol.for("@workflow/core//registeredSteps");
-	(globalThis[__wf_sym] || (globalThis[__wf_sym] = /* @__PURE__ */ new Map())).set(__wf_id, __wf_fn);
-	__wf_fn.stepId = __wf_id;
-	Object.defineProperty(__wf_fn, "name", {
-		value: "debugStep",
-		configurable: true
-	});
-})(debugStep, "step//./src/chat-workflow//debugStep");
 async function persistAssistantStep2(input) {
 	const { db: db2 } = await Promise.resolve().then(() => (init_db(), db_exports));
 	const { chatNodes: chatNodes2, chatBranchSelections: chatBranchSelections2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
@@ -60550,7 +60525,6 @@ async function resolveModel2(modelId) {
 __name(resolveModel2, "resolveModel");
 var rememberStep2 = globalThis[/* @__PURE__ */ Symbol.for("WORKFLOW_USE_STEP")]("step//./src/chat-workflow//rememberStep");
 var consultFixtureStep2 = globalThis[/* @__PURE__ */ Symbol.for("WORKFLOW_USE_STEP")]("step//./src/chat-workflow//consultFixtureStep");
-var debugStep = globalThis[/* @__PURE__ */ Symbol.for("WORKFLOW_USE_STEP")]("step//./src/chat-workflow//debugStep");
 var persistAssistantStep2 = globalThis[/* @__PURE__ */ Symbol.for("WORKFLOW_USE_STEP")]("step//./src/chat-workflow//persistAssistantStep");
 async function chatTurn2(payload) {
   const modelMessages = await convertToModelMessages(payload.messages);
@@ -60594,11 +60568,6 @@ async function chatTurn2(payload) {
     messages: modelMessages,
     writable: getWritable(),
     stopWhen: isStepCount(6)
-  });
-  await debugStep({
-    keys: Object.keys(result),
-    stepContent: (result.steps ?? []).map((st) => (st.content ?? []).map((c) => c.type)),
-    uiCount: (result.uiMessages ?? []).length
   });
   const uiAssistant = (result.uiMessages ?? []).filter((m) => m.role === "assistant").pop();
   const modelLast = (result.messages ?? []).filter((m) => m.role === "assistant").pop();
