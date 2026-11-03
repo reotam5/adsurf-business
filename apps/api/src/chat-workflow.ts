@@ -6,6 +6,7 @@ import { getWritable } from "workflow";
 import { z } from "zod";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { WORKFLOW_SERIALIZE, WORKFLOW_DESERIALIZE } from "@workflow/serde";
+import { registerSerializationClass } from "@workflow/core/class-serialization";
 
 const IS_MOCK = () => process.env.CHAT_MOCK_MODEL === "1";
 
@@ -21,10 +22,10 @@ const CHAT_MODEL_DEFS: Record<string, { endpoint: string }> = {
 // workflow step boundaries like first-party provider models do. Top-level class
 // with a static classId so the workflow compiler auto-registers it.
 class MockChatModel extends MockLanguageModelV4 {
-  static classId = "adsurf/MockChatModel";
   static [WORKFLOW_SERIALIZE]() { return {}; }
   static [WORKFLOW_DESERIALIZE]() { return new MockChatModel({ doStream: mockDoStream } as any); }
 }
+registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 
 async function mockDoStream(options: any) {
   const seen = JSON.stringify(options.prompt ?? []);

@@ -25,12 +25,12 @@ import { DefaultGeneratedFile, DefaultStepResult, InvalidToolInputError, NoOutpu
 import "./_libs/workflow.mjs";
 import { MockLanguageModelV4, simulateReadableStream } from "./_libs/ai.mjs";
 import { WORKFLOW_DESERIALIZE, WORKFLOW_SERIALIZE } from "./_libs/workflow__serde.mjs";
+import { DevalueError, bold, createWorld as createWorld$1, createWorld$1 as createWorld$2, default_parse_operations, default_stringify_operations, dim, formatStepName, formatWorkflowName, hint, isVercelWorldTarget, magenta, once, parse, parseStepName, parseWorkflowName, red, registerSerializationClass, resolveWorkflowTargetWorld, stringify, unflatten, withResolvers, workflowDisplayName } from "./_libs/@ai-sdk/workflow+[3...].mjs";
 import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "./_libs/drizzle-orm2.mjs";
-import { index, uniqueIndex } from "./_libs/drizzle-orm6.mjs";
 import { gateway } from "./_libs/ai-sdk__gateway.mjs";
+import { index, uniqueIndex } from "./_libs/drizzle-orm6.mjs";
 import { drizzle, src_default } from "./_libs/drizzle-orm+postgres.mjs";
 import { ERROR_SLUGS, EncryptionKeyLookupError, EntityConflictError, FatalError, HookConflictError, HookForceClaimedError, HookNotFoundError, RUN_ERROR_CODES, RetryableError, RunExpiredError, RuntimeDecryptionError, SerializationError, StepNotRegisteredError, StreamError, StreamExpiredError, ThrottleError, WorkflowNotRegisteredError, WorkflowRunCancelledError, WorkflowRunFailedError, WorkflowRunNotCompletedError, WorkflowRunNotFoundError, WorkflowRuntimeError, WorkflowStartError, WorkflowWorldError, globalSingleton, parseDurationToDate, pluralize } from "./_libs/@ai-sdk/workflow+[2...].mjs";
-import { DevalueError, bold, createWorld as createWorld$1, createWorld$1 as createWorld$2, default_parse_operations, default_stringify_operations, dim, formatStepName, formatWorkflowName, hint, isVercelWorldTarget, magenta, once, parse, parseStepName, parseWorkflowName, red, resolveWorkflowTargetWorld, stringify, unflatten, withResolvers, workflowDisplayName } from "./_libs/@ai-sdk/workflow+[3...].mjs";
 import { resumeWebhook as resumeWebhook$1 } from "./_libs/workflow__core+zod.mjs";
 import { getRun, start as start$1 } from "./_libs/@workflow/core+[...].mjs";
 import { AttributeValidationError, HookSchema, envNumber, getQueueTopicPrefix, getRunQueueNamespace, isLegacySpecVersion, isTerminalWorkflowRunStatus, monotonicFactory, parseWorldCapabilities, resolveQueueNamespace, validateAttributeChanges, validateAttributeEventDataSize, workflowRunIdSchema } from "./_libs/ulid+workflow__world+zod.mjs";
@@ -285,7 +285,6 @@ const CHAT_MODEL_DEFS$1 = {
 	"gpt-6-luna": { endpoint: "https://api.kie.ai/codex/v1" }
 };
 var MockChatModel$1 = class MockChatModel$1 extends MockLanguageModelV4 {
-	static classId = "adsurf/MockChatModel";
 	static [WORKFLOW_SERIALIZE]() {
 		return {};
 	}
@@ -293,6 +292,7 @@ var MockChatModel$1 = class MockChatModel$1 extends MockLanguageModelV4 {
 		return new MockChatModel$1({ doStream: mockDoStream$1 });
 	}
 };
+registerSerializationClass("adsurf/MockChatModel", MockChatModel$1);
 async function mockDoStream$1(options) {
 	const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
 	const chunks = [{
@@ -8557,7 +8557,6 @@ var MockChatModel = class _MockChatModel extends MockLanguageModelV4 {
 	static {
 		__name(this, "MockChatModel");
 	}
-	static classId = "adsurf/MockChatModel";
 	static [WORKFLOW_SERIALIZE]() {
 		return {};
 	}
@@ -8565,6 +8564,7 @@ var MockChatModel = class _MockChatModel extends MockLanguageModelV4 {
 		return new _MockChatModel({ doStream: mockDoStream });
 	}
 };
+registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 async function mockDoStream(options) {
 	const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
 	const chunks = [{
@@ -57454,6 +57454,16 @@ function getRegistry(global = globalThis) {
   return registry2;
 }
 __name(getRegistry, "getRegistry");
+function registerSerializationClass(classId, cls) {
+  getRegistry().set(classId, cls);
+  Object.defineProperty(cls, "classId", {
+    value: classId,
+    writable: false,
+    enumerable: false,
+    configurable: false
+  });
+}
+__name(registerSerializationClass, "registerSerializationClass");
 var RUN_CLASS_ID = "class//workflow//Run";
 function aliasSerializationClass(classId, cls, global = globalThis) {
   getRegistry(global).set(classId, cls);
@@ -60344,7 +60354,6 @@ var MockChatModel = class _MockChatModel extends MockLanguageModelV4 {
   static {
     __name(this, "MockChatModel");
   }
-  static classId = "adsurf/MockChatModel";
   static [WORKFLOW_SERIALIZE]() {
     return {};
   }
@@ -60354,6 +60363,7 @@ var MockChatModel = class _MockChatModel extends MockLanguageModelV4 {
     });
   }
 };
+registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 async function mockDoStream(options) {
   const seen = JSON.stringify(options.prompt ?? []);
   const hasToolResult = seen.includes('"tool-result"');

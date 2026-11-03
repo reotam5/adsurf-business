@@ -35,7 +35,8 @@
     "stripe": "^18.5.0",
     "workflow": "^5.3.0",
     "zod": "^4.1.5",
-    "@workflow/serde": "4.1.0"
+    "@workflow/serde": "4.1.0",
+    "@workflow/core": "5.3.0"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",
