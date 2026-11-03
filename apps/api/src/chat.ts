@@ -100,6 +100,14 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     })) }))) as Promise<UIMessage[]>;
   };
 
+  // The model stream can close before its final DB step. Do not let the client
+  // reload the tree until persistence has finished (including approval pauses).
+  const persistedStream = (run: any, readable: ReadableStream<any>, startIndex = 0) =>
+    readable.pipeThrough(createModelCallToUIChunkTransform({ uiStartIndex: startIndex })).pipeThrough(new TransformStream({
+      transform(chunk, controller) { controller.enqueue(chunk); },
+      async flush() { await run.returnValue; },
+    }));
+
   app.get("/api/chat/models", async (req: any, reply: any) => {
     const user = await signedInForProjectAccess(req, reply);
     if (!user) return;
@@ -169,7 +177,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const run = await start(chatTurn, [{ messages, modelId, projectId: p.id, instructions, parentId, updateNodeId }]);
     await db.insert(chatRuns).values({ runId: run.runId, projectId: p.id });
     const response = createUIMessageStreamResponse({
-      stream: run.readable.pipeThrough(createModelCallToUIChunkTransform()),
+      stream: persistedStream(run, run.readable),
       headers: { "x-workflow-run-id": run.runId },
     });
     return pipeResponse(reply, response);
@@ -184,7 +192,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     if (!binding) return reply.code(404).send({ error: "実行が見つかりません" });
     const startIndex = Math.max(0, Number((req.query as any)?.startIndex ?? "0") || 0);
     const run = await getRun(req.params.runId);
-    const readable = run.getReadable({ startIndex: 0 }).pipeThrough(createModelCallToUIChunkTransform({ uiStartIndex: startIndex }));
+    const readable = persistedStream(run, run.getReadable({ startIndex: 0 }), startIndex);
     const response = createUIMessageStreamResponse({ stream: readable, headers: { "x-workflow-run-id": req.params.runId } });
     return pipeResponse(reply, response);
   });
@@ -209,7 +217,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const run = await start(chatTurn, [{ messages: await refreshFiles(p.id, upto.map(toUIMessage)), modelId, projectId: p.id, instructions, parentId, updateNodeId: null }]);
     await db.insert(chatRuns).values({ runId: run.runId, projectId: p.id });
     const response = createUIMessageStreamResponse({
-      stream: run.readable.pipeThrough(createModelCallToUIChunkTransform()),
+      stream: persistedStream(run, run.readable),
       headers: { "x-workflow-run-id": run.runId },
     });
     return pipeResponse(reply, response);
