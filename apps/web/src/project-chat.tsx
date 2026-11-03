@@ -37,7 +37,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
     prepareSendMessagesRequest: ({ body, messages }) => ({ body: { ...body, messages, model }, headers: { "content-type": "application/json" } }),
   }), [projectId, model]);
 
-  const { messages, setMessages, sendMessage, status, addToolApprovalResponse } = useChat({ transport });
+  const { messages, setMessages, sendMessage, status, addToolApprovalResponse } = useChat({ transport, onError: (e) => setError(e.message) });
 
   const loadTree = useCallback(async () => {
     const data = await api(`/projects/${projectId}/chat`);
@@ -57,6 +57,9 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
       setError("DeepSeekでは一般ファイルを使用できません。GPTモデルを選んで送信してください。"); return;
     }
     if ((!text && !pendingFiles.length) || busy) return;
+    if (messages.some(m => m.parts.some((p: any) => p.type?.startsWith("tool-") && !["output-available", "output-error", "output-denied"].includes(p.state)))) {
+      setError("先のツール承認を完了してから次のメッセージを送ってください。"); return;
+    }
     setInput(""); setError("");
     try {
       await sendMessage({ text, files: pendingFiles.map((f) => ({ type: "file" as const, url: f.url, mediaType: f.mediaType, filename: f.filename })) });
@@ -75,7 +78,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
         method: "POST", credentials: "include", headers: { "content-type": "application/json" },
         body: JSON.stringify({ parentId, model }),
       });
-      if (!res.ok || !res.body) throw new Error(t("chat.error"));
+      if (!res.ok || !res.body) { const e = await res.json().catch(() => ({})); throw new Error(e.error ?? t("chat.error")); }
       const chunkStream = parseJsonEventStream({ stream: res.body, schema: uiMessageChunkSchema }).pipeThrough(
         new TransformStream<any, any>({ transform(chunk, controller) { if (!chunk.success) throw chunk.error; controller.enqueue(chunk.value); } }),
       );
@@ -173,7 +176,10 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
                 busy={busy}
                 onRegenerate={() => void regenerate(i)}
                 onSelect={(d: number) => void selectSibling(m, i, d)}
-                onApprove={(id: string, approved: boolean) => { addToolApprovalResponse({ id, approved }); void sendMessage(); }}
+                onApprove={(id: string, approved: boolean) => { void (async () => {
+                  try { await addToolApprovalResponse({ id, approved }); await sendMessage(); await loadTree(); }
+                  catch (e: any) { setError(e.message); }
+                })(); }}
               />
             ))}
             {busy && status !== "streaming" && <div className="chat-status">{t("chat.thinking")}</div>}
@@ -202,7 +208,7 @@ function MessageRow({ message, siblings, busy, onRegenerate, onSelect, onApprove
       {!isUser && <div className="chat-avatar"><Sparkles size={15} /></div>}
       <div className="chat-bubble-wrap">
         <div className="chat-bubble">
-          {(message.parts as any[]).map((part, pi) => <Part key={pi} part={part} onApprove={onApprove} />)}
+          {(message.parts as any[]).map((part, pi) => <Part key={pi} part={part} onApprove={onApprove} busy={busy} />)}
         </div>
         {!isUser && (
           <div className="chat-actions">
@@ -221,7 +227,7 @@ function MessageRow({ message, siblings, busy, onRegenerate, onSelect, onApprove
   );
 }
 
-function Part({ part, onApprove }: { part: any; onApprove: (id: string, approved: boolean) => void }) {
+function Part({ part, onApprove, busy }: { part: any; onApprove: (id: string, approved: boolean) => void; busy: boolean }) {
   if (part.type === "text") return <p className="chat-text">{part.text}</p>;
   if (part.type === "file" && typeof part.mediaType === "string" && part.mediaType.startsWith("image/")) {
     return <img className="chat-image" src={part.url} alt={part.filename ?? ""} />;
@@ -231,8 +237,8 @@ function Part({ part, onApprove }: { part: any; onApprove: (id: string, approved
     return (
       <div className="chat-approval">
         <span>{t("chat.approval.title")}</span>
-        <button className="primary-button" onClick={() => onApprove(part.approval.id, true)}>{t("chat.approve")}</button>
-        <button className="secondary-button" onClick={() => onApprove(part.approval.id, false)}>{t("chat.deny")}</button>
+        <button className="primary-button" disabled={busy} onClick={() => onApprove(part.approval.id, true)}>{t("chat.approve")}</button>
+        <button className="secondary-button" disabled={busy} onClick={() => onApprove(part.approval.id, false)}>{t("chat.deny")}</button>
       </div>
     );
   }

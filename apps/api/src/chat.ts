@@ -138,6 +138,9 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     try { messages = await refreshFiles(p.id, messages); }
     catch { return reply.code(400).send({ error: "添付ファイルが見つかりません" }); }
     const last = messages[messages.length - 1] as any;
+    if (last.role === "user" && messages.slice(0, -1).some(m => m.parts.some((p: any) => p.type?.startsWith("tool-") && !["output-available", "output-error", "output-denied"].includes(p.state)))) {
+      return reply.code(409).send({ error: "先のツール承認を完了してから次のメッセージを送ってください。" });
+    }
     const { instructions } = await projectContext(p.id);
 
     let parentId: string | null = null;
