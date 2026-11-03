@@ -53,7 +53,7 @@ async function kieKey(): Promise<string> {
 class KieRejected extends Error {}
 
 async function kieCreateTask(body: { model: string; input: Record<string, unknown> }): Promise<string> {
-  const response = await fetch("https://api.kie.ai/api/v1/jobs/createTask", {
+  const response = await fetch(`${process.env.KIE_API_BASE ?? "https://api.kie.ai"}/api/v1/jobs/createTask`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await kieKey()}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -71,7 +71,7 @@ async function kieCreateTask(body: { model: string; input: Record<string, unknow
 }
 
 async function kieTaskInfo(taskId: string): Promise<any> {
-  const response = await fetch(`https://api.kie.ai/api/v1/jobs/recordInfo?taskId=${encodeURIComponent(taskId)}`, {
+  const response = await fetch(`${process.env.KIE_API_BASE ?? "https://api.kie.ai"}/api/v1/jobs/recordInfo?taskId=${encodeURIComponent(taskId)}`, {
     headers: { Authorization: `Bearer ${await kieKey()}` }, signal: AbortSignal.timeout(20000),
   });
   const data: any = await response.json();

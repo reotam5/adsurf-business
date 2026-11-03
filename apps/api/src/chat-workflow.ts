@@ -48,6 +48,14 @@ async function mockDoStream(options: any) {
   if (toolChoiceNone) {
     chunks.push(meta, ...text("t9", "ループ制限に達したためツール呼び出しを停止しました。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
+  } else if (lastRole === "user" && lastUserText.includes("image-test:")) {
+    // mock-only: drives the real generate_image tool dispatch with a chosen model id
+    const m = lastUserText.match(/image-test:([a-z0-9.-]+)/);
+    chunks.push(meta, call("img-call-1", "generate_image", { model: m?.[1] ?? "grok-imagine-image-2-0", prompt: "synthetic prompt", aspectRatio: "1:1" }),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
+  } else if (lastRole === "tool" && lastToolName === "generate_image") {
+    chunks.push(meta, ...text("t5", "画像生成を依頼しました。完了までお待ちください。"),
+      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
   } else if (lastRole === "user" && lastUserText.includes("loop-test")) {
     chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
