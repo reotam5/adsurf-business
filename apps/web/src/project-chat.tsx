@@ -22,7 +22,7 @@ const api = async (path: string, options: RequestInit = {}) => {
 
 export default function ProjectChat({ projectId, project, onBack }: { projectId: string; project?: Project; onBack: () => void }) {
   const [tab, setTab] = useState<"chat" | "assets">("chat");
-  const [models, setModels] = useState<{ id: string; label: string }[]>([]);
+  const [models, setModels] = useState<{ id: string; label: string; agents: boolean; files: boolean }[]>([]);
   const [model, setModel] = useState("deepseek-v4-1-flash");
   const [siblings, setSiblings] = useState<SiblingInfo>({});
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
@@ -53,6 +53,9 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
 
   const send = async () => {
     const text = input.trim();
+    if (model === "deepseek-v4-1-flash" && (pendingFiles.some(f => !f.mediaType.startsWith("image/")) || messages.some(m => m.parts.some((p: any) => p.type === "file" && !p.mediaType?.startsWith("image/"))))) {
+      setError("DeepSeekでは一般ファイルを使用できません。GPTモデルを選んで送信してください。"); return;
+    }
     if ((!text && !pendingFiles.length) || busy) return;
     setInput(""); setError("");
     try {
@@ -108,6 +111,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
 
   const composer = (
     <div className="chat-composer">
+      {model === "deepseek-v4-1-flash" && <div className="chat-status">DeepSeek: 通常チャット・画像のみ。ツール・記憶の保存・一般ファイルにはGPTモデルを選んでください。</div>}
       {pendingFiles.length > 0 && (
         <div className="chat-chips">
           {pendingFiles.map((f, i) => (

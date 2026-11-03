@@ -10,13 +10,7 @@ import { db } from "./db/index.js";
 import { chatBranchSelections, chatFiles, chatMemories, chatNodes, chatRuns, projects } from "./db/schema.js";
 import { chatTurn } from "./chat-workflow.js";
 
-export const CHAT_MODELS = [
-  { id: "deepseek-v4-1-flash", label: "DeepSeek" },
-  { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
-  { id: "gpt-6.1-sol", label: "GPT-6.1 Sol" },
-  { id: "gpt-6-sol", label: "GPT-6 Sol" },
-  { id: "gpt-6-luna", label: "GPT-6 Luna" },
-] as const;
+import { CHAT_MODELS, chatModel } from "./chat-models.js";
 
 type NodeRow = typeof chatNodes.$inferSelect;
 
@@ -109,7 +103,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
   app.get("/api/chat/models", async (req: any, reply: any) => {
     const user = await signedInForProjectAccess(req, reply);
     if (!user) return;
-    return { models: CHAT_MODELS.map(({ id, label }) => ({ id, label })) };
+    return { models: CHAT_MODELS.map(({ id, label, agents, files }) => ({ id, label, agents, files })) };
   });
 
   app.get("/api/projects/:id/chat", async (req: any, reply: any) => {
@@ -120,7 +114,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const nodes = await db.select().from(chatNodes).where(eq(chatNodes.projectId, p.id)).orderBy(asc(chatNodes.createdAt));
     const selections = await db.select().from(chatBranchSelections).where(eq(chatBranchSelections.projectId, p.id));
     const { branch, siblings } = activeBranch(nodes, selections);
-    return { messages: await refreshFiles(p.id, branch.map(toUIMessage)), siblings, models: CHAT_MODELS.map(({ id, label }) => ({ id, label })) };
+    return { messages: await refreshFiles(p.id, branch.map(toUIMessage)), siblings, models: CHAT_MODELS.map(({ id, label, agents, files }) => ({ id, label, agents, files })) };
   });
 
   app.post("/api/projects/:id/chat/messages", async (req: any, reply: any) => {
@@ -131,6 +125,9 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const body = req.body as any;
     let messages: UIMessage[] = Array.isArray(body?.messages) ? body.messages : [];
     const modelId = typeof body?.model === "string" ? body.model : CHAT_MODELS[0].id;
+    const capability = chatModel(modelId);
+    if (!capability) return reply.code(400).send({ error: "モデルが見つかりません" });
+    if (!capability.files && messages.some(m => m.parts.some((p: any) => p.type === "file" && !p.mediaType?.startsWith("image/")))) return reply.code(400).send({ error: "DeepSeekでは一般ファイルを使用できません。GPTモデルを選んで送信してください。" });
     if (!messages.length) return reply.code(400).send({ error: "メッセージがありません" });
     // Reject foreign persisted node IDs before using them as parents or updates.
     for (const message of messages) {
@@ -197,11 +194,14 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const body = req.body as any;
     const parentId = typeof body?.parentId === "string" ? body.parentId : null;
     const modelId = typeof body?.model === "string" ? body.model : CHAT_MODELS[0].id;
+    const capability = chatModel(modelId);
+    if (!capability) return reply.code(400).send({ error: "モデルが見つかりません" });
     const nodes = await db.select().from(chatNodes).where(eq(chatNodes.projectId, p.id)).orderBy(asc(chatNodes.createdAt));
     const selections = await db.select().from(chatBranchSelections).where(eq(chatBranchSelections.projectId, p.id));
     const { branch } = activeBranch(nodes, selections);
     if (parentId && !branch.some(n => n.id === parentId)) return reply.code(404).send({ error: "メッセージが見つかりません" });
     const upto = parentId ? branch.slice(0, branch.findIndex((n) => n.id === parentId) + 1) : [];
+    if (!capability.files && upto.some(n => ((n.parts as any[]) ?? []).some(p => p.type === "file" && !p.mediaType?.startsWith("image/")))) return reply.code(400).send({ error: "DeepSeekでは一般ファイルを使用できません。GPTモデルを選んで再生成してください。" });
     const { instructions } = await projectContext(p.id);
     const run = await start(chatTurn, [{ messages: await refreshFiles(p.id, upto.map(toUIMessage)), modelId, projectId: p.id, instructions, parentId, updateNodeId: null }]);
     await db.insert(chatRuns).values({ runId: run.runId, projectId: p.id });

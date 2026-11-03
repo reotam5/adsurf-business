@@ -1,6 +1,6 @@
 // Durable workflow definition for project chat. Workflow-scope code must stay
 // free of Node-module imports; db and provider access live inside step bodies.
-import { convertToModelMessages, isStepCount, tool, ToolLoopAgent, type UIMessage } from "ai";
+import { convertToModelMessages, streamText, isStepCount, tool, ToolLoopAgent, type UIMessage } from "ai";
 import { WorkflowAgent, type ModelCallStreamPart } from "@ai-sdk/workflow";
 import { getWritable } from "workflow";
 import { z } from "zod";
@@ -10,13 +10,7 @@ import { registerSerializationClass } from "@workflow/core/class-serialization";
 
 const IS_MOCK = () => process.env.CHAT_MOCK_MODEL === "1";
 
-const CHAT_MODEL_DEFS: Record<string, { endpoint: string }> = {
-  "deepseek-v4-1-flash": { endpoint: "https://api.kie.ai/openai/v1" },
-  "gpt-6.1-terra": { endpoint: "https://api.kie.ai/codex/v1" },
-  "gpt-6.1-sol": { endpoint: "https://api.kie.ai/codex/v1" },
-  "gpt-6-sol": { endpoint: "https://api.kie.ai/codex/v1" },
-  "gpt-6-luna": { endpoint: "https://api.kie.ai/codex/v1" },
-};
+import { chatModel } from "./chat-models.js";
 
 // Mock model honoring the official @workflow/serde contract so it can cross
 // workflow step boundaries like first-party provider models do. Top-level class
@@ -96,7 +90,8 @@ async function resolveModel(modelId: string) {
     return new MockChatModel({ doStream: mockDoStream, doGenerate: mockDoGenerate } as any) as any;
   }
   const { createOpenAI } = await import("@ai-sdk/openai");
-  const def = CHAT_MODEL_DEFS[modelId] ?? CHAT_MODEL_DEFS["deepseek-v4-1-flash"];
+  const def = chatModel(modelId);
+  if (!def) throw new Error("Unknown chat model");
   return createOpenAI({ name: "kie", baseURL: def.endpoint, apiKey: process.env.KIE_API_KEY }).responses(modelId) as any;
 }
 
@@ -157,11 +152,35 @@ async function persistAssistantStep(input: { projectId: string; parentId: string
   }
 }
 
+// A single ordinary provider call, deliberately not an agent/tool loop.
+async function ordinaryChatStep(payload: { messages: UIMessage[]; modelId: string; instructions: string }, writable: WritableStream<any>) {
+  "use step";
+  // Tool history from another model is not a tool instruction for chat-only models.
+  const messages = payload.messages.map(m => ({ ...m, parts: m.parts.filter((p: any) => p.type === "text" || p.type === "file") }));
+  const model = IS_MOCK() ? new MockLanguageModelV4({ doStream: async () => ({ stream: simulateReadableStream({ chunks: [
+    { type: "stream-start", warnings: [] },
+    { type: "text-start", id: "ordinary" },
+    { type: "text-delta", id: "ordinary", delta: "通常チャットのモック応答です。ツールは使用していません。" },
+    { type: "text-end", id: "ordinary" },
+    { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 20, text: 20 } } },
+  ] }) }) } as any) : await resolveModel(payload.modelId);
+  const result = streamText({ model, system: payload.instructions, messages: await convertToModelMessages(messages), maxRetries: 0 });
+  const writer = writable.getWriter();
+  try { for await (const part of result.fullStream) await writer.write(part); }
+  finally { await writer.close(); writer.releaseLock(); }
+  return [{ type: "text", text: await result.text }];
+}
+
 export async function chatTurn(payload: {
   messages: UIMessage[]; modelId: string; projectId: string; instructions: string;
   parentId: string | null; updateNodeId: string | null;
 }) {
   "use workflow";
+  if (!chatModel(payload.modelId)?.agents) {
+    const parts = await ordinaryChatStep(payload, getWritable<ModelCallStreamPart>());
+    await persistAssistantStep({ ...payload, parts, toolResults: [] });
+    return { done: true, route: "ordinary-chat" };
+  }
   const modelMessages = await convertToModelMessages(payload.messages);
   const tools: Record<string, any> = {
     remember: tool({
