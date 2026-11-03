@@ -189,7 +189,7 @@ async function streamAgentReply(app: any, reply: any, args: {
   updateNodeId?: string | null;
 }) {
   const agent = buildAgent(args.model, args.projectId, args.instructions);
-  const result = await agent.stream({ messages: convertToModelMessages(args.messages as any) as any });
+  const result = await agent.stream({ messages: await convertToModelMessages(args.messages as any) });
   const persist = async (message: UIMessage | undefined) => {
     if (!message) return;
     try {
