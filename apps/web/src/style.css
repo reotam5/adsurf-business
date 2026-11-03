@@ -1464,7 +1464,7 @@ h5,h6{font-size:12px}
 @media(max-width:900px){.chat-page{padding:10px 14px 0}.page-content.chat-host{height:calc(100vh - 52px);height:calc(100dvh - 52px)}}
 .chat-title{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
 
-.llm-debug-toggle{position:fixed;right:14px;bottom:14px;z-index:60;display:flex;gap:6px;align-items:center;padding:8px 12px;border-radius:999px;border:1px solid var(--border,#ddd);background:#fff;font-size:12px;cursor:pointer}
+.llm-debug-toggle{position:fixed;right:14px;bottom:96px;z-index:60;display:flex;gap:6px;align-items:center;padding:8px 12px;border-radius:999px;border:1px solid var(--border,#ddd);background:#fff;font-size:12px;cursor:pointer}
 .llm-debug{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);z-index:70;background:#fff;border-left:1px solid #ddd;box-shadow:-8px 0 24px rgba(0,0,0,.12);overflow:auto;padding:12px 14px;font-size:12px}
 .llm-debug header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .llm-debug h4{margin:12px 0 4px;font-size:12px}
