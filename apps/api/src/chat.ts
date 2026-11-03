@@ -5,6 +5,9 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
+// Side-effect import: registers the provider model classes in the workflow class registry
+// so workflow steps can deserialize them (the registry entry is created when the module loads).
+import "@ai-sdk/openai";
 import { getRun, start } from "workflow/api";
 import { db } from "./db/index.js";
 import { chatBranchSelections, chatFiles, chatMemories, chatNodes, chatRuns, projects } from "./db/schema.js";
