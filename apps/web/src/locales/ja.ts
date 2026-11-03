@@ -515,7 +515,7 @@ export const ja = {
   "chat.thinking": "考えています…",
   "chat.approve": "承認",
   "chat.deny": "拒否",
-  "chat.approval.title": "この内容をプロジェクトの記憶に保存してもよいですか?",
+  "chat.approval.title": "このツールの実行を承認しますか?",
   "chat.draft.title": "企画の叩き台",
   "chat.draft.cta": "CTA",
   "chat.file": "添付ファイル",

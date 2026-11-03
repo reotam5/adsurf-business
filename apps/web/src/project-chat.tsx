@@ -373,5 +373,14 @@ function Part({ part, onApprove, busy }: { part: any; onApprove: (id: string, ap
     if (part.state === "output-error") return <div className="chat-imagegen chat-imagegen-error"><span>画像生成でエラーが発生しました。</span></div>;
     return <div className="chat-imagegen"><span>画像生成を準備中です…</span></div>;
   }
+  if (part.state === "approval-requested" && part.approval) {
+    return (
+      <div className="chat-approval">
+        <span>{t("chat.approval.title")}</span>
+        <button className="primary-button" disabled={busy} onClick={() => onApprove(part.approval.id, true)}>{t("chat.approve")}</button>
+        <button className="secondary-button" disabled={busy} onClick={() => onApprove(part.approval.id, false)}>{t("chat.deny")}</button>
+      </div>
+    );
+  }
   return null;
 }
