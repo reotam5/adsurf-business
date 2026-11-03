@@ -17,7 +17,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function comfyUploadImage(buf: Buffer, filename: string): Promise<ComfyUploadResult> {
   const form = new FormData();
-  form.append("image", new Blob([buf]), filename);
+  form.append("image", new Blob([new Uint8Array(buf)]), filename);
   form.append("overwrite", "true");
   return req<ComfyUploadResult>("/upload/image", { method: "POST", body: form as any });
 }
