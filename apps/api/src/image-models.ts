@@ -9,7 +9,10 @@
 // never silently falls back to another one: unsupported input is rejected.
 // Costs: Kie lists "from" prices; the real charge is the task's creditsConsumed.
 
-export type ImageModelId = "nano-banana-pro" | "grok-imagine-image-2-0" | "grok-imagine-image-to-image" | "gpt-4o-image" | "gpt-image-2-5-flare" | "gpt-image-2-5-sunburst";
+// Only these two models are offered for NEW generations (user decision). Rows already
+// created with retired models (nano-banana-pro, grok-imagine-image-2-0, gpt-image-2-5-*)
+// are settled and shown from their stored config and never consult this registry.
+export type ImageModelId = "grok-imagine-image-to-image" | "gpt-4o-image";
 
 export type ImageRequest = {
   model: string;
@@ -48,8 +51,6 @@ type ImageModelDef = {
   estimate: { providerCredits: number; exact: boolean; source: string } | null;
 };
 
-const GPT_RATIOS = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9", "27:16", "16:27", "9:8", "8:9"] as const;
-const GPT_1K_ONLY = new Set(["27:16", "16:27", "9:8", "8:9"]);
 
 export const IMAGE_MODELS: readonly ImageModelDef[] = [
   {
@@ -68,31 +69,6 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRatios: ["1:1", "3:2", "2:3"], aspectRequired: true, aspectKey: "size",
     textModel: "4o-image-api", editModel: "4o-image-api", refField: "files_url",
     estimate: { providerCredits: 6, exact: false, source: "https://kie.ai/pricing (OpenAI 4o image: from 6 credits per image)" },
-  },
-  {
-    id: "nano-banana-pro", label: "Nano Banana Pro", maxPrompt: 20000, maxRefs: 8,
-    aspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "auto"], aspectRequired: false,
-    resolutions: ["1K", "2K", "4K"], outputFormats: ["png", "jpg"],
-    textModel: "nano-banana-pro", editModel: "nano-banana-pro", refField: "image_input",
-    estimate: { providerCredits: 18, exact: false, source: "https://kie.ai/nano-banana-pro (1K-2K $0.09, 4K $0.12 per image)" },
-  },
-  {
-    id: "grok-imagine-image-2-0", label: "Grok Imagine Image 2.0", maxPrompt: 8000, maxRefs: 5,
-    aspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16"], editAspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16", "auto"], aspectRequired: true,
-    textModel: "grok-imagine-image-2-0/text-to-image", editModel: "grok-imagine-image-2-0/image-edit", refField: "image_urls",
-    estimate: { providerCredits: 4, exact: true, source: "https://kie.ai/grok-imagine-image-2 (4 credits per image)" },
-  },
-  {
-    id: "gpt-image-2-5-flare", label: "GPT Image 2.5 Flare", maxPrompt: 20000, maxRefs: 16,
-    aspectRatios: GPT_RATIOS, aspectRequired: false, resolutions: ["1K", "2K", "4K"],
-    textModel: "gpt-image-2-5-flare-text-to-image", editModel: "gpt-image-2-5-flare-image-to-image", refField: "input_urls",
-    estimate: { providerCredits: 6, exact: false, source: "https://kie.ai/pricing (from 6 credits per image)" },
-  },
-  {
-    id: "gpt-image-2-5-sunburst", label: "GPT Image 2.5 Sunburst", maxPrompt: 20000, maxRefs: 16,
-    aspectRatios: GPT_RATIOS, aspectRequired: false, resolutions: ["1K", "2K", "4K"],
-    textModel: "gpt-image-2-5-sunburst-text-to-image", editModel: "gpt-image-2-5-sunburst-image-to-image", refField: "input_urls",
-    estimate: { providerCredits: 6, exact: false, source: "https://kie.ai/pricing (from 6 credits per image)" },
   },
 ];
 
@@ -121,9 +97,6 @@ export function validateImageRequest(r: ImageRequest): ImageValidation {
   if (r.resolution) {
     if (!def.resolutions) return { ok: false, error: `${def.label} は解像度の指定に対応していません` };
     if (!def.resolutions.includes(r.resolution)) return { ok: false, error: `${def.label} は解像度 ${r.resolution} に対応していません（${def.resolutions.join(", ")}）` };
-    if ((def.id === "gpt-image-2-5-flare" || def.id === "gpt-image-2-5-sunburst") && r.resolution !== "1K" && r.aspectRatio && GPT_1K_ONLY.has(r.aspectRatio)) {
-      return { ok: false, error: `アスペクト比 ${r.aspectRatio} は 1K のみ対応です` };
-    }
   }
   if (r.outputFormat) {
     if (!def.outputFormats) return { ok: false, error: `${def.label} は出力形式の指定に対応していません` };
@@ -150,7 +123,6 @@ export function buildImageTask(r: ImageRequest, refUrls: string[]): { model: str
 export function imageEstimate(r: ImageRequest): { providerCredits: number; exact: boolean; source: string } | null {
   const def = imageModelDef(r.model);
   if (!def) return null;
-  if (def.estimate && def.id === "nano-banana-pro" && r.resolution === "4K") return { providerCredits: 24, exact: false, source: def.estimate.source };
   return def.estimate;
 }
 

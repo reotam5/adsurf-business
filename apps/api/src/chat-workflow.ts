@@ -52,7 +52,7 @@ async function mockDoStream(options: any) {
     // mock-only: drives the real generate_image tool dispatch with a chosen model id
     const m = lastUserText.match(/image-test:([a-z0-9.-]+)/);
     console.log("MOCK_TOOLS_JSON " + JSON.stringify(options?.tools ?? null));
-    chunks.push(meta, call("img-call-1", "generate_image", { model: m?.[1] ?? "grok-imagine-image-2-0", prompt: "synthetic prompt", aspectRatio: "1:1" }),
+    chunks.push(meta, call("img-call-1", "generate_image", { model: m?.[1] ?? "gpt-4o-image", prompt: "synthetic prompt", aspectRatio: "1:1" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
   } else if (lastRole === "tool" && lastToolName === "generate_image") {
     chunks.push(meta, ...text("t5", "画像生成を依頼しました。完了までお待ちください。"),
