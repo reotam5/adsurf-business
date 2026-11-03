@@ -533,5 +533,4 @@ app.post("/api/billing/webhook",{config:{rawBody:true}},async(req:any,reply)=>{
 const port=Number(process.env.PORT??process.env.API_PORT??3100);
 
 await registerChatRoutes(app, { signedInForProjectAccess, s3, bucket });
-export { app };
-if (process.argv[1] && process.argv[1].endsWith("server.js")) await app.listen({port,host:"0.0.0.0"});
+await app.listen({port,host:"0.0.0.0"});

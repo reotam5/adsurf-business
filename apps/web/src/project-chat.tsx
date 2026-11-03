@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { readUIMessageStream, type UIMessage } from "ai";
-import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
+import { DefaultChatTransport, readUIMessageStream, type UIMessage } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Paperclip, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
 import { t } from "./i18n";
@@ -32,9 +31,9 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
   const fileInput = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
-  const transport = useMemo(() => new WorkflowChatTransport({
+  const transport = useMemo(() => new DefaultChatTransport({
     api: `/api/projects/${projectId}/chat/messages`,
-    prepareSendMessagesRequest: ({ body, messages }) => ({ body: { ...body, messages, model }, headers: { "content-type": "application/json" } }),
+    prepareSendMessagesRequest: ({ body, messages }) => ({ body: { ...body, messages, model } }),
   }), [projectId, model]);
 
   const { messages, setMessages, sendMessage, status, addToolApprovalResponse } = useChat({ transport });
