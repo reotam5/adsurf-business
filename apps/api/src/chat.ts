@@ -160,7 +160,9 @@ export async function registerChatRoutes(app: any, deps: Deps) {
       }
     } else if (last.role === "assistant") {
       if (!isUuid(String(last.id))) return reply.code(400).send({ error: "不正なメッセージです" });
-      updateNodeId = String(last.id);
+      const [assistant] = await db.select({ id: chatNodes.id }).from(chatNodes).where(and(eq(chatNodes.id, String(last.id)), eq(chatNodes.projectId, p.id), eq(chatNodes.role, "assistant"))).limit(1);
+      if (!assistant) return reply.code(404).send({ error: "メッセージが見つかりません" });
+      updateNodeId = assistant.id;
     } else {
       return reply.code(400).send({ error: "不正なメッセージです" });
     }
@@ -218,7 +220,9 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const body = req.body as any;
     const parentId = typeof body?.parentId === "string" ? body.parentId : null;
     const childId = String(body?.childId ?? "");
-    if (!childId) return reply.code(400).send({ error: "childIdが必要です" });
+    if (!isUuid(childId)) return reply.code(400).send({ error: "不正なメッセージです" });
+    const [child] = await db.select({ id: chatNodes.id }).from(chatNodes).where(and(eq(chatNodes.id, childId), eq(chatNodes.projectId, p.id), parentId ? eq(chatNodes.parentId, parentId) : isNull(chatNodes.parentId))).limit(1);
+    if (!child) return reply.code(404).send({ error: "メッセージが見つかりません" });
     const existing = await db.select().from(chatBranchSelections)
       .where(and(eq(chatBranchSelections.projectId, p.id), parentId ? eq(chatBranchSelections.parentId, parentId) : isNull(chatBranchSelections.parentId))).limit(1);
     if (existing.length) {
