@@ -5,15 +5,22 @@ import { Star, Upload, Wand2, Play, RefreshCw, ImagePlus, X } from "lucide-react
 // components unmount on switch, so keep selections in a module-level cache
 // keyed by project id instead of losing them.
 const wfTabStateCache = new Map<string, unknown>();
-function usePersistedState<T>(key: string, init: T): [T, (nv: T | ((cur: T) => T)) => void] {
-  const [v, setV] = useState<T>(() => (wfTabStateCache.has(key) ? (wfTabStateCache.get(key) as T) : init));
+function usePersistedState<T>(key: string, init: T, durable = false): [T, (nv: T | ((cur: T) => T)) => void] {
+  const lsKey = `wfTab:${key}`;
+  const [v, setV] = useState<T>(() => {
+    if (durable) {
+      try { const raw = localStorage.getItem(lsKey); if (raw != null) return JSON.parse(raw) as T; } catch { /* ignore */ }
+    }
+    return wfTabStateCache.has(key) ? (wfTabStateCache.get(key) as T) : init;
+  });
   const set = useCallback((nv: T | ((cur: T) => T)) => {
     setV((cur) => {
       const next = typeof nv === "function" ? (nv as (cur: T) => T)(cur) : nv;
       wfTabStateCache.set(key, next);
+      if (durable) { try { localStorage.setItem(lsKey, JSON.stringify(next)); } catch { /* ignore */ } }
       return next;
     });
-  }, [key]);
+  }, [key, lsKey, durable]);
   return [v, set];
 }
 
@@ -102,6 +109,7 @@ function GenerationHistory({ generations, type }: { generations: any[]; type: st
           )}
           <div className="wf-history-meta"><span>{new Date(g.createdAt).toLocaleString("ja-JP")}</span><span>{g.model}</span></div>
           {g.state === "failed" && g.errorMessage && <div className="error-msg">{g.errorMessage}</div>}
+          {(g.config as any)?.reconciliationPending && <div className="wf-drop-hint">実費の一部が未確定です。精算の確認が必要な項目があります。</div>}
         </div>
       ))}
     </div>
@@ -214,7 +222,7 @@ export function CharacterSheetTab({ project, onProjectUpdated }: { project: any;
   const [face, setFace] = usePersistedState<string[]>(`char:${p.id}:face`, []);
   const [outfit, setOutfit] = usePersistedState<string[]>(`char:${p.id}:outfit`, []);
   const [outfitMode, setOutfitMode] = usePersistedState<"image" | "text">(`char:${p.id}:outfitMode`, "image");
-  const [outfitText, setOutfitText] = usePersistedState(`char:${p.id}:outfitText`, "");
+  const [outfitText, setOutfitText] = usePersistedState(`char:${p.id}:outfitText`, "", true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { generations, reload } = useGenerations(p.id, []);

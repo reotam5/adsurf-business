@@ -285,6 +285,7 @@ async function pollComfyWorkflowGeneration(wg:any,cfg:any,reservationKey:string)
   // Balance-delta estimates are never settled silently; flag for reconciliation.
   await db.insert(creditLedger).values({userId:wg.userId,projectId:wg.projectId,amount:0,kind:"generation_reconciliation_pending",creditBucket:"pack",reservationKey:reservationKey?reservationKey+":recon-est":null,description:JSON.stringify({generationId:wg.id,reason:"comfy estimated-only credit receipt",estimatedProviderCredits:estimatedSpent}),idempotencyKey:"wf-recon-est:"+wg.id}).onConflictDoNothing().catch((e)=>console.error("WORKFLOW RECONCILIATION MARKER FAILED",{generationId:wg.id,err:String(e)}));
   console.error("WORKFLOW COMFY ESTIMATED-ONLY CREDITS - manual reconciliation",{generationId:wg.id,estimatedSpent});
+  await db.update(workflowGenerations).set({config:sql`coalesce(config,'{}'::jsonb)||${JSON.stringify({reconciliationPending:true,estimatedProviderCredits:estimatedSpent})}::jsonb`,updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id)).catch((e)=>console.error("workflow recon flag update failed",wg.id,e));
  }
  if(statusStr==="error"){
   if(reservationKey&&reported>0){await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey:reservationKey+":task",chargeAmount:billedAppCredits(reported),kind:"generation_settlement",description:`失敗したワークフロー生成の実費（Kie ${reported.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey+":task"});}
