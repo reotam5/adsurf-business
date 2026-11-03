@@ -9,6 +9,7 @@ import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
 // so workflow steps can deserialize them (the registry entry is created when the module loads).
 import "@ai-sdk/openai";
 import { getRun, start } from "workflow/api";
+import { installLlmCapture, llmCaptureEnabled, llmCaptures } from "./chat-debug.js";
 import { db } from "./db/index.js";
 import { chatBranchSelections, chatFiles, chatMemories, chatNodes, chatRuns, projects } from "./db/schema.js";
 import { chatTurn } from "./chat-workflow.js";
@@ -85,6 +86,8 @@ function pipeResponse(reply: any, response: Response) {
   return reply;
 }
 
+installLlmCapture();
+
 export async function registerChatRoutes(app: any, deps: Deps) {
   const { signedInForProjectAccess, s3, bucket } = deps;
 
@@ -110,6 +113,21 @@ export async function registerChatRoutes(app: any, deps: Deps) {
       transform(chunk, controller) { controller.enqueue(chunk); },
       async flush() { await run.returnValue; },
     }));
+
+  // DEV only: the exact requests sent to the model provider for this project.
+  app.get("/api/projects/:id/chat/debug", async (req: any, reply: any) => {
+    if (!llmCaptureEnabled()) return { enabled: false, requests: [] };
+    const user = await signedInForProjectAccess(req, reply);
+    if (!user) return;
+    const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, req.params.id), eq(projects.userId, user.id))).limit(1);
+    if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
+    const caps = llmCaptures();
+    if (!caps.length) return { enabled: true, requests: [] };
+    const runs = await db.select().from(chatRuns).orderBy(asc(chatRuns.createdAt));
+    const owner = (at: number) => { let found: string | null = null; for (const r of runs) { if (r.createdAt.getTime() <= at + 2000) found = r.projectId; else break; } return found; };
+    const mine = caps.filter((c) => owner(c.at) === p.id).slice(-10).reverse();
+    return { enabled: true, requests: mine };
+  });
 
   app.get("/api/chat/models", async (req: any, reply: any) => {
     const user = await signedInForProjectAccess(req, reply);

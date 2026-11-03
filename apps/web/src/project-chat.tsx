@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uiMessageChunkSchema, parseJsonEventStream, readUIMessageStream, type UIMessage } from "ai";
 import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import { useChat } from "@ai-sdk/react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Paperclip, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Bug, ChevronLeft, ChevronRight, Paperclip, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
 import { t } from "./i18n";
 
 type Project = { id: string; name: string };
@@ -50,6 +50,18 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [messages, status]);
 
   const busy = status === "streaming" || status === "submitted" || regenerating;
+
+  const [debug, setDebug] = useState<{ enabled: boolean; requests: any[] }>({ enabled: false, requests: [] });
+  const [debugOpen, setDebugOpen] = useState(false);
+  const loadDebug = useCallback(async () => {
+    try { setDebug(await api(`/projects/${projectId}/chat/debug`)); } catch { /* debug only */ }
+  }, [projectId]);
+  useEffect(() => { void loadDebug(); }, [loadDebug, status]);
+  useEffect(() => {
+    if (!debug.enabled || !busy) return;
+    const timer = setInterval(() => void loadDebug(), 1000);
+    return () => clearInterval(timer);
+  }, [debug.enabled, busy, loadDebug]);
 
   const send = async () => {
     const text = input.trim();
@@ -184,7 +196,48 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
           {composer}
         </>
       )}
+      {debug.enabled && (
+        <>
+          <button className="llm-debug-toggle" onClick={() => setDebugOpen((v) => !v)} aria-label="LLM debug"><Bug size={16} />{debug.requests.length}</button>
+          {debugOpen && <LlmDebugPanel requests={debug.requests} onClose={() => setDebugOpen(false)} />}
+        </>
+      )}
     </div>
+  );
+}
+
+function LlmDebugPanel({ requests, onClose }: { requests: any[]; onClose: () => void }) {
+  const [index, setIndex] = useState(0);
+  const req = requests[Math.min(index, requests.length - 1)];
+  const body: any = req?.body && typeof req.body === "object" ? req.body : null;
+  const { input, instructions, tools, ...rest } = body ?? {};
+  const json = (v: unknown) => JSON.stringify(v, null, 2);
+  return (
+    <aside className="llm-debug" aria-label="LLM request debug">
+      <header>
+        <strong>実際にLLMへ送った内容 (DEV)</strong>
+        <button onClick={onClose} aria-label="close"><X size={14} /></button>
+      </header>
+      {!req ? <p>まだ送信されたリクエストはありません。</p> : (
+        <>
+          <div className="llm-debug-nav">
+            <button disabled={index >= requests.length - 1} onClick={() => setIndex(index + 1)}><ChevronLeft size={14} /></button>
+            <span>{index + 1} / {requests.length} (新しい順)</span>
+            <button disabled={index === 0} onClick={() => setIndex(index - 1)}><ChevronRight size={14} /></button>
+          </div>
+          <p className="llm-debug-meta">{req.method} {req.url}<br />{new Date(req.at).toLocaleTimeString()} · {req.error ? `error: ${req.error}` : req.status == null ? "送信中…" : `HTTP ${req.status} · ${req.ms}ms`}</p>
+          {body ? (
+            <>
+              <h4>Instructions (system)</h4><pre>{instructions == null ? "(none)" : typeof instructions === "string" ? instructions : json(instructions)}</pre>
+              <h4>Input messages</h4><pre>{json(input)}</pre>
+              <h4>Tools</h4><pre>{json(tools ?? [])}</pre>
+              <h4>Other parameters</h4><pre>{json(rest)}</pre>
+            </>
+          ) : <pre>{String(req.body)}</pre>}
+          <h4>Headers (credentials hidden)</h4><pre>{json(req.headers)}</pre>
+        </>
+      )}
+    </aside>
   );
 }
 
