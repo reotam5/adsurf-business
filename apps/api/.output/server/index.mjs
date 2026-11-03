@@ -424,8 +424,21 @@ async function persistAssistantStep$1(input) {
 	const { chatNodes, chatBranchSelections } = await import("./_libs/_2.mjs");
 	const { and, eq, isNull } = await import("./_libs/_.mjs");
 	if (input.updateNodeId) {
+		const [existing] = await db.select({ parts: chatNodes.parts }).from(chatNodes).where(eq(chatNodes.id, input.updateNodeId)).limit(1);
+		const prior = existing?.parts ?? [];
+		const outputs = new Map(input.toolResults.map((r) => [r.toolCallId, r.output]));
+		const merged = prior.map((p) => p?.toolCallId && outputs.has(p.toolCallId) ? {
+			...p,
+			state: "output-available",
+			output: outputs.get(p.toolCallId)
+		} : p);
+		const knownToolCalls = new Set(merged.map((p) => p?.toolCallId).filter(Boolean));
+		for (const p of input.parts) if (p?.toolCallId && knownToolCalls.has(p.toolCallId)) {
+			const i = merged.findIndex((q) => q?.toolCallId === p.toolCallId);
+			merged[i] = p;
+		} else merged.push(p);
 		await db.update(chatNodes).set({
-			parts: input.parts,
+			parts: merged,
 			status: "complete",
 			modelId: input.modelId
 		}).where(eq(chatNodes.id, input.updateNodeId));
@@ -8731,8 +8744,21 @@ async function persistAssistantStep2(input) {
 	const { chatNodes: chatNodes2, chatBranchSelections: chatBranchSelections2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
 	const { and, eq, isNull } = await import("./_libs/_.mjs");
 	if (input.updateNodeId) {
+		const [existing] = await db2.select({ parts: chatNodes2.parts }).from(chatNodes2).where(eq(chatNodes2.id, input.updateNodeId)).limit(1);
+		const prior = existing?.parts ?? [];
+		const outputs = new Map(input.toolResults.map((r) => [r.toolCallId, r.output]));
+		const merged = prior.map((p) => p?.toolCallId && outputs.has(p.toolCallId) ? {
+			...p,
+			state: "output-available",
+			output: outputs.get(p.toolCallId)
+		} : p);
+		const knownToolCalls = new Set(merged.map((p) => p?.toolCallId).filter(Boolean));
+		for (const p of input.parts) if (p?.toolCallId && knownToolCalls.has(p.toolCallId)) {
+			const i = merged.findIndex((q) => q?.toolCallId === p.toolCallId);
+			merged[i] = p;
+		} else merged.push(p);
 		await db2.update(chatNodes2).set({
-			parts: input.parts,
+			parts: merged,
 			status: "complete",
 			modelId: input.modelId
 		}).where(eq(chatNodes2.id, input.updateNodeId));
@@ -60576,28 +60602,54 @@ async function chatTurn2(payload) {
   });
   const uiAssistant = (result.uiMessages ?? []).filter((m) => m.role === "assistant").pop();
   const modelLast = (result.messages ?? []).filter((m) => m.role === "assistant").pop();
-  const parts = uiAssistant?.parts ?? (modelLast ? (modelLast.content ?? []).flatMap((c) => c.type === "text" ? [
-    {
-      type: "text",
-      text: c.text
-    }
-  ] : c.type === "tool-call" ? [
-    {
-      type: \`tool-\${c.toolName}\`,
-      toolCallId: c.toolCallId,
-      state: "output-available",
-      input: c.input,
-      output: {
-        pending: true
+  const unwrap = /* @__PURE__ */ __name((o) => o && typeof o === "object" && "value" in o ? o.value : o, "unwrap");
+  const content = modelLast?.content ?? [];
+  const resultsByToolCall = new Map(content.filter((c) => c.type === "tool-result").map((c) => [
+    c.toolCallId,
+    c
+  ]));
+  const parts = uiAssistant?.parts ?? content.flatMap((c) => {
+    if (c.type === "text") return [
+      {
+        type: "text",
+        text: c.text
       }
+    ];
+    if (c.type === "tool-call") {
+      const base = {
+        type: \`tool-\${c.toolName}\`,
+        toolCallId: c.toolCallId,
+        input: c.input
+      };
+      const r = resultsByToolCall.get(c.toolCallId);
+      return [
+        r ? {
+          ...base,
+          state: "output-available",
+          output: unwrap(r.output) ?? null
+        } : {
+          ...base,
+          state: "approval-requested",
+          approval: {
+            id: \`approval-\${c.toolCallId}\`
+          }
+        }
+      ];
     }
-  ] : []) : []);
+    return [];
+  });
+  const toolResults = (result.toolResults ?? []).map((r) => ({
+    toolCallId: r.toolCallId,
+    toolName: r.toolName,
+    output: unwrap(r.output) ?? null
+  }));
   await persistAssistantStep2({
     projectId: payload.projectId,
     parentId: payload.parentId,
     updateNodeId: payload.updateNodeId,
     modelId: payload.modelId,
-    parts
+    parts,
+    toolResults
   });
   return {
     done: true

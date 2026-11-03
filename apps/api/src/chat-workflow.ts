@@ -78,13 +78,31 @@ async function debugStep(info: any) {
   console.error("CHAT-DEBUG", JSON.stringify(info).slice(0, 2000));
 }
 
-async function persistAssistantStep(input: { projectId: string; parentId: string | null; updateNodeId: string | null; modelId: string; parts: any[] }) {
+async function persistAssistantStep(input: { projectId: string; parentId: string | null; updateNodeId: string | null; modelId: string; parts: any[]; toolResults: { toolCallId: string; toolName: string; output: any }[] }) {
   "use step";
   const { db } = await import("./db/index.js");
   const { chatNodes, chatBranchSelections } = await import("./db/schema.js");
   const { and, eq, isNull } = await import("drizzle-orm");
   if (input.updateNodeId) {
-    await db.update(chatNodes).set({ parts: input.parts as any, status: "complete", modelId: input.modelId }).where(eq(chatNodes.id, input.updateNodeId));
+    const [existing] = await db.select({ parts: chatNodes.parts }).from(chatNodes).where(eq(chatNodes.id, input.updateNodeId)).limit(1);
+    const prior: any[] = (existing?.parts as any[]) ?? [];
+    const outputs = new Map(input.toolResults.map((r) => [r.toolCallId, r.output]));
+    // Resolve any approval-pending tool parts with the outputs produced this run.
+    const merged = prior.map((p: any) =>
+      p?.toolCallId && outputs.has(p.toolCallId)
+        ? { ...p, state: "output-available", output: outputs.get(p.toolCallId) }
+        : p,
+    );
+    const knownToolCalls = new Set(merged.map((p: any) => p?.toolCallId).filter(Boolean));
+    for (const p of input.parts) {
+      if (p?.toolCallId && knownToolCalls.has(p.toolCallId)) {
+        const i = merged.findIndex((q: any) => q?.toolCallId === p.toolCallId);
+        merged[i] = p;
+      } else {
+        merged.push(p);
+      }
+    }
+    await db.update(chatNodes).set({ parts: merged as any, status: "complete", modelId: input.modelId }).where(eq(chatNodes.id, input.updateNodeId));
     return;
   }
   const [node] = await db.insert(chatNodes).values({
@@ -144,13 +162,28 @@ export async function chatTurn(payload: {
   });
   const uiAssistant = ((result as any).uiMessages ?? []).filter((m: any) => m.role === "assistant").pop();
   const modelLast = ((result as any).messages ?? []).filter((m: any) => m.role === "assistant").pop();
-  const parts = uiAssistant?.parts ?? (modelLast ? (modelLast.content ?? []).flatMap((c: any) =>
-    c.type === "text" ? [{ type: "text", text: c.text }]
-    : c.type === "tool-call" ? [{ type: `tool-${c.toolName}`, toolCallId: c.toolCallId, state: "output-available", input: c.input, output: { pending: true } }]
-    : []) : []);
+  const unwrap = (o: any) => (o && typeof o === "object" && "value" in o ? o.value : o);
+  const content: any[] = modelLast?.content ?? [];
+  const resultsByToolCall = new Map<string, any>(
+    content.filter((c: any) => c.type === "tool-result").map((c: any) => [c.toolCallId, c]),
+  );
+  const parts: any[] = uiAssistant?.parts ?? content.flatMap((c: any): any[] => {
+    if (c.type === "text") return [{ type: "text", text: c.text }];
+    if (c.type === "tool-call") {
+      const base = { type: `tool-${c.toolName}`, toolCallId: c.toolCallId, input: c.input };
+      const r = resultsByToolCall.get(c.toolCallId);
+      return [r
+        ? { ...base, state: "output-available", output: unwrap(r.output) ?? null }
+        : { ...base, state: "approval-requested", approval: { id: `approval-${c.toolCallId}` } }];
+    }
+    return [];
+  });
+  const toolResults = (((result as any).toolResults ?? []) as any[]).map((r: any) => ({
+    toolCallId: r.toolCallId, toolName: r.toolName, output: unwrap(r.output) ?? null,
+  }));
   await persistAssistantStep({
     projectId: payload.projectId, parentId: payload.parentId, updateNodeId: payload.updateNodeId,
-    modelId: payload.modelId, parts,
+    modelId: payload.modelId, parts, toolResults,
   });
   return { done: true };
 }
