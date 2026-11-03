@@ -97,6 +97,53 @@ try {
     CREATE INDEX IF NOT EXISTS speech_calibration_lookup_idx
       ON speech_calibration_samples (model, pace, created_at DESC)
   `);
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS chat_nodes (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      parent_id uuid,
+      role text NOT NULL,
+      model_id text,
+      parts jsonb NOT NULL DEFAULT '[]',
+      status text NOT NULL DEFAULT 'complete',
+      error_message text,
+      created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS chat_nodes_project_idx ON chat_nodes (project_id, parent_id)`);
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS chat_branch_selections (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      parent_id uuid,
+      selected_child_id uuid NOT NULL,
+      updated_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE UNIQUE INDEX IF NOT EXISTS chat_branch_selections_uniq ON chat_branch_selections (project_id, parent_id)`);
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS chat_files (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      node_id uuid,
+      storage_path text NOT NULL,
+      url text NOT NULL,
+      filename text NOT NULL,
+      mime_type text NOT NULL,
+      byte_size integer NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS chat_files_project_idx ON chat_files (project_id)`);
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS chat_memories (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      memory text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS chat_memories_project_idx ON chat_memories (project_id)`);
 } finally {
   await sql.end();
 }

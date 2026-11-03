@@ -292,3 +292,51 @@ export const assemblies = pgTable("assemblies", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// Project chat: tree of conversation nodes with branch selections, attachments, and memory.
+export const chatNodes = pgTable("chat_nodes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id"),
+  role: text("role").notNull(),
+  modelId: text("model_id"),
+  parts: jsonb("parts").notNull().default([]),
+  status: text("status").notNull().default("complete"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("chat_nodes_project_idx").on(t.projectId, t.parentId),
+]);
+
+export const chatBranchSelections = pgTable("chat_branch_selections", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id"),
+  selectedChildId: uuid("selected_child_id").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("chat_branch_selections_uniq").on(t.projectId, t.parentId),
+]);
+
+export const chatFiles = pgTable("chat_files", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  nodeId: uuid("node_id"),
+  storagePath: text("storage_path").notNull(),
+  url: text("url").notNull(),
+  filename: text("filename").notNull(),
+  mimeType: text("mime_type").notNull(),
+  byteSize: integer("byte_size").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("chat_files_project_idx").on(t.projectId),
+]);
+
+export const chatMemories = pgTable("chat_memories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  memory: text("memory").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("chat_memories_project_idx").on(t.projectId),
+]);

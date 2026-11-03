@@ -11,6 +11,7 @@
     "prebuild": "node ../../scripts/generate-dark-theme.mjs"
   },
   "dependencies": {
+    "@ai-sdk/react": "^4.0.0",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-dropdown-menu": "^2.1.16",
     "@radix-ui/react-label": "^2.1.7",
@@ -22,6 +23,7 @@
     "@stripe/stripe-js": "^7.10.0",
     "@tanstack/react-router": "^1.170.45",
     "@vitejs/plugin-react": "^5.0.2",
+    "ai": "^7.0.162",
     "better-auth": "^1.7.11",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

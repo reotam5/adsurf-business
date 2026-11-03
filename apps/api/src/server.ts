@@ -19,6 +19,7 @@ import { db } from "./db/index.js";
 import { users, sessions, projects, assets, notebooks, briefs, shots, generations, creditLedger, jobs, billingSettings, assemblies, onboardingResponses } from "./db/schema.js";
 import { deleteManagedSecret, getManagedSecret, getManagedSecretStatus, isManagedSecretName, managedSecretDefinitions, saveManagedSecret } from "./admin-secrets.js";
 import { getAvailableCreditBalance, reserveCredits, settleReservedCredits } from "./credit-reservations.js";
+import { registerChatRoutes } from "./chat.js";
 
 const app = Fastify({ logger: true, bodyLimit: 12 * 1024 * 1024 });
 const activeChatRequests = new Set<string>();
@@ -531,4 +532,5 @@ app.post("/api/billing/webhook",{config:{rawBody:true}},async(req:any,reply)=>{
 
 const port=Number(process.env.PORT??process.env.API_PORT??3100);
 
+await registerChatRoutes(app, { signedInForProjectAccess, s3, bucket });
 await app.listen({port,host:"0.0.0.0"});

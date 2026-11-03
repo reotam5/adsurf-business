@@ -501,4 +501,23 @@ export const ja = {
   "legal.privacy.section6.body": "ログイン状態を保ち、安全にサービスを利用するためにCookieを使用します。また、選択した画面テーマを端末に保存します。Google AnalyticsとMicrosoft Clarityはサイト訪問時から読み込まれ、アクセス情報や操作状況を記録します。制作チャットやプロジェクト画面の内容はClarity上でマスクします。",
   "legal.privacy.section7.title": "7. 開示・訂正・削除などのご相談",
   "legal.privacy.section7.body": "ご自身の情報の開示、訂正、利用停止、削除などをご希望の場合は、下記の連絡先へご連絡ください。本人確認を行ったうえで、適用される法令に従って対応します。このポリシーを変更する場合は、本ページに掲載します。"
+  ,"chat.tab.chat": "チャット",
+  "chat.tab.assets": "素材",
+  "chat.back": "プロジェクト一覧に戻る",
+  "chat.model": "モデル",
+  "chat.input.placeholder": "動画のアイデアを教えてください",
+  "chat.send": "送信",
+  "chat.attach": "ファイルを添付",
+  "chat.removeFile": "添付を取り消す",
+  "chat.regenerate": "再生成",
+  "chat.prev": "前の候補",
+  "chat.next": "次の候補",
+  "chat.thinking": "考えています…",
+  "chat.approve": "承認",
+  "chat.deny": "拒否",
+  "chat.approval.title": "この内容をプロジェクトの記憶に保存してもよいですか?",
+  "chat.draft.title": "企画の叩き台",
+  "chat.draft.cta": "CTA",
+  "chat.file": "添付ファイル",
+  "chat.error": "エラーが発生しました。もう一度お試しください。"
 } as const;

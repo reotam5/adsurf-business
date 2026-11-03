@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DefaultChatTransport, readUIMessageStream, type UIMessage } from "ai";
+import { useChat } from "@ai-sdk/react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Paperclip, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
+import { t } from "./i18n";
+
+type Project = { id: string; name: string };
+type SiblingInfo = Record<string, { index: number; count: number; siblingIds: string[] }>;
+type PendingFile = { url: string; mediaType: string; filename: string };
+
+const api = async (path: string, options: RequestInit = {}) => {
+  const headers = new Headers(options.headers);
+  const hasBody = options.body !== undefined && options.body !== null;
+  if (options.body instanceof FormData) headers.delete("content-type");
+  else if (hasBody && !headers.has("content-type")) headers.set("content-type", "application/json");
+  const r = await fetch(`/api${path}`, { credentials: "include", cache: "no-store", ...options, headers });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e: any = new Error(data.error ?? t("chat.error")); Object.assign(e, data); throw e; }
+  return data;
+};
+
+export default function ProjectChat({ projectId, project, onBack }: { projectId: string; project?: Project; onBack: () => void }) {
+  const [tab, setTab] = useState<"chat" | "assets">("chat");
+  const [models, setModels] = useState<{ id: string; label: string }[]>([]);
+  const [model, setModel] = useState("deepseek-v4-1-flash");
+  const [siblings, setSiblings] = useState<SiblingInfo>({});
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [input, setInput] = useState("");
+  const [regenerating, setRegenerating] = useState(false);
+  const [error, setError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  const transport = useMemo(() => new DefaultChatTransport({
+    api: `/api/projects/${projectId}/chat/messages`,
+    prepareSendMessagesRequest: ({ body, messages }) => ({ body: { ...body, messages, model } }),
+  }), [projectId, model]);
+
+  const { messages, setMessages, sendMessage, status, addToolApprovalResponse } = useChat({ transport });
+
+  const loadTree = useCallback(async () => {
+    const data = await api(`/projects/${projectId}/chat`);
+    setMessages(data.messages as UIMessage[]);
+    setSiblings(data.siblings ?? {});
+    setModels(data.models ?? []);
+  }, [projectId, setMessages]);
+
+  useEffect(() => { void loadTree().catch((e: any) => setError(e.message)); }, [loadTree]);
+  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [messages, status]);
+
+  const busy = status === "streaming" || status === "submitted" || regenerating;
+
+  const send = async () => {
+    const text = input.trim();
+    if ((!text && !pendingFiles.length) || busy) return;
+    setInput(""); setError("");
+    try {
+      await sendMessage({ text, files: pendingFiles as any });
+      setPendingFiles([]);
+      await loadTree();
+    } catch (e: any) { setError(e.message); }
+  };
+
+  const regenerate = async (index: number) => {
+    if (busy) return;
+    setRegenerating(true); setError("");
+    const context = messages.slice(0, index);
+    const parentId = index > 0 ? String((messages[index - 1] as any).id) : null;
+    try {
+      const res = await fetch(`/api/projects/${projectId}/chat/regenerate`, {
+        method: "POST", credentials: "include", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ parentId, model }),
+      });
+      if (!res.ok || !res.body) throw new Error(t("chat.error"));
+      for await (const partial of readUIMessageStream({ stream: res.body as any })) {
+        setMessages([...context, partial as UIMessage]);
+      }
+      await loadTree();
+    } catch (e: any) { setError(e.message); await loadTree().catch(() => {}); }
+    finally { setRegenerating(false); }
+  };
+
+  const selectSibling = async (message: UIMessage, index: number, direction: number) => {
+    const info = siblings[message.id];
+    if (!info) return;
+    const next = info.siblingIds[info.index + direction];
+    if (!next) return;
+    const parentId = index > 0 ? String((messages[index - 1] as any).id) : null;
+    try { await api(`/projects/${projectId}/chat/select`, { method: "POST", body: JSON.stringify({ parentId, childId: next }) }); await loadTree(); }
+    catch (e: any) { setError(e.message); }
+  };
+
+  const attach = async (files: FileList | null) => {
+    if (!files?.length) return;
+    for (const f of Array.from(files)) {
+      const fd = new FormData();
+      fd.append("file", f);
+      try {
+        const data = await api(`/projects/${projectId}/chat/files`, { method: "POST", body: fd });
+        setPendingFiles((cur) => [...cur, { url: data.url, mediaType: data.mimeType, filename: data.filename }]);
+      } catch (e: any) { setError(e.message); }
+    }
+  };
+
+  const composer = (
+    <div className="chat-composer">
+      {pendingFiles.length > 0 && (
+        <div className="chat-chips">
+          {pendingFiles.map((f, i) => (
+            <span className="chat-chip" key={`${f.url}-${i}`}>
+              {f.filename}
+              <button aria-label={t("chat.removeFile")} onClick={() => setPendingFiles((cur) => cur.filter((_, j) => j !== i))}><X size={12} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="chat-input-row">
+        <button className="chat-icon-button" aria-label={t("chat.attach")} title={t("chat.attach")} onClick={() => fileInput.current?.click()}><Paperclip size={18} /></button>
+        <input ref={fileInput} type="file" hidden multiple onChange={(e) => { void attach(e.target.files); e.target.value = ""; }} />
+        <textarea
+          value={input}
+          placeholder={t("chat.input.placeholder")}
+          rows={1}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
+        />
+        <button className="chat-send" aria-label={t("chat.send")} title={t("chat.send")} disabled={busy || (!input.trim() && !pendingFiles.length)} onClick={() => void send()}><SendHorizontal size={18} /></button>
+      </div>
+    </div>
+  );
+
+  const empty = messages.length === 0;
+
+  return (
+    <div className="chat-page" data-clarity-mask="true">
+      <header className="chat-header">
+        <button className="chat-icon-button" aria-label={t("chat.back")} title={t("chat.back")} onClick={onBack}><ArrowLeft size={18} /></button>
+        <span className="chat-title">{project?.name}</span>
+        <div className="chat-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "active" : ""} onClick={() => setTab("chat")}>{t("chat.tab.chat")}</button>
+          <button role="tab" aria-selected={tab === "assets"} className={tab === "assets" ? "active" : ""} onClick={() => setTab("assets")}>{t("chat.tab.assets")}</button>
+        </div>
+        <select className="chat-model-select" value={model} onChange={(e) => setModel(e.target.value)} aria-label={t("chat.model")}>
+          {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+      </header>
+      {tab === "assets" ? (
+        <div className="chat-assets" />
+      ) : empty ? (
+        <div className="chat-empty">
+          <div className="chat-empty-inner">
+            <div className="chat-empty-logo"><Sparkles size={26} /><span>AdSurf Studio</span></div>
+            {composer}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="chat-scroll" ref={scroller}>
+            {messages.map((m, i) => (
+              <MessageRow
+                key={m.id}
+                message={m}
+                index={i}
+                siblings={siblings}
+                busy={busy}
+                onRegenerate={() => void regenerate(i)}
+                onSelect={(d: number) => void selectSibling(m, i, d)}
+                onApprove={(id: string, approved: boolean) => { addToolApprovalResponse({ id, approved }); void sendMessage(); }}
+              />
+            ))}
+            {busy && status !== "streaming" && <div className="chat-status">{t("chat.thinking")}</div>}
+            {error && <div className="notice chat-error" role="alert">{error}<button onClick={() => setError("")}><X size={14} /></button></div>}
+          </div>
+          {composer}
+        </>
+      )}
+    </div>
+  );
+}
+
+function MessageRow({ message, siblings, busy, onRegenerate, onSelect, onApprove }: {
+  message: UIMessage;
+  index: number;
+  siblings: SiblingInfo;
+  busy: boolean;
+  onRegenerate: () => void;
+  onSelect: (direction: number) => void;
+  onApprove: (id: string, approved: boolean) => void;
+}) {
+  const isUser = message.role === "user";
+  const info = siblings[message.id];
+  return (
+    <div className={`chat-row ${isUser ? "user" : "assistant"}`}>
+      {!isUser && <div className="chat-avatar"><Sparkles size={15} /></div>}
+      <div className="chat-bubble-wrap">
+        <div className="chat-bubble">
+          {(message.parts as any[]).map((part, pi) => <Part key={pi} part={part} onApprove={onApprove} />)}
+        </div>
+        {!isUser && (
+          <div className="chat-actions">
+            {info && info.count > 1 && (
+              <span className="chat-siblings">
+                <button aria-label={t("chat.prev")} title={t("chat.prev")} disabled={busy || info.index <= 0} onClick={() => onSelect(-1)}><ChevronLeft size={14} /></button>
+                <span>{info.index + 1}/{info.count}</span>
+                <button aria-label={t("chat.next")} title={t("chat.next")} disabled={busy || info.index >= info.count - 1} onClick={() => onSelect(1)}><ChevronRight size={14} /></button>
+              </span>
+            )}
+            <button className="chat-icon-button" aria-label={t("chat.regenerate")} title={t("chat.regenerate")} disabled={busy} onClick={onRegenerate}><RotateCcw size={14} /></button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Part({ part, onApprove }: { part: any; onApprove: (id: string, approved: boolean) => void }) {
+  if (part.type === "text") return <p className="chat-text">{part.text}</p>;
+  if (part.type === "file" && typeof part.mediaType === "string" && part.mediaType.startsWith("image/")) {
+    return <img className="chat-image" src={part.url} alt={part.filename ?? ""} />;
+  }
+  if (part.type === "file") return <a className="chat-file" href={part.url} target="_blank" rel="noreferrer">{part.filename ?? t("chat.file")}</a>;
+  if (part.type === "tool-finishIdeaDraft" && part.input) {
+    const d = part.input;
+    return (
+      <div className="chat-draft">
+        <b>{t("chat.draft.title")}: {d.title}</b>
+        <p>{d.summary}</p>
+        {Array.isArray(d.structure) && <ol>{d.structure.map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>}
+        {d.cta && <p className="chat-draft-cta">{t("chat.draft.cta")}: {d.cta}</p>}
+      </div>
+    );
+  }
+  if (part.state === "approval-requested" && part.approval) {
+    return (
+      <div className="chat-approval">
+        <span>{t("chat.approval.title")}</span>
+        <button className="primary-button" onClick={() => onApprove(part.approval.id, true)}>{t("chat.approve")}</button>
+        <button className="secondary-button" onClick={() => onApprove(part.approval.id, false)}>{t("chat.deny")}</button>
+      </div>
+    );
+  }
+  return null;
+}
