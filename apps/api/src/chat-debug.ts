@@ -8,6 +8,8 @@
 export type LlmCapture = {
   id: string; runId: string | null; at: number; method: string; url: string;
   headers: Record<string, string>; rawBody: string | null; body: unknown; status: number | null; ms: number | null; error?: string;
+  // Provider response, read from a clone so the chat's own stream is untouched.
+  rawResponse: string; responseState: "pending" | "streaming" | "complete" | "truncated" | "error" | "none"; responseError?: string;
 };
 
 const KEY = Symbol.for("adsurf.llm-capture");
@@ -15,6 +17,7 @@ const STATS = Symbol.for("adsurf.llm-capture.stats");
 const STEP_CONTEXT = Symbol.for("WORKFLOW_STEP_CONTEXT_STORAGE");
 const MAX = 60;
 const MAX_BODY = 4_000_000;
+const MAX_RESPONSE = 2_000_000;
 const SECRET_HEADER = /^(authorization|proxy-authorization|x-api-key|api-key|cookie)$/i;
 
 export const llmCaptureEnabled = () => process.env.CHAT_DEBUG_CAPTURE === "1";
@@ -27,6 +30,32 @@ const currentRunId = (): string | null => {
     return typeof run === "string" && run ? run : null;
   } catch { return null; }
 };
+
+
+// Reads a clone of the response in the background. The original goes back to the
+// caller untouched; a failure here can only affect this record, never the chat.
+function captureResponse(entry: LlmCapture, res: Response) {
+  let clone: Response;
+  try { clone = res.clone(); } catch (e: any) { entry.responseState = "error"; entry.responseError = String(e?.message ?? e); return; }
+  if (!clone.body) { entry.responseState = "none"; return; }
+  entry.responseState = "streaming";
+  void (async () => {
+    try {
+      const reader = clone.body!.getReader();
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (entry.rawResponse.length < MAX_RESPONSE) entry.rawResponse += decoder.decode(value, { stream: true });
+        else { entry.responseState = "truncated"; }
+      }
+      entry.rawResponse += decoder.decode();
+      if (entry.responseState !== "truncated") entry.responseState = "complete";
+    } catch (e: any) {
+      entry.responseState = "error"; entry.responseError = String(e?.message ?? e);
+    }
+  })();
+}
 
 export function installLlmCapture() {
   if (!llmCaptureEnabled()) return;
@@ -52,7 +81,7 @@ export function installLlmCapture() {
       else { rawBody = raw; try { body = JSON.parse(raw); } catch { body = raw; } }
     }
     // Only bound requests are kept; an unbound one is counted but its content is dropped.
-    const entry: LlmCapture = { id: crypto.randomUUID(), runId, at: Date.now(), method: init?.method ?? "GET", url, headers, rawBody, body, status: null, ms: null };
+    const entry: LlmCapture = { id: crypto.randomUUID(), runId, at: Date.now(), method: init?.method ?? "GET", url, headers, rawBody, body, status: null, ms: null, rawResponse: "", responseState: "pending" };
     if (runId) {
       store().push(entry);
       if (store().length > MAX) store().shift();
@@ -61,9 +90,10 @@ export function installLlmCapture() {
     try {
       const res = await original(input, init);
       entry.status = res.status; entry.ms = Date.now() - t0;
+      captureResponse(entry, res);
       return res;
     } catch (e: any) {
-      entry.error = String(e?.message ?? e); entry.ms = Date.now() - t0;
+      entry.error = String(e?.message ?? e); entry.ms = Date.now() - t0; entry.responseState = "error";
       throw e;
     }
   };

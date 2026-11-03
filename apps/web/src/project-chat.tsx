@@ -234,11 +234,60 @@ function LlmDebugPanel({ requests, onClose }: { requests: any[]; onClose: () => 
               <h4>Other parameters</h4><pre>{json(rest)}</pre>
             </>
           ) : <pre>{String(req.body)}</pre>}
+          <h4>Response ({req.responseState ?? "none"}{req.responseError ? `: ${req.responseError}` : ""})</h4>
+          <ResponseView raw={req.rawResponse ?? ""} status={req.status} />
+          <h4>Raw response (exact bytes received, as text)</h4><pre>{req.rawResponse || "(empty)"}</pre>
           <h4>Raw request body (exact string sent)</h4><pre>{req.rawBody ?? "(not stored)"}</pre>
           <h4>Headers (credentials hidden)</h4><pre>{json(req.headers)}</pre>
         </>
       )}
     </aside>
+  );
+}
+
+// Summarises a Responses-API event stream (or a plain JSON/error body) for reading only.
+// The raw response is always shown below; this never replaces it.
+function summarizeResponse(raw: string) {
+  const text: string[] = [];
+  const reasoning: string[] = [];
+  const calls = new Map<string, { name?: string; args: string }>();
+  let usage: unknown = null;
+  let status: string | null = null;
+  const errors: string[] = [];
+  const handle = (ev: any) => {
+    switch (ev?.type) {
+      case "response.output_text.delta": text.push(ev.delta ?? ""); break;
+      case "response.reasoning_summary_text.delta": case "response.reasoning_text.delta": reasoning.push(ev.delta ?? ""); break;
+      case "response.output_item.added": case "response.output_item.done":
+        if (ev.item?.type === "function_call") { const c = calls.get(ev.item.id ?? ev.item.call_id) ?? { args: "" }; c.name = ev.item.name ?? c.name; if (ev.item.arguments) c.args = ev.item.arguments; calls.set(ev.item.id ?? ev.item.call_id, c); }
+        break;
+      case "response.function_call_arguments.delta": { const c = calls.get(ev.item_id) ?? { args: "" }; c.args += ev.delta ?? ""; calls.set(ev.item_id, c); break; }
+      case "response.completed": case "response.incomplete": case "response.failed": usage = ev.response?.usage ?? usage; status = ev.response?.status ?? ev.type; if (ev.response?.error) errors.push(JSON.stringify(ev.response.error)); break;
+      case "error": errors.push(JSON.stringify(ev)); break;
+    }
+  };
+  let parsedAny = false;
+  for (const line of raw.split("\n")) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice(5).trim();
+    if (!data || data === "[DONE]") continue;
+    try { handle(JSON.parse(data)); parsedAny = true; } catch { /* partial line */ }
+  }
+  if (!parsedAny && raw.trim().startsWith("{")) { try { const j = JSON.parse(raw); if (j.error) errors.push(JSON.stringify(j.error)); else { usage = j.usage ?? null; } } catch { /* not json */ } }
+  return { text: text.join(""), reasoning: reasoning.join(""), calls: [...calls.values()], usage, status, errors };
+}
+
+function ResponseView({ raw, status }: { raw: string; status: number | null }) {
+  if (!raw) return <pre>{status == null ? "待機中…" : "(empty)"}</pre>;
+  const r = summarizeResponse(raw);
+  return (
+    <>
+      {r.errors.length > 0 && <pre>{"error: " + r.errors.join("\n")}</pre>}
+      <pre>{"text:\n" + (r.text || "(none)")}</pre>
+      {r.reasoning && <pre>{"reasoning summary:\n" + r.reasoning}</pre>}
+      {r.calls.length > 0 && <pre>{"tool calls:\n" + r.calls.map((c) => `${c.name ?? "?"}(${c.args})`).join("\n")}</pre>}
+      <pre>{"status: " + (r.status ?? "(none yet)") + "\nusage: " + JSON.stringify(r.usage)}</pre>
+    </>
   );
 }
 
