@@ -167,8 +167,7 @@ export function imageModelsDescription(): string {
       m.aspectRatios.length ? `aspectRatio: ${ratios}${m.aspectRequired ? "（必須）" : ""}` : "aspectRatio: 指定不可",
       m.resolutions ? `resolution: ${m.resolutions.join("/")}` : "resolution: 指定不可",
       m.outputFormats ? `outputFormat: ${m.outputFormats.join("/")}` : "outputFormat: 指定不可",
-      m.estimate ? `Kie公表価格: ${m.estimate.exact ? "" : "最低"}${m.estimate.providerCredits} Kie credits/枚` : "価格: 未確認（Kie公表価格を確認できていない。実費は完了後に精算）",
     ];
     return "- " + parts.join(" / ");
-  }).join("\n") + "\n\nモデルの選び方: 状況に合うモデルを選ぶ。ユーザーがモデルを指定したらそれを使う。目安として、参照画像を使う編集・変換は grok-imagine-image-to-image、参照画像なしの新規生成は gpt-4o-image が合う。ほかのモデルが用途に合うならそちらでもよい。選んだモデルが失敗しても、別の有料モデルで勝手にやり直さず、ユーザーに伝えて確認する。";
+  }).join("\n") + "\n\nモデルの選び方: 状況に合うモデルを選ぶ。ユーザーがモデルを指定したらそれを使う。目安として、参照画像を使う編集・変換は grok-imagine-image-to-image、参照画像なしの新規生成は gpt-4o-image が合う。ほかのモデルが用途に合うならそちらでもよい。選んだモデルが失敗しても、別のモデルで勝手にやり直さず、ユーザーに伝えて確認する。";
 }

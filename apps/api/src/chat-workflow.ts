@@ -189,7 +189,7 @@ export async function chatTurn(payload: {
   const modelMessages = await convertToModelMessages(outboundMessages);
   const tools: Record<string, any> = {
     generate_image: tool({
-      description: "画像を生成する。modelは必須で、指定したモデルの対応設定だけが使える。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。生成は有料で、呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。対応モデルと設定:\n" + imageModelsDescription(),
+      description: "画像を生成する。modelは必須で、指定したモデルの対応設定だけが使える。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。生成は呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。対応モデルと設定:\n" + imageModelsDescription(),
       inputSchema: z.object({
         model: z.enum(IMAGE_MODEL_IDS),
         prompt: z.string().min(1),
