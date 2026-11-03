@@ -102,7 +102,7 @@ export default function App(){
  const createNewProject=async()=>{if(!hasProjectAccess&&!isAdmin){navigatePage("billing");return}setError("");setUpgradeReason("");try{await api("/projects",{method:"POST",body:JSON.stringify({name:t("app.2a619f77"),targetDuration:0})});await load();navigatePage("projects")}catch(e:any){if(e.code==="PLAN_PROJECT_LIMIT")setUpgradeReason(e.message??t("app.877a935c"));else setError(e.message??t("app.877a935c"))}};
   const renameProject=async(project:Project,name:string)=>{const updated=await api(`/projects/${project.id}`,{method:"PUT",body:JSON.stringify({name})});syncProjectSummary(updated);};
  const deleteProject=async(project:Project)=>{await api(`/projects/${project.id}`,{method:"DELETE"});setProjects(current=>current.filter(item=>item.id!==project.id))};
- const signOut=async()=>{await authClient.signOut();setSession(null);setSelected(null);navigate("/")};
+ const signOut=async()=>{await authClient.signOut();setSession(null);navigate("/")};
  if(pathname==="/terms")return <LegalPage kind="terms"/>;
  if(pathname==="/privacy")return <LegalPage kind="privacy"/>;
  if(initialLoading)return <InitialLoading/>;
