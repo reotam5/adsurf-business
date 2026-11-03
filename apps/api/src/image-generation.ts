@@ -179,7 +179,7 @@ export async function imageGenerationStatus(projectId: string, generationId: str
   }
   return {
     id: g.id, state: g.state === "complete" ? "complete" : g.state === "failed" ? (cfg.needsReconciliation ? "needs_reconciliation" : "failed") : "generating",
-    progress: g.progress, error: g.errorMessage, model: cfg.publicModel ?? g.model, prompt: g.prompt, url, fileId,
+    progress: g.progress, usagePending: !!cfg.usageUnknown, error: g.errorMessage, model: cfg.publicModel ?? g.model, prompt: g.prompt, url, fileId,
   };
 }
 

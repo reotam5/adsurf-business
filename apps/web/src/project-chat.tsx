@@ -353,7 +353,7 @@ function ImageGenStatus({ generationId }: { generationId: string }) {
     return () => { stop = true; clearTimeout(timer); };
   }, [projectId, generationId]);
   if (!st || st.state === "generating") return <div className="chat-imagegen"><span>画像を生成中です…{st?.progress ? ` ${st.progress}%` : ""}</span></div>;
-  if (st.state === "complete" && st.url) return <img className="chat-image" src={st.url} alt={st.prompt ?? ""} />;
+  if (st.state === "complete" && st.url) return <><img className="chat-image" src={st.url} alt={st.prompt ?? ""} />{st.usagePending && <div className="chat-imagegen"><span>画像は生成されました。利用料金の精算は確認中です。</span></div>}</>;
   if (st.state === "needs_reconciliation") return <div className="chat-imagegen chat-imagegen-error"><span>{st.error}</span></div>;
   return <div className="chat-imagegen chat-imagegen-error"><span>画像を生成できませんでした{st.error ? `: ${st.error}` : ""}</span></div>;
 }
