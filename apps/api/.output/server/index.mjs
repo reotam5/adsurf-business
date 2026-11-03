@@ -299,7 +299,22 @@ async function mockDoStream$1(options) {
 		type: "stream-start",
 		warnings: []
 	}];
+	const usage = {
+		inputTokens: {
+			total: 10,
+			noCache: 10
+		},
+		outputTokens: {
+			total: 20,
+			text: 20
+		}
+	};
 	if (hasToolResult) chunks.push({
+		type: "response-metadata",
+		id: "r",
+		modelId: "mock",
+		timestamp: /* @__PURE__ */ new Date()
+	}, {
 		type: "text-start",
 		id: "t2"
 	}, {
@@ -311,14 +326,18 @@ async function mockDoStream$1(options) {
 		id: "t2"
 	}, {
 		type: "finish",
-		finishReason: "stop",
-		usage: {
-			inputTokens: 10,
-			outputTokens: 10,
-			totalTokens: 20
-		}
+		finishReason: {
+			unified: "stop",
+			raw: "stop"
+		},
+		usage
 	});
 	else chunks.push({
+		type: "response-metadata",
+		id: "r",
+		modelId: "mock",
+		timestamp: /* @__PURE__ */ new Date()
+	}, {
 		type: "text-start",
 		id: "t1"
 	}, {
@@ -335,12 +354,11 @@ async function mockDoStream$1(options) {
 		input: JSON.stringify({ memory: "モック検証用の記憶" })
 	}, {
 		type: "finish",
-		finishReason: "tool-calls",
-		usage: {
-			inputTokens: 10,
-			outputTokens: 20,
-			totalTokens: 30
-		}
+		finishReason: {
+			unified: "tool-calls",
+			raw: void 0
+		},
+		usage
 	});
 	return { stream: simulateReadableStream({ chunks }) };
 }
@@ -8583,7 +8601,22 @@ async function mockDoStream(options) {
 		type: "stream-start",
 		warnings: []
 	}];
+	const usage = {
+		inputTokens: {
+			total: 10,
+			noCache: 10
+		},
+		outputTokens: {
+			total: 20,
+			text: 20
+		}
+	};
 	if (hasToolResult) chunks.push({
+		type: "response-metadata",
+		id: "r",
+		modelId: "mock",
+		timestamp: /* @__PURE__ */ new Date()
+	}, {
 		type: "text-start",
 		id: "t2"
 	}, {
@@ -8595,14 +8628,18 @@ async function mockDoStream(options) {
 		id: "t2"
 	}, {
 		type: "finish",
-		finishReason: "stop",
-		usage: {
-			inputTokens: 10,
-			outputTokens: 10,
-			totalTokens: 20
-		}
+		finishReason: {
+			unified: "stop",
+			raw: "stop"
+		},
+		usage
 	});
 	else chunks.push({
+		type: "response-metadata",
+		id: "r",
+		modelId: "mock",
+		timestamp: /* @__PURE__ */ new Date()
+	}, {
 		type: "text-start",
 		id: "t1"
 	}, {
@@ -8619,12 +8656,11 @@ async function mockDoStream(options) {
 		input: JSON.stringify({ memory: "モック検証用の記憶" })
 	}, {
 		type: "finish",
-		finishReason: "tool-calls",
-		usage: {
-			inputTokens: 10,
-			outputTokens: 20,
-			totalTokens: 30
-		}
+		finishReason: {
+			unified: "tool-calls",
+			raw: void 0
+		},
+		usage
 	});
 	return { stream: simulateReadableStream({ chunks }) };
 }
@@ -60398,8 +60434,23 @@ async function mockDoStream(options) {
       warnings: []
     }
   ];
+  const usage = {
+    inputTokens: {
+      total: 10,
+      noCache: 10
+    },
+    outputTokens: {
+      total: 20,
+      text: 20
+    }
+  };
   if (hasToolResult) {
     chunks.push({
+      type: "response-metadata",
+      id: "r",
+      modelId: "mock",
+      timestamp: /* @__PURE__ */ new Date()
+    }, {
       type: "text-start",
       id: "t2"
     }, {
@@ -60411,15 +60462,19 @@ async function mockDoStream(options) {
       id: "t2"
     }, {
       type: "finish",
-      finishReason: "stop",
-      usage: {
-        inputTokens: 10,
-        outputTokens: 10,
-        totalTokens: 20
-      }
+      finishReason: {
+        unified: "stop",
+        raw: "stop"
+      },
+      usage
     });
   } else {
     chunks.push({
+      type: "response-metadata",
+      id: "r",
+      modelId: "mock",
+      timestamp: /* @__PURE__ */ new Date()
+    }, {
       type: "text-start",
       id: "t1"
     }, {
@@ -60438,12 +60493,11 @@ async function mockDoStream(options) {
       })
     }, {
       type: "finish",
-      finishReason: "tool-calls",
-      usage: {
-        inputTokens: 10,
-        outputTokens: 20,
-        totalTokens: 30
-      }
+      finishReason: {
+        unified: "tool-calls",
+        raw: void 0
+      },
+      usage
     });
   }
   return {

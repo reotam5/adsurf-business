@@ -31,16 +31,19 @@ async function mockDoStream(options: any) {
   const seen = JSON.stringify(options.prompt ?? []);
   const hasToolResult = seen.includes('"tool-result"');
   const chunks: any[] = [{ type: "stream-start", warnings: [] }];
+  const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 20, text: 20 } };
   if (hasToolResult) {
     chunks.push(
+      { type: "response-metadata", id: "r", modelId: "mock", timestamp: new Date() },
       { type: "text-start", id: "t2" }, { type: "text-delta", id: "t2", delta: "記憶しました。アイデアを進めましょう。" }, { type: "text-end", id: "t2" },
-      { type: "finish", finishReason: "stop", usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 } },
+      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
     );
   } else {
     chunks.push(
+      { type: "response-metadata", id: "r", modelId: "mock", timestamp: new Date() },
       { type: "text-start", id: "t1" }, { type: "text-delta", id: "t1", delta: "承知しました。プロジェクトの前提を記憶します。" }, { type: "text-end", id: "t1" },
       { type: "tool-call", toolCallId: "call-1", toolName: "remember", input: JSON.stringify({ memory: "モック検証用の記憶" }) },
-      { type: "finish", finishReason: "tool-calls", usage: { inputTokens: 10, outputTokens: 20, totalTokens: 30 } },
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage },
     );
   }
   return { stream: simulateReadableStream({ chunks }) };
