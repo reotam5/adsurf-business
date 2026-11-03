@@ -11,7 +11,7 @@ import { registerSerializationClass } from "@workflow/core/class-serialization";
 const IS_MOCK = () => process.env.CHAT_MOCK_MODEL === "1";
 
 import { chatModel } from "./chat-models.js";
-import { IMAGE_MODEL_IDS, imageModelsDescription } from "./image-models.js";
+import { IMAGE_MODEL_IDS, listImageModels } from "./image-models.js";
 
 // Mock model honoring the official @workflow/serde contract so it can cross
 // workflow step boundaries like first-party provider models do. Top-level class
@@ -188,8 +188,13 @@ export async function chatTurn(payload: {
     .filter((m: any) => m.parts.length > 0);
   const modelMessages = await convertToModelMessages(outboundMessages);
   const tools: Record<string, any> = {
+    list_image_models: tool({
+      description: "画像生成に使えるモデルの一覧を返す。各モデルの参照画像の要否と枚数、アスペクト比・解像度・出力形式、プロンプト上限と、既定の優先順位を含む。generate_image の前に、モデルを選ぶ根拠が必要なときに呼ぶ。",
+      inputSchema: z.object({}),
+      execute: async () => listImageModels(),
+    }),
     generate_image: tool({
-      description: "画像を生成する。modelは必須で、指定したモデルの対応設定だけが使える。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。生成は呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。対応モデルと設定:\n" + imageModelsDescription(),
+      description: "画像を生成する。modelは必須。使えるモデルと設定、既定の優先順位は list_image_models で確認する。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。",
       inputSchema: z.object({
         model: z.enum(IMAGE_MODEL_IDS),
         prompt: z.string().min(1),

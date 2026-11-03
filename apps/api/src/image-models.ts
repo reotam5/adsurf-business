@@ -154,20 +154,38 @@ export function imageEstimate(r: ImageRequest): { providerCredits: number; exact
   return def.estimate;
 }
 
-// One registry feeds the tool definition, so the advertised models, settings and
-// limits cannot drift from what validateImageRequest accepts.
-export function imageModelsDescription(): string {
-  return IMAGE_MODELS.map((m) => {
-    const ratios = m.editAspectRatios && m.editAspectRatios !== m.aspectRatios
-      ? `${m.aspectRatios.join("/")}（参照画像あり: ${m.editAspectRatios.join("/")}）` : m.aspectRatios.join("/");
-    const parts = [
-      `${m.id}（${m.label}）`,
-      m.refsRequired ? `参照画像: 必須（1〜${m.maxRefs}枚。参照なしでは使えない）` : `参照画像: 最大${m.maxRefs}枚（0枚なら新規生成、1枚以上なら参照編集）`,
-      m.maxPrompt ? `プロンプト最大${m.maxPrompt}文字` : "プロンプト長の上限は公表なし",
-      m.aspectRatios.length ? `aspectRatio: ${ratios}${m.aspectRequired ? "（必須）" : ""}` : "aspectRatio: 指定不可",
-      m.resolutions ? `resolution: ${m.resolutions.join("/")}` : "resolution: 指定不可",
-      m.outputFormats ? `outputFormat: ${m.outputFormats.join("/")}` : "outputFormat: 指定不可",
-    ];
-    return "- " + parts.join(" / ");
-  }).join("\n") + "\n\nモデルの選び方: 状況に合うモデルを選ぶ。ユーザーがモデルを指定したらそれを使う。目安として、参照画像を使う編集・変換は grok-imagine-image-to-image、参照画像なしの新規生成は gpt-4o-image が合う。ほかのモデルが用途に合うならそちらでもよい。選んだモデルが失敗しても、別のモデルで勝手にやり直さず、ユーザーに伝えて確認する。";
+// Default priority, stated by the user: with reference images the older Grok,
+// without references GPT-4o. The other models are alternatives with no ranking.
+export const IMAGE_MODEL_PRIORITY = {
+  withReferences: ["grok-imagine-image-to-image"] as ImageModelId[],
+  withoutReferences: ["gpt-4o-image"] as ImageModelId[],
+};
+
+const MODEL_NOTES: Partial<Record<ImageModelId, string>> = {
+  "grok-imagine-image-to-image": "プロンプトでは参照画像を「@image1 」「@image2 」のように指せる（@の後ろの番号、末尾に半角スペース）。",
+};
+
+// list_image_models output. Built from the same registry validateImageRequest uses,
+// so the listing cannot drift from what the server accepts. No prices or billing.
+export function listImageModels() {
+  const ids = IMAGE_MODELS.map((m) => m.id);
+  return {
+    models: IMAGE_MODELS.map((m) => ({
+      model: m.id,
+      label: m.label,
+      referenceImages: m.refsRequired ? { required: true, min: 1, max: m.maxRefs } : { required: false, max: m.maxRefs },
+      canGenerateWithoutReferences: !m.refsRequired,
+      aspectRatio: m.aspectRatios.length ? { values: m.aspectRatios, required: m.aspectRequired, ...(m.editAspectRatios ? { valuesWithReferences: m.editAspectRatios } : {}) } : "指定不可",
+      resolution: m.resolutions ?? "指定不可",
+      outputFormat: m.outputFormats ?? "指定不可",
+      maxPromptChars: m.maxPrompt ?? "上限の公表なし",
+      ...(MODEL_NOTES[m.id] ? { note: MODEL_NOTES[m.id] } : {}),
+    })),
+    defaultPriority: {
+      withReferenceImages: IMAGE_MODEL_PRIORITY.withReferences,
+      withoutReferenceImages: IMAGE_MODEL_PRIORITY.withoutReferences,
+      others: ids.filter((id) => ![...IMAGE_MODEL_PRIORITY.withReferences, ...IMAGE_MODEL_PRIORITY.withoutReferences].includes(id)),
+      note: "既定の優先順位は参照画像の有無で決まる。others は順位なしの代替で、用途に合うときやユーザーが指定したときに使う。失敗しても別モデルで自動的にやり直さない。",
+    },
+  };
 }
