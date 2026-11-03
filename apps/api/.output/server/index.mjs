@@ -294,7 +294,14 @@ var MockChatModel$1 = class MockChatModel$1 extends MockLanguageModelV4 {
 };
 registerSerializationClass("adsurf/MockChatModel", MockChatModel$1);
 async function mockDoStream$1(options) {
-	const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
+	const prompt = options?.prompt ?? [];
+	const seen = JSON.stringify(prompt);
+	const toolResults = (seen.match(/"tool-result"/g) ?? []).length;
+	const toolChoiceNone = options?.toolChoice === "none" || options?.toolChoice?.type === "none";
+	const last = prompt[prompt.length - 1];
+	const lastRole = last?.role;
+	const lastToolName = lastRole === "tool" ? last?.content?.[0]?.toolName : void 0;
+	const lastUserText = lastRole === "user" ? JSON.stringify(last?.content ?? "") : "";
 	const chunks = [{
 		type: "stream-start",
 		warnings: []
@@ -309,22 +316,34 @@ async function mockDoStream$1(options) {
 			text: 20
 		}
 	};
-	if (hasToolResult) chunks.push({
+	const meta = {
 		type: "response-metadata",
 		id: "r",
 		modelId: "mock",
 		timestamp: /* @__PURE__ */ new Date()
-	}, {
-		type: "text-start",
-		id: "t2"
-	}, {
-		type: "text-delta",
-		id: "t2",
-		delta: "記憶しました。アイデアを進めましょう。"
-	}, {
-		type: "text-end",
-		id: "t2"
-	}, {
+	};
+	const text = (id, delta) => [
+		{
+			type: "text-start",
+			id
+		},
+		{
+			type: "text-delta",
+			id,
+			delta
+		},
+		{
+			type: "text-end",
+			id
+		}
+	];
+	const call = (toolCallId, toolName, input) => ({
+		type: "tool-call",
+		toolCallId,
+		toolName,
+		input: JSON.stringify(input)
+	});
+	if (toolChoiceNone) chunks.push(meta, ...text("t9", "ループ制限に達したためツール呼び出しを停止しました。"), {
 		type: "finish",
 		finishReason: {
 			unified: "stop",
@@ -332,27 +351,39 @@ async function mockDoStream$1(options) {
 		},
 		usage
 	});
-	else chunks.push({
-		type: "response-metadata",
-		id: "r",
-		modelId: "mock",
-		timestamp: /* @__PURE__ */ new Date()
-	}, {
-		type: "text-start",
-		id: "t1"
-	}, {
-		type: "text-delta",
-		id: "t1",
-		delta: "承知しました。プロジェクトの前提を記憶します。"
-	}, {
-		type: "text-end",
-		id: "t1"
-	}, {
-		type: "tool-call",
-		toolCallId: "call-1",
-		toolName: "remember",
-		input: JSON.stringify({ memory: "モック検証用の記憶" })
-	}, {
+	else if (lastRole === "user" && lastUserText.includes("loop-test")) chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }), {
+		type: "finish",
+		finishReason: {
+			unified: "tool-calls",
+			raw: void 0
+		},
+		usage
+	});
+	else if (lastRole === "tool" && lastToolName === "fixtureConsult" && seen.includes("loop-test")) chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }), {
+		type: "finish",
+		finishReason: {
+			unified: "tool-calls",
+			raw: void 0
+		},
+		usage
+	});
+	else if (lastRole === "tool" && lastToolName === "remember") chunks.push(meta, ...text("t2", "記憶しました。アイデアを進めましょう。"), call("call-2", "fixtureConsult", { question: "次の一手は?" }), {
+		type: "finish",
+		finishReason: {
+			unified: "tool-calls",
+			raw: void 0
+		},
+		usage
+	});
+	else if (lastRole === "tool" && lastToolName === "fixtureConsult") chunks.push(meta, ...text("t3", "サブエージェントの提案も反映しました。次はターゲット層を絞りましょう。"), {
+		type: "finish",
+		finishReason: {
+			unified: "stop",
+			raw: "stop"
+		},
+		usage
+	});
+	else chunks.push(meta, ...text("t1", "承知しました。プロジェクトの前提を記憶します。"), call("call-1", "remember", { memory: "モック検証用の記憶" }), {
 		type: "finish",
 		finishReason: {
 			unified: "tool-calls",
@@ -8597,7 +8628,14 @@ var MockChatModel = class _MockChatModel extends MockLanguageModelV4 {
 };
 registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 async function mockDoStream(options) {
-	const hasToolResult = JSON.stringify(options.prompt ?? []).includes("\"tool-result\"");
+	const prompt = options?.prompt ?? [];
+	const seen = JSON.stringify(prompt);
+	const toolResults = (seen.match(/"tool-result"/g) ?? []).length;
+	const toolChoiceNone = options?.toolChoice === "none" || options?.toolChoice?.type === "none";
+	const last = prompt[prompt.length - 1];
+	const lastRole = last?.role;
+	const lastToolName = lastRole === "tool" ? last?.content?.[0]?.toolName : void 0;
+	const lastUserText = lastRole === "user" ? JSON.stringify(last?.content ?? "") : "";
 	const chunks = [{
 		type: "stream-start",
 		warnings: []
@@ -8612,22 +8650,34 @@ async function mockDoStream(options) {
 			text: 20
 		}
 	};
-	if (hasToolResult) chunks.push({
+	const meta = {
 		type: "response-metadata",
 		id: "r",
 		modelId: "mock",
 		timestamp: /* @__PURE__ */ new Date()
-	}, {
-		type: "text-start",
-		id: "t2"
-	}, {
-		type: "text-delta",
-		id: "t2",
-		delta: "記憶しました。アイデアを進めましょう。"
-	}, {
-		type: "text-end",
-		id: "t2"
-	}, {
+	};
+	const text2 = /* @__PURE__ */ __name((id, delta) => [
+		{
+			type: "text-start",
+			id
+		},
+		{
+			type: "text-delta",
+			id,
+			delta
+		},
+		{
+			type: "text-end",
+			id
+		}
+	], "text");
+	const call = /* @__PURE__ */ __name((toolCallId, toolName, input) => ({
+		type: "tool-call",
+		toolCallId,
+		toolName,
+		input: JSON.stringify(input)
+	}), "call");
+	if (toolChoiceNone) chunks.push(meta, ...text2("t9", "ループ制限に達したためツール呼び出しを停止しました。"), {
 		type: "finish",
 		finishReason: {
 			unified: "stop",
@@ -8635,27 +8685,39 @@ async function mockDoStream(options) {
 		},
 		usage
 	});
-	else chunks.push({
-		type: "response-metadata",
-		id: "r",
-		modelId: "mock",
-		timestamp: /* @__PURE__ */ new Date()
-	}, {
-		type: "text-start",
-		id: "t1"
-	}, {
-		type: "text-delta",
-		id: "t1",
-		delta: "承知しました。プロジェクトの前提を記憶します。"
-	}, {
-		type: "text-end",
-		id: "t1"
-	}, {
-		type: "tool-call",
-		toolCallId: "call-1",
-		toolName: "remember",
-		input: JSON.stringify({ memory: "モック検証用の記憶" })
-	}, {
+	else if (lastRole === "user" && lastUserText.includes("loop-test")) chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }), {
+		type: "finish",
+		finishReason: {
+			unified: "tool-calls",
+			raw: void 0
+		},
+		usage
+	});
+	else if (lastRole === "tool" && lastToolName === "fixtureConsult" && seen.includes("loop-test")) chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }), {
+		type: "finish",
+		finishReason: {
+			unified: "tool-calls",
+			raw: void 0
+		},
+		usage
+	});
+	else if (lastRole === "tool" && lastToolName === "remember") chunks.push(meta, ...text2("t2", "記憶しました。アイデアを進めましょう。"), call("call-2", "fixtureConsult", { question: "次の一手は?" }), {
+		type: "finish",
+		finishReason: {
+			unified: "tool-calls",
+			raw: void 0
+		},
+		usage
+	});
+	else if (lastRole === "tool" && lastToolName === "fixtureConsult") chunks.push(meta, ...text2("t3", "サブエージェントの提案も反映しました。次はターゲット層を絞りましょう。"), {
+		type: "finish",
+		finishReason: {
+			unified: "stop",
+			raw: "stop"
+		},
+		usage
+	});
+	else chunks.push(meta, ...text2("t1", "承知しました。プロジェクトの前提を記憶します。"), call("call-1", "remember", { memory: "モック検証用の記憶" }), {
 		type: "finish",
 		finishReason: {
 			unified: "tool-calls",
@@ -60427,8 +60489,14 @@ var MockChatModel = class _MockChatModel extends MockLanguageModelV4 {
 };
 registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 async function mockDoStream(options) {
-  const seen = JSON.stringify(options.prompt ?? []);
-  const hasToolResult = seen.includes('"tool-result"');
+  const prompt = options?.prompt ?? [];
+  const seen = JSON.stringify(prompt);
+  const toolResults = (seen.match(/"tool-result"/g) ?? []).length;
+  const toolChoiceNone = options?.toolChoice === "none" || options?.toolChoice?.type === "none";
+  const last = prompt[prompt.length - 1];
+  const lastRole = last?.role;
+  const lastToolName = lastRole === "tool" ? last?.content?.[0]?.toolName : void 0;
+  const lastUserText = lastRole === "user" ? JSON.stringify(last?.content ?? "") : "";
   const chunks = [
     {
       type: "stream-start",
@@ -60445,23 +60513,77 @@ async function mockDoStream(options) {
       text: 20
     }
   };
-  if (hasToolResult) {
-    chunks.push({
-      type: "response-metadata",
-      id: "r",
-      modelId: "mock",
-      timestamp: /* @__PURE__ */ new Date()
-    }, {
+  const meta3 = {
+    type: "response-metadata",
+    id: "r",
+    modelId: "mock",
+    timestamp: /* @__PURE__ */ new Date()
+  };
+  const text2 = /* @__PURE__ */ __name((id, delta) => [
+    {
       type: "text-start",
-      id: "t2"
-    }, {
+      id
+    },
+    {
       type: "text-delta",
-      id: "t2",
-      delta: "\\u8A18\\u61B6\\u3057\\u307E\\u3057\\u305F\\u3002\\u30A2\\u30A4\\u30C7\\u30A2\\u3092\\u9032\\u3081\\u307E\\u3057\\u3087\\u3046\\u3002"
-    }, {
+      id,
+      delta
+    },
+    {
       type: "text-end",
-      id: "t2"
-    }, {
+      id
+    }
+  ], "text");
+  const call = /* @__PURE__ */ __name((toolCallId, toolName, input2) => ({
+    type: "tool-call",
+    toolCallId,
+    toolName,
+    input: JSON.stringify(input2)
+  }), "call");
+  if (toolChoiceNone) {
+    chunks.push(meta3, ...text2("t9", "\\u30EB\\u30FC\\u30D7\\u5236\\u9650\\u306B\\u9054\\u3057\\u305F\\u305F\\u3081\\u30C4\\u30FC\\u30EB\\u547C\\u3073\\u51FA\\u3057\\u3092\\u505C\\u6B62\\u3057\\u307E\\u3057\\u305F\\u3002"), {
+      type: "finish",
+      finishReason: {
+        unified: "stop",
+        raw: "stop"
+      },
+      usage
+    });
+  } else if (lastRole === "user" && lastUserText.includes("loop-test")) {
+    chunks.push(meta3, call(\`loop-\${toolResults}\`, "fixtureConsult", {
+      question: "loop"
+    }), {
+      type: "finish",
+      finishReason: {
+        unified: "tool-calls",
+        raw: void 0
+      },
+      usage
+    });
+  } else if (lastRole === "tool" && lastToolName === "fixtureConsult" && seen.includes("loop-test")) {
+    chunks.push(meta3, call(\`loop-\${toolResults}\`, "fixtureConsult", {
+      question: "loop"
+    }), {
+      type: "finish",
+      finishReason: {
+        unified: "tool-calls",
+        raw: void 0
+      },
+      usage
+    });
+  } else if (lastRole === "tool" && lastToolName === "remember") {
+    chunks.push(meta3, ...text2("t2", "\\u8A18\\u61B6\\u3057\\u307E\\u3057\\u305F\\u3002\\u30A2\\u30A4\\u30C7\\u30A2\\u3092\\u9032\\u3081\\u307E\\u3057\\u3087\\u3046\\u3002"), call("call-2", "fixtureConsult", {
+      question: "\\u6B21\\u306E\\u4E00\\u624B\\u306F?"
+    }), {
+      type: "finish",
+      finishReason: {
+        unified: "tool-calls",
+        raw: void 0
+      },
+      usage
+    });
+  } else if (lastRole === "tool" && lastToolName === "fixtureConsult") {
+    chunks.push(meta3, ...text2("t3", "\\u30B5\\u30D6\\u30A8\\u30FC\\u30B8\\u30A7\\u30F3\\u30C8\\u306E\\u63D0\\u6848\\u3082\\u53CD\\u6620\\u3057\\u307E\\u3057\\u305F\\u3002\\u6B21\\u306F\\u30BF\\u30FC\\u30B2\\u30C3\\u30C8\\u5C64\\u3092\\u7D5E\\u308A\\u307E\\u3057\\u3087\\u3046\\u3002"), {
       type: "finish",
       finishReason: {
         unified: "stop",
@@ -60470,29 +60592,9 @@ async function mockDoStream(options) {
       usage
     });
   } else {
-    chunks.push({
-      type: "response-metadata",
-      id: "r",
-      modelId: "mock",
-      timestamp: /* @__PURE__ */ new Date()
-    }, {
-      type: "text-start",
-      id: "t1"
-    }, {
-      type: "text-delta",
-      id: "t1",
-      delta: "\\u627F\\u77E5\\u3057\\u307E\\u3057\\u305F\\u3002\\u30D7\\u30ED\\u30B8\\u30A7\\u30AF\\u30C8\\u306E\\u524D\\u63D0\\u3092\\u8A18\\u61B6\\u3057\\u307E\\u3059\\u3002"
-    }, {
-      type: "text-end",
-      id: "t1"
-    }, {
-      type: "tool-call",
-      toolCallId: "call-1",
-      toolName: "remember",
-      input: JSON.stringify({
-        memory: "\\u30E2\\u30C3\\u30AF\\u691C\\u8A3C\\u7528\\u306E\\u8A18\\u61B6"
-      })
-    }, {
+    chunks.push(meta3, ...text2("t1", "\\u627F\\u77E5\\u3057\\u307E\\u3057\\u305F\\u3002\\u30D7\\u30ED\\u30B8\\u30A7\\u30AF\\u30C8\\u306E\\u524D\\u63D0\\u3092\\u8A18\\u61B6\\u3057\\u307E\\u3059\\u3002"), call("call-1", "remember", {
+      memory: "\\u30E2\\u30C3\\u30AF\\u691C\\u8A3C\\u7528\\u306E\\u8A18\\u61B6"
+    }), {
       type: "finish",
       finishReason: {
         unified: "tool-calls",

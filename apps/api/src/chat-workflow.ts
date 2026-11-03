@@ -27,24 +27,50 @@ class MockChatModel extends MockLanguageModelV4 {
 }
 registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 
+// Mock scenarios, gated to CHAT_MOCK_MODEL=1 and driven by the tail of the
+// prompt so no customer behavior is exercised: a fresh user turn answers text1
+// and calls remember (approval); after remember's result it answers text2 and
+// calls the fixture subagent; after the fixture result it answers final text.
+// A "loop-test" user message keeps requesting the fixture tool so the workflow
+// loop cutoff must force text-only output; toolChoice "none" is always honored.
 async function mockDoStream(options: any) {
-  const seen = JSON.stringify(options.prompt ?? []);
-  const hasToolResult = seen.includes('"tool-result"');
+  const prompt: any[] = options?.prompt ?? [];
+  const seen = JSON.stringify(prompt);
+  const toolResults = (seen.match(/"tool-result"/g) ?? []).length;
+  const toolChoiceNone = options?.toolChoice === "none" || options?.toolChoice?.type === "none";
+  const last = prompt[prompt.length - 1] as any;
+  const lastRole: string | undefined = last?.role;
+  const lastToolName: string | undefined = lastRole === "tool" ? last?.content?.[0]?.toolName : undefined;
+  const lastUserText = lastRole === "user" ? JSON.stringify(last?.content ?? "") : "";
   const chunks: any[] = [{ type: "stream-start", warnings: [] }];
   const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 20, text: 20 } };
-  if (hasToolResult) {
-    chunks.push(
-      { type: "response-metadata", id: "r", modelId: "mock", timestamp: new Date() },
-      { type: "text-start", id: "t2" }, { type: "text-delta", id: "t2", delta: "記憶しました。アイデアを進めましょう。" }, { type: "text-end", id: "t2" },
-      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
-    );
+  const meta = { type: "response-metadata", id: "r", modelId: "mock", timestamp: new Date() };
+  const text = (id: string, delta: string) => [
+    { type: "text-start", id }, { type: "text-delta", id, delta }, { type: "text-end", id },
+  ];
+  const call = (toolCallId: string, toolName: string, input: unknown) => ({
+    type: "tool-call", toolCallId, toolName, input: JSON.stringify(input),
+  });
+  if (toolChoiceNone) {
+    chunks.push(meta, ...text("t9", "ループ制限に達したためツール呼び出しを停止しました。"),
+      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
+  } else if (lastRole === "user" && lastUserText.includes("loop-test")) {
+    chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
+  } else if (lastRole === "tool" && lastToolName === "fixtureConsult" && seen.includes("loop-test")) {
+    chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
+  } else if (lastRole === "tool" && lastToolName === "remember") {
+    chunks.push(meta, ...text("t2", "記憶しました。アイデアを進めましょう。"),
+      call("call-2", "fixtureConsult", { question: "次の一手は?" }),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
+  } else if (lastRole === "tool" && lastToolName === "fixtureConsult") {
+    chunks.push(meta, ...text("t3", "サブエージェントの提案も反映しました。次はターゲット層を絞りましょう。"),
+      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
   } else {
-    chunks.push(
-      { type: "response-metadata", id: "r", modelId: "mock", timestamp: new Date() },
-      { type: "text-start", id: "t1" }, { type: "text-delta", id: "t1", delta: "承知しました。プロジェクトの前提を記憶します。" }, { type: "text-end", id: "t1" },
-      { type: "tool-call", toolCallId: "call-1", toolName: "remember", input: JSON.stringify({ memory: "モック検証用の記憶" }) },
-      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage },
-    );
+    chunks.push(meta, ...text("t1", "承知しました。プロジェクトの前提を記憶します。"),
+      call("call-1", "remember", { memory: "モック検証用の記憶" }),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
   }
   return { stream: simulateReadableStream({ chunks }) };
 }
