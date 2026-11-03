@@ -69,6 +69,8 @@ type Deps = {
 
 type NodeRow = typeof chatNodes.$inferSelect;
 
+const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
 function toUIMessage(node: NodeRow): UIMessage {
   return { id: node.id, role: node.role as UIMessage["role"], parts: (node.parts as any[]) ?? [] } as UIMessage;
 }
@@ -266,7 +268,9 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     if (last.role === "user") {
       const prev = messages.length > 1 ? (messages[messages.length - 2] as any) : null;
       parentId = prev?.id ?? null;
-      const [existing] = await db.select({ id: chatNodes.id }).from(chatNodes).where(eq(chatNodes.id, String(last.id))).limit(1);
+      const [existing] = isUuid(String(last.id))
+        ? await db.select({ id: chatNodes.id }).from(chatNodes).where(eq(chatNodes.id, String(last.id))).limit(1)
+        : [undefined];
       if (!existing) {
         const [node] = await db.insert(chatNodes).values({
           projectId: p.id, parentId, role: "user", parts: last.parts ?? [], status: "complete",
@@ -279,6 +283,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     } else if (last.role === "assistant") {
       // Tool-approval continuation: rerun with the updated conversation and
       // replace the awaiting assistant node's parts.
+      if (!isUuid(String(last.id))) return reply.code(400).send({ error: "不正なメッセージです" });
       updateNodeId = String(last.id);
     } else {
       return reply.code(400).send({ error: "不正なメッセージです" });
