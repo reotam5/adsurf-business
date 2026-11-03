@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { uiMessageChunkSchema, parseJsonEventStream, readUIMessageStream, type UIMessage } from "ai";
 import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import { useChat } from "@ai-sdk/react";
@@ -6,6 +6,7 @@ import { ArrowLeft, Bug, ChevronLeft, ChevronRight, Paperclip, RotateCcw, SendHo
 import { t } from "./i18n";
 
 type Project = { id: string; name: string };
+const ProjectIdContext = createContext("");
 type SiblingInfo = Record<string, { index: number; count: number; siblingIds: string[] }>;
 type PendingFile = { url: string; mediaType: string; filename: string };
 
@@ -51,7 +52,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
 
   const busy = status === "streaming" || status === "submitted" || regenerating;
 
-  const [debug, setDebug] = useState<{ enabled: boolean; requests: any[] }>({ enabled: false, requests: [] });
+  const [debug, setDebug] = useState<{ enabled: boolean; requests: any[]; imageGenerations?: any[] }>({ enabled: false, requests: [] });
   const [debugOpen, setDebugOpen] = useState(false);
   const loadDebug = useCallback(async () => {
     try { setDebug(await api(`/projects/${projectId}/chat/debug`)); } catch { /* debug only */ }
@@ -151,6 +152,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
   const empty = messages.length === 0;
 
   return (
+    <ProjectIdContext.Provider value={projectId}>
     <div className="chat-page" data-clarity-mask="true">
       <header className="chat-header">
         <button className="chat-icon-button" aria-label={t("chat.back")} title={t("chat.back")} onClick={onBack}><ArrowLeft size={18} /></button>
@@ -199,14 +201,15 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
       {debug.enabled && (
         <>
           <button className="llm-debug-toggle" onClick={() => setDebugOpen((v) => !v)} aria-label="LLM debug"><Bug size={16} />{debug.requests.length}</button>
-          {debugOpen && <LlmDebugPanel requests={debug.requests} onClose={() => setDebugOpen(false)} />}
+          {debugOpen && <LlmDebugPanel requests={debug.requests} imageGenerations={debug.imageGenerations ?? []} onClose={() => setDebugOpen(false)} />}
         </>
       )}
     </div>
+    </ProjectIdContext.Provider>
   );
 }
 
-function LlmDebugPanel({ requests, onClose }: { requests: any[]; onClose: () => void }) {
+function LlmDebugPanel({ requests, imageGenerations, onClose }: { requests: any[]; imageGenerations: any[]; onClose: () => void }) {
   const [index, setIndex] = useState(0);
   const req = requests[Math.min(index, requests.length - 1)];
   const body: any = req?.body && typeof req.body === "object" ? req.body : null;
@@ -218,6 +221,12 @@ function LlmDebugPanel({ requests, onClose }: { requests: any[]; onClose: () => 
         <strong>実際にLLMへ送った内容 (DEV)</strong>
         <button onClick={onClose} aria-label="close"><X size={14} /></button>
       </header>
+      {imageGenerations.length > 0 && (
+        <>
+          <h4>画像生成リクエスト (Kie, 参照URLは伏せています)</h4>
+          <pre>{json(imageGenerations)}</pre>
+        </>
+      )}
       {!req ? <p>まだ送信されたリクエストはありません。</p> : (
         <>
           <div className="llm-debug-nav">
@@ -326,20 +335,43 @@ function MessageRow({ message, siblings, busy, onRegenerate, onSelect, onApprove
   );
 }
 
+function ImageGenStatus({ generationId }: { generationId: string }) {
+  const projectId = useContext(ProjectIdContext);
+  const [st, setSt] = useState<any>(null);
+  useEffect(() => {
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try {
+        const s = await api(`/projects/${projectId}/chat/images/${generationId}`);
+        if (stop) return;
+        setSt(s);
+        if (s.state === "generating") timer = setTimeout(tick, 3000);
+      } catch { if (!stop) timer = setTimeout(tick, 6000); }
+    };
+    void tick();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [projectId, generationId]);
+  if (!st || st.state === "generating") return <div className="chat-imagegen"><span>画像を生成中です…{st?.progress ? ` ${st.progress}%` : ""}</span></div>;
+  if (st.state === "complete" && st.url) return <img className="chat-image" src={st.url} alt={st.prompt ?? ""} />;
+  if (st.state === "needs_reconciliation") return <div className="chat-imagegen chat-imagegen-error"><span>{st.error}</span></div>;
+  return <div className="chat-imagegen chat-imagegen-error"><span>画像を生成できませんでした{st.error ? `: ${st.error}` : ""}</span></div>;
+}
+
 function Part({ part, onApprove, busy }: { part: any; onApprove: (id: string, approved: boolean) => void; busy: boolean }) {
   if (part.type === "text") return <p className="chat-text">{part.text}</p>;
   if (part.type === "file" && typeof part.mediaType === "string" && part.mediaType.startsWith("image/")) {
     return <img className="chat-image" src={part.url} alt={part.filename ?? ""} />;
   }
   if (part.type === "file") return <a className="chat-file" href={part.url} target="_blank" rel="noreferrer">{part.filename ?? t("chat.file")}</a>;
-  if (part.state === "approval-requested" && part.approval) {
-    return (
-      <div className="chat-approval">
-        <span>{t("chat.approval.title")}</span>
-        <button className="primary-button" disabled={busy} onClick={() => onApprove(part.approval.id, true)}>{t("chat.approve")}</button>
-        <button className="secondary-button" disabled={busy} onClick={() => onApprove(part.approval.id, false)}>{t("chat.deny")}</button>
-      </div>
-    );
+  if (part.type === "tool-generate_image") {
+    if (part.state === "output-available") {
+      if (part.output?.status === "submitted" && part.output.generationId) return <ImageGenStatus generationId={part.output.generationId} />;
+      return <div className="chat-imagegen chat-imagegen-error"><span>{part.output?.message ?? "画像を生成できませんでした"}</span></div>;
+    }
+    if (part.state === "output-denied") return <div className="chat-imagegen"><span>画像生成は実行されませんでした。</span></div>;
+    if (part.state === "output-error") return <div className="chat-imagegen chat-imagegen-error"><span>画像生成でエラーが発生しました。</span></div>;
+    return <div className="chat-imagegen"><span>画像生成を準備中です…</span></div>;
   }
   return null;
 }

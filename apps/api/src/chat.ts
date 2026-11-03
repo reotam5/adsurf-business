@@ -13,6 +13,7 @@ import { installLlmCapture, llmCaptureEnabled, llmCaptureStats, llmCapturesForRu
 import { db } from "./db/index.js";
 import { chatBranchSelections, chatFiles, chatNodes, chatRuns, projects } from "./db/schema.js";
 import { chatTurn } from "./chat-workflow.js";
+import { imageGenerationDebug, imageGenerationStatus, startImagePoller, useStorage } from "./image-generation.js";
 
 import { CHAT_MODELS, chatModel } from "./chat-models.js";
 
@@ -70,6 +71,8 @@ function activeBranch(nodes: NodeRow[], selections: (typeof chatBranchSelections
 
 async function projectContext(projectId: string) {
   const [p] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+  const imgs = (await db.select({ id: chatFiles.id, filename: chatFiles.filename, mimeType: chatFiles.mimeType }).from(chatFiles).where(eq(chatFiles.projectId, projectId)).orderBy(asc(chatFiles.createdAt)))
+    .filter((f) => String(f.mimeType).startsWith("image/")).slice(-40);
   const instructions = [
     "あなたはAdSurfの動画広告ディレクターです。ユーザーと一緒に動画広告のアイデアを育てます。",
     "日本語で、短く具体的に答えてください。",
@@ -77,6 +80,7 @@ async function projectContext(projectId: string) {
     p?.productDescription ? `商品/サービス: ${p.productDescription}` : "",
     p?.style ? `スタイル: ${p.style}` : "",
     p?.targetDuration ? `目標尺: ${p.targetDuration}秒` : "",
+    imgs.length ? `プロジェクト内の画像（generate_imageの参照にはIDを使う）:\n${imgs.map((f) => `- ${f.id}: ${f.filename}`).join("\n")}` : "",
   ].filter(Boolean).join("\n");
   return { instructions };
 }
@@ -102,6 +106,8 @@ installLlmCapture();
 
 export async function registerChatRoutes(app: any, deps: Deps) {
   const { signedInForProjectAccess, s3, bucket } = deps;
+  useStorage(s3, bucket);
+  startImagePoller();
 
   // Never trust a stored, expiring URL or a client-supplied URL as file authority.
   // Match only files uploaded into this project, then mint a fresh read URL.
@@ -135,7 +141,17 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
     const runs = await db.select({ runId: chatRuns.runId }).from(chatRuns).where(eq(chatRuns.projectId, p.id));
     const { kieRequests, unbound } = llmCaptureStats();
-    return { enabled: true, requests: llmCapturesForRuns(new Set(runs.map((r) => r.runId))), kieRequests, unbound };
+    return { enabled: true, requests: llmCapturesForRuns(new Set(runs.map((r) => r.runId))), kieRequests, unbound, imageGenerations: await imageGenerationDebug(p.id) };
+  });
+
+  app.get("/api/projects/:id/chat/images/:genId", async (req: any, reply: any) => {
+    const user = await signedInForProjectAccess(req, reply);
+    if (!user) return;
+    const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, req.params.id), eq(projects.userId, user.id))).limit(1);
+    if (!p || !isUuid(String(req.params.genId))) return reply.code(404).send({ error: "見つかりません" });
+    const status = await imageGenerationStatus(p.id, req.params.genId);
+    if (!status) return reply.code(404).send({ error: "見つかりません" });
+    return status;
   });
 
   app.get("/api/chat/models", async (req: any, reply: any) => {
@@ -202,7 +218,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     } else {
       return reply.code(400).send({ error: "不正なメッセージです" });
     }
-    const run = await start(chatTurn, [{ messages, modelId, projectId: p.id, instructions, parentId, updateNodeId }]);
+    const run = await start(chatTurn, [{ messages, modelId, projectId: p.id, userId: user.id, instructions, parentId, updateNodeId }]);
     await db.insert(chatRuns).values({ runId: run.runId, projectId: p.id });
     const response = createUIMessageStreamResponse({
       stream: persistedStream(run, run.readable),
@@ -240,7 +256,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     if (parentId && !branch.some(n => n.id === parentId)) return reply.code(404).send({ error: "メッセージが見つかりません" });
     const upto = parentId ? branch.slice(0, branch.findIndex((n) => n.id === parentId) + 1) : [];
     const { instructions } = await projectContext(p.id);
-    const run = await start(chatTurn, [{ messages: await refreshFiles(p.id, upto.map(toUIMessage)), modelId, projectId: p.id, instructions, parentId, updateNodeId: null }]);
+    const run = await start(chatTurn, [{ messages: await refreshFiles(p.id, upto.map(toUIMessage)), modelId, projectId: p.id, userId: user.id, instructions, parentId, updateNodeId: null }]);
     await db.insert(chatRuns).values({ runId: run.runId, projectId: p.id });
     const response = createUIMessageStreamResponse({
       stream: persistedStream(run, run.readable),
