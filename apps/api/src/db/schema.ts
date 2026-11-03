@@ -340,3 +340,10 @@ export const chatMemories = pgTable("chat_memories", {
 }, (t) => [
   index("chat_memories_project_idx").on(t.projectId),
 ]);
+
+// Durable ownership binding for workflow stream reconnects.
+export const chatRuns = pgTable("chat_runs", {
+  runId: text("run_id").primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

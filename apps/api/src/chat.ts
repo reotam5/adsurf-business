@@ -7,7 +7,7 @@ import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
 import { getRun, start } from "workflow/api";
 import { db } from "./db/index.js";
-import { chatBranchSelections, chatFiles, chatMemories, chatNodes, projects } from "./db/schema.js";
+import { chatBranchSelections, chatFiles, chatMemories, chatNodes, chatRuns, projects } from "./db/schema.js";
 import { chatTurn } from "./chat-workflow.js";
 
 export const CHAT_MODELS = [
@@ -91,6 +91,21 @@ function pipeResponse(reply: any, response: Response) {
 export async function registerChatRoutes(app: any, deps: Deps) {
   const { signedInForProjectAccess, s3, bucket } = deps;
 
+  // Never trust a stored, expiring URL or a client-supplied URL as file authority.
+  // Match only files uploaded into this project, then mint a fresh read URL.
+  const refreshFiles = async (projectId: string, messages: UIMessage[]) => {
+    const files = await db.select().from(chatFiles).where(eq(chatFiles.projectId, projectId));
+    const identity = (url: string) => { try { const u = new URL(url); return `${u.origin}${u.pathname}`; } catch { return ""; } };
+    const known = new Map(files.map(f => [identity(f.url), f]));
+    return Promise.all(messages.map(async m => ({ ...m, parts: await Promise.all(m.parts.map(async (part: any) => {
+      if (part.type !== "file") return part;
+      const file = known.get(identity(part.url));
+      if (!file || !s3 || !bucket) throw new Error("Attachment is not available in this project");
+      const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: file.storagePath }), { expiresIn: 3600 });
+      return { ...part, url, filename: file.filename, mediaType: file.mimeType };
+    })) }))) as Promise<UIMessage[]>;
+  };
+
   app.get("/api/chat/models", async (req: any, reply: any) => {
     const user = await signedInForProjectAccess(req, reply);
     if (!user) return;
@@ -105,7 +120,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const nodes = await db.select().from(chatNodes).where(eq(chatNodes.projectId, p.id)).orderBy(asc(chatNodes.createdAt));
     const selections = await db.select().from(chatBranchSelections).where(eq(chatBranchSelections.projectId, p.id));
     const { branch, siblings } = activeBranch(nodes, selections);
-    return { messages: branch.map(toUIMessage), siblings, models: CHAT_MODELS.map(({ id, label }) => ({ id, label })) };
+    return { messages: await refreshFiles(p.id, branch.map(toUIMessage)), siblings, models: CHAT_MODELS.map(({ id, label }) => ({ id, label })) };
   });
 
   app.post("/api/projects/:id/chat/messages", async (req: any, reply: any) => {
@@ -114,9 +129,17 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const [p] = await db.select().from(projects).where(and(eq(projects.id, req.params.id), eq(projects.userId, user.id))).limit(1);
     if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
     const body = req.body as any;
-    const messages: UIMessage[] = Array.isArray(body?.messages) ? body.messages : [];
+    let messages: UIMessage[] = Array.isArray(body?.messages) ? body.messages : [];
     const modelId = typeof body?.model === "string" ? body.model : CHAT_MODELS[0].id;
     if (!messages.length) return reply.code(400).send({ error: "メッセージがありません" });
+    // Reject foreign persisted node IDs before using them as parents or updates.
+    for (const message of messages) {
+      if (!isUuid(String(message.id))) continue;
+      const [node] = await db.select({ projectId: chatNodes.projectId }).from(chatNodes).where(eq(chatNodes.id, message.id)).limit(1);
+      if (node && node.projectId !== p.id) return reply.code(404).send({ error: "メッセージが見つかりません" });
+    }
+    try { messages = await refreshFiles(p.id, messages); }
+    catch { return reply.code(400).send({ error: "添付ファイルが見つかりません" }); }
     const last = messages[messages.length - 1] as any;
     const { instructions } = await projectContext(p.id);
 
@@ -142,6 +165,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
       return reply.code(400).send({ error: "不正なメッセージです" });
     }
     const run = await start(chatTurn, [{ messages, modelId, projectId: p.id, instructions, parentId, updateNodeId }]);
+    await db.insert(chatRuns).values({ runId: run.runId, projectId: p.id });
     const response = createUIMessageStreamResponse({
       stream: run.readable.pipeThrough(createModelCallToUIChunkTransform()),
       headers: { "x-workflow-run-id": run.runId },
@@ -152,7 +176,11 @@ export async function registerChatRoutes(app: any, deps: Deps) {
   app.get("/api/projects/:id/chat/messages/:runId/stream", async (req: any, reply: any) => {
     const user = await signedInForProjectAccess(req, reply);
     if (!user) return;
-    const startIndex = Number((req.query as any)?.startIndex ?? "0");
+    const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, req.params.id), eq(projects.userId, user.id))).limit(1);
+    if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
+    const [binding] = await db.select().from(chatRuns).where(and(eq(chatRuns.runId, req.params.runId), eq(chatRuns.projectId, p.id))).limit(1);
+    if (!binding) return reply.code(404).send({ error: "実行が見つかりません" });
+    const startIndex = Math.max(0, Number((req.query as any)?.startIndex ?? "0") || 0);
     const run = await getRun(req.params.runId);
     const readable = run.getReadable({ startIndex: 0 }).pipeThrough(createModelCallToUIChunkTransform({ uiStartIndex: startIndex }));
     const response = createUIMessageStreamResponse({ stream: readable, headers: { "x-workflow-run-id": req.params.runId } });
@@ -170,9 +198,11 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const nodes = await db.select().from(chatNodes).where(eq(chatNodes.projectId, p.id)).orderBy(asc(chatNodes.createdAt));
     const selections = await db.select().from(chatBranchSelections).where(eq(chatBranchSelections.projectId, p.id));
     const { branch } = activeBranch(nodes, selections);
+    if (parentId && !branch.some(n => n.id === parentId)) return reply.code(404).send({ error: "メッセージが見つかりません" });
     const upto = parentId ? branch.slice(0, branch.findIndex((n) => n.id === parentId) + 1) : [];
     const { instructions } = await projectContext(p.id);
-    const run = await start(chatTurn, [{ messages: upto.map(toUIMessage), modelId, projectId: p.id, instructions, parentId, updateNodeId: null }]);
+    const run = await start(chatTurn, [{ messages: await refreshFiles(p.id, upto.map(toUIMessage)), modelId, projectId: p.id, instructions, parentId, updateNodeId: null }]);
+    await db.insert(chatRuns).values({ runId: run.runId, projectId: p.id });
     const response = createUIMessageStreamResponse({
       stream: run.readable.pipeThrough(createModelCallToUIChunkTransform()),
       headers: { "x-workflow-run-id": run.runId },

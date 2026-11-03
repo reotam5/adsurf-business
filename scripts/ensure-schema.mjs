@@ -5,6 +5,11 @@ if (!databaseUrl) throw new Error("DATABASE_URL is required");
 
 const sql = postgres(databaseUrl, { max: 1 });
 try {
+  await sql.unsafe(`CREATE TABLE IF NOT EXISTS chat_runs (
+    run_id text PRIMARY KEY,
+    project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    created_at timestamp NOT NULL DEFAULT now()
+  )`);
   // Additive, idempotent fields for persisted production chat context.
   // IF EXISTS keeps a fresh database bootstrap safe; the normal initial schema
   // setup still creates the tables before the app is used.
