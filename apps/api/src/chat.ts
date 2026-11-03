@@ -16,6 +16,7 @@ import {
   type UIMessage,
 } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { db } from "./db/index.js";
 import { chatBranchSelections, chatFiles, chatMemories, chatNodes, projects } from "./db/schema.js";
 
@@ -39,8 +40,7 @@ function resolveModel(modelId: string) {
   return provider.responses(def.id);
 }
 
-async function mockChatModel() {
-  const { MockLanguageModelV4, simulateReadableStream } = await import("ai/test");
+function mockChatModel() {
   return new MockLanguageModelV4({
     doStream: async () => (({
       stream: simulateReadableStream({
