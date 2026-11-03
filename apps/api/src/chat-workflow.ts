@@ -1,6 +1,6 @@
 // Durable workflow definition for project chat. Workflow-scope code must stay
 // free of Node-module imports; db and provider access live inside step bodies.
-import { convertToModelMessages, streamText, isStepCount, tool, ToolLoopAgent, type UIMessage } from "ai";
+import { convertToModelMessages, isStepCount, tool, ToolLoopAgent, type UIMessage } from "ai";
 import { WorkflowAgent, type ModelCallStreamPart } from "@ai-sdk/workflow";
 import { getWritable } from "workflow";
 import { z } from "zod";
@@ -152,35 +152,11 @@ async function persistAssistantStep(input: { projectId: string; parentId: string
   }
 }
 
-// A single ordinary provider call, deliberately not an agent/tool loop.
-async function ordinaryChatStep(payload: { messages: UIMessage[]; modelId: string; instructions: string }, writable: WritableStream<any>) {
-  "use step";
-  // Tool history from another model is not a tool instruction for chat-only models.
-  const messages = payload.messages.map(m => ({ ...m, parts: m.parts.filter((p: any) => p.type === "text" || p.type === "file") }));
-  const model = IS_MOCK() ? new MockLanguageModelV4({ doStream: async () => ({ stream: simulateReadableStream({ chunks: [
-    { type: "stream-start", warnings: [] },
-    { type: "text-start", id: "ordinary" },
-    { type: "text-delta", id: "ordinary", delta: "通常チャットのモック応答です。ツールは使用していません。" },
-    { type: "text-end", id: "ordinary" },
-    { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 20, text: 20 } } },
-  ] }) }) } as any) : await resolveModel(payload.modelId);
-  const result = streamText({ model, system: payload.instructions, messages: await convertToModelMessages(messages), maxRetries: 0 });
-  const writer = writable.getWriter();
-  try { for await (const part of result.fullStream) await writer.write(part); }
-  finally { await writer.close(); writer.releaseLock(); }
-  return [{ type: "text", text: await result.text }];
-}
-
 export async function chatTurn(payload: {
   messages: UIMessage[]; modelId: string; projectId: string; instructions: string;
   parentId: string | null; updateNodeId: string | null;
 }) {
   "use workflow";
-  if (!chatModel(payload.modelId)?.agents) {
-    const parts = await ordinaryChatStep(payload, getWritable<ModelCallStreamPart>());
-    await persistAssistantStep({ ...payload, parts, toolResults: [] });
-    return { done: true, route: "ordinary-chat" };
-  }
   const modelMessages = await convertToModelMessages(payload.messages);
   const tools: Record<string, any> = {
     remember: tool({
