@@ -7,7 +7,7 @@
 // the balance is negative. No per-user concurrency cap (the user has not
 // decided on one) and no auto-reload involvement.
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { db } from "./db/index.js";
@@ -228,14 +228,32 @@ export async function pollImageGenerations() {
       }
       continue;
     }
+    const now = Date.now();
+    const claimed = await db.update(workflowGenerations).set({ config: sql`coalesce(${workflowGenerations.config}, '{}'::jsonb) || ${JSON.stringify({ pollClaimAt: now })}::jsonb` })
+      .where(and(eq(workflowGenerations.id, wg.id), eq(workflowGenerations.state, "generating"),
+        sql`((${workflowGenerations.config}->>'pollClaimAt') is null or (${workflowGenerations.config}->>'pollClaimAt')::bigint < ${now - 60000})`))
+      .returning({ id: workflowGenerations.id }).catch(() => []);
+    if (!claimed.length) continue;
     try {
       const data = await kieTaskInfo(wg.providerTaskId);
       const state = String(data.state ?? "").toLowerCase();
-      const taskCredits = Number(data.creditsConsumed ?? 0);
+      const usageKnown = data.creditsConsumed !== undefined && data.creditsConsumed !== null && data.creditsConsumed !== "" && Number.isFinite(Number(data.creditsConsumed));
+      const taskCredits = usageKnown ? Number(data.creditsConsumed) : 0;
       const safeResult = { state: data.state, creditsConsumed: data.creditsConsumed ?? null, failMsg: data.failMsg ?? null, hasResult: !!data.resultJson };
+      if ((state === "fail" || state === "success") && !usageKnown) {
+        // Provider finished but did not report usage: never treat as 0. Keep the pending marker, flag for reconciliation, still deliver output below.
+        await db.insert(creditLedger).values({
+          userId: wg.userId, projectId: wg.projectId, amount: 0, kind: "generation_reconciliation_pending", creditBucket: "pack",
+          reservationKey: reservationKey ? reservationKey + ":recon" : null,
+          description: JSON.stringify({ generationId: wg.id, reason: "provider reported no creditsConsumed (chat image)", state }),
+          idempotencyKey: "wf-recon-usage:" + wg.id,
+        }).onConflictDoNothing().catch(() => {});
+        console.error("CHAT IMAGE USAGE MISSING - manual usage reconciliation needed", { generationId: wg.id, state });
+        cfg.usageUnknown = true;
+      }
       if (state === "fail") {
-        await settleTask(wg, reservationKey, taskCredits, `失敗した画像生成の実費（Kie ${taskCredits.toFixed(2)} credits）`);
-        await closePending(reservationKey);
+        if (usageKnown) await settleTask(wg, reservationKey, taskCredits, `失敗した画像生成の実費（Kie ${taskCredits.toFixed(2)} credits）`);
+        if (usageKnown) await closePending(reservationKey);
         await db.update(workflowGenerations).set({ state: "failed", errorMessage: String(data.failMsg ?? "generation failed").slice(0, 500), config: { ...cfg, kieResult: safeResult }, updatedAt: new Date() }).where(eq(workflowGenerations.id, wg.id));
         continue;
       }
@@ -247,8 +265,10 @@ export async function pollImageGenerations() {
         }
         continue;
       }
-      await settleTask(wg, reservationKey, taskCredits, `画像生成の実費精算（Kie ${taskCredits.toFixed(2)} credits）`);
-      await closePending(reservationKey);
+      if (usageKnown) {
+        await settleTask(wg, reservationKey, taskCredits, `画像生成の実費精算（Kie ${taskCredits.toFixed(2)} credits）`);
+        await closePending(reservationKey);
+      }
       const url = kieOutputUrl(data);
       if (!url) throw new Error("Kieの生成結果URLがありません");
       let fileId = wg.outputAssetId as string | null;
@@ -271,6 +291,7 @@ export async function pollImageGenerations() {
       }
       await db.update(workflowGenerations).set({ state: "complete", progress: 100, outputAssetId: fileId, providerCostUsd: String(taskCredits * Number(process.env.KIE_CREDIT_USD ?? 0.005)), config: { ...cfg, kieResult: safeResult }, updatedAt: new Date() }).where(eq(workflowGenerations.id, wg.id));
     } catch (e) { console.error("chat image processing failed (will retry)", wg.id, e); }
+    finally { await db.update(workflowGenerations).set({ config: sql`coalesce(${workflowGenerations.config}, '{}'::jsonb) - 'pollClaimAt'` }).where(eq(workflowGenerations.id, wg.id)).catch(() => {}); }
   }
 }
 
