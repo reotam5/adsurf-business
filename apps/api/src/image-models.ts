@@ -59,7 +59,9 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     id: "grok-imagine-image-to-image", label: "Grok Imagine Image-to-Image", maxPrompt: 390000, maxRefs: 5, refsRequired: true,
     aspectRatios: [], aspectRequired: false,
     textModel: "grok-imagine/image-to-image", editModel: "grok-imagine/image-to-image", refField: "image_urls",
-    fixedInput: { nsfw_checker: true },
+    // User decision (DEV chat, 4:17 PM): nsfw_checker off. Kie docs: false = no additional content filtering,
+    // results come straight from the model. Server-set, not exposed to the chat model.
+    fixedInput: { nsfw_checker: false },
     estimate: null,
   },
   {
