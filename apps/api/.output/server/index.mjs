@@ -289,7 +289,10 @@ var MockChatModel$1 = class MockChatModel$1 extends MockLanguageModelV4 {
 		return {};
 	}
 	static [WORKFLOW_DESERIALIZE]() {
-		return new MockChatModel$1({ doStream: mockDoStream$1 });
+		return new MockChatModel$1({
+			doStream: mockDoStream$1,
+			doGenerate: mockDoGenerate$1
+		});
 	}
 };
 registerSerializationClass("adsurf/MockChatModel", MockChatModel$1);
@@ -393,8 +396,48 @@ async function mockDoStream$1(options) {
 	});
 	return { stream: simulateReadableStream({ chunks }) };
 }
+async function mockDoGenerate$1(options) {
+	const { stream } = await mockDoStream$1(options);
+	const reader = stream.getReader();
+	let text = "";
+	let finishReason = {
+		unified: "stop",
+		raw: "stop"
+	};
+	let usage = {
+		inputTokens: {
+			total: 10,
+			noCache: 10
+		},
+		outputTokens: {
+			total: 20,
+			text: 20
+		}
+	};
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		if (value?.type === "text-delta") text += value.delta ?? "";
+		if (value?.type === "finish") {
+			finishReason = value.finishReason;
+			usage = value.usage ?? usage;
+		}
+	}
+	return {
+		content: [{
+			type: "text",
+			text
+		}],
+		finishReason,
+		usage,
+		warnings: []
+	};
+}
 async function resolveModel$1(modelId) {
-	if (IS_MOCK$1()) return new MockChatModel$1({ doStream: mockDoStream$1 });
+	if (IS_MOCK$1()) return new MockChatModel$1({
+		doStream: mockDoStream$1,
+		doGenerate: mockDoGenerate$1
+	});
 	const { createOpenAI } = await import("./_libs/_11.mjs");
 	return createOpenAI({
 		name: "kie",
@@ -8623,7 +8666,10 @@ var MockChatModel = class _MockChatModel extends MockLanguageModelV4 {
 		return {};
 	}
 	static [WORKFLOW_DESERIALIZE]() {
-		return new _MockChatModel({ doStream: mockDoStream });
+		return new _MockChatModel({
+			doStream: mockDoStream,
+			doGenerate: mockDoGenerate
+		});
 	}
 };
 registerSerializationClass("adsurf/MockChatModel", MockChatModel);
@@ -8728,8 +8774,49 @@ async function mockDoStream(options) {
 	return { stream: simulateReadableStream({ chunks }) };
 }
 __name(mockDoStream, "mockDoStream");
+async function mockDoGenerate(options) {
+	const { stream } = await mockDoStream(options);
+	const reader = stream.getReader();
+	let text2 = "";
+	let finishReason = {
+		unified: "stop",
+		raw: "stop"
+	};
+	let usage = {
+		inputTokens: {
+			total: 10,
+			noCache: 10
+		},
+		outputTokens: {
+			total: 20,
+			text: 20
+		}
+	};
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		if (value?.type === "text-delta") text2 += value.delta ?? "";
+		if (value?.type === "finish") {
+			finishReason = value.finishReason;
+			usage = value.usage ?? usage;
+		}
+	}
+	return {
+		content: [{
+			type: "text",
+			text: text2
+		}],
+		finishReason,
+		usage,
+		warnings: []
+	};
+}
+__name(mockDoGenerate, "mockDoGenerate");
 async function resolveModel2(modelId) {
-	if (IS_MOCK2()) return new MockChatModel({ doStream: mockDoStream });
+	if (IS_MOCK2()) return new MockChatModel({
+		doStream: mockDoStream,
+		doGenerate: mockDoGenerate
+	});
 	const { createOpenAI } = await import("./_libs/_11.mjs");
 	return createOpenAI({
 		name: "kie",
@@ -60483,7 +60570,8 @@ var MockChatModel = class _MockChatModel extends MockLanguageModelV4 {
   }
   static [WORKFLOW_DESERIALIZE]() {
     return new _MockChatModel({
-      doStream: mockDoStream
+      doStream: mockDoStream,
+      doGenerate: mockDoGenerate
     });
   }
 };
@@ -60610,10 +60698,51 @@ async function mockDoStream(options) {
   };
 }
 __name(mockDoStream, "mockDoStream");
+async function mockDoGenerate(options) {
+  const { stream } = await mockDoStream(options);
+  const reader = stream.getReader();
+  let text2 = "";
+  let finishReason = {
+    unified: "stop",
+    raw: "stop"
+  };
+  let usage = {
+    inputTokens: {
+      total: 10,
+      noCache: 10
+    },
+    outputTokens: {
+      total: 20,
+      text: 20
+    }
+  };
+  for (; ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value?.type === "text-delta") text2 += value.delta ?? "";
+    if (value?.type === "finish") {
+      finishReason = value.finishReason;
+      usage = value.usage ?? usage;
+    }
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: text2
+      }
+    ],
+    finishReason,
+    usage,
+    warnings: []
+  };
+}
+__name(mockDoGenerate, "mockDoGenerate");
 async function resolveModel2(modelId) {
   if (IS_MOCK2()) {
     return new MockChatModel({
-      doStream: mockDoStream
+      doStream: mockDoStream,
+      doGenerate: mockDoGenerate
     });
   }
   const { createOpenAI: createOpenAI2 } = await Promise.resolve().then(() => (init_dist5(), dist_exports));
@@ -60671,15 +60800,15 @@ async function chatTurn2(payload) {
     writable: getWritable(),
     stopWhen: isStepCount(6)
   });
-  const uiAssistant = (result.uiMessages ?? []).filter((m) => m.role === "assistant").pop();
-  const modelLast = (result.messages ?? []).filter((m) => m.role === "assistant").pop();
   const unwrap = /* @__PURE__ */ __name((o) => o && typeof o === "object" && "value" in o ? o.value : o, "unwrap");
-  const content = modelLast?.content ?? [];
-  const resultsByToolCall = new Map(content.filter((c) => c.type === "tool-result").map((c) => [
+  const allMsgs = result.messages ?? [];
+  const newMsgs = allMsgs.slice(modelMessages.length);
+  const fromMsgs = newMsgs.filter((m) => m.role === "tool").flatMap((m) => (m.content ?? []).filter((c) => c.type === "tool-result"));
+  const resultsByToolCall = new Map(fromMsgs.map((c) => [
     c.toolCallId,
     c
   ]));
-  const parts = uiAssistant?.parts ?? content.flatMap((c) => {
+  const parts = newMsgs.filter((m) => m.role === "assistant").flatMap((m) => (m.content ?? []).flatMap((c) => {
     if (c.type === "text") return [
       {
         type: "text",
@@ -60708,13 +60837,8 @@ async function chatTurn2(payload) {
       ];
     }
     return [];
-  });
-  const fromMsgs = (result.messages ?? []).filter((m) => m.role === "tool").flatMap((m) => (m.content ?? []).filter((c) => c.type === "tool-result"));
-  const fromResult = result.toolResults ?? [];
-  const toolResults = [
-    ...fromResult,
-    ...fromMsgs
-  ].map((r) => ({
+  }));
+  const toolResults = fromMsgs.map((r) => ({
     toolCallId: r.toolCallId ?? r.toolCall?.toolCallId,
     toolName: r.toolName ?? r.toolCall?.toolName,
     output: unwrap(r.output ?? r.result) ?? null

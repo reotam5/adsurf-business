@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { readUIMessageStream, type UIMessage } from "ai";
+import { uiMessageChunkSchema, parseJsonEventStream, readUIMessageStream, type UIMessage } from "ai";
 import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import { useChat } from "@ai-sdk/react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Paperclip, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
@@ -73,7 +73,10 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
         body: JSON.stringify({ parentId, model }),
       });
       if (!res.ok || !res.body) throw new Error(t("chat.error"));
-      for await (const partial of readUIMessageStream({ stream: res.body as any })) {
+      const chunkStream = parseJsonEventStream({ stream: res.body, schema: uiMessageChunkSchema }).pipeThrough(
+        new TransformStream<any, any>({ transform(chunk, controller) { if (!chunk.success) throw chunk.error; controller.enqueue(chunk.value); } }),
+      );
+      for await (const partial of readUIMessageStream({ stream: chunkStream as any })) {
         setMessages([...context, partial as UIMessage]);
       }
       await loadTree();

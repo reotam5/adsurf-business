@@ -23,7 +23,7 @@ const CHAT_MODEL_DEFS: Record<string, { endpoint: string }> = {
 // with a static classId so the workflow compiler auto-registers it.
 class MockChatModel extends MockLanguageModelV4 {
   static [WORKFLOW_SERIALIZE]() { return {}; }
-  static [WORKFLOW_DESERIALIZE]() { return new MockChatModel({ doStream: mockDoStream } as any); }
+  static [WORKFLOW_DESERIALIZE]() { return new MockChatModel({ doStream: mockDoStream, doGenerate: mockDoGenerate } as any); }
 }
 registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 
@@ -75,9 +75,25 @@ async function mockDoStream(options: any) {
   return { stream: simulateReadableStream({ chunks }) };
 }
 
+// Non-streaming path for nested agents (subagent fixture uses generate()).
+async function mockDoGenerate(options: any) {
+  const { stream } = await mockDoStream(options);
+  const reader = (stream as ReadableStream<any>).getReader();
+  let text = "";
+  let finishReason: any = { unified: "stop", raw: "stop" };
+  let usage: any = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 20, text: 20 } };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value?.type === "text-delta") text += value.delta ?? "";
+    if (value?.type === "finish") { finishReason = value.finishReason; usage = value.usage ?? usage; }
+  }
+  return { content: [{ type: "text", text }], finishReason, usage, warnings: [] };
+}
+
 async function resolveModel(modelId: string) {
   if (IS_MOCK()) {
-    return new MockChatModel({ doStream: mockDoStream } as any) as any;
+    return new MockChatModel({ doStream: mockDoStream, doGenerate: mockDoGenerate } as any) as any;
   }
   const { createOpenAI } = await import("@ai-sdk/openai");
   const def = CHAT_MODEL_DEFS[modelId] ?? CHAT_MODEL_DEFS["deepseek-v4-1-flash"];
@@ -176,29 +192,27 @@ export async function chatTurn(payload: {
     writable: getWritable<ModelCallStreamPart>(),
     stopWhen: isStepCount(6),
   } as any);
-  const uiAssistant = ((result as any).uiMessages ?? []).filter((m: any) => m.role === "assistant").pop();
-  const modelLast = ((result as any).messages ?? []).filter((m: any) => m.role === "assistant").pop();
   const unwrap = (o: any) => (o && typeof o === "object" && "value" in o ? o.value : o);
-  const content: any[] = modelLast?.content ?? [];
-  const resultsByToolCall = new Map<string, any>(
-    content.filter((c: any) => c.type === "tool-result").map((c: any) => [c.toolCallId, c]),
-  );
-  const parts: any[] = uiAssistant?.parts ?? content.flatMap((c: any): any[] => {
-    if (c.type === "text") return [{ type: "text", text: c.text }];
-    if (c.type === "tool-call") {
-      const base = { type: `tool-${c.toolName}`, toolCallId: c.toolCallId, input: c.input };
-      const r = resultsByToolCall.get(c.toolCallId);
-      return [r
-        ? { ...base, state: "output-available", output: unwrap(r.output) ?? null }
-        : { ...base, state: "approval-requested", approval: { id: `approval-${c.toolCallId}` } }];
-    }
-    return [];
-  });
-  const fromMsgs = ((result as any).messages ?? [])
+  const allMsgs: any[] = (result as any).messages ?? [];
+  const newMsgs = allMsgs.slice(modelMessages.length);
+  const fromMsgs = newMsgs
     .filter((m: any) => m.role === "tool")
     .flatMap((m: any) => (m.content ?? []).filter((c: any) => c.type === "tool-result"));
-  const fromResult = ((result as any).toolResults ?? []) as any[];
-  const toolResults = [...fromResult, ...fromMsgs]
+  const resultsByToolCall = new Map<string, any>(fromMsgs.map((c: any) => [c.toolCallId, c]));
+  const parts: any[] = newMsgs
+    .filter((m: any) => m.role === "assistant")
+    .flatMap((m: any) => (m.content ?? []).flatMap((c: any): any[] => {
+      if (c.type === "text") return [{ type: "text", text: c.text }];
+      if (c.type === "tool-call") {
+        const base = { type: `tool-${c.toolName}`, toolCallId: c.toolCallId, input: c.input };
+        const r = resultsByToolCall.get(c.toolCallId);
+        return [r
+          ? { ...base, state: "output-available", output: unwrap(r.output) ?? null }
+          : { ...base, state: "approval-requested", approval: { id: `approval-${c.toolCallId}` } }];
+      }
+      return [];
+    }));
+  const toolResults = fromMsgs
     .map((r: any) => ({
       toolCallId: r.toolCallId ?? r.toolCall?.toolCallId,
       toolName: r.toolName ?? r.toolCall?.toolName,
