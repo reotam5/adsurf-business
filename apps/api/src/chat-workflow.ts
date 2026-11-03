@@ -70,6 +70,11 @@ async function consultFixtureStep(input: { question: string }) {
   return { advice: res?.text ?? "" };
 }
 
+async function debugStep(info: any) {
+  "use step";
+  console.error("CHAT-DEBUG", JSON.stringify(info).slice(0, 2000));
+}
+
 async function persistAssistantStep(input: { projectId: string; parentId: string | null; updateNodeId: string | null; modelId: string; parts: any[] }) {
   "use step";
   const { db } = await import("./db/index.js");
@@ -129,12 +134,20 @@ export async function chatTurn(payload: {
     writable: getWritable<ModelCallStreamPart>(),
     stopWhen: isStepCount(6),
   } as any);
-  const last = ((result as any).messages ?? []).filter((m: any) => m.role === "assistant").pop();
-  if (last) {
-    await persistAssistantStep({
-      projectId: payload.projectId, parentId: payload.parentId, updateNodeId: payload.updateNodeId,
-      modelId: payload.modelId, parts: (last as any).parts ?? [],
-    });
-  }
+  await debugStep({
+    keys: Object.keys(result as any),
+    stepContent: ((result as any).steps ?? []).map((st: any) => (st.content ?? []).map((c: any) => c.type)),
+    uiCount: ((result as any).uiMessages ?? []).length,
+  });
+  const uiAssistant = ((result as any).uiMessages ?? []).filter((m: any) => m.role === "assistant").pop();
+  const modelLast = ((result as any).messages ?? []).filter((m: any) => m.role === "assistant").pop();
+  const parts = uiAssistant?.parts ?? (modelLast ? (modelLast.content ?? []).flatMap((c: any) =>
+    c.type === "text" ? [{ type: "text", text: c.text }]
+    : c.type === "tool-call" ? [{ type: `tool-${c.toolName}`, toolCallId: c.toolCallId, state: "output-available", input: c.input, output: { pending: true } }]
+    : []) : []);
+  await persistAssistantStep({
+    projectId: payload.projectId, parentId: payload.parentId, updateNodeId: payload.updateNodeId,
+    modelId: payload.modelId, parts,
+  });
   return { done: true };
 }
