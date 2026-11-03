@@ -480,34 +480,6 @@ var EventSourceParserStream = class extends TransformStream {
 		});
 	}
 };
-// ../../node_modules/@workflow/serde/dist/index.js
-/**
-* Symbol used to define custom serialization for user-defined class instances.
-* The static method should accept an instance and return serializable data.
-*
-* @example
-* ```ts
-* import { WORKFLOW_SERIALIZE, WORKFLOW_DESERIALIZE } from '@workflow/serde';
-*
-* class MyClass {
-*   constructor(public value: string) {}
-*
-*   static [WORKFLOW_SERIALIZE](instance: MyClass) {
-*     return { value: instance.value };
-*   }
-*
-*   static [WORKFLOW_DESERIALIZE](data: { value: string }) {
-*     return new MyClass(data.value);
-*   }
-* }
-* ```
-*/ const WORKFLOW_SERIALIZE = Symbol.for("workflow-serialize");
-/**
-* Symbol used to define custom deserialization for user-defined class instances.
-* The static method should accept serialized data and return a class instance.
-*
-* @see WORKFLOW_SERIALIZE for usage example
-*/ const WORKFLOW_DESERIALIZE = Symbol.for("workflow-deserialize");
 // ../../node_modules/@ai-sdk/provider-utils/dist/index.js
 /**
 * Normalizes a possibly undefined or non-array value into an array.
@@ -4635,4 +4607,4 @@ function getToolCaller(tool) {
 		return value;
 	});
 }
-export { AISDKError, APICallError, DelayedPromise, DownloadError, EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL, EventSourceParserStream, InvalidArgumentError, InvalidPromptError, InvalidResponseDataError, LoadAPIKeyError, SerializationError, StreamingToolCallTracker, TooManyEmbeddingValuesForCallError, UnsupportedFunctionalityError, WORKFLOW_DESERIALIZE, WORKFLOW_SERIALIZE, asArray, asSchema, cancelResponseBody, combineHeaders, connectToWebSocket, convertAsyncIteratorToReadableStream, convertBase64ToUint8Array, convertInlineFileDataToUint8Array, convertToBase64, convertToFormData, convertUint8ArrayToBase64, createBinaryResponseHandler, createBinaryStreamResponseHandler, createEventSourceResponseHandler, createIdGenerator, createJsonErrorResponseHandler, createJsonLinesResponseHandler, createJsonResponseHandler, createLanguageModelResponseMetadata, createNullLanguageModelUsage, createProviderDefinedToolFactory, createProviderDefinedToolFactoryWithOutputSchema, createProviderExecutedToolFactory, createProviderStreamError, createToolNameMapping, delay, deleteFromApi, detectMediaType, downloadBlob, dynamicTool, encodePathSegment, executeTool, extractResponseHeaders, fetchUntrustedUrl, fetchWithValidatedRedirects, filterNullable, generateId, getErrorMessage, getFromApi, getRuntimeEnvironmentUserAgent, getToolCaller, getTopLevelMediaType, getWebSocketConstructor, isAbortError, isArrayBuffer, isBrowserRuntime, isBuffer, isCustomReasoning, isExecutableTool, isFullMediaType, isJSONObject, isNonNullable, isProviderReference, isProviderStreamError, isRecord, isSameOrigin, isUint8Array, isUrlSupported, jsonSchema, lazySchema, loadApiKey, loadOptionalSetting, mapReasoningToProviderEffort, mediaTypeToExtension, normalizeBatchRequestCounts, normalizeHeaders, parseJSON, parseJsonEventStream, parseProviderOptions, parseSpeechStreamPart, parseTranscriptionStreamPart, postFormDataToApi, postJsonToApi, postMultipartStreamToApi, postToApi, readResponseWithSizeLimit, readWebSocketMessageText, removeUndefinedEntries, resolve, resolveFullMediaType, resolveProviderReference, resolveWith, retryWithExponentialBackoff, safeParseJSON, safeValidateTypes, secureJsonParse, serializeModelOptions, stringifyWithBigIntAndCycles, toWebSocketUrl, tool, toolCaller, validateBaseURL, validateDownloadUrl, validateTypes, waitForWebSocketBufferDrain, withUserAgentSuffix, withoutTrailingSlash, zodSchema };
+export { AISDKError, APICallError, DelayedPromise, DownloadError, EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL, InvalidArgumentError, InvalidPromptError, InvalidResponseDataError, LoadAPIKeyError, StreamingToolCallTracker, TooManyEmbeddingValuesForCallError, UnsupportedFunctionalityError, asArray, asSchema, cancelResponseBody, combineHeaders, connectToWebSocket, convertAsyncIteratorToReadableStream, convertBase64ToUint8Array, convertInlineFileDataToUint8Array, convertToBase64, convertToFormData, convertUint8ArrayToBase64, createBinaryResponseHandler, createBinaryStreamResponseHandler, createEventSourceResponseHandler, createIdGenerator, createJsonErrorResponseHandler, createJsonLinesResponseHandler, createJsonResponseHandler, createLanguageModelResponseMetadata, createNullLanguageModelUsage, createProviderDefinedToolFactory, createProviderDefinedToolFactoryWithOutputSchema, createProviderExecutedToolFactory, createProviderStreamError, createToolNameMapping, delay, deleteFromApi, detectMediaType, downloadBlob, dynamicTool, encodePathSegment, executeTool, fetchUntrustedUrl, filterNullable, generateId, getErrorMessage, getFromApi, getRuntimeEnvironmentUserAgent, getToolCaller, getTopLevelMediaType, isAbortError, isArrayBuffer, isBuffer, isCustomReasoning, isExecutableTool, isFullMediaType, isJSONObject, isNonNullable, isProviderReference, isProviderStreamError, isRecord, isUint8Array, isUrlSupported, jsonSchema, lazySchema, loadApiKey, loadOptionalSetting, mapReasoningToProviderEffort, mediaTypeToExtension, normalizeBatchRequestCounts, normalizeHeaders, parseJSON, parseJsonEventStream, parseProviderOptions, parseSpeechStreamPart, parseTranscriptionStreamPart, postFormDataToApi, postJsonToApi, postMultipartStreamToApi, postToApi, readResponseWithSizeLimit, resolve, resolveFullMediaType, resolveProviderReference, resolveWith, retryWithExponentialBackoff, safeParseJSON, safeValidateTypes, secureJsonParse, serializeModelOptions, stringifyWithBigIntAndCycles, toWebSocketUrl, tool, toolCaller, validateBaseURL, validateTypes, waitForWebSocketBufferDrain, withUserAgentSuffix, withoutTrailingSlash, zodSchema };

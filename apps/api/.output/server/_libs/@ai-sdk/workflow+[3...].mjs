@@ -37518,7 +37518,7 @@ function createWorld$2(args) {
 				const basedir = mergedConfig.dataDir;
 				const hooksDir = path.join(basedir, "hooks");
 				const taggedHookFiles = await listTaggedFiles(hooksDir, tag);
-				const { HookSchema } = await import("../_6.mjs");
+				const { HookSchema } = await import("../_5.mjs");
 				await settleAll(taggedHookFiles.map(async (hookFile) => {
 					const hook = await readJSON(path.join(hooksDir, hookFile), HookSchema);
 					if (hook?.token) {
@@ -43062,7 +43062,7 @@ const wsEventsChannelForInvocation = (runId, workflowName, config) => {
 		*/
 		open() {
 			if (!runId || !isWsEventsTransportEnabledForWorkflow(workflowName)) return;
-			claim = import("../_8.mjs").then(({ openWsChannel }) => openWsChannel(runId, config, { workflowName })).catch(() => void 0);
+			claim = import("../_7.mjs").then(({ openWsChannel }) => openWsChannel(runId, config, { workflowName })).catch(() => void 0);
 		},
 		/**
 		* Awaited, unlike the open: work scheduled after the handler returns is not
@@ -44526,7 +44526,7 @@ function wsReplyStatus(reply, endpoint) {
 * no socket is resolvable for the run, so the caller sends it over HTTP.
 */
 async function postEventBatchOverWs(runId, body, restUrl, config) {
-	const { resolveWsTransport } = await import("../_8.mjs");
+	const { resolveWsTransport } = await import("../_7.mjs");
 	const resolved = resolveWsTransport(runId, config);
 	if (!resolved) return void 0;
 	const { transport, wsUrl } = resolved;
@@ -44623,7 +44623,7 @@ async function postEventBatchOverWs(runId, body, restUrl, config) {
 * whole point to avoid.
 */
 async function postEventFrameOverWs(input, config) {
-	const { resolveWsTransport } = await import("../_8.mjs");
+	const { resolveWsTransport } = await import("../_7.mjs");
 	const { runId } = input;
 	const resolved = resolveWsTransport(runId, config);
 	if (!resolved) return void 0;
@@ -45821,7 +45821,7 @@ function subscribeRunEvents(runId, afterSlot, onEvent, options = {}, config) {
 		queueMicrotask(() => fail(new LiveFeedError("world-vercel: live feed unavailable, the events WS transport is off")));
 		return stop;
 	}
-	import("../_8.mjs").then(({ openWsChannel, resolveWsTransport }) => {
+	import("../_7.mjs").then(({ openWsChannel, resolveWsTransport }) => {
 		if (!active) return;
 		const release = openWsChannel(runId, config);
 		const resolved = release ? resolveWsTransport(runId, config) : null;
@@ -46641,7 +46641,7 @@ var VercelStreamWriteSession = class {
 			timing.configFinishedAt = now();
 			return http;
 		});
-		const [{ WebSocket: WebSocketImpl }, http] = await Promise.all([import("../_7.mjs"), httpPromise]);
+		const [{ WebSocket: WebSocketImpl }, http] = await Promise.all([import("../_6.mjs"), httpPromise]);
 		if (this.mode !== "connecting") return;
 		if (forceRefresh && readAuthorization(http.headers) === this.lastAuthorization) {
 			this.mode = "http";
@@ -57116,7 +57116,7 @@ function reviveAbortController(value, ops, runId) {
 			if (value.hookToken) {
 				const hookResume = (async () => {
 					try {
-						const { resumeHook } = await import("../_9.mjs");
+						const { resumeHook } = await import("../_8.mjs");
 						await resumeHook(value.hookToken, {
 							aborted: true,
 							reason

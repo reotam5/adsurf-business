@@ -1035,7 +1035,7 @@ var require_websocket = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const DEFAULT_MAX_PAYLOAD = 262144;
 	async function loadWebSocketServer() {
 		try {
-			return (await import("./_7.mjs")).WebSocketServer;
+			return (await import("./_6.mjs")).WebSocketServer;
 		} catch {
 			throw new Error("The \"ws\" package is required for upgradeWebSocket(). Install it with: npm install ws");
 		}

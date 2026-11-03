@@ -4,6 +4,8 @@ import { convertToModelMessages, isStepCount, tool, ToolLoopAgent, type UIMessag
 import { WorkflowAgent, type ModelCallStreamPart } from "@ai-sdk/workflow";
 import { getWritable } from "workflow";
 import { z } from "zod";
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
+import { WORKFLOW_SERIALIZE, WORKFLOW_DESERIALIZE } from "@workflow/serde";
 
 const IS_MOCK = () => process.env.CHAT_MOCK_MODEL === "1";
 
@@ -16,9 +18,15 @@ const CHAT_MODEL_DEFS: Record<string, { endpoint: string }> = {
 };
 
 // Mock model honoring the official @workflow/serde contract so it can cross
-// workflow step boundaries like first-party provider models do.
+// workflow step boundaries like first-party provider models do. Top-level class
+// with a static classId so the workflow compiler auto-registers it.
+class MockChatModel extends MockLanguageModelV4 {
+  static classId = "adsurf/MockChatModel";
+  static [WORKFLOW_SERIALIZE]() { return {}; }
+  static [WORKFLOW_DESERIALIZE]() { return new MockChatModel({ doStream: mockDoStream } as any); }
+}
+
 async function mockDoStream(options: any) {
-  const { simulateReadableStream } = await import("ai/test");
   const seen = JSON.stringify(options.prompt ?? []);
   const hasToolResult = seen.includes('"tool-result"');
   const chunks: any[] = [{ type: "stream-start", warnings: [] }];
@@ -37,20 +45,9 @@ async function mockDoStream(options: any) {
   return { stream: simulateReadableStream({ chunks }) };
 }
 
-async function mockChatModelClass() {
-  const { MockLanguageModelV4 } = await import("ai/test");
-  const { WORKFLOW_SERIALIZE, WORKFLOW_DESERIALIZE } = await import("@ai-sdk/provider-utils");
-  class MockChatModel extends MockLanguageModelV4 {
-    static [WORKFLOW_SERIALIZE]() { return {}; }
-    static [WORKFLOW_DESERIALIZE]() { const C: any = MockChatModel; return new C({ provider: "mock", modelId: "mock-chat", doStream: mockDoStream }); }
-  }
-  return MockChatModel;
-}
-
 async function resolveModel(modelId: string) {
   if (IS_MOCK()) {
-    const MockChatModel = await mockChatModelClass();
-    return new MockChatModel({ provider: "mock", modelId: "mock-chat", doStream: mockDoStream } as any) as any;
+    return new MockChatModel({ doStream: mockDoStream } as any) as any;
   }
   const { createOpenAI } = await import("@ai-sdk/openai");
   const def = CHAT_MODEL_DEFS[modelId] ?? CHAT_MODEL_DEFS["deepseek-v4-1-flash"];
