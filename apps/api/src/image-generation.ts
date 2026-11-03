@@ -38,8 +38,16 @@ export function imageStartsEnabled() { return process.env.CHAT_IMAGE_STARTS_ENAB
 
 let s3Client: S3Client | null = null;
 let bucketName: string | undefined;
+// Workflow steps run from a separately bundled copy of this module, so the
+// useStorage() singleton set at route registration is not visible there. Fall
+// back to building the client from the same R2 env the server uses.
 function storage(): { s3: S3Client; bucket: string } | null {
-  return s3Client && bucketName ? { s3: s3Client, bucket: bucketName } : null;
+  if (s3Client && bucketName) return { s3: s3Client, bucket: bucketName };
+  const endpoint = process.env.R2_ENDPOINT, bucket = process.env.R2_BUCKET;
+  if (!endpoint || !bucket) return null;
+  s3Client = new S3Client({ region: "auto", endpoint, credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID!, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY! } });
+  bucketName = bucket;
+  return { s3: s3Client, bucket };
 }
 export function useStorage(client: S3Client | null, bucket: string | undefined) { s3Client = client; bucketName = bucket; }
 
