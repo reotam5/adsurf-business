@@ -34,7 +34,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
 
   const transport = useMemo(() => new WorkflowChatTransport({
     api: `/api/projects/${projectId}/chat/messages`,
-    prepareSendMessagesRequest: ({ body, messages }) => ({ body: { ...body, messages, model } }),
+    prepareSendMessagesRequest: ({ body, messages }) => ({ body: { ...body, messages, model }, headers: { "content-type": "application/json" } }),
   }), [projectId, model]);
 
   const { messages, setMessages, sendMessage, status, addToolApprovalResponse } = useChat({ transport });
