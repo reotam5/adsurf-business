@@ -1,6 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Star, Upload, Wand2, Play, RefreshCw, ImagePlus, X } from "lucide-react";
 
+// Workflow picker state survives tab switches within the session: tab
+// components unmount on switch, so keep selections in a module-level cache
+// keyed by project id instead of losing them.
+const wfTabStateCache = new Map<string, unknown>();
+function usePersistedState<T>(key: string, init: T): [T, (nv: T | ((cur: T) => T)) => void] {
+  const [v, setV] = useState<T>(() => (wfTabStateCache.has(key) ? (wfTabStateCache.get(key) as T) : init));
+  const set = useCallback((nv: T | ((cur: T) => T)) => {
+    setV((cur) => {
+      const next = typeof nv === "function" ? (nv as (cur: T) => T)(cur) : nv;
+      wfTabStateCache.set(key, next);
+      return next;
+    });
+  }, [key]);
+  return [v, set];
+}
+
+
 const api = async (path: string, options: RequestInit = {}) => {
   const headers = new Headers(options.headers);
   const hasBody = options.body !== undefined && options.body !== null;
@@ -191,12 +208,12 @@ export function WorkflowAssetsTab({ project, onProjectUpdated }: { project: any;
 export function CharacterSheetTab({ project, onProjectUpdated }: { project: any; onProjectUpdated?: () => Promise<void> | void }) {
   const p = project.project;
   const models = useModels();
-  const [modelId, setModelId] = useState("nano-banana-pro");
-  const [config, setConfig] = useState<any>({});
-  const [face, setFace] = useState<string[]>([]);
-  const [outfit, setOutfit] = useState<string[]>([]);
-  const [outfitMode, setOutfitMode] = useState<"image" | "text">("image");
-  const [outfitText, setOutfitText] = useState("");
+  const [modelId, setModelId] = usePersistedState(`char:${p.id}:modelId`, "nano-banana-pro");
+  const [config, setConfig] = usePersistedState<any>(`char:${p.id}:config`, {});
+  const [face, setFace] = usePersistedState<string[]>(`char:${p.id}:face`, []);
+  const [outfit, setOutfit] = usePersistedState<string[]>(`char:${p.id}:outfit`, []);
+  const [outfitMode, setOutfitMode] = usePersistedState<"image" | "text">(`char:${p.id}:outfitMode`, "image");
+  const [outfitText, setOutfitText] = usePersistedState(`char:${p.id}:outfitText`, "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { generations, reload } = useGenerations(p.id, []);
@@ -272,9 +289,9 @@ export function CharacterSheetTab({ project, onProjectUpdated }: { project: any;
 export function PropSheetTab({ project, onProjectUpdated }: { project: any; onProjectUpdated?: () => Promise<void> | void }) {
   const p = project.project;
   const models = useModels();
-  const [modelId, setModelId] = useState("nano-banana-pro");
-  const [config, setConfig] = useState<any>({});
-  const [refs, setRefs] = useState<string[]>([]);
+  const [modelId, setModelId] = usePersistedState(`prop:${p.id}:modelId`, "nano-banana-pro");
+  const [config, setConfig] = usePersistedState<any>(`prop:${p.id}:config`, {});
+  const [refs, setRefs] = usePersistedState<string[]>(`prop:${p.id}:refs`, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { generations, reload } = useGenerations(p.id, []);
