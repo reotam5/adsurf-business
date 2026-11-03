@@ -178,9 +178,17 @@ export async function chatTurn(payload: {
     }
     return [];
   });
-  const toolResults = (((result as any).toolResults ?? []) as any[]).map((r: any) => ({
-    toolCallId: r.toolCallId, toolName: r.toolName, output: unwrap(r.output) ?? null,
-  }));
+  const fromMsgs = ((result as any).messages ?? [])
+    .filter((m: any) => m.role === "tool")
+    .flatMap((m: any) => (m.content ?? []).filter((c: any) => c.type === "tool-result"));
+  const fromResult = ((result as any).toolResults ?? []) as any[];
+  const toolResults = [...fromResult, ...fromMsgs]
+    .map((r: any) => ({
+      toolCallId: r.toolCallId ?? r.toolCall?.toolCallId,
+      toolName: r.toolName ?? r.toolCall?.toolName,
+      output: unwrap(r.output ?? r.result) ?? null,
+    }))
+    .filter((r: any) => r.toolCallId);
   await persistAssistantStep({
     projectId: payload.projectId, parentId: payload.parentId, updateNodeId: payload.updateNodeId,
     modelId: payload.modelId, parts, toolResults,

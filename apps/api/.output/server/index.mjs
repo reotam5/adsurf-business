@@ -60638,11 +60638,16 @@ async function chatTurn2(payload) {
     }
     return [];
   });
-  const toolResults = (result.toolResults ?? []).map((r) => ({
-    toolCallId: r.toolCallId,
-    toolName: r.toolName,
-    output: unwrap(r.output) ?? null
-  }));
+  const fromMsgs = (result.messages ?? []).filter((m) => m.role === "tool").flatMap((m) => (m.content ?? []).filter((c) => c.type === "tool-result"));
+  const fromResult = result.toolResults ?? [];
+  const toolResults = [
+    ...fromResult,
+    ...fromMsgs
+  ].map((r) => ({
+    toolCallId: r.toolCallId ?? r.toolCall?.toolCallId,
+    toolName: r.toolName ?? r.toolCall?.toolName,
+    output: unwrap(r.output ?? r.result) ?? null
+  })).filter((r) => r.toolCallId);
   await persistAssistantStep2({
     projectId: payload.projectId,
     parentId: payload.parentId,
