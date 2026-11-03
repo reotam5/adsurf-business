@@ -18,8 +18,23 @@ import { CHAT_MODELS, chatModel } from "./chat-models.js";
 
 type NodeRow = typeof chatNodes.$inferSelect;
 
+// Persisted assistant parts do not record model-step boundaries. Without them the SDK
+// folds "tool call, answer text" into one step and sends call, text, result to the model
+// instead of call, result, text. Text after a tool part is always a later step, so mark
+// that boundary the way the SDK's own streamed messages do.
+function withStepBoundaries(parts: any[]): any[] {
+  const isTool = (x: any) => typeof x?.type === "string" && x.type.startsWith("tool-");
+  const out: any[] = [];
+  for (const part of parts) {
+    const prev = out[out.length - 1];
+    if (prev && isTool(prev) && !isTool(part) && part?.type !== "step-start") out.push({ type: "step-start" });
+    out.push(part);
+  }
+  return out;
+}
+
 function toUIMessage(node: NodeRow): UIMessage {
-  return { id: node.id, role: node.role as UIMessage["role"], parts: (node.parts as any[]) ?? [] } as UIMessage;
+  return { id: node.id, role: node.role as UIMessage["role"], parts: withStepBoundaries((node.parts as any[]) ?? []) } as UIMessage;
 }
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
