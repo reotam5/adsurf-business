@@ -118,7 +118,10 @@ export async function startImageGeneration(userId: string, projectId: string, in
   const [project] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.userId, userId))).limit(1);
   if (!project) throw new ImageStartError("NOT_FOUND", "プロジェクトが見つかりません");
 
-  const chargeKey = `chatimg:${projectId}:${input.toolCallId}`;
+  // Run-scoped key: step retries share run + tool call (dedupe); a new run can never reuse an old row.
+  // Rows created before this change keep their stored reservationKey for settlement.
+  if (!input.toolCallId || !input.runId) throw new ImageStartError("NO_EXECUTION_ID", "実行IDを確認できないため、画像生成を開始しませんでした");
+  const chargeKey = `chatimg:${projectId}:${input.runId}:${input.toolCallId}`;
   // Idempotent per tool call: a retried step reuses the same generation.
   const existing = await db.select().from(workflowGenerations).where(and(eq(workflowGenerations.projectId, projectId), eq(workflowGenerations.type, CHAT_IMAGE_TYPE)));
   const prior = existing.find((g) => (g.config as any)?.reservationKey === chargeKey);

@@ -100,6 +100,14 @@ async function resolveModel(modelId: string) {
   return createOpenAI({ name: "kie", baseURL: def.endpoint, apiKey: process.env.KIE_API_KEY }).responses(def.providerId) as any;
 }
 
+// Trusted run id from the workflow step runtime (same source the debug capture uses).
+function currentWorkflowRunId(): string | null {
+  try {
+    const run = (globalThis as any)[Symbol.for("WORKFLOW_STEP_CONTEXT_STORAGE")]?.getStore?.()?.workflowMetadata?.workflowRunId;
+    return typeof run === "string" && run ? run : null;
+  } catch { return null; }
+}
+
 async function generateImageStep(input: any, { context, toolCallId }: any) {
   "use step";
   const { startImageGeneration, ImageStartError } = await import("./image-generation.js");
@@ -107,7 +115,7 @@ async function generateImageStep(input: any, { context, toolCallId }: any) {
     const r = await startImageGeneration(String(context?.userId), String(context?.projectId), {
       model: input.model, prompt: input.prompt, referenceCount: (input.referenceFileIds ?? []).length,
       referenceFileIds: input.referenceFileIds ?? [], aspectRatio: input.aspectRatio, resolution: input.resolution,
-      outputFormat: input.outputFormat, toolCallId: String(toolCallId ?? `call-${Date.now()}`),
+      outputFormat: input.outputFormat, toolCallId: toolCallId ? String(toolCallId) : "", runId: currentWorkflowRunId() ?? undefined,
     });
     return {
       status: "submitted", generationId: r.generationId,
@@ -173,7 +181,12 @@ export async function chatTurn(payload: {
   parentId: string | null; updateNodeId: string | null;
 }) {
   "use workflow";
-  const modelMessages = await convertToModelMessages(payload.messages);
+  // The memory tool was removed: drop its obsolete calls/outputs from the outbound model history only.
+  // Visible chat, user text, other tool history and the DB are untouched.
+  const outboundMessages = payload.messages
+    .map((m: any) => ({ ...m, parts: (m.parts ?? []).filter((p: any) => p?.type !== "tool-remember") }))
+    .filter((m: any) => m.parts.length > 0);
+  const modelMessages = await convertToModelMessages(outboundMessages);
   const tools: Record<string, any> = {
     generate_image: tool({
       description: "画像を生成する。modelは必須で、指定したモデルの対応設定だけが使える。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。生成は有料で、呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。対応モデルと設定:\n" + imageModelsDescription(),
