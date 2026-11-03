@@ -9,7 +9,7 @@
 // never silently falls back to another one: unsupported input is rejected.
 // Costs: Kie lists "from" prices; the real charge is the task's creditsConsumed.
 
-export type ImageModelId = "nano-banana-pro" | "grok-imagine-image-2-0" | "gpt-image-2-5-flare" | "gpt-image-2-5-sunburst";
+export type ImageModelId = "nano-banana-pro" | "grok-imagine-image-2-0" | "grok-imagine-image-to-image" | "gpt-4o-image" | "gpt-image-2-5-flare" | "gpt-image-2-5-sunburst";
 
 export type ImageRequest = {
   model: string;
@@ -23,8 +23,15 @@ export type ImageRequest = {
 type ImageModelDef = {
   id: ImageModelId;
   label: string;
-  maxPrompt: number;
+  // Kie docs state no prompt limit for some models; undefined means none is enforced here.
+  maxPrompt?: number;
   maxRefs: number;
+  // True when the model only works with reference images (no text-only mode).
+  refsRequired?: boolean;
+  // Provider field name for the aspect ratio (default aspect_ratio).
+  aspectKey?: "aspect_ratio" | "size";
+  // Server-set provider input, never exposed to the model (e.g. safety options).
+  fixedInput?: Record<string, unknown>;
   aspectRatios: readonly string[];
   aspectRequired: boolean;
   resolutions?: readonly string[];
@@ -32,12 +39,13 @@ type ImageModelDef = {
   // Kie model ids and the field that carries reference URLs.
   textModel: string;
   editModel: string;
-  refField: "image_input" | "image_urls" | "input_urls";
+  refField: "image_input" | "image_urls" | "input_urls" | "files_url";
   // editAspectRatios overrides aspectRatios for the edit model when they differ.
   editAspectRatios?: readonly string[];
   // Provider credits known from Kie's published price text, or null when only a
   // "from" (minimum) price is published.
-  estimate: { providerCredits: number; exact: boolean; source: string };
+  // null when Kie publishes no price we could verify.
+  estimate: { providerCredits: number; exact: boolean; source: string } | null;
 };
 
 const GPT_RATIOS = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9", "27:16", "16:27", "9:8", "8:9"] as const;
@@ -56,6 +64,23 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16"], editAspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16", "auto"], aspectRequired: true,
     textModel: "grok-imagine-image-2-0/text-to-image", editModel: "grok-imagine-image-2-0/image-edit", refField: "image_urls",
     estimate: { providerCredits: 4, exact: true, source: "https://kie.ai/grok-imagine-image-2 (4 credits per image)" },
+  },
+  {
+    // Older Grok Imagine: grok-imagine/image-to-image. Reference-only; no aspect ratio, resolution or format fields.
+    // Docs: https://docs.kie.ai/market/grok-imagine/image-to-image. No price found: never borrow the 2.0 price.
+    id: "grok-imagine-image-to-image", label: "Grok Imagine Image-to-Image", maxPrompt: 390000, maxRefs: 5, refsRequired: true,
+    aspectRatios: [], aspectRequired: false,
+    textModel: "grok-imagine/image-to-image", editModel: "grok-imagine/image-to-image", refField: "image_urls",
+    fixedInput: { nsfw_checker: true },
+    estimate: null,
+  },
+  {
+    // GPT-4o image on Kie: model 4o-image-api, same createTask/recordInfo flow, reference field files_url (<=5),
+    // required "size" (1:1, 3:2, 2:3). Docs: https://docs.kie.ai/4o-image-api/generate-4-o-image. Not GPT Image 2.5.
+    id: "gpt-4o-image", label: "GPT-4o Image", maxRefs: 5,
+    aspectRatios: ["1:1", "3:2", "2:3"], aspectRequired: true, aspectKey: "size",
+    textModel: "4o-image-api", editModel: "4o-image-api", refField: "files_url",
+    estimate: { providerCredits: 6, exact: false, source: "https://kie.ai/pricing (OpenAI 4o image: from 6 credits per image)" },
   },
   {
     id: "gpt-image-2-5-flare", label: "GPT Image 2.5 Flare", maxPrompt: 20000, maxRefs: 16,
@@ -85,10 +110,12 @@ export function validateImageRequest(r: ImageRequest): ImageValidation {
   if (!def) return { ok: false, error: `未対応のモデルです: ${r.model}（利用可能: ${IMAGE_MODEL_IDS.join(", ")}）` };
   const prompt = (r.prompt ?? "").trim();
   if (!prompt) return { ok: false, error: "プロンプトが空です" };
-  if (prompt.length > def.maxPrompt) return { ok: false, error: `${def.label} のプロンプトは${def.maxPrompt}文字までです（現在${prompt.length}文字）` };
+  if (def.maxPrompt && prompt.length > def.maxPrompt) return { ok: false, error: `${def.label} のプロンプトは${def.maxPrompt}文字までです（現在${prompt.length}文字）` };
   if (r.referenceCount > def.maxRefs) return { ok: false, error: `${def.label} の参照画像は最大${def.maxRefs}枚です（指定${r.referenceCount}枚）` };
   const edit = r.referenceCount > 0;
+  if (def.refsRequired && !edit) return { ok: false, error: `${def.label} は参照画像が必須です（1〜${def.maxRefs}枚）。参照画像なしで作る場合は別のモデルを選んでください` };
   const ratios = edit && def.editAspectRatios ? def.editAspectRatios : def.aspectRatios;
+  if (r.aspectRatio && ratios.length === 0) return { ok: false, error: `${def.label} はアスペクト比の指定に対応していません` };
   if (def.aspectRequired && !r.aspectRatio) return { ok: false, error: `${def.label} ではアスペクト比の指定が必須です（${ratios.join(", ")}）` };
   if (r.aspectRatio && !ratios.includes(r.aspectRatio)) return { ok: false, error: `${def.label} は ${r.aspectRatio} に対応していません（${ratios.join(", ")}）` };
   if (r.resolution) {
@@ -111,7 +138,8 @@ export function buildImageTask(r: ImageRequest, refUrls: string[]): { model: str
   if (!v.ok) throw new Error(v.error);
   const input: Record<string, unknown> = { prompt: r.prompt.trim() };
   if (refUrls.length) input[v.def.refField] = refUrls;
-  if (r.aspectRatio) input.aspect_ratio = r.aspectRatio;
+  if (r.aspectRatio) input[v.def.aspectKey ?? "aspect_ratio"] = r.aspectRatio;
+  if (v.def.fixedInput) Object.assign(input, v.def.fixedInput);
   if (r.resolution) input.resolution = r.resolution;
   if (r.outputFormat) input.output_format = r.outputFormat;
   return { model: v.kieModel, input };
@@ -122,7 +150,7 @@ export function buildImageTask(r: ImageRequest, refUrls: string[]): { model: str
 export function imageEstimate(r: ImageRequest): { providerCredits: number; exact: boolean; source: string } | null {
   const def = imageModelDef(r.model);
   if (!def) return null;
-  if (def.id === "nano-banana-pro" && r.resolution === "4K") return { providerCredits: 24, exact: false, source: def.estimate.source };
+  if (def.estimate && def.id === "nano-banana-pro" && r.resolution === "4K") return { providerCredits: 24, exact: false, source: def.estimate.source };
   return def.estimate;
 }
 
@@ -134,13 +162,13 @@ export function imageModelsDescription(): string {
       ? `${m.aspectRatios.join("/")}（参照画像あり: ${m.editAspectRatios.join("/")}）` : m.aspectRatios.join("/");
     const parts = [
       `${m.id}（${m.label}）`,
-      `参照画像: 最大${m.maxRefs}枚（0枚なら新規生成、1枚以上なら参照編集）`,
-      `プロンプト最大${m.maxPrompt}文字`,
-      `aspectRatio: ${ratios}${m.aspectRequired ? "（必須）" : ""}`,
+      m.refsRequired ? `参照画像: 必須（1〜${m.maxRefs}枚。参照なしでは使えない）` : `参照画像: 最大${m.maxRefs}枚（0枚なら新規生成、1枚以上なら参照編集）`,
+      m.maxPrompt ? `プロンプト最大${m.maxPrompt}文字` : "プロンプト長の上限は公表なし",
+      m.aspectRatios.length ? `aspectRatio: ${ratios}${m.aspectRequired ? "（必須）" : ""}` : "aspectRatio: 指定不可",
       m.resolutions ? `resolution: ${m.resolutions.join("/")}` : "resolution: 指定不可",
       m.outputFormats ? `outputFormat: ${m.outputFormats.join("/")}` : "outputFormat: 指定不可",
-      `Kie公表価格: ${m.estimate.exact ? "" : "最低"}${m.estimate.providerCredits} Kie credits/枚`,
+      m.estimate ? `Kie公表価格: ${m.estimate.exact ? "" : "最低"}${m.estimate.providerCredits} Kie credits/枚` : "価格: 未確認（Kie公表価格を確認できていない。実費は完了後に精算）",
     ];
     return "- " + parts.join(" / ");
-  }).join("\n");
+  }).join("\n") + "\n\nモデルの選び方: 状況に合うモデルを選ぶ。ユーザーがモデルを指定したらそれを使う。目安として、参照画像を使う編集・変換は grok-imagine-image-to-image、参照画像なしの新規生成は gpt-4o-image が合う。ほかのモデルが用途に合うならそちらでもよい。選んだモデルが失敗しても、別の有料モデルで勝手にやり直さず、ユーザーに伝えて確認する。";
 }
