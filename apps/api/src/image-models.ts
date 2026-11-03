@@ -125,3 +125,22 @@ export function imageEstimate(r: ImageRequest): { providerCredits: number; exact
   if (def.id === "nano-banana-pro" && r.resolution === "4K") return { providerCredits: 24, exact: false, source: def.estimate.source };
   return def.estimate;
 }
+
+// One registry feeds the tool definition, so the advertised models, settings and
+// limits cannot drift from what validateImageRequest accepts.
+export function imageModelsDescription(): string {
+  return IMAGE_MODELS.map((m) => {
+    const ratios = m.editAspectRatios && m.editAspectRatios !== m.aspectRatios
+      ? `${m.aspectRatios.join("/")}（参照画像あり: ${m.editAspectRatios.join("/")}）` : m.aspectRatios.join("/");
+    const parts = [
+      `${m.id}（${m.label}）`,
+      `参照画像: 最大${m.maxRefs}枚（0枚なら新規生成、1枚以上なら参照編集）`,
+      `プロンプト最大${m.maxPrompt}文字`,
+      `aspectRatio: ${ratios}${m.aspectRequired ? "（必須）" : ""}`,
+      m.resolutions ? `resolution: ${m.resolutions.join("/")}` : "resolution: 指定不可",
+      m.outputFormats ? `outputFormat: ${m.outputFormats.join("/")}` : "outputFormat: 指定不可",
+      `Kie公表価格: ${m.estimate.exact ? "" : "最低"}${m.estimate.providerCredits} Kie credits/枚`,
+    ];
+    return "- " + parts.join(" / ");
+  }).join("\n");
+}

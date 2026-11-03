@@ -11,7 +11,7 @@ import { registerSerializationClass } from "@workflow/core/class-serialization";
 const IS_MOCK = () => process.env.CHAT_MOCK_MODEL === "1";
 
 import { chatModel } from "./chat-models.js";
-import { IMAGE_MODEL_IDS } from "./image-models.js";
+import { IMAGE_MODEL_IDS, imageModelsDescription } from "./image-models.js";
 
 // Mock model honoring the official @workflow/serde contract so it can cross
 // workflow step boundaries like first-party provider models do. Top-level class
@@ -167,7 +167,7 @@ export async function chatTurn(payload: {
   const modelMessages = await convertToModelMessages(payload.messages);
   const tools: Record<string, any> = {
     generate_image: tool({
-      description: "画像を生成する。modelは必須で、指定したモデルの対応設定だけが使える。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。生成は有料で、呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。",
+      description: "画像を生成する。modelは必須で、指定したモデルの対応設定だけが使える。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。生成は有料で、呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。対応モデルと設定:\n" + imageModelsDescription(),
       inputSchema: z.object({
         model: z.enum(IMAGE_MODEL_IDS),
         prompt: z.string().min(1),
