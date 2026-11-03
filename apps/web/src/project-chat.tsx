@@ -56,7 +56,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
     if ((!text && !pendingFiles.length) || busy) return;
     setInput(""); setError("");
     try {
-      await sendMessage({ text, files: pendingFiles as any });
+      await sendMessage({ text, files: pendingFiles.map((f) => ({ type: "file" as const, url: f.url, mediaType: f.mediaType, filename: f.filename })) });
       setPendingFiles([]);
       await loadTree();
     } catch (e: any) { setError(e.message); }
