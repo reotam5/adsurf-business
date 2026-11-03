@@ -16,6 +16,8 @@ import { db } from "./db/index.js";
 import { assets, creditLedger, projects, users, workflowGenerations, workflowScenes, workflowStories } from "./db/schema.js";
 import { getManagedSecret } from "./admin-secrets.js";
 import { availableBalance, settleReservedCredits } from "./credit-reservations.js";
+import { comfySubmit, comfyUploadImage } from "./comfy-client.js";
+import { pruneToSelectedModel, setLoadImageFile, loadTemplate, CHAR_FACE_NODE, CHAR_OUTFIT_NODE } from "./comfy-workflows.js";
 import {
   WORKFLOW_IMAGE_MODELS, WORKFLOW_VIDEO_MODELS, WORKFLOW_LLM_MODEL, WORKFLOW_PRICE_CARD_VERSION,
   WORKFLOW_LLM_RESERVE_PROVIDER_CREDITS, imageModel, videoModel,
@@ -131,6 +133,16 @@ async function ownedProject(req: any, reply: any, deps: WorkflowRouteDeps) {
   return { u, project };
 }
 
+const comfyEnabled = () => process.env.COMFY_WORKFLOWS_ENABLED === "1";
+
+async function uploadAssetBytesToComfy(asset: any): Promise<string> {
+  const url = await signedAssetUrl(asset);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("参照画像の取得に失敗しました");
+  const uploaded = await comfyUploadImage(Buffer.from(await res.arrayBuffer()), asset.fileName || `${asset.id}.png`);
+  return uploaded.name;
+}
+
 async function signedAssetUrl(asset: any, expiresIn = 3600): Promise<string> {
   if (!s3 || !bucket) throw new Error("ストレージが設定されていません");
   return getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: asset.objectKey }), { expiresIn });
@@ -163,6 +175,7 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
         video: Object.fromEntries(WORKFLOW_VIDEO_MODELS.map((m) => [m.id, workflowBilledAppCredits(estimateVideoProviderCredits(m.id, m.defaults))])),
       },
       storyBreakdownCredits: workflowBilledAppCredits(WORKFLOW_LLM_RESERVE_PROVIDER_CREDITS),
+      comfy: comfyEnabled(),
       estimateNote: "推定クレジット。実際の請求は生成完了時にプロバイダ実消費で精算されます。",
     };
   });
@@ -183,6 +196,7 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     const outfitText = String(req.body?.outfitText ?? "").trim().slice(0, 2000);
     if (!faceAssetId) return reply.code(400).send({ error: "顔の参照画像を選んでください" });
     if (!outfitAssetId && !outfitText) return reply.code(400).send({ error: "衣装の参照画像か、衣装の説明文が必要です" });
+    if (comfyEnabled() && !outfitAssetId) return reply.code(400).send({ error: "衣装の参照画像を選んでください（現在のワークフローでは衣装のテキスト指定に対応していません）" });
     const wanted = [faceAssetId, ...(outfitAssetId ? [outfitAssetId] : [])];
     const rows = await projectImageAssets(project.id, wanted);
     if (rows.length !== wanted.length) return reply.code(400).send({ error: "参照画像がプロジェクト内に見つかりません" });
@@ -203,6 +217,26 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     } catch (e: any) {
       if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
+    }
+
+    if (comfyEnabled()) {
+      try {
+        // The ComfyUI graph runs its own GPT prompt step, so the app-side LLM
+        // call is skipped; its credits arrive in the comfy history receipt.
+        await openPendingSettlement(u.id, project.id, chargeKey, "キャラクターシート生成の実費精算");
+        const faceName = await uploadAssetBytesToComfy(rows.find((a: any) => a.id === faceAssetId));
+        const outfitName = await uploadAssetBytesToComfy(rows.find((a: any) => a.id === outfitAssetId));
+        const graph = pruneToSelectedModel("character", modelId);
+        setLoadImageFile(graph, CHAR_FACE_NODE, faceName);
+        setLoadImageFile(graph, CHAR_OUTFIT_NODE, outfitName);
+        const promptId = await comfySubmit(graph);
+        await attachProviderTaskId(g.id, "comfy:" + promptId);
+        return { generation: { ...g, providerTaskId: "comfy:" + promptId } };
+      } catch (e: any) {
+        await db.update(workflowGenerations).set({ state: "failed", errorMessage: String(e?.message ?? e).slice(0, 500), updatedAt: new Date() }).where(eq(workflowGenerations.id, g.id));
+        req.log?.error({ err: String(e?.message ?? e), generationId: g.id }, "workflow character-sheet comfy start failed");
+        return reply.code(502).send({ error: `生成を開始できませんでした: ${String(e?.message ?? e).slice(0, 300)}` });
+      }
     }
 
     let llmCredits = 0;
@@ -261,6 +295,30 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     } catch (e: any) {
       if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
+    }
+
+    if (comfyEnabled()) {
+      try {
+        await openPendingSettlement(u.id, project.id, chargeKey, "プロップシート生成の実費精算");
+        const graph = pruneToSelectedModel("prop", modelId);
+        const batchInputs = graph["19"].inputs;
+        const slotKeys = Object.keys(batchInputs).filter((k) => k.startsWith("images.image")).sort();
+        const slotNodes = slotKeys.map((k) => String(batchInputs[k][0]));
+        for (let i = 0; i < assetIds.length; i++) {
+          const upName = await uploadAssetBytesToComfy(rows.find((a: any) => a.id === assetIds[i]));
+          const nodeId = slotNodes[i];
+          if (nodeId) setLoadImageFile(graph, nodeId, upName);
+          else { const nid = `u${100 + i}`; graph[nid] = { class_type: "LoadImage", inputs: { image: upName } }; batchInputs[`images.image${i}`] = [nid, 0]; }
+        }
+        for (let i = assetIds.length; i < slotNodes.length; i++) { delete graph[slotNodes[i]]; delete batchInputs[slotKeys[i]]; }
+        const promptId = await comfySubmit(graph);
+        await attachProviderTaskId(g.id, "comfy:" + promptId);
+        return { generation: { ...g, providerTaskId: "comfy:" + promptId } };
+      } catch (e: any) {
+        await db.update(workflowGenerations).set({ state: "failed", errorMessage: String(e?.message ?? e).slice(0, 500), updatedAt: new Date() }).where(eq(workflowGenerations.id, g.id));
+        req.log?.error({ err: String(e?.message ?? e), generationId: g.id }, "workflow prop-sheet comfy start failed");
+        return reply.code(502).send({ error: `生成を開始できませんでした: ${String(e?.message ?? e).slice(0, 300)}` });
+      }
     }
 
     let llmCredits = 0;
@@ -558,6 +616,35 @@ export function registerWorkflowRoutes(app: any, deps: WorkflowRouteDeps) {
     } catch (e: any) {
       if (e instanceof WorkflowEligibilityError) return reply.code(402).send(insufficientWorkflowCredits(e));
       throw e;
+    }
+
+    if (comfyEnabled()) {
+      try {
+        const graph = loadTemplate("video");
+        const batchInputs = graph["9"].inputs;
+        const slotKeys = Object.keys(batchInputs).filter((k) => k.startsWith("images.image")).sort();
+        const slotNodes = slotKeys.map((k) => String(batchInputs[k][0]));
+        for (let i = 0; i < refIds.length; i++) {
+          const a = rows.find((x: any) => x.id === refIds[i]);
+          if (!a) throw new Error(`参照アセットが見つかりません: ${refIds[i]}`);
+          setLoadImageFile(graph, slotNodes[i], await uploadAssetBytesToComfy(a));
+        }
+        for (let i = refIds.length; i < slotNodes.length; i++) {
+          const nid = slotNodes[i];
+          const stillUsed = Object.entries(graph).some(([otherId, other]: any) => otherId !== nid && otherId !== "9" && JSON.stringify((other as any).inputs ?? {}).includes(`"${nid}"`));
+          if (stillUsed) throw new Error(`参照画像スロット ${nid} は他のノードからも参照されているため外せません`);
+          delete graph[nid]; delete batchInputs[slotKeys[i]];
+        }
+        graph["18"].inputs.prompt = scene.prompt;
+        const promptId = await comfySubmit(graph);
+        await attachProviderTaskId(g.id, "comfy:" + promptId);
+        await db.update(workflowScenes).set({ state: "generating", latestGenerationId: g.id, updatedAt: new Date() }).where(eq(workflowScenes.id, scene.id));
+        return { generation: { ...g, providerTaskId: "comfy:" + promptId } };
+      } catch (e: any) {
+        await db.update(workflowGenerations).set({ state: "failed", errorMessage: String(e?.message ?? e).slice(0, 500), updatedAt: new Date() }).where(eq(workflowGenerations.id, g.id));
+        req.log?.error({ err: String(e?.message ?? e), generationId: g.id }, "workflow scene generate comfy start failed");
+        return reply.code(502).send({ error: `生成を開始できませんでした: ${String(e?.message ?? e).slice(0, 300)}` });
+      }
     }
 
     try {

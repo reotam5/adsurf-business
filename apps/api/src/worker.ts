@@ -13,6 +13,7 @@ import { db } from "./db/index.js";
 import { jobs, projects, notebooks, briefs, shots, assets, generations, creditLedger, workflowGenerations, workflowScenes } from "./db/schema.js";
 import { getManagedSecret } from "./admin-secrets.js";
 import { settleReservedCredits } from "./credit-reservations.js";
+import { comfyHistory, comfyCreditReceipts, comfyOutputFiles, comfyDownloadFile } from "./comfy-client.js";
 import { audioScriptForScene, estimateJapaneseMora, estimateSpeechMoraRate, recordSpeechCalibration, speechPaceBucket, speechTextFromScenes, speechVoiceCohort, spokenTextForTts, stripAudioTags } from "./speech-budget.js";
 
 const roles=["マーケター／プランナー","クリエイティブディレクター","コピーライター／構成作家","ディレクター","出演者／クリエイター","カメラマン／撮影担当","スタイリスト／フードスタイリスト","動画編集者","モーショングラフィックス担当","会議コーディネーター"];
@@ -270,6 +271,56 @@ async function failGeneration(g:any,message:string){
 // actual provider creditsConsumed are charged on completion, and only the
 // LLM cost already consumed is charged on failure. The ad pipeline itself is
 // untouched.
+async function pollComfyWorkflowGeneration(wg:any,cfg:any,reservationKey:string){
+ const promptId=String(wg.providerTaskId).slice(6);
+ const entry=await comfyHistory(promptId);
+ if(!entry)return; // still queued or running
+ const statusStr=String(entry?.status?.status_str??"");
+ const done=entry?.status?.completed===true;
+ if(!done&&statusStr!=="error")return;
+ const receipts=comfyCreditReceipts(entry);
+ const reported=receipts.filter((r)=>!r.estimated).reduce((a,r)=>a+r.spent,0);
+ const estimatedSpent=receipts.filter((r)=>r.estimated).reduce((a,r)=>a+r.spent,0);
+ if(estimatedSpent>0){
+  // Balance-delta estimates are never settled silently; flag for reconciliation.
+  await db.insert(creditLedger).values({userId:wg.userId,projectId:wg.projectId,amount:0,kind:"generation_reconciliation_pending",creditBucket:"pack",reservationKey:reservationKey?reservationKey+":recon-est":null,description:JSON.stringify({generationId:wg.id,reason:"comfy estimated-only credit receipt",estimatedProviderCredits:estimatedSpent}),idempotencyKey:"wf-recon-est:"+wg.id}).onConflictDoNothing().catch((e)=>console.error("WORKFLOW RECONCILIATION MARKER FAILED",{generationId:wg.id,err:String(e)}));
+  console.error("WORKFLOW COMFY ESTIMATED-ONLY CREDITS - manual reconciliation",{generationId:wg.id,estimatedSpent});
+ }
+ if(statusStr==="error"){
+  if(reservationKey&&reported>0){await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey:reservationKey+":task",chargeAmount:billedAppCredits(reported),kind:"generation_settlement",description:`失敗したワークフロー生成の実費（Kie ${reported.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey+":task"});}
+  await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
+  const msgs=JSON.stringify(entry?.status?.messages??[]).slice(0,400);
+  await db.update(workflowGenerations).set({state:"failed",errorMessage:("ComfyUI実行エラー: "+msgs).slice(0,500),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
+  if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"failed",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId))).catch(()=>{});
+  return;
+ }
+ if(reservationKey&&reported>0){await settleReservedCredits({userId:wg.userId,projectId:wg.projectId,reservationKey:reservationKey+":task",chargeAmount:billedAppCredits(reported),kind:"generation_settlement",description:`ワークフロー生成の実費（Kie ${reported.toFixed(2)} credits）`,idempotencyKey:"wf-settle:"+reservationKey+":task"});}
+ await db.delete(creditLedger).where(eq(creditLedger.idempotencyKey,"wf-settle-pending:"+reservationKey)).catch(()=>{});
+ const isVideo=wg.type==="video_scene";
+ const files=comfyOutputFiles(entry).filter((f)=>f.type==="output"||f.type==="temp");
+ const pick=isVideo?files.find((f)=>/\.(mp4|mov)$/i.test(f.filename))??files[0]:files.find((f)=>/\.(png|jpe?g|webp)$/i.test(f.filename))??files[0];
+ if(!pick)throw new Error("ComfyUIの生成結果ファイルがありません");
+ let assetId=wg.outputAssetId as string|null;
+ if(!assetId){
+  const [existingAsset]=await db.select().from(assets).where(eq(assets.sourceWorkflowGenerationId,wg.id));
+  if(existingAsset){assetId=existingAsset.id;}
+  else{
+   const bytes=await comfyDownloadFile(pick);
+   const lower=pick.filename.toLowerCase();
+   const ext=isVideo?(lower.endsWith(".mov")?"mov":"mp4"):(lower.endsWith(".jpg")||lower.endsWith(".jpeg")?"jpg":lower.endsWith(".webp")?"webp":"png");
+   const key=`generated/${wg.userId}/${wg.projectId}/workflow-${wg.id}.${ext}`;
+   const contentType=isVideo?(ext==="mov"?"video/quicktime":"video/mp4"):("image/"+(ext==="jpg"?"jpeg":ext));
+   await s3!.send(new PutObjectCommand({Bucket:env.bucket!,Key:key,Body:bytes,ContentType:contentType}));
+   const label=wg.type==="character_sheet"?"キャラクターシート":wg.type==="prop_sheet"?"プロップシート":"動画シーン";
+   const [asset]=await db.insert(assets).values({userId:wg.userId,projectId:wg.projectId,objectKey:key,fileName:`${label}_${new Date().toISOString().slice(0,10)}.${ext}`,contentType,sizeBytes:bytes.length,kind:"generated",sourceWorkflowGenerationId:wg.id} as any).returning();
+   assetId=asset.id;
+  }
+  await db.update(workflowGenerations).set({outputAssetId:assetId,updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
+ }
+ await db.update(workflowGenerations).set({state:"complete",progress:100,outputAssetId:assetId,providerCostUsd:String(reported*env.kieCreditUsd),updatedAt:new Date()}).where(eq(workflowGenerations.id,wg.id));
+ if(wg.type==="video_scene"&&cfg.sceneId)await db.update(workflowScenes).set({state:"complete",updatedAt:new Date()}).where(eq(workflowScenes.id,String(cfg.sceneId)));
+}
+
 async function pollWorkflowGenerations(){
  if(!s3||!env.bucket)return;
  let active:any[]=[];
@@ -306,6 +357,7 @@ async function pollWorkflowGenerations(){
    }
    continue;
   }
+  if(wg.providerTaskId.startsWith("comfy:")){try{await pollComfyWorkflowGeneration(wg,cfg,reservationKey);}catch(e){console.error("comfy workflow poll failed (will retry)",wg.id,e);}continue;}
   try{
    const data=await kieTaskInfo(wg.providerTaskId);
    const state=String(data.state??"").toLowerCase();

@@ -208,6 +208,7 @@ export function WorkflowAssetsTab({ project, onProjectUpdated }: { project: any;
 export function CharacterSheetTab({ project, onProjectUpdated }: { project: any; onProjectUpdated?: () => Promise<void> | void }) {
   const p = project.project;
   const models = useModels();
+  const comfy = models?.comfy === true;
   const [modelId, setModelId] = usePersistedState(`char:${p.id}:modelId`, "nano-banana-pro");
   const [config, setConfig] = usePersistedState<any>(`char:${p.id}:config`, {});
   const [face, setFace] = usePersistedState<string[]>(`char:${p.id}:face`, []);
@@ -222,12 +223,13 @@ export function CharacterSheetTab({ project, onProjectUpdated }: { project: any;
   const latestDone = generations.find((g: any) => g.type === "character_sheet" && g.state === "complete" && g.outputUrl);
   const faceAsset = imageAssets.find((a: Asset) => a.id === face[0]);
   const outfitAsset = imageAssets.find((a: Asset) => a.id === outfit[0]);
-  const ready = face.length === 1 && (outfitMode === "image" ? outfit.length === 1 : outfitText.trim().length > 0);
+  const effOutfitMode: "image" | "text" = comfy ? "image" : outfitMode;
+  const ready = face.length === 1 && (effOutfitMode === "image" ? outfit.length === 1 : outfitText.trim().length > 0);
 
   const submit = async () => {
     setBusy(true); setError("");
     try {
-      await api(`/projects/${p.id}/workflow/character-sheet`, { method: "POST", body: JSON.stringify({ faceAssetId: face[0], outfitAssetId: outfitMode === "image" ? outfit[0] : undefined, outfitText: outfitMode === "text" ? outfitText : undefined, model: modelId, config }) });
+      await api(`/projects/${p.id}/workflow/character-sheet`, { method: "POST", body: JSON.stringify({ faceAssetId: face[0], outfitAssetId: effOutfitMode === "image" ? outfit[0] : undefined, outfitText: effOutfitMode === "text" ? outfitText : undefined, model: modelId, config }) });
       await reload(); await onProjectUpdated?.();
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -243,7 +245,7 @@ export function CharacterSheetTab({ project, onProjectUpdated }: { project: any;
               {faceAsset ? <img src={faceAsset.url} alt="顔" /> : <span>顔</span>}
             </div>
             <div className={`wf-stage-slot${outfitAsset ? " filled" : ""}`}>
-              {outfitAsset ? <img src={outfitAsset.url} alt="衣装" /> : <span>{outfitMode === "text" && outfitText.trim() ? "衣装(説明文)" : "衣装"}</span>}
+              {outfitAsset ? <img src={outfitAsset.url} alt="衣装" /> : <span>{effOutfitMode === "text" && outfitText.trim() ? "衣装(説明文)" : "衣装"}</span>}
             </div>
           </div>
         )}
@@ -258,10 +260,11 @@ export function CharacterSheetTab({ project, onProjectUpdated }: { project: any;
       <div className="wf-step">
         <div className="wf-step-head"><span className="wf-step-num">2</span><h4>衣装を決める</h4></div>
         <div className="wf-filter-row">
-          <button className={`wf-chip${outfitMode === "image" ? " active" : ""}`} onClick={() => setOutfitMode("image")}>画像で選ぶ</button>
-          <button className={`wf-chip${outfitMode === "text" ? " active" : ""}`} onClick={() => setOutfitMode("text")}>言葉で指定</button>
+          <button className={`wf-chip${effOutfitMode === "image" ? " active" : ""}`} onClick={() => setOutfitMode("image")}>画像で選ぶ</button>
+          <button className={`wf-chip${effOutfitMode === "text" ? " active" : ""}`} disabled={comfy} title={comfy ? "現在のワークフローでは説明文指定に対応していません" : undefined} onClick={() => setOutfitMode("text")}>言葉で指定</button>
         </div>
-        {outfitMode === "image" ? (
+        {comfy && <div className="wf-drop-hint">現在のワークフローでは衣装を画像で指定します（説明文の指定には未対応）。入力済みの文章は消えません。</div>}
+        {effOutfitMode === "image" ? (
           <AssetPicker assets={project.assets ?? []} selected={outfit} onChange={(ids) => setOutfit(ids.slice(-1))} max={1} onUpload={async (f) => { const id = await uploadAsset(p.id, f); await onProjectUpdated?.(); setOutfit([id]); }} />
         ) : (
           <textarea className="wf-textarea" rows={3} placeholder="例: ネイビーのスリーピーススーツ、水色シャツ、ダークネクタイ" value={outfitText} onChange={(e) => setOutfitText(e.target.value)} />
@@ -271,7 +274,7 @@ export function CharacterSheetTab({ project, onProjectUpdated }: { project: any;
       <details className="wf-advanced">
         <summary>詳細設定（モデル・画質）</summary>
         <label className="wf-label">モデル</label>
-        <div className="wf-config-row"><select value={modelId} onChange={(e) => setModelId(e.target.value)}>{models?.imageModels?.map((m: any) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
+        <div className="wf-config-row"><select value={modelId} onChange={(e) => setModelId(e.target.value)}>{models?.imageModels?.map((m: any) => <option key={m.id} value={m.id}>{comfy && m.id === "grok-imagine-image-2-0/image-edit" ? "Grok Imagine v1" : m.label}</option>)}</select></div>
         <ModelConfigSelects model={model} config={config} onChange={setConfig} kind="image" />
       </details>
 
