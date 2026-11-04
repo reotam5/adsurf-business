@@ -37,7 +37,8 @@ settleGeneration({ticketId, outcome:'succeeded'|'failed', actualKieCredits?, pro
     FRACTIONAL actualKieCredits ACCEPTED (API v8 LLM token rates, e.g. 0.012): charge =
     ceil(actual/5) min 1 - the SAME conversion as quotes (ceil(ceil(x)/5)==ceil(x/5), no
     double-rounding drift); exact fractional value preserved in ledger entry metadata.
-    POLICY EDGE flagged, not decided: min-1 floor applies to actuals, so micro-usage and even
+    The min-1 floor applies to actuals by the WRITTEN rule (PRD 6.1 single conversion governs
+    all generation; security/main 2026-11-04 - not an open policy question): micro-usage and
     zero-usage successes charge 1 credit; negative/NaN usage -> pending_usage, never a bill.
     Charge = ceil(actual/5) min 1, idempotency base gen:<providerRunId>, may go negative.
   failed: full refund of anything debited (both candidate base keys), exactly once.
@@ -96,7 +97,7 @@ POST /api/studio/billing/creator/payouts    -> 503 payouts_disabled_on_staging (
 - studio_billing_stripe_events: + outcome (processed|skipped), detail (skip reason for reconcile).
 - TZ CAVEAT for lead: all timestamp columns are timestamp-without-tz (legacy convention); JS Date roundtrips assume the API process runs with TZ=UTC. Either run staging API with TZ=UTC or switch columns to timestamptz (shared convention with studio schema - coordinate, not changed unilaterally).
 
-## Verification status (v6)
+## Verification status (v6.1 - comment/contract correction only, zero behavior change from v6)
 
 - Full apps/api tsc --noEmit clean against base 4320fb6.
 - 43/43 transactional flow checks PASS against real local Postgres (embedded-postgres in the

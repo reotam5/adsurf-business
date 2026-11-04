@@ -165,10 +165,11 @@ export async function settleGeneration(input: SettleInput): Promise<SettleResult
       throw new BillingError("missing_provider_run_id", "プロバイダ実行IDが必要です。", 400);
     }
     // Fractional actual usage is ACCEPTED (API v8 LLM token rates produce e.g. 0.012 KIE
-    // credits). Conversion is the SAME documented rule as quotes (PRD 6.1): ceil(kie/5),
-    // min 1 app credit. ceil(ceil(x)/5) == ceil(x/5), so no double-rounding drift.
-    // POLICY EDGE (flagged, not silently decided): the min-1 floor applies to actuals too -
-    // a micro-usage success (0.012 KIE) and even an exact zero-usage success charge 1 credit.
+    // credits). Conversion is the single documented generation rule (PRD 6.1, governs ALL
+    // generation billing): ceil(kie/5), min 1 app credit. The min-1 floor therefore applies
+    // to actuals too - micro-usage and zero-usage successes charge 1 credit, by the written
+    // rule (security/main 2026-11-04: not a policy edge). ceil(ceil(x)/5) == ceil(x/5), so
+    // no double-rounding drift. Unknown usage stays pending_usage (never a zero charge).
     // The exact fractional provider number is preserved in the ledger entry metadata for audit.
     const rawKie = input.actualKieCredits == null ? NaN : Number(input.actualKieCredits);
     if (!Number.isFinite(rawKie) || rawKie < 0) {
