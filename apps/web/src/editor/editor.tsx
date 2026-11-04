@@ -155,7 +155,7 @@ function fitClearingChrome(rf: NonNullable<typeof zoomBus.rf>) {
   if (cw <= 0 || ch <= 0) return;
   const vp0 = rf.getViewport();
   const availW = prect.width * 0.92, availH = Math.max(prect.height - FIT_INSET_TOP - FIT_INSET_BOTTOM, 200);
-  const z = Math.min(Math.max(Math.min(availW / cw, availH / ch), 0.1), 1.5);
+  const z = Math.min(Math.max(vp0.zoom * Math.min(availW / cw, availH / ch), 0.1), 1.5);
   // world coords of the content center, then the viewport that places it at the inset center
   const wcx = (minX + maxX) / 2 - prect.left, wcy = (minY + maxY) / 2 - prect.top;
   const wx = (wcx - vp0.x) / vp0.zoom, wy = (wcy - vp0.y) / vp0.zoom;
