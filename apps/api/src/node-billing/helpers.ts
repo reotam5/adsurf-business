@@ -16,6 +16,7 @@ import {
   GENERATION_LOT_ORDER, PURCHASE_LOT_ORDER, applyEntry, debitCredits,
   getLotBalances, refundByBaseKey, totalBalance, type Lot,
 } from "./ledger.js";
+import { requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
 import { BillingError } from "./errors.js";
 
 // Binding fields are REQUIRED (security/backend 2026-11-04): the backend /quote derives
@@ -238,12 +239,15 @@ export async function hasWorkflowPurchase(userId: string, workflowId: string): P
 }
 
 export async function purchaseWorkflow(input: { workflowId: string; buyerId: string; sellerId: string; priceCredits: number }) {
+  requireMarketplacePurchasesEnabled(); // before self/price/replay/DB access
   if (input.buyerId === input.sellerId) throw new BillingError("self_purchase", "自分のワークフローは購入できません。");
   const price = Math.floor(Number(input.priceCredits));
   if (!Number.isFinite(price) || price <= 0) throw new BillingError("invalid_price", "価格が不正です。");
   const key = `wf:${input.buyerId}:${input.workflowId}`;
   return db.transaction(async (tx) => {
+    requireMarketplacePurchasesEnabled(); // fail closed before transaction effects
     await lockUser(tx, input.buyerId);
+    requireMarketplacePurchasesEnabled(); // recheck after awaited buyer lock
     // Replay first: an existing entitlement returns before any balance check.
     const [existing] = await tx.select().from(studioWorkflowPurchases).where(eq(studioWorkflowPurchases.idempotencyKey, key));
     if (existing) {

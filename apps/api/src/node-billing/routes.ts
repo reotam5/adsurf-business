@@ -19,6 +19,7 @@ import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CRED
 import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
 import { findTestPriceId, getTestStripe, getTestWebhookSecret } from "./stripe.js";
 import { processStripeEvent, resolveCheckoutSession } from "./webhook.js";
+import { marketplacePurchaseCapability, requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
 import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, listPurchases, purchaseWorkflow } from "./helpers.js";
 
 // Backend injects moderation facts: status is the workflow moderation state and
@@ -88,6 +89,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       kieCreditsPerAppCredit: KIE_CREDITS_PER_APP_CREDIT,
       signupBonusCredits: SIGNUP_BONUS_CREDITS,
       purchasesEnabled: effects,
+      ...marketplacePurchaseCapability(),
       ...(effects ? {} : { purchaseNote: effectsNote }),
       packs: Object.values(PACKS).map((p) => ({
         ...p, available: effects, ...(effects ? {} : { purchaseNote: effectsNote }),
@@ -199,6 +201,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
   app.post("/api/studio/billing/purchases", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
     try {
+      requireMarketplacePurchasesEnabled();
       if (!deps.lookupWorkflow) {
         throw new BillingError("workflow_lookup_unwired", "ワークフロー参照が未接続です。", 501);
       }

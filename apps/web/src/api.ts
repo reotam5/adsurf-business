@@ -234,6 +234,8 @@ export type BillingCatalog = {
   // unavailable (fail-closed for money). The UI never invents this flag client-side.
   purchasesEnabled?: boolean;
   purchaseNote?: string;
+  marketplacePurchasesEnabled?: boolean;
+  marketplacePurchaseNote?: string | null;
 };
 export type CreatorEarnings = {
   creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; entries?: unknown[] };
