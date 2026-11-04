@@ -42,3 +42,8 @@ CMD ["node", "dist/worker.js"]
 FROM nginx:1.27-alpine AS web
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+
+FROM api AS db-migrate
+WORKDIR /app
+COPY scripts ./scripts
+CMD ["node", "scripts/ensure-schema.mjs"]
