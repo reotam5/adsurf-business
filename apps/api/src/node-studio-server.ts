@@ -46,10 +46,15 @@ app.all('/api/auth/*', async (request, reply) => {
     body: ['GET', 'HEAD'].includes(request.method) ? undefined : JSON.stringify(request.body),
   }));
   reply.status(response.status);
-  response.headers.forEach((value, name) => reply.header(name, value));
+  response.headers.forEach((value, name) => { if (name.toLowerCase() !== 'set-cookie') reply.header(name, value); });
+  const cookies = response.headers.getSetCookie();
+  if (cookies.length) reply.header('set-cookie', cookies);
   return reply.send(response.body ? await response.text() : null);
 });
 app.addHook('preHandler', async (request, reply) => {
+  if (request.url.split('?')[0] === '/api/studio/billing/webhook' && process.env.STUDIO_BILLING_WEBHOOK_ENABLED !== 'true') {
+    return reply.code(503).send({ error: { code: 'webhook_disabled', message: '決済の受付はまだ有効になっていません。' } });
+  }
   if (!request.url.startsWith('/api/studio/') || request.url === '/api/studio/billing/webhook') return;
   // Catalog and restricted share metadata remain public. Private endpoints all
   // use this common verified-email and suspension gate, in addition to their
