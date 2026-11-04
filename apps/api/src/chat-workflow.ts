@@ -45,7 +45,15 @@ async function mockDoStream(options: any) {
   const call = (toolCallId: string, toolName: string, input: unknown) => ({
     type: "tool-call", toolCallId, toolName, input: JSON.stringify(input),
   });
-  if (!toolChoiceNone && lastRole === "user" && lastUserText.includes("view-test:")) {
+  if (!toolChoiceNone && lastRole === "user" && lastUserText.includes("ツール提供の画像コンテキスト")) {
+    // Relocated-transport proof: after relocation the last message is the
+    // tool-supplied user context carrying the images; the tool result itself
+    // must be text-only. Log the full prompt shape (URLs redacted).
+    const redacted = seen.replace(/https:\/\/[^"\\]+/g, "<URL>");
+    console.log("MOCK_TOOL_RESULT_SHAPE " + redacted.slice(0, 4000));
+    chunks.push(meta, ...text("t8", "ツール提供の画像を確認しました。"),
+      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
+  } else if (!toolChoiceNone && lastRole === "user" && lastUserText.includes("view-test:")) {
     // mock-only: drives the real view_images dispatch + toModelOutput conversion
     const m = lastUserText.match(/view-test:([0-9a-fA-F,-]+)/);
     chunks.push(meta, call("view-call-1", "view_images", { imageIds: (m?.[1] ?? "").split(",").filter(Boolean) }),
