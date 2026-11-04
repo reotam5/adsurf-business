@@ -53,6 +53,7 @@ FROM base AS studio-build
 RUN npm run build --workspace=@adsurf/web && npx tsc -p apps/api/tsconfig.json
 
 FROM node:22-alpine AS studio-api
+RUN apk add --no-cache ffmpeg ca-certificates
 WORKDIR /app
 COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY package.json ./package.json
