@@ -130,8 +130,10 @@ export const studio = {
   saveWorkflow: (id: string, fields: { name?: string; graph?: Graph; expectedVersion: number }, opts?: { keepalive?: boolean }) =>
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PUT", body: JSON.stringify(fields), ...(opts?.keepalive ? { keepalive: true } : {}) }),
   copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
-  publishWorkflow: (id: string, visibility: "private" | "public", priceCredits: number, displayName?: string | null) =>
-    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility, priceCredits, ...(displayName ? { displayName } : {}) }) }),
+  publishWorkflow: (id: string, visibility: "private" | "public", priceCredits: number, displayName?: string) =>
+    // canonical request key verified in API v6 routes.ts (body.displayName -> stored as creatorDisplayName).
+    // Blank is sent explicitly so a cleared name can clear the alias (needs server support; v6 only sets when non-empty).
+    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility, priceCredits, ...(displayName !== undefined && displayName !== null ? { displayName } : {}) }) }),
 
   quoteNode: (workflowId: string, nodeId: string) =>
     api<{ quote: Quote; estimate?: QuoteEstimate }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),

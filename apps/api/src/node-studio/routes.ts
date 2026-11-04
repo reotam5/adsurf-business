@@ -236,10 +236,12 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!Number.isInteger(priceCredits) || priceCredits < 0 || priceCredits > 1_000_000) throw new StudioError(400, "invalid_request", "価格は0以上の整数クレジットです。");
       // Public creator label is an explicit publish-time choice; the account's
       // real name (users.name) is never serialized publicly.
+      const hasDisplayName = Object.prototype.hasOwnProperty.call(body, "displayName");
+      if (hasDisplayName && body.displayName !== null && typeof body.displayName !== "string") throw new StudioError(400, "invalid_request", "公開名は文字列です。");
       const displayName = typeof body.displayName === "string" ? body.displayName.trim().slice(0, 100) : "";
       const [row] = await db.update(studioWorkflows).set({
         visibility, priceCredits: visibility === "public" ? priceCredits : 0,
-        ...(visibility === "public" && displayName ? { creatorDisplayName: displayName } : {}),
+        ...(hasDisplayName ? { creatorDisplayName: displayName || null } : {}),
         publishedAt: visibility === "public" ? (workflow.publishedAt ?? new Date()) : workflow.publishedAt,
         version: workflow.version + 1, updatedAt: new Date(),
       }).where(eq(studioWorkflows.id, workflow.id)).returning();

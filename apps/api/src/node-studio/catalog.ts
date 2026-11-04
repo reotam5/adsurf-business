@@ -53,7 +53,18 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     executable: true,
     execution: "kie-task" as const,
     parameters: imageParameters(m.id),
-    estimateProviderCredits: () => null, // repo registry "from" prices are the same unqualified family lower bound (main 2026-11-04): fail closed until owner per-model price rows are grounded
+    estimateProviderCredits:
+      m.id === "gpt-4o-image"
+        ? () => ({
+            providerCredits: 6,
+            exact: true,
+            // Owner product page for this exact KIE model id 4o-image-api, observed via browser 2026-11-04:
+            // "4O Image API on KIE: just 6 credits per image (~$0.03) - flat, all-inclusive pricing with no
+            // hidden parameters." Flat rate: no size/quality/ref-count dependence. One image per task;
+            // settle uses actual creditsConsumed. Upgrades the registry "from 6" family lower bound.
+            source: "https://kie.ai/4o-image-api",
+          })
+        : () => null, // other image models: only unqualified family "from" lower bounds exist (main 2026-11-04): fail closed
   })),
   {
     id: "bytedance/seedance-2-5",

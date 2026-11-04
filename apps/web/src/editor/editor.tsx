@@ -12,6 +12,7 @@ import {
 import { nodeTypes, nodeCallbacks } from "./nodes";
 import { KIND_META, PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
+import { authClient } from "../auth";
 
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; suggestMedia?: string } | null;
 type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean }[]; total: number } | null;
@@ -121,6 +122,8 @@ function Canvas() {
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
   const [ctx, setCtx] = useState<CtxMenu>(null);
   const [publishOpen, setPublishOpen] = useState(false);
+  const publishOpenRef = useRef(false);
+  publishOpenRef.current = publishOpen; // keyboard deletes bypass the dialog veil
   const [busyNodes, setBusyNodes] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<"select" | "pan">("select");
   const [confirm, setConfirm] = useState<ConfirmRun>(null);
@@ -150,20 +153,32 @@ function Canvas() {
 
   // ---- serialized autosave queue: one in flight, coalesced, version-guarded ----
   const saveChain = useRef<Promise<void>>(Promise.resolve());
-  const pendingSnap = useRef<{ wfId: string; name: string; graph: Graph } | null>(null);
+  const pendingSnap = useRef<{ key: string; wfId: string; name: string; graph: Graph; seq: number; epoch: number } | null>(null);
   const saveOkRef = useRef(true);
   // Latest unsaved snapshot, captured SYNCHRONOUSLY on every edit (not when the debounce fires),
   // so navigation/unload inside the 800ms window still has the full graph to save.
-  const dirtySnap = useRef<{ wfId: string; name: string; graph: Graph } | null>(null);
-  // full unsaved draft preserved per workflow (never just a loss warning)
-  const DRAFT_KEY = `adsurf.unsavedDraft.${workflowId}`;
+  // Drafts are scoped user+workflow: another account on this browser never sees or restores them.
+  const userId = (authClient.useSession()?.data as { user?: { id?: string } } | null)?.user?.id ?? "anon";
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const DRAFT_KEY = `adsurf.unsavedDraft.${userId}.${workflowId}`;
   const [draft, setDraft] = useState<{ name: string; graph: Graph; baseVersion: number; savedAt: string } | null>(null);
+  // One snap object per edit, shared by dirtySnap and pendingSnap: an ack of an older save can never clear a newer edit.
+  type Snap = { key: string; wfId: string; name: string; graph: Graph; seq: number; epoch: number };
+  const dirtySnap = useRef<Snap | null>(null);
+  const editSeq = useRef(0);   // monotonic per edit: a late ack must never mark a newer edit as saved
+  const epoch = useRef(0);     // bumped on every workflow switch: responses from the old workflow apply nothing
   // Preserve the draft locally FIRST, then attempt a keepalive save. Used by unmount, tab close, and A->B route changes.
-  const flushDirtySnap = (snap: { wfId: string; name: string; graph: Graph }) => {
-    const key = `adsurf.unsavedDraft.${snap.wfId}`;
-    try { localStorage.setItem(key, JSON.stringify({ name: snap.name, graph: snap.graph, baseVersion: versionRef.current, savedAt: new Date().toISOString() })); } catch {}
+  const flushDirtySnap = (snap: Snap) => {
+    try { localStorage.setItem(snap.key, JSON.stringify({ name: snap.name, graph: snap.graph, baseVersion: versionRef.current, savedAt: new Date().toISOString(), seq: snap.seq })); } catch {}
     void studio.saveWorkflow(snap.wfId, { name: snap.name, graph: snap.graph, expectedVersion: versionRef.current }, { keepalive: true })
-      .then(() => { try { localStorage.removeItem(key); } catch {} })
+      .then(() => {
+        // remove only if the stored draft is still THIS edit - a newer edit (e.g. after bfcache restore) must survive
+        try {
+          const raw = localStorage.getItem(snap.key);
+          if (raw && (JSON.parse(raw) as { seq?: number }).seq === snap.seq) localStorage.removeItem(snap.key);
+        } catch {}
+      })
       .catch(() => { /* draft stays preserved; next open offers explicit restore */ });
   };
 
@@ -179,13 +194,21 @@ function Canvas() {
       pendingSnap.current = null;
       setSaveState("saving");
       try {
-        const { workflow: w } = await studio.saveWorkflow(workflowId, {
+        const { workflow: w } = await studio.saveWorkflow(snap.wfId, {
           name: snap.name, graph: snap.graph, expectedVersion: versionRef.current,
         });
+        // epoch guard: a response from before a workflow switch must not touch current state
+        if (snap.epoch !== epoch.current || snap.wfId !== workflowId) continue;
         versionRef.current = w.version;
         setWorkflow(w);
         saveOkRef.current = true;
-        if (!pendingSnap.current) { setSaveState("saved"); dirtySnap.current = null; try { localStorage.removeItem(DRAFT_KEY); } catch {} setDraft(null); }
+        // seq guard: only the newest acknowledged edit may clear the dirty snapshot and show 保存済み
+        if (!pendingSnap.current && dirtySnap.current === snap && snap.seq === editSeq.current) {
+          setSaveState("saved");
+          dirtySnap.current = null;
+          try { localStorage.removeItem(DRAFT_KEY); } catch {}
+          setDraft(null);
+        }
       } catch (e: any) {
         saveOkRef.current = false;
         if (!pendingSnap.current) setSaveState("error");
@@ -200,12 +223,13 @@ function Canvas() {
     return saveOkRef.current;
   }, [workflowId]);
 
-  const enqueueSave = useCallback((ns?: Node[], es?: Edge[], newName?: string) => {
-    pendingSnap.current = {
-      wfId: workflowId,
-      name: newName ?? nameRef.current,
-      graph: graphOf(ns ?? nodesRef.current, es ?? edgesRef.current),
+  const enqueueSave = useCallback((snap?: { key: string; wfId: string; name: string; graph: Graph; seq: number; epoch: number }) => {
+    pendingSnap.current = snap ?? dirtySnap.current ?? {
+      key: `adsurf.unsavedDraft.${userIdRef.current}.${workflowId}`,
+      wfId: workflowId, name: nameRef.current, graph: graphOf(nodesRef.current, edgesRef.current),
+      seq: editSeq.current, epoch: epoch.current,
     };
+    dirtySnap.current = pendingSnap.current;
     setSaveState("dirty");
     saveChain.current = saveChain.current.then(async () => { await flushSaves(); });
   }, [flushSaves, workflowId]);
@@ -213,9 +237,14 @@ function Canvas() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduleSave = useCallback((ns?: Node[], es?: Edge[], newName?: string) => {
     setSaveState("dirty");
-    dirtySnap.current = { wfId: workflowId, name: newName ?? nameRef.current, graph: graphOf(ns ?? nodesRef.current, es ?? edgesRef.current) };
+    editSeq.current += 1;
+    dirtySnap.current = {
+      key: `adsurf.unsavedDraft.${userIdRef.current}.${workflowId}`,
+      wfId: workflowId, name: newName ?? nameRef.current, graph: graphOf(ns ?? nodesRef.current, es ?? edgesRef.current),
+      seq: editSeq.current, epoch: epoch.current,
+    };
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => enqueueSave(ns, es, newName), 800);
+    saveTimer.current = setTimeout(() => enqueueSave(), 800);
   }, [enqueueSave, workflowId]);
 
   const flushNow = useCallback(async (): Promise<boolean> => {
@@ -225,9 +254,25 @@ function Canvas() {
     return saveOkRef.current && !pendingSnap.current;
   }, [enqueueSave]);
 
+  // Serialize an arbitrary mutation through the same chain as autosave: no overlap with pending
+  // debounces or in-flight saves, and the response is applied under the same epoch guard.
+  const runSerialized = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const myEpoch = epoch.current;
+    const task = saveChain.current.then(async () => {
+      const result = await fn();
+      return { result, okEpoch: myEpoch === epoch.current };
+    });
+    saveChain.current = task.then(() => {}, () => {});
+    return task.then(({ result, okEpoch }) => {
+      if (!okEpoch) throw new StudioError(409, "workflow_changed", "ワークフローが切り替わったため、結果を反映しませんでした。");
+      return result;
+    });
+  }, []);
+
   // ---- load (workflow + catalog + latest runs for output restore) ----
   useEffect(() => {
     let cancelled = false;
+    epoch.current += 1; // invalidate in-flight saves from the previous workflow
     Promise.all([
       studio.getWorkflow(workflowId),
       studio.catalog(),
@@ -319,6 +364,7 @@ function Canvas() {
   }, []);
 
   const commit = useCallback((ns: Node[], es: Edge[], throttleHist = false) => {
+    if (publishOpenRef.current) return; // no graph mutation while a publish is open/in flight
     setNodes(ns); setEdges(es);
     invalidateConfirm();
     pushHistory(ns, es, throttleHist);
@@ -562,6 +608,7 @@ function Canvas() {
 
   // ---- canvas interactions ----
   const onNodesChange = useCallback((changes: any[]) => {
+    if (publishOpenRef.current && changes.some((c) => c.type === "remove")) return; // Delete/Backspace during publish
     setNodes((ns) => {
       let next = ns;
       for (const c of changes) {
@@ -581,6 +628,7 @@ function Canvas() {
   }, [pushHistory, scheduleSave, invalidateConfirm]);
 
   const onEdgesChange = useCallback((changes: any[]) => {
+    if (publishOpenRef.current && changes.some((c) => c.type === "remove")) return;
     setEdges((es) => {
       let next = es;
       for (const c of changes) {
@@ -604,6 +652,7 @@ function Canvas() {
   }, []);
 
   const onConnect = useCallback((conn: Connection) => {
+    if (publishOpenRef.current) return;
     invalidateConfirm();
     if (!conn.source || !conn.target) return;
     if (!acceptsConnection(conn.source, conn.target)) {
@@ -779,6 +828,29 @@ function Canvas() {
               ? `保存できなかった編集があります（${new Date(draft.savedAt).toLocaleString("ja-JP")}）。`
               : "保存できなかった編集がありますが、サーバー上に新しい変更があるため自動では復元できません。"}
           </span>
+          {workflow && draft.baseVersion !== workflow.version && (
+            <button className="btn btn-sm" onClick={() => {
+              const blob = new Blob([JSON.stringify({ name: draft.name, graph: draft.graph, savedAt: draft.savedAt }, null, 2)], { type: "application/json" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = `${draft.name || "workflow"}-unsaved-draft.json`;
+              a.click();
+              URL.revokeObjectURL(a.href);
+            }}>下書きを保存（DL）</button>
+          )}
+          {workflow && draft.baseVersion !== workflow.version && (
+            <button className="btn btn-sm btn-primary" onClick={async () => {
+              try {
+                const { workflow: created } = await studio.createWorkflow(`${draft.name || name}（復元）`, draft.graph);
+                try { localStorage.removeItem(DRAFT_KEY); } catch {}
+                setDraft(null);
+                toast("未保存の編集を新しいワークフローとして復元しました。");
+                navigate({ to: "/studio/$workflowId", params: { workflowId: created.id } });
+              } catch (e: any) {
+                toast(e.message ?? "復元できませんでした", true);
+              }
+            }}>新規として復元</button>
+          )}
           {workflow && draft.baseVersion === workflow.version && (
             <button className="btn btn-sm btn-primary" onClick={() => {
               const ns = draft.graph.nodes.map((n) => ({ ...n, type: "studio" })) as Node[];
@@ -823,24 +895,45 @@ function Canvas() {
         </div>
       )}
 
-      {publishOpen && <PublishDialog workflow={workflow} onClose={() => setPublishOpen(false)} onSaved={(w) => { setWorkflow(w); setPublishOpen(false); }} />}
+      {publishOpen && (
+        <PublishDialog
+          workflow={workflow}
+          onClose={() => setPublishOpen(false)}
+          onFlush={flushNow}
+          runSerialized={runSerialized}
+          onSaved={(w) => {
+            setWorkflow(w);
+            // publish bumps the server version; adopt it so the next autosave does not 409
+            if (typeof w.version === "number" && w.version > versionRef.current) versionRef.current = w.version;
+            setPublishOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function PublishDialog({ workflow, onClose, onSaved }: { workflow: Workflow; onClose: () => void; onSaved: (w: Workflow) => void }) {
+function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSaved }: { workflow: Workflow; onClose: () => void; onFlush: () => Promise<boolean>; runSerialized: <T>(fn: () => Promise<T>) => Promise<T>; onSaved: (w: Workflow) => void }) {
   const [visibility, setVisibility] = useState<"private" | "public">(workflow.visibility);
   const [free, setFree] = useState(workflow.priceCredits === 0);
   const [price, setPrice] = useState(workflow.priceCredits || 100);
   // explicit public creator name; blank stays null (server must never fall back to the private account name)
-  const [displayName, setDisplayName] = useState((workflow as Workflow & { displayName?: string | null }).displayName ?? "");
+  // API output key is creatorDisplayName (request key is displayName - verified in API v6 routes.ts)
+  const [displayName, setDisplayName] = useState((workflow as Workflow & { creatorDisplayName?: string | null }).creatorDisplayName ?? "");
   const [busy, setBusy] = useState(false);
   const shareUrl = `${window.location.origin}/w/${workflow.id}`;
 
   const save = async () => {
     setBusy(true);
     try {
-      const { workflow: w } = await studio.publishWorkflow(workflow.id, visibility, free ? 0 : Math.max(1, Math.floor(price)), displayName.trim() || null);
+      // flush pending edits, then publish INSIDE the same serialized chain: an edit made while the
+      // publish request is in flight queues behind it instead of racing it on a stale version
+      if (!(await onFlush())) {
+        toast("保存を完了できないため公開設定を変更できません。保存状態を確認してください。", true);
+        setBusy(false);
+        return;
+      }
+      const { workflow: w } = await runSerialized(() => studio.publishWorkflow(workflow.id, visibility, free ? 0 : Math.max(1, Math.floor(price)), displayName.trim()));
       toast(visibility === "public" ? "公開しました。" : "非公開にしました。");
       onSaved(w);
     } catch (e: any) {

@@ -87,7 +87,7 @@ a{color:var(--accent);text-decoration:none}
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:none;color:var(--ink-2)}
 .icon-btn:hover{background:var(--canvas)}
 .icon-btn:disabled{opacity:.4}
-.canvas-wrap{flex:1;position:relative}
+.canvas-wrap{flex:1;position:relative;padding-bottom:76px;box-sizing:border-box}
 .react-flow{background:var(--canvas)}
 
 .fab-bar{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;display:flex;align-items:center;gap:8px;z-index:15}

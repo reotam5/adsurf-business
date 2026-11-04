@@ -176,8 +176,12 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           : <video src={data.outputUrl} controls />
         ) : data.outputText ? (
           <span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span>
-        ) : data.kind === "upload" && data.assetId ? (
-          <span style={{ padding: 14 }}>アップロード済み</span>
+        ) : data.kind === "upload" ? (
+          <span style={{ padding: 14 }}>{data.assetId ? "アップロード済み" : "ファイルを選択してください"}</span>
+        ) : data.kind === "text" ? (
+          <span style={{ padding: 14 }}>下のテキストがそのまま下流の入力になります</span>
+        ) : data.kind === "preview" ? (
+          <span style={{ padding: 14 }}>上流の結果がここに並びます</span>
         ) : (
           <span style={{ padding: 18 }}>生成結果がここに表示されます</span>
         )}
