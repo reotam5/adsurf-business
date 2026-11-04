@@ -53,11 +53,12 @@ export function assetKindFor(nodeKind: string): string {
 }
 
 // Hash that binds a quote to the exact graph state it was issued for.
-export function quoteBindingHash(workflow: WorkflowRow, node: StudioNode): string {
+export function quoteBindingHash(workflow: WorkflowRow, node: StudioNode, effectivePrompt?: string): string {
   return parametersHash({
     workflowId: workflow.id, version: workflow.version,
     nodeId: node.id, modelId: node.data.modelId ?? null,
     prompt: node.data.prompt ?? "", parameters: node.data.parameters ?? {},
+    ...(node.data.kind === "voice" ? { effectivePrompt: effectivePrompt ?? null, outputEpoch: workflow.outputEpoch } : {}),
   });
 }
 
@@ -126,6 +127,12 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
         if (t) texts.push(t);
       }
       const upRun = latestByNode.get(up);
+      if (node.data.kind === "voice" && upNode?.data.kind === "llm") {
+        const out = upRun?.output as { text?: unknown } | null;
+        if (!upRun || upRun.nodeType !== "llm" || typeof out?.text !== "string" || !out.text.trim()) {
+          throw new StudioError(400, "upstream_output_unavailable", "接続元のテキスト出力がまだありません。先に接続元ノードを実行してください。");
+        }
+      }
       if (upRun?.nodeType === "llm") {
         const out = upRun.output as { text?: unknown } | null;
         const t = typeof out?.text === "string" ? out.text.trim() : "";
@@ -310,6 +317,26 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
   return roleAssets;
 }
 
+// One effective-text contract for pre-run quote, admission and payload.
+// Preserve persisted incoming-edge order and the existing two-newline separators.
+export function effectiveNodePrompt(node: StudioNode, texts: string[]): string {
+  const ownPrompt = (node.data.prompt ?? "").trim();
+  const context = texts.filter(Boolean).join("\n\n");
+  const prompt = context ? `${context}\n\n${ownPrompt}`.trim() : ownPrompt;
+  if (node.data.kind === "voice") {
+    if (!prompt) throw new StudioError(400, "invalid_parameters", "読み上げるテキストが空です。");
+    // https://docs.kie.ai/market/elevenlabs/text-to-speech-turbo-2-5
+    if (prompt.length > 5000) throw new StudioError(400, "invalid_parameters", "読み上げるテキストは接続元を含めて5000文字までです。");
+  }
+  return prompt;
+}
+
+export async function resolveVoiceQuotePrompt(user: SessionUser, workflow: WorkflowRow, node: StudioNode, graph: StudioGraph): Promise<string> {
+  await resolveRoleBoundAssets(user, workflow, node, graph);
+  const inputs = await resolveInputs(user, workflow, node, graph);
+  return effectiveNodePrompt(node, inputs.texts);
+}
+
 type ProviderTask = { mode: "kie-task"; model: string; input: Record<string, unknown> } | { mode: "kie-chat"; endpoint: string; providerId: string; prompt: string };
 
 async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: string[], ctx?: { user: SessionUser; workflow: WorkflowRow; graph: StudioGraph; bound?: Record<string, AssetRow[]> }): Promise<ProviderTask> {
@@ -319,8 +346,7 @@ async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: st
   if (!model || model.kind !== kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
   if (!model.executable) throw new StudioError(400, "model_disabled", model.disabledReason ?? "このモデルは現在利用できません。");
   const ownPrompt = (node.data.prompt ?? "").trim();
-  const context = texts.filter(Boolean).join("\n\n");
-  const prompt = context ? `${context}\n\n${ownPrompt}`.trim() : ownPrompt; // upstream text feeds the prompt
+  const prompt = effectiveNodePrompt(node, texts); // same text and validation as quote/admission
   const parameters = node.data.parameters ?? {};
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : undefined; };
@@ -613,6 +639,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   } else {
     if (!quoteId) throw new StudioError(400, "invalid_request", "quoteId が必要です。"); // non-preview runs always bind a stored quote
     paidInputs = await resolveInputs(user, workflow, normNode, graph);
+    if (normNode.data.kind === "voice") effectiveNodePrompt(normNode, paidInputs.texts);
     // Role validation + binding snapshot BEFORE the idempotent replay below
     // (lead v4): a changed or invalid role binding must never be masked by a
     // replayed run, and the semantic hash must cover effective bindings and
@@ -677,7 +704,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   const { ticket } = await billing.authorizeGeneration({
     userId: user.id, quoteId, idempotencyKey,
     workflowId: workflow.id, nodeId: normNode.id,
-    modelId: normNode.data.modelId ?? "", parametersHash: quoteBindingHash(workflow, normNode),
+    modelId: normNode.data.modelId ?? "", parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectiveNodePrompt(normNode, texts) : undefined),
   });
   const task = await buildProviderTask(normNode, assets, texts, { user, workflow, graph, bound: roleBound! });
   const snapshot = redactedSnapshot(task);
