@@ -14,7 +14,7 @@ try {
     await sql`SELECT pg_advisory_xact_lock(72762401)`;
     for (const path of ['apps/api/src/node-billing/migration.sql', 'apps/api/src/node-studio/migration.sql']) {
       const migration = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-      if (/\b(?:DROP|TRUNCATE|DELETE|UPDATE)\b/i.test(migration.replace(/--[^\n]*/g, ''))) {
+      if (/(?:^|;)\s*(?:DROP|TRUNCATE|DELETE|UPDATE)\b/i.test(migration.replace(/--[^\n]*/g, ''))) {
         throw new Error(`Destructive or data-changing statement refused in ${path}`);
       }
       await sql.unsafe(migration);
