@@ -1,6 +1,7 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Trash2, Volume2, VolumeX } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
+import { AudioPlayer, usePeaks, formatClock } from "./audio-player";
 import type { FlowNodeData, ModelInfo, Run } from "../api";
 import { kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 
@@ -217,7 +218,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             )}
           </div>
         ) : media === "audio" && data.outputUrl ? (
-          <div className="anode-preview compact"><audio src={data.outputUrl} controls /></div>
+          <div className="anode-preview compact">
+            <AudioPlayer url={data.outputUrl} voiceName={data.kind === "voice" ? String((data.parameters as Record<string, unknown> | undefined)?.voice ?? "") || null : null} />
+          </div>
         ) : data.outputText ? (
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
         ) : null}
@@ -294,6 +297,63 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
 // contribute nothing and are labeled as such here. Before this node's own run succeeds, the
 // stage shows the first upstream visual for reference only (individual playback, never a fake
 // composite); after a compose, the stage shows this node's actual composed output.
+// Track row waveform: REAL peaks from the actual audio bytes (same decode as the
+// node-level player), never random placeholder bars.
+function TrackWave({ url, played }: { url: string; played: number }) {
+  const { status, peaks } = usePeaks(url, 24);
+  if (status === "error") return <span className="comp-wave err" title="波形を読み込めませんでした" />;
+  const bars = peaks ?? new Float32Array(24);
+  return (
+    <span className={`comp-wave${status === "loading" ? " loading" : ""}`} aria-hidden>
+      {Array.from(bars).map((v, i) => (
+        <span key={i} className={`comp-wave-bar${i / bars.length <= played ? " played" : ""}`} style={{ height: `${Math.max(15, Math.round(v * 100))}%` }} />
+      ))}
+    </span>
+  );
+}
+
+// Per-clip audio control WITHOUT the native browser audio chrome (which collapses to a
+// 3-dot menu at compact widths): play/pause + live time, honoring the clip's volume/mute.
+function TrackAudioControl({ url, volume, muted }: { url: string; volume: number; muted: boolean }) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [playError, setPlayError] = useState(false);
+  useEffect(() => {
+    const el = new Audio();
+    el.preload = "metadata";
+    el.src = url;
+    el.ontimeupdate = () => setTime(el.currentTime);
+    el.onended = () => { setPlaying(false); setTime(0); };
+    el.onpause = () => setPlaying(false);
+    el.onplay = () => { setPlaying(true); setPlayError(false); };
+    el.onerror = () => { setPlaying(false); setPlayError(true); };
+    // URL replacement resets playback state (time/duration/error) for the new asset.
+    setTime(0);
+    setPlaying(false);
+    setPlayError(false);
+    ref.current = el;
+    return () => { el.pause(); el.src = ""; ref.current = null; };
+  }, [url]);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) { el.volume = Math.max(0, Math.min(1, volume)); el.muted = muted; }
+  }, [volume, muted]);
+  return (
+    <span className="comp-audio-ctl">
+      <button className="comp-move nodrag" aria-label={playing ? "一時停止" : "再生"} onClick={() => {
+        const el = ref.current;
+        if (!el) return;
+        if (el.paused) { setPlayError(false); void el.play().catch(() => { setPlaying(false); setPlayError(true); }); }
+        else el.pause();
+      }}>{playing ? <Pause size={11} /> : <Play size={11} />}</button>
+      <TrackWave url={url} played={(() => { const el = ref.current; const d = el && Number.isFinite(el.duration) ? el.duration : 0; return d > 0 ? time / d : 0; })()} />
+      <span className="comp-audio-time">{formatClock(time)}</span>
+      {playError ? <span className="comp-audio-time" style={{ color: "var(--red)" }}>再生不可</span> : null}
+    </span>
+  );
+}
+
 function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null }) {
   const up = upstream ?? [];
   const params = parameters ?? {};
@@ -322,18 +382,49 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
   // REAL media durations probed from the actual files (metadata only) - never estimated.
   // Still clips (image/text) use the configured global seconds; unknown = duration stays undefined.
   const [mediaDur, setMediaDur] = useState<Record<string, number>>({});
-  const probeKey = ordered.filter((u) => u.url && (u.media === "video" || u.media === "audio")).map((u) => `${u.id}:${u.url}`).join("|");
+  const probedUrl = useRef<Record<string, string>>({});
+  const [probeState, setProbeState] = useState<Record<string, "loading" | "unavailable">>({});
+  const [probeNonce, setProbeNonce] = useState(0);
+  // Stage playback position -> ruler playhead. The stage previews ONE source clip
+  // (individual playback, never a fake composite), so the playhead is clamped to
+  // that clip's own segment of the planned timeline.
+  const [stagePos, setStagePos] = useState<{ t: number; d: number } | null>(null);
+  const probeKey = `${probeNonce}:` + ordered.filter((u) => u.media === "video" || u.media === "audio").map((u) => `${u.id}:${u.url ?? ""}`).join("|");
   useEffect(() => {
     let live = true;
-    for (const u of ordered) {
-      if (!u.url || (u.media !== "video" && u.media !== "audio")) continue;
-      if (mediaDur[u.id] !== undefined) continue;
-      const el = document.createElement(u.media === "video" ? "video" : "audio");
-      el.preload = "metadata";
-      el.onloadedmetadata = () => { if (live && Number.isFinite(el.duration)) setMediaDur((m) => ({ ...m, [u.id]: el.duration })); };
-      el.src = u.url;
+    const media = ordered.filter((u) => u.media === "video" || u.media === "audio");
+    const valid = new Map(media.filter((u) => u.url).map((u) => [u.id, u.url]));
+    // Removal and replacement both invalidate cached seconds, including null/empty URLs.
+    setMediaDur((m) => Object.fromEntries(Object.entries(m).filter(([id]) => valid.has(id) && probedUrl.current[id] === valid.get(id))));
+    const states: Record<string, "loading" | "unavailable"> = {};
+    for (const u of media) {
+      if (!u.url) states[u.id] = "unavailable";
+      else if (probedUrl.current[u.id] !== u.url || mediaDur[u.id] === undefined) states[u.id] = "loading";
     }
-    return () => { live = false; };
+    setProbeState(states);
+    const elements: HTMLMediaElement[] = [];
+    for (const u of media) {
+      if (!u.url) { delete probedUrl.current[u.id]; continue; }
+      if (mediaDur[u.id] !== undefined && probedUrl.current[u.id] === u.url) continue;
+      const url = u.url;
+      const el = document.createElement(u.media === "video" ? "video" : "audio");
+      elements.push(el);
+      el.preload = "metadata";
+      const unavailable = () => { if (live) {
+        setMediaDur((m) => { const n = { ...m }; delete n[u.id]; return n; });
+        setProbeState((m) => ({ ...m, [u.id]: "unavailable" }));
+      } };
+      el.onerror = unavailable;
+      el.onloadedmetadata = () => {
+        if (!live) return;
+        if (!Number.isFinite(el.duration) || el.duration <= 0) { unavailable(); return; }
+        probedUrl.current[u.id] = url;
+        setMediaDur((m) => ({ ...m, [u.id]: el.duration }));
+        setProbeState((m) => { const n = { ...m }; delete n[u.id]; return n; });
+      };
+      el.src = url;
+    }
+    return () => { live = false; for (const el of elements) { el.onloadedmetadata = null; el.onerror = null; el.removeAttribute("src"); el.load(); } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [probeKey]);
   // duration of a visual clip on the composed timeline (undefined = not yet probed)
@@ -341,7 +432,9 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
     u.media === "video" ? mediaDur[u.id] : u.media === "image" ? imageSec : u.media === "audio" ? undefined : textSec;
   if (!up.length) return <span style={{ padding: 14 }}>上流のノードを接続すると、ここで合成の定義と出力を確認できます</span>;
   const own = typeof outputUrl === "string" && outputUrl ? outputUrl : null;
-  const stage = own ? { id: "__own__", media: "video" as const, url: own } : ordered.find((u) => u.media === "video" && u.url) ?? ordered.find((u) => u.media === "image" && u.url) ?? null;
+  // First clip in the ORDERED visual sequence (clipOrder) - not "first video": the stage
+  // must show the same clip the composed timeline starts with (lead-found ordering bug).
+  const stage = own ? { id: "__own__", media: "video" as const, url: own } : ordered.find((u) => (u.media === "video" || u.media === "image") && u.url) ?? null;
   const running = up.some((u) => u.running);
   const anyOutput = up.some((u) => u.url || u.text);
   const tracks = [
@@ -354,9 +447,13 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
       {stage ? (
         stage.media === "video" ? (
           own ? (
-            <video src={stage.url ?? undefined} controls />
+            <video src={stage.url ?? undefined} controls
+              onTimeUpdate={(e) => setStagePos({ t: e.currentTarget.currentTime, d: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })}
+              onLoadedMetadata={(e) => setStagePos({ t: e.currentTarget.currentTime, d: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} />
           ) : (
-            <video key={`stage:${stage.id}:${volumes[stage.id] ?? 1}:${muted[stage.id] ? 1 : 0}`} ref={(el) => { if (el) { el.volume = Math.max(0, Math.min(1, volumes[stage.id] ?? 1)); el.muted = !!muted[stage.id]; } }} src={stage.url ?? undefined} controls />
+            <video key={`stage:${stage.id}:${volumes[stage.id] ?? 1}:${muted[stage.id] ? 1 : 0}`} ref={(el) => { if (el) { el.volume = Math.max(0, Math.min(1, volumes[stage.id] ?? 1)); el.muted = !!muted[stage.id]; } }} src={stage.url ?? undefined} controls
+              onTimeUpdate={(e) => setStagePos({ t: e.currentTarget.currentTime, d: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })}
+              onLoadedMetadata={(e) => setStagePos({ t: e.currentTarget.currentTime, d: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} />
           )
         ) : <img src={stage.url ?? undefined} alt="" />
       ) : (
@@ -376,9 +473,25 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
         const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
         const ticks: number[] = [];
         for (let t = 0; t <= total + 1e-6; t += step) ticks.push(t);
+        // Playhead: composed output maps onto the whole ruler; a single-source stage
+        // preview maps onto only that clip's own segment (never implying combined playback).
+        let playheadFrac: number | null = null;
+        if (stage && stagePos && stagePos.d > 0) {
+          if (own) {
+            playheadFrac = Math.min(1, stagePos.t / Math.max(1e-6, total));
+          } else {
+            const si = timeline.findIndex((u) => u.id === stage.id);
+            if (si >= 0) {
+              const before = durs.slice(0, si).reduce((a, b) => (a ?? 0) + (b ?? 0), 0) ?? 0;
+              const segDur = (durs[si] ?? 0) as number;
+              playheadFrac = (before + Math.min(stagePos.t, segDur)) / total;
+            }
+          }
+        }
         return (
-          <div className="comp-ruler" aria-hidden>
-            {ticks.map((t) => <span key={t} className="comp-ruler-tick" style={{ left: `${(t / total) * 100}%` }}>{fmt(t)}</span>)}
+          <div className="comp-ruler">
+            {ticks.map((t, i) => <span key={t} className={`comp-ruler-tick${i === ticks.length - 1 ? " end" : ""}`} style={{ left: `${(t / total) * 100}%` }}>{fmt(t)}</span>)}
+            {playheadFrac !== null && <span className="comp-playhead" style={{ left: `${playheadFrac * 100}%` }} aria-hidden />}
           </div>
         );
       })()}
@@ -395,6 +508,9 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
             <option value="sequential">順番に連結</option>
           </select>
         </label>
+        <button className="comp-reload nodrag" title="各クリップの実際の長さを読み直します" onClick={() => { setMediaDur({}); probedUrl.current = {}; setProbeNonce((n) => n + 1); }}>
+          <RefreshCw size={11} /> 再読み込み
+        </button>
       </div>
       <div className="comp-tracks">
         {tracks.map((t) => (
@@ -404,21 +520,42 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
               {t.items.map((u) => {
                 const excluded = u.kind === "preview" || (u.kind === "upload" && !u.url);
                 return (
-                <span key={u.id} className={`comp-chip${u.stale ? " stale" : ""}`} title={`${u.label}${u.stale ? "（要再生成）" : ""}${excluded ? "（合成に含まれません）" : ""}`}>
-                  <button className="comp-move nodrag" aria-label="前へ" disabled={ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
-                  {u.media === "image" && u.url ? <img src={u.url} alt="" /> : null}
-                  {(u.media === "audio" || u.media === "video") && u.url ? (
+                <span key={u.id} className={`comp-chip${u.stale ? " stale" : ""}${u.media === "audio" ? " audio" : ""}`} title={`${u.label}${u.stale ? "（要再生成）" : ""}${excluded ? "（合成に含まれません）" : ""}`}>
+                  {u.media === "audio" ? (
                     <>
-                      {u.media === "audio" ? (
-                        <audio key={`${u.id}:${volumes[u.id] ?? 1}:${muted[u.id] ? 1 : 0}`} ref={(el) => { if (el) { el.volume = Math.max(0, Math.min(1, volumes[u.id] ?? 1)); el.muted = !!muted[u.id]; } }} src={u.url} controls />
-                      ) : null}
-                      <button className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} title={u.media === "video" ? "動画の音声" : undefined} onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
-                      <input className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} style={{ width: 52 }} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
-                        onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
+                      <span className="chip-row">
+                        <button className="comp-move nodrag" aria-label="前へ" disabled={ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
+                        <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}{excluded ? "・合成に含まれません" : ""}{mediaDur[u.id] !== undefined ? `・${Math.round(mediaDur[u.id] * 10) / 10}秒` : probeState[u.id] === "loading" ? "・長さを確認中" : probeState[u.id] === "unavailable" ? "・長さ不明" : ""}</span>
+                        <button className="comp-move nodrag" aria-label="後ろへ" disabled={ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
+                      </span>
+                      <span className="chip-row">
+                        {u.url ? <TrackAudioControl url={u.url} volume={Math.max(0, Math.min(1, volumes[u.id] ?? 1))} muted={!!muted[u.id]} /> : null}
+                        {u.url ? (
+                          <>
+                            <button className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
+                            <input className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
+                              onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
+                          </>
+                        ) : null}
+                      </span>
                     </>
-                  ) : null}
-                  <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}{excluded ? "・合成に含まれません" : ""}{(() => { const d = u.media === "audio" ? mediaDur[u.id] : visualDur(u); return d !== undefined ? `・${Math.round(d * 10) / 10}秒` : ""; })()}</span>
-                  <button className="comp-move nodrag" aria-label="後ろへ" disabled={ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
+                  ) : (
+                    <>
+                      <button className="comp-move nodrag" aria-label="前へ" disabled={ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
+                      {u.media === "video" && u.url ? <video className="comp-thumb" src={u.url} muted playsInline preload="metadata" /> : null}
+                      {u.media === "image" && u.url ? <img className="comp-thumb" src={u.url} alt="" /> : null}
+                      {u.media !== "video" && u.media !== "image" ? <span className="comp-thumb text-swatch">{(u.text ?? u.label).slice(0, 2)}</span> : null}
+                      {u.media === "video" && u.url ? (
+                        <>
+                          <button className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} title="動画の音声" onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
+                          <input className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} style={{ width: 52 }} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
+                            onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
+                        </>
+                      ) : null}
+                      <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}{excluded ? "・合成に含まれません" : ""}{(() => { const d = visualDur(u); return d !== undefined ? `・${Math.round(d * 10) / 10}秒` : probeState[u.id] === "loading" ? "・長さを確認中" : probeState[u.id] === "unavailable" ? "・長さ不明" : ""; })()}</span>
+                      <button className="comp-move nodrag" aria-label="後ろへ" disabled={ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
+                    </>
+                  )}
                 </span>
                 );
               })}
@@ -426,6 +563,11 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
           </div>
         ))}
       </div>
+      {ordered.some((u) => probeState[u.id] === "unavailable") ? (
+        <p className="muted" role="status" style={{ fontSize: 10, margin: "2px 8px 6px", lineHeight: 1.5 }}>
+          {ordered.filter((u) => probeState[u.id] === "unavailable").map((u) => u.label).join("、")}: 長さ不明。メディアを読み込めません。再読み込みで確認できます。
+        </p>
+      ) : null}
       <p className="muted" style={{ fontSize: 10, margin: "2px 8px 6px", lineHeight: 1.5 }}>
         {own
           ? "このノードの合成済み出力です。順序・秒数・音量を変更すると「要再生成」になり、再実行で作り直します。"

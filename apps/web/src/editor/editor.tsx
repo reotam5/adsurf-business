@@ -155,6 +155,7 @@ function fitClearingChrome(rf: NonNullable<typeof zoomBus.rf>) {
   if (cw <= 0 || ch <= 0) return;
   const vp0 = rf.getViewport();
   const availW = prect.width * 0.92, availH = Math.max(prect.height - FIT_INSET_TOP - FIT_INSET_BOTTOM, 200);
+  // DOM rects are already zoom-scaled: multiply the fit ratio by the CURRENT zoom.
   const z = Math.min(Math.max(vp0.zoom * Math.min(availW / cw, availH / ch), 0.1), 1.5);
   // world coords of the content center, then the viewport that places it at the inset center
   const wcx = (minX + maxX) / 2 - prect.left, wcy = (minY + maxY) / 2 - prect.top;
@@ -925,6 +926,30 @@ function Canvas() {
     }
     setCtx(null);
     commit(ns, es);
+    // Reveal only this new card after measurement. Keep zoom and do not override a
+    // viewport gesture made while React is mounting/measuring the node.
+    const createdViewport = rf.getViewport();
+    let attempts = 0;
+    const reveal = () => {
+      const vp = rf.getViewport();
+      if (Math.abs(vp.x - createdViewport.x) > 1 || Math.abs(vp.y - createdViewport.y) > 1 || Math.abs(vp.zoom - createdViewport.zoom) > .001) return;
+      const el = document.querySelector<HTMLElement>(`[data-id="${node.id}"]`);
+      const flow = el?.closest(".react-flow");
+      const r = el?.getBoundingClientRect();
+      if (!r || !flow || r.width < 1 || r.height < 1) {
+        if (++attempts < 12) requestAnimationFrame(reveal);
+        return;
+      }
+      const f = flow.getBoundingClientRect();
+      const left = f.left + 24, right = f.right - 24;
+      const top = f.top + 76, bottom = f.bottom - 128;
+      // Minimal screen-pixel pan. Oversized cards align their start rather than
+      // zooming out or fitting the entire graph (which destroys manual context).
+      const dx = r.width > right - left ? left - r.left : r.left < left ? left - r.left : r.right > right ? right - r.right : 0;
+      const dy = r.height > bottom - top ? top - r.top : r.top < top ? top - r.top : r.bottom > bottom ? bottom - r.bottom : 0;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) void rf.setViewport({ ...vp, x: vp.x + dx, y: vp.y + dy });
+    };
+    requestAnimationFrame(() => requestAnimationFrame(reveal));
     if (kind === "upload") {
       pendingUploadNode.current = node.id;
       setTimeout(() => fileInput.current?.click(), 50);
@@ -953,6 +978,14 @@ function Canvas() {
       toast(e.message ?? "アップロードに失敗しました", true);
     }
   };
+
+  // Pending-edge cancel: Escape dismisses the compatible-node chooser (and the
+  // right-click Add menu) without creating anything.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setCtx(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const saveName = (v: string) => { setName(v); scheduleSave(undefined, undefined, v); };
 
@@ -989,6 +1022,7 @@ function Canvas() {
           onConnect={onConnect}
           onConnectStart={onConnectStart}
           onConnectEnd={onConnectEnd}
+          connectionLineStyle={{ strokeDasharray: "6 4", strokeWidth: 2 }}
           onMoveStart={() => { userMoved.current = true; }}
           onPaneContextMenu={onPaneContextMenu}
           onPaneClick={() => setCtx(null)}
@@ -1026,7 +1060,7 @@ function Canvas() {
         {ctx && (
           <>
             <button style={{ position: "fixed", inset: 0, zIndex: 39, background: "none", border: "none", cursor: "default" }} onClick={() => setCtx(null)} aria-hidden />
-            <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }}>
+            <div className="ctx-menu" style={{ left: Math.max(8, Math.min(ctx.x, window.innerWidth - 248)), top: Math.max(8, Math.min(ctx.y, window.innerHeight - 340)) }}>
               <div className="ctx-title">{ctx.suggestMedia ? "次のノードを追加" : "ノードを追加"}</div>
               {suggested.map((k) => { const I = kindIcon(k); return (
                 <button key={k} className="ctx-item" onClick={() => addNode(k, { x: ctx.flowX, y: ctx.flowY })}><I size={15} />{kindLabel(k)}</button>

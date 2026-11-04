@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, Background, BackgroundVariant, applyNodeChanges, useUpdateNodeInternals, useReactFlow, type Edge, type Node, type NodeChange } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { Graph } from "../api";
-import { nodeTypes } from "./nodes";
+import { nodeTypes, type UpstreamItem } from "./nodes";
+import { mediaOfKind } from "./node-defs";
 
 // Read-only renderer for shared/marketplace views. With `placeholder`, renders
 // server-safe dummy cards only (no graph data exists in that state anyway).
@@ -37,6 +38,7 @@ function InternalsUpdater({ ids }: { ids: string[] }) {
       const top = 64, bottom = 32;
       const vp0 = rf.getViewport();
       const availW = prect.width * 0.92, availH = Math.max(prect.height - top - bottom, 200);
+      // DOM rects are already zoom-scaled: multiply the fit ratio by the CURRENT zoom.
       const z = Math.min(Math.max(vp0.zoom * Math.min(availW / cw, availH / ch), 0.1), 1.5);
       const wcx = (minX + maxX) / 2 - prect.left, wcy = (minY + maxY) / 2 - prect.top;
       const wx = (wcx - vp0.x) / vp0.zoom, wy = (wcy - vp0.y) / vp0.zoom;
@@ -70,13 +72,37 @@ export function GraphPreview({ graph, placeholder }: { graph?: Graph; placeholde
 
   const edges: Edge[] = useMemo(() => (!placeholder && graph ? graph.edges.map((e) => ({ ...e, animated: false })) : []), [graph, placeholder]);
 
+  // Read-only upstream wiring: the editor computes preview-node `upstream` at runtime;
+  // here we derive it from the persisted graph so the composition definition (order /
+  // volume / mute chips) shows on shared views too. Outputs are not part of the shared
+  // payload, so chips render labels/durations-from-params only - honest, never invented.
+  const nodesWithUpstream: Node[] = useMemo(() => {
+    if (placeholder || !graph) return nodes;
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+    return nodes.map((n) => {
+      if (String((n.data as any)?.kind) !== "preview") return n;
+      const seen = new Set<string>();
+      const up: UpstreamItem[] = [];
+      for (const e of graph.edges) {
+        if (e.target !== n.id) continue;
+        if (seen.has(e.source)) continue;
+        seen.add(e.source);
+        const src = byId.get(e.source);
+        if (!src) continue;
+        const d = src.data as any;
+        up.push({ id: src.id, label: d.label ?? "", kind: d.kind ?? "", media: mediaOfKind(d.kind ?? ""), url: d.outputUrl ?? null, text: d.outputText ?? null, stale: !!d.stale, running: false });
+      }
+      return { ...n, data: { ...n.data, upstream: up } };
+    });
+  }, [nodes, graph, placeholder]);
+
   // Two-phase mount: hand nodes to ReactFlow AFTER the first commit (the same
   // pattern the editor's store produces). Nodes passed at mount time keep
   // visibility:hidden here - measured dimensions never get applied back.
   const [rfNodes, setRfNodes] = useState<Node[]>([]);
   const [rfEdges, setRfEdges] = useState<Edge[]>([]);
   const rfNodeIds = useMemo(() => rfNodes.map((n) => n.id), [rfNodes]);
-  useEffect(() => { setRfNodes(nodes); setRfEdges(edges); }, [nodes, edges]);
+  useEffect(() => { setRfNodes(nodesWithUpstream); setRfEdges(edges); }, [nodesWithUpstream, edges]);
   // Controlled-mode contract: measured dimensions only survive re-adoption when the
   // dimension changes are applied back to our node objects (same reason the editor
   // wires onNodesChange). Without this the internal lookup is rebuilt from
