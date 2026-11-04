@@ -345,7 +345,8 @@ function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number
   const toolNames = useMemo(() => {
     const m = new Map<string, string>();
     for (const st of steps) {
-      for (const item of st?.body?.input ?? []) {
+      const input = Array.isArray(st?.body?.input) ? st.body.input : [];
+      for (const item of input) {
         if (item?.type === "function_call" && (item.call_id ?? item.id)) m.set(String(item.call_id ?? item.id), String(item.name ?? "?"));
       }
     }
@@ -361,13 +362,21 @@ function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number
     if (!lastWithBody) return null;
     const firstSeen = new Map<string, number>();
     steps.forEach((st, idx) => {
-      for (const item of st?.body?.input ?? []) {
+      const input = Array.isArray(st?.body?.input) ? st.body.input : [];
+      for (const item of input) {
         const sig = sigOf(item);
         if (!firstSeen.has(sig)) firstSeen.set(sig, idx);
       }
     });
     return (lastWithBody.body.input as any[]).map((item: any) => ({ item, first: firstSeen.get(sigOf(item)) ?? 0 }));
   }, [steps]);
+  // Captures whose request body is not a Responses conversation (e.g. image
+  // generation createTask, where input is an object) are real work in this
+  // turn too - show them as their own cards instead of crashing on them.
+  const extraCalls = useMemo(
+    () => steps.filter((s) => s?.body && typeof s.body === "object" && !Array.isArray(s.body.input)),
+    [steps],
+  );
   // Prior turns ride inside this turn's first request. Everything in call 1's
   // input except its last item (this turn's trigger message) is replayed
   // history - collapse it so prior-turn calls never read as current work.
@@ -403,6 +412,14 @@ function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number
       ) : (
         <section className="llm-step"><pre>まだ送信内容を取得していません。</pre></section>
       )}
+      {extraCalls.map((req, i) => (
+        <section className="llm-step" key={req.id ?? i}>
+          <div className="llm-msg llm-call">
+            <span className="llm-chip call">Kieリクエスト {(() => { try { return new URL(req.url).pathname; } catch { return String(req.url); } })()}{req.status != null ? ` · HTTP ${req.status}` : ""}{req.error ? ` · error: ${req.error}` : ""}</span>
+            <pre>{pretty(req.body)}</pre>
+          </div>
+        </section>
+      ))}
       <section className="llm-step">
         <div className="llm-sec-title">最終応答 ({last?.responseState ?? "none"}{last?.responseError ? `: ${last.responseError}` : ""})</div>
         <ResponseView raw={last?.rawResponse ?? ""} status={last?.status ?? null} />
