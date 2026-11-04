@@ -292,9 +292,12 @@ async function viewImagesStep(input: { imageIds: string[] }, { context, toolCall
       }
       continue;
     }
-    // Always inline bytes. A signed-URL handoff proved unreliable in practice:
-    // R2 signs GET only, so a provider that probes with HEAD gets 403 and the
-    // model receives "[image omitted]" - then bluffs a visual critique.
+    // Always inline bytes. Verified facts: R2 signed URLs are GET-only (HEAD
+    // returns 403), and a real capture showed the model received "[image
+    // omitted]" when handed such a URL. Why the provider dropped it is
+    // unverified - a provider-side HEAD probe is one hypothesis; Kie's
+    // documented function_call_output schema is text-only, another. Inlining
+    // removes the URL-fetch path entirely.
     if (!fullBuf) {
       const full = await st.s3.send(new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }));
       fullBuf = full.Body ? Buffer.from(await full.Body.transformToByteArray()) : Buffer.alloc(0);
