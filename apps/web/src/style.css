@@ -1486,3 +1486,6 @@ h5,h6{font-size:12px}
 
 .chat-imagegen{margin-top:6px;padding:10px 12px;border-radius:10px;background:#f6f5f3;font-size:13px}
 .chat-imagegen-error{background:#fdf0ee;color:#8a2c1f}
+.chat-tabs{flex-shrink:0}
+.chat-tabs button{white-space:nowrap}
+.chat-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
