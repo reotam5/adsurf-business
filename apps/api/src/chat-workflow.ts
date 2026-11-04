@@ -292,12 +292,13 @@ async function viewImagesStep(input: { imageIds: string[] }, { context, toolCall
       }
       continue;
     }
-    // Always inline bytes. Verified facts: R2 signed URLs are GET-only (HEAD
-    // returns 403), and a real capture showed the model received "[image
-    // omitted]" when handed such a URL. Why the provider dropped it is
-    // unverified - a provider-side HEAD probe is one hypothesis; Kie's
-    // documented function_call_output schema is text-only, another. Inlining
-    // removes the URL-fetch path entirely.
+    // Always inline bytes; no URL handoff remains. Transport to the model is
+    // relocated to a tool-supplied user-context message by prepareStep (see
+    // relocateViewImages below): Kie's docs support input_image in user
+    // message content, while their function_call_output schema documents
+    // text-only output. Why the original signed-URL handoff lost the image is
+    // unverified (provider HEAD probe gets 403 from GET-only R2 signatures;
+    // gateway dropping non-text tool output is the other hypothesis).
     if (!fullBuf) {
       const full = await st.s3.send(new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }));
       fullBuf = full.Body ? Buffer.from(await full.Body.transformToByteArray()) : Buffer.alloc(0);
@@ -351,6 +352,52 @@ async function persistAssistantStep(input: { projectId: string; parentId: string
       await db.insert(chatBranchSelections).values({ projectId: input.projectId, parentId: input.parentId, selectedChildId: node.id });
     }
   }
+}
+
+// Transport for viewed images, grounded in the owning gateway's docs
+// (docs.kie.ai/market/deepseek-v4-1-flash): input_image is documented inside
+// user-message content; function_call_output is documented with text-only
+// output. So the tool result that reaches the model stays structured text
+// (ids, labels, notes) and the actual image bytes ride in a following
+// user-role message that is explicitly marked as tool-supplied context, never
+// user-authored intent. Live call only: the persisted/history path keeps the
+// slim execute JSON and never carries bytes.
+const VIEW_CONTEXT_MARKER =
+  "[ツール提供の画像コンテキスト: 直前の view_images の結果の画像です。ユーザーの発言や新しいアップロードではありません。]";
+function relocateViewImages(messages: any[]): { messages: any[]; changed: boolean } {
+  let changed = false;
+  const out: any[] = [];
+  for (const m of messages ?? []) {
+    if (m?.role === "tool" && Array.isArray(m.content)) {
+      const fileParts: any[] = [];
+      const nextContent: any[] = [];
+      let relocated = false;
+      for (const c of m.content) {
+        if (c?.type === "tool-result" && c?.toolName === "view_images" && c?.output?.type === "content" && Array.isArray(c.output.value)) {
+          const keep: any[] = [];
+          for (const p of c.output.value) {
+            if (p?.type === "file") fileParts.push(p);
+            else keep.push(p);
+          }
+          if (fileParts.length) {
+            keep.push({ type: "text", text: "画像データは直後の「ツール提供の画像コンテキスト」メッセージにあります。" });
+            nextContent.push({ ...c, output: { type: "content", value: keep } });
+            relocated = true;
+            continue;
+          }
+        }
+        nextContent.push(c);
+      }
+      if (relocated) {
+        changed = true;
+        out.push({ ...m, content: nextContent });
+        out.push({ role: "user", content: [{ type: "text", text: VIEW_CONTEXT_MARKER }, ...fileParts] });
+        continue;
+      }
+    }
+    out.push(m);
+  }
+  return { messages: out, changed };
 }
 
 export async function chatTurn(payload: {
@@ -432,7 +479,13 @@ export async function chatTurn(payload: {
     instructions: payload.instructions,
     tools,
     toolsContext,
-    prepareStep: async ({ stepNumber }: any) => (stepNumber >= 4 ? { toolChoice: "none" as const } : {}),
+    prepareStep: async ({ stepNumber, messages }: any) => {
+      const rel = relocateViewImages(messages);
+      return {
+        ...(stepNumber >= 4 ? { toolChoice: "none" as const } : {}),
+        ...(rel.changed ? { messages: rel.messages } : {}),
+      };
+    },
   } as any);
   const result = await agent.stream({
     messages: modelMessages,
