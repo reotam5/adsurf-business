@@ -41,9 +41,8 @@ export type ModelInfo = {
   label: string;
   kind: string;             // canonical: image | video | voice | sfx | bgm | text | llm | upload | preview
   parameters?: Record<string, unknown>; // nested server-defined parameter schema
-  disabled?: boolean;       // e.g. pricing not yet verified server-side (estimate_unavailable fail-closed)
+  executable?: boolean;   // false = fail-closed server-side (e.g. unverified endpoint format)
   disabledReason?: string;
-  requiresReference?: boolean; // model needs a reference input connection (e.g. image-edit)
 };
 // Server nodeTypes carry no mediaType; the UI derives media from kind via its own registry.
 export type NodeTypeInfo = { kind: string; label?: string; models?: string[] } & Record<string, unknown>;
@@ -95,7 +94,9 @@ export type Workflow = {
   thumbnailUrl?: string;
 };
 
-export type Quote = { id: string; credits: number; kieCredits: number; expiresAt: string; modelId: string; exact?: boolean };
+export type Quote = { id: string; credits: number; kieCredits: number; expiresAt: string; modelId: string };
+// API v3: POST quote returns { quote, estimate } - exact/source live on estimate, not quote.
+export type QuoteEstimate = { providerCredits: number; exact: boolean; source: string };
 export type RunAsset = { id: string; url: string; kind: string; mimeType: string; sizeBytes: number; stale?: boolean; expiresAt?: string | null };
 export type Run = {
   id: string;
@@ -104,7 +105,9 @@ export type Run = {
   status: "queued" | "running" | "succeeded" | "failed";
   output?: { assets?: RunAsset[]; text?: string } | null;
   usagePending?: boolean;
-  billingStatus?: "authorized" | "pending_usage" | "reconcile" | "settled" | "refunded" | "none";
+  // API v4 run DTO emits both, camelCase
+  billingStatus?: "none" | "authorized" | "settled" | "refunded" | "pending_usage" | "reconcile";
+  storageBlocked?: boolean;
   error?: string | null;
   creditsCharged: number;
   createdAt: string;
@@ -124,14 +127,14 @@ export const studio = {
   createWorkflow: (name: string, graph?: Graph) =>
     api<{ workflow: Workflow }>("/api/studio/workflows", { method: "POST", body: JSON.stringify({ name, ...(graph ? { graph } : {}) }) }),
   getWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`),
-  saveWorkflow: (id: string, fields: { name?: string; graph?: Graph; expectedVersion: number }) =>
-    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PUT", body: JSON.stringify(fields) }),
-  copyWorkflow: (id: string) => api<{ workflow: Workflow; droppedRefs?: number }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
+  saveWorkflow: (id: string, fields: { name?: string; graph?: Graph; expectedVersion: number }, opts?: { keepalive?: boolean }) =>
+    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PUT", body: JSON.stringify(fields), ...(opts?.keepalive ? { keepalive: true } : {}) }),
+  copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
   publishWorkflow: (id: string, visibility: "private" | "public", priceCredits: number, displayName?: string | null) =>
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility, priceCredits, ...(displayName ? { displayName } : {}) }) }),
 
   quoteNode: (workflowId: string, nodeId: string) =>
-    api<{ quote: Quote; estimate?: { providerCredits: number; exact: boolean; source: string } }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
+    api<{ quote: Quote; estimate?: QuoteEstimate }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
   runNode: (workflowId: string, nodeId: string, quoteId: string, idempotencyKey: string) =>
     api<{ run: Run }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/run`, { method: "POST", body: JSON.stringify({ quoteId, idempotencyKey }) }),
   getRun: (runId: string) => api<{ run: Run }>(`/api/studio/runs/${runId}`),

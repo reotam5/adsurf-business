@@ -400,16 +400,32 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
       const usagePending = settlement.status === "pending_usage";
       const plan = await deps.billing.getPlanState(run.userId).catch(() => null);
       const expiresAt = plan?.planKey ? null : new Date(Date.now() + RETENTION_MS);
+      // Storage-blocked runs (quota): durable user-visible state, retried at
+      // most every 15 min - storing a settled output is NOT a paid resend.
+      if (run.storageBlocked && Date.now() - run.updatedAt.getTime() < 15 * 60 * 1000) continue;
       const urls = kieOutputUrls(data);
       const stored = await db.select({ key: studioAssets.objectKey }).from(studioAssets).where(eq(studioAssets.runId, run.id));
       const storedIdx = new Set(stored.map((r) => { const m = /\/(\d+)\.[a-z0-9]+$/.exec(r.key); return m ? Number(m[1]) : -1; }));
-      for (let index = 0; index < urls.length; index++) {
-        if (!storedIdx.has(index)) await storeOutputAsset(run, urls[index], index, expiresAt); // throws -> run stays running, retried next poll
+      try {
+        for (let index = 0; index < urls.length; index++) {
+          if (!storedIdx.has(index)) await storeOutputAsset(run, urls[index], index, expiresAt); // throws -> retried next poll
+        }
+      } catch (storeErr) {
+        if (storeErr instanceof StudioError && storeErr.code === "storage_quota_exceeded") {
+          await db.update(studioNodeRuns).set({
+            storageBlocked: true,
+            errorMessage: "ストレージ容量が不足しているため生成結果を保存できません。容量を空けると自動で保存されます。課金は確定済みの実費のみです。",
+            updatedAt: new Date(),
+          }).where(eq(studioNodeRuns.id, run.id));
+          continue;
+        }
+        throw storeErr;
       }
+      if (run.storageBlocked) await db.update(studioNodeRuns).set({ storageBlocked: false, errorMessage: null }).where(eq(studioNodeRuns.id, run.id));
       await db.update(studioNodeRuns).set({
         status: "succeeded", creditsCharged: settlement.creditsCharged,
         kieCreditsConsumed: usage === null ? null : String(usage), usagePending,
-        billingStatus: settlement.status, updatedAt: new Date(),
+        billingStatus: settlement.status, storageBlocked: false, errorMessage: null, updatedAt: new Date(),
       }).where(eq(studioNodeRuns.id, run.id));
       await markDownstreamStale(run);
     } catch (e) {

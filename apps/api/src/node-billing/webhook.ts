@@ -19,7 +19,7 @@
 //   Stripe stops retrying; they stay visible in studio_billing_stripe_events for reconcile.
 //   Genuinely transient states (owned intent not committed yet within the retry window,
 //   internal errors) return 500 so Stripe retries. NO automatic grant, ever.
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type Stripe from "stripe";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
@@ -31,9 +31,9 @@ import { grantCredits, resetPlanLot } from "./ledger.js";
 import { BillingError, WebhookPermanent, WebhookTransient } from "./errors.js";
 import { findTestPriceId } from "./stripe.js";
 
-// A pending plan checkout blocks a second one for this long. If the user abandoned the
-// session, a new checkout is allowed after expiry; if they pay the old session later, the
-// webhook still owns it via the intent row and the single-active-sub guard applies.
+// Informational only (reconcile display). A pending intent is NEVER expired locally on a
+// timer: its Stripe session may still be open and payable (security review 2026-11-04).
+// Closure requires verifying the external session (retrieve/expire) or webhook completion.
 export const PLAN_INTENT_TTL_MS = 30 * 60 * 1000;
 // An unknown owned-intent/association is only retried while the event is this young
 // (covers the commit-ordering race where the webhook arrives before our own commit).
@@ -59,38 +59,40 @@ function unknownReference(eventCreatedSec: number, code: string, msg: string): n
 // ---------- Checkout (finding 1: durable pending intent, external calls outside any tx) ----------
 
 // Tx A only: validation + durable intent row. Caller performs Stripe calls afterwards.
+// A live pending intent is REUSED, never replaced: its external session may still be payable,
+// or its sessions.create may have succeeded during a timeout. The caller must verify/expire
+// the external session before a fresh intent is allowed, or retry creation with the SAME
+// intent id as the idempotency key (Stripe replays the original session if it exists).
+export type BeginCheckoutResult =
+  | { outcome: "created"; intentId: string; stripeCustomerId: string | null }
+  | { outcome: "existing"; intentId: string; sessionId: string | null; itemKey: string; kind: "pack" | "plan"; stripeCustomerId: string | null };
+
 export async function beginCheckoutIntent(input: {
   userId: string; itemKey: string; kind: "pack" | "plan"; stripePriceId: string;
-}): Promise<{ intentId: string; stripeCustomerId: string | null }> {
+}): Promise<BeginCheckoutResult> {
   return db.transaction(async (tx) => {
     await lockUser(tx, input.userId);
-    // Expire only STALE pendings (past their TTL); live pendings stay and block below.
-    await tx.update(studioBillingCheckoutIntents)
-      .set({ status: "expired", updatedAt: new Date() })
-      .where(and(
-        eq(studioBillingCheckoutIntents.userId, input.userId),
-        eq(studioBillingCheckoutIntents.status, "pending"),
-        sql`${studioBillingCheckoutIntents.expiresAt} < now()`,
-      ));
     const [customer] = await tx.select().from(studioBillingCustomers)
       .where(eq(studioBillingCustomers.userId, input.userId));
-    if (input.kind === "plan") {
-      if (customer?.stripeSubscriptionId && customer.planKey) {
-        throw new BillingError("plan_already_active", "既にプランに加入しています。プラン変更は未対応です。まず現在のプランを解約してください。", 409);
-      }
-      // Durable pending guard: a live pending plan intent means a checkout session is already
-      // in flight (or abandoned < TTL). Refuse a second one so two paid plan sessions can
-      // never stack. The lock above makes this check atomic with the insert below.
-      const [pending] = await tx.select({ id: studioBillingCheckoutIntents.id })
-        .from(studioBillingCheckoutIntents)
-        .where(and(
-          eq(studioBillingCheckoutIntents.userId, input.userId),
-          eq(studioBillingCheckoutIntents.kind, "plan"),
-          eq(studioBillingCheckoutIntents.status, "pending"),
-        ));
-      if (pending) {
-        throw new BillingError("plan_checkout_in_progress", "プランの購入手続きが進行中です。完了するか、しばらく待ってから再度お試しください。", 409);
-      }
+    if (input.kind === "plan" && customer?.stripeSubscriptionId && customer.planKey) {
+      throw new BillingError("plan_already_active", "既にプランに加入しています。プラン変更は未対応です。まず現在のプランを解約してください。", 409);
+    }
+    const pendings = await tx.select().from(studioBillingCheckoutIntents)
+      .where(and(
+        eq(studioBillingCheckoutIntents.userId, input.userId),
+        eq(studioBillingCheckoutIntents.kind, input.kind),
+        eq(studioBillingCheckoutIntents.status, "pending"),
+      ))
+      .orderBy(desc(studioBillingCheckoutIntents.createdAt));
+    // Plan: any live pending plan intent blocks a second plan session. Pack: only the same
+    // item is reused; different pack items may coexist (each paid session delivers its pack).
+    const existing = pendings.find((p: any) => input.kind === "plan" || p.itemKey === input.itemKey);
+    if (existing) {
+      return {
+        outcome: "existing", intentId: existing.id, sessionId: existing.sessionId,
+        itemKey: existing.itemKey, kind: existing.kind as "pack" | "plan",
+        stripeCustomerId: existing.stripeCustomerId,
+      };
     }
     const [row] = await tx.insert(studioBillingCheckoutIntents).values({
       userId: input.userId, itemKey: input.itemKey, kind: input.kind,
@@ -98,8 +100,16 @@ export async function beginCheckoutIntent(input: {
       stripeCustomerId: customer?.stripeTestCustomerId ?? null,
       expiresAt: new Date(Date.now() + PLAN_INTENT_TTL_MS),
     }).returning({ id: studioBillingCheckoutIntents.id });
-    return { intentId: row.id, stripeCustomerId: customer?.stripeTestCustomerId ?? null };
+    return { outcome: "created", intentId: row.id, stripeCustomerId: customer?.stripeTestCustomerId ?? null };
   });
+}
+
+// Close an intent ONLY after the external session is verified (retrieve said expired, we
+// expired it ourselves, or it completed). Never called on a timer alone.
+export async function closeCheckoutIntent(intentId: string, status: "expired" | "completed") {
+  await db.update(studioBillingCheckoutIntents)
+    .set({ status, updatedAt: new Date() })
+    .where(eq(studioBillingCheckoutIntents.id, intentId));
 }
 
 export async function attachStripeCustomer(intentId: string, userId: string, stripeCustomerId: string) {
@@ -119,11 +129,76 @@ export async function attachCheckoutSession(intentId: string, sessionId: string)
     .where(eq(studioBillingCheckoutIntents.id, intentId));
 }
 
+// ONLY for deterministic rejections (StripeInvalidRequestError: bad price/params - retry
+// would fail identically). Timeout/5xx leaves the intent pending for same-key retry.
 export async function failCheckoutIntent(intentId: string) {
   await db.update(studioBillingCheckoutIntents)
     .set({ status: "failed", updatedAt: new Date() })
     .where(eq(studioBillingCheckoutIntents.id, intentId))
     .catch(() => {});
+}
+
+// Full checkout-session resolution with external-session verification (security 2026-11-04).
+// Guarantees: at most ONE open payable session per plan intent lineage; a timed-out create is
+// retried with the SAME intent id as idempotency key (Stripe replays the original session);
+// an old open session for a different item is expired BEFORE a fresh intent is created, so it
+// can never be paid afterwards.
+export async function resolveCheckoutSession(client: Stripe, input: {
+  userId: string; itemKey: string; kind: "pack" | "plan"; stripePriceId: string; webUrl: string;
+}): Promise<{ sessionId: string; url: string | null }> {
+  let begin = await beginCheckoutIntent(input);
+  if (begin.outcome === "existing" && begin.sessionId) {
+    const sess = await client.checkout.sessions.retrieve(begin.sessionId);
+    if (sess.status === "open") {
+      if (begin.itemKey === input.itemKey) {
+        // Continue the SAME session: no new external object, no duplicate charge path.
+        return { sessionId: sess.id, url: sess.url ?? null };
+      }
+      // Different item: expire the old session first so it can never be paid.
+      await client.checkout.sessions.expire(sess.id);
+      await closeCheckoutIntent(begin.intentId, "expired");
+    } else if (sess.status === "expired") {
+      await closeCheckoutIntent(begin.intentId, "expired");
+    } else {
+      // complete: paid, webhook may not have processed yet. For a plan, a second session
+      // would stack a subscription - refuse and let the webhook/reconcile settle first.
+      if (begin.kind === "plan") {
+        throw new BillingError("plan_checkout_in_progress", "プランの購入処理を確認中です。しばらく待ってから再度お試しください。", 409);
+      }
+      await closeCheckoutIntent(begin.intentId, "completed");
+    }
+    begin = await beginCheckoutIntent(input);
+    if (begin.outcome !== "created") {
+      throw new BillingError("checkout_state_conflict", "購入状態の競合を検出しました。しばらく待ってから再度お試しください。", 409);
+    }
+  }
+  let customerId = begin.stripeCustomerId;
+  if (!customerId) {
+    const created = await client.customers.create(
+      { metadata: { userId: input.userId } },
+      { idempotencyKey: `studio-cust:${input.userId}` },
+    );
+    customerId = created.id;
+    await attachStripeCustomer(begin.intentId, input.userId, customerId);
+  }
+  try {
+    const session = await client.checkout.sessions.create({
+      mode: input.kind === "pack" ? "payment" : "subscription",
+      customer: customerId,
+      line_items: [{ price: input.stripePriceId, quantity: 1 }],
+      success_url: `${input.webUrl}/billing?checkout=success`,
+      cancel_url: `${input.webUrl}/billing?checkout=cancel`,
+      metadata: { userId: input.userId, itemKey: input.itemKey },
+      ...(input.kind === "plan" ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey } } } : {}),
+    }, { idempotencyKey: `studio-intent:${begin.intentId}` });
+    await attachCheckoutSession(begin.intentId, session.id);
+    return { sessionId: session.id, url: session.url ?? null };
+  } catch (e: any) {
+    // Deterministic rejection: close the intent. Timeout/5xx: Stripe may have accepted -
+    // keep the intent pending so the next attempt retries with the SAME idempotency key.
+    if (e?.type === "StripeInvalidRequestError") await failCheckoutIntent(begin.intentId);
+    throw e;
+  }
 }
 
 // ---------- Webhook processing ----------

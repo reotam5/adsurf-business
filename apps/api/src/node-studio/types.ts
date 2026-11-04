@@ -29,7 +29,8 @@ export type RunStatus = "queued" | "running" | "succeeded" | "failed";
 export type RunDto = {
   id: string; workflowId: string; nodeId: string; status: RunStatus;
   output?: unknown; error?: string; creditsCharged: number; createdAt: string;
-  modelId?: string | null; usagePending?: boolean;
+  modelId?: string | null; usagePending?: boolean; storageBlocked?: boolean;
+  billingStatus?: string; // none | authorized | settled | refunded | pending_usage | reconcile - UI labels real money state, no faux refunds
 };
 
 export class StudioError extends Error {

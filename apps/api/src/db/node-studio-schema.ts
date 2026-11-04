@@ -42,6 +42,7 @@ export const studioNodeRuns = pgTable("studio_node_runs", {
   requestSnapshot: jsonb("request_snapshot"), // provider request with URLs redacted (debug/replay for queued LLM runs)
   usagePending: boolean("usage_pending").notNull().default(false), // provider usage unknown: reconcile, never guess
   billingStatus: text("billing_status").notNull().default("none"), // none | authorized | settled | refunded | pending_usage | reconcile (durable follow-through state)
+  storageBlocked: boolean("storage_blocked").notNull().default(false), // output settled but storage quota blocked: durable user-visible state, retried without paid resend
   errorMessage: text("error_message"),
   output: jsonb("output"), // small inline outputs (LLM text); files live in studio_assets
   idempotencyKey: text("idempotency_key").notNull().unique(),

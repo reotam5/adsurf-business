@@ -45,8 +45,7 @@ export function SharedPage() {
 
   const copy = async () => {
     try {
-      const { workflow, droppedRefs } = await studio.copyWorkflow(workflowId);
-      if (droppedRefs && droppedRefs > 0) toast(`一部の参照（${droppedRefs}件）は期限切れなどでコピーされませんでした。該当ノードで素材を指定し直してください。`, true);
+      const { workflow } = await studio.copyWorkflow(workflowId); // v3: missing refs hard-error (copy_refs_unavailable), surfaced via catch
       toast("自分のアカウントにコピーしました。");
       navigate({ to: "/studio/$workflowId", params: { workflowId: workflow.id } });
     } catch (e: any) {

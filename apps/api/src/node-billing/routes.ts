@@ -18,7 +18,7 @@ import { studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalance
 import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CREDITS, BILLING_POLICY, stripeLookupKey } from "./catalog.js";
 import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
 import { findTestPriceId, getTestStripe, getTestWebhookSecret } from "./stripe.js";
-import { attachCheckoutSession, attachStripeCustomer, beginCheckoutIntent, failCheckoutIntent, processStripeEvent } from "./webhook.js";
+import { processStripeEvent, resolveCheckoutSession } from "./webhook.js";
 import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, listPurchases, purchaseWorkflow } from "./helpers.js";
 
 // Backend injects moderation facts: status is the workflow moderation state and
@@ -30,10 +30,12 @@ type WorkflowLookup = (workflowId: string) => Promise<{
   id: string; ownerId: string; priceCredits: number; visibility: string;
   status: "active" | "suspended"; sellerSuspended?: boolean;
 } | null>;
-export type NodeBillingDeps = { lookupWorkflow?: WorkflowLookup; isUserSuspended?: (userId: string) => Promise<boolean> };
+// isUserSuspended is REQUIRED (security 2026-11-04): registration throws without it, so
+// suspension gating can never be silently absent on money routes.
+export type NodeBillingDeps = { lookupWorkflow?: WorkflowLookup; isUserSuspended: (userId: string) => Promise<boolean> };
 
 async function rejectSuspended(deps: NodeBillingDeps, userId: string) {
-  if (deps.isUserSuspended && await deps.isUserSuspended(userId)) {
+  if (await deps.isUserSuspended(userId)) {
     throw new BillingError("user_suspended", "このアカウントは停止されています。", 403);
   }
 }
@@ -60,7 +62,10 @@ function requireEffectsEnabled() {
   }
 }
 
-export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillingDeps = {}) {
+export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillingDeps) {
+  if (typeof deps?.isUserSuspended !== "function") {
+    throw new Error("node-billing: deps.isUserSuspended is required; refusing to register money routes without suspension gating");
+  }
   app.get("/api/studio/billing/balance", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
     const summary = await getBalanceSummary(user.id);
@@ -95,37 +100,12 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const client = await getTestStripe();
       const priceId = await findTestPriceId(client, stripeLookupKey(itemKey));
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
-      // Durable intent FIRST (lead review 2026-11-04): the intent row + pending-plan guard
-      // commit before any external call, the intent id is the Stripe idempotency key, and no
-      // external object can be orphaned by a DB rollback. See node-billing/webhook.ts.
-      const { intentId, stripeCustomerId } = await beginCheckoutIntent({
-        userId: user.id, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId,
+      // Durable intent first, external-session verification before any fresh session, same-key
+      // retry after timeouts - see resolveCheckoutSession in ./webhook.ts (security 2026-11-04).
+      const session = await resolveCheckoutSession(client, {
+        userId: user.id, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId, webUrl,
       });
-      try {
-        let customerId = stripeCustomerId;
-        if (!customerId) {
-          const created = await client.customers.create(
-            { metadata: { userId: user.id } },
-            { idempotencyKey: `studio-cust:${user.id}` },
-          );
-          customerId = created.id;
-          await attachStripeCustomer(intentId, user.id, customerId);
-        }
-        const createdSession = await client.checkout.sessions.create({
-          mode: pack ? "payment" : "subscription",
-          customer: customerId,
-          line_items: [{ price: priceId, quantity: 1 }],
-          success_url: `${webUrl}/billing?checkout=success`,
-          cancel_url: `${webUrl}/billing?checkout=cancel`,
-          metadata: { userId: user.id, itemKey },
-          ...(plan ? { subscription_data: { metadata: { userId: user.id, itemKey } } } : {}),
-        }, { idempotencyKey: `studio-intent:${intentId}` });
-        await attachCheckoutSession(intentId, createdSession.id);
-        return { checkout: { id: createdSession.id, url: createdSession.url } };
-      } catch (e) {
-        await failCheckoutIntent(intentId);
-        throw e;
-      }
+      return { checkout: { id: session.sessionId, url: session.url } };
     } catch (e) { return handleError(reply, e); }
   });
 

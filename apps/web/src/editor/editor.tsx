@@ -9,7 +9,7 @@ import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand
 import {
   studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
 } from "../api";
-import { nodeTypes, nodeCallbacks, defaultParameters } from "./nodes";
+import { nodeTypes, nodeCallbacks } from "./nodes";
 import { KIND_META, PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
 
@@ -152,15 +152,23 @@ function Canvas() {
   const saveChain = useRef<Promise<void>>(Promise.resolve());
   const pendingSnap = useRef<{ wfId: string; name: string; graph: Graph } | null>(null);
   const saveOkRef = useRef(true);
+  // Latest unsaved snapshot, captured SYNCHRONOUSLY on every edit (not when the debounce fires),
+  // so navigation/unload inside the 800ms window still has the full graph to save.
+  const dirtySnap = useRef<{ wfId: string; name: string; graph: Graph } | null>(null);
+  // full unsaved draft preserved per workflow (never just a loss warning)
+  const DRAFT_KEY = `adsurf.unsavedDraft.${workflowId}`;
+  const [draft, setDraft] = useState<{ name: string; graph: Graph; baseVersion: number; savedAt: string } | null>(null);
+  // Preserve the draft locally FIRST, then attempt a keepalive save. Used by unmount, tab close, and A->B route changes.
+  const flushDirtySnap = (snap: { wfId: string; name: string; graph: Graph }) => {
+    const key = `adsurf.unsavedDraft.${snap.wfId}`;
+    try { localStorage.setItem(key, JSON.stringify({ name: snap.name, graph: snap.graph, baseVersion: versionRef.current, savedAt: new Date().toISOString() })); } catch {}
+    void studio.saveWorkflow(snap.wfId, { name: snap.name, graph: snap.graph, expectedVersion: versionRef.current }, { keepalive: true })
+      .then(() => { try { localStorage.removeItem(key); } catch {} })
+      .catch(() => { /* draft stays preserved; next open offers explicit restore */ });
+  };
 
   const graphOf = (ns: Node[], es: Edge[]): Graph => ({
-    nodes: ns.map((n) => {
-      const d = stripRuntime(n.data as FlowNodeData & Record<string, unknown>);
-      // defaults are material to the quote hash and provider payload: persist exactly what the UI shows
-      const mdl = (catalog?.models ?? []).find((m) => m.id === d.modelId);
-      if (mdl) d.parameters = { ...defaultParameters(mdl), ...(d.parameters ?? {}) };
-      return { id: n.id, type: "studio", position: n.position, data: d };
-    }) as Graph["nodes"],
+    nodes: ns.map((n) => ({ id: n.id, type: "studio", position: n.position, data: stripRuntime(n.data as FlowNodeData & Record<string, unknown>) })) as Graph["nodes"],
     edges: es.map((e) => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined })),
   });
 
@@ -177,7 +185,7 @@ function Canvas() {
         versionRef.current = w.version;
         setWorkflow(w);
         saveOkRef.current = true;
-        if (!pendingSnap.current) setSaveState("saved");
+        if (!pendingSnap.current) { setSaveState("saved"); dirtySnap.current = null; try { localStorage.removeItem(DRAFT_KEY); } catch {} setDraft(null); }
       } catch (e: any) {
         saveOkRef.current = false;
         if (!pendingSnap.current) setSaveState("error");
@@ -205,9 +213,10 @@ function Canvas() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduleSave = useCallback((ns?: Node[], es?: Edge[], newName?: string) => {
     setSaveState("dirty");
+    dirtySnap.current = { wfId: workflowId, name: newName ?? nameRef.current, graph: graphOf(ns ?? nodesRef.current, es ?? edgesRef.current) };
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => enqueueSave(ns, es, newName), 800);
-  }, [enqueueSave]);
+  }, [enqueueSave, workflowId]);
 
   const flushNow = useCallback(async (): Promise<boolean> => {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
@@ -256,20 +265,40 @@ function Canvas() {
       toast(e.message ?? "ワークフローを開けませんでした", true);
       studio.catalog().then(setCatalog).catch((ce) => setCatalogErr(ce.message ?? "カタログを取得できません"));
     });
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const d = JSON.parse(raw) as { name: string; graph: Graph; baseVersion: number; savedAt: string };
+        if (d && d.graph && typeof d.baseVersion === "number") setDraft(d);
+        else localStorage.removeItem(DRAFT_KEY);
+      }
+    } catch {}
     return () => {
       cancelled = true;
       if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; } // never fire a pending debounce into the next workflow
+      // A->B route change is NOT an unmount: flush A's unsaved snapshot here, keyed to A only
+      const snap = dirtySnap.current;
+      if (snap && snap.wfId === workflowId) { dirtySnap.current = null; flushDirtySnap(snap); }
     };
   }, [workflowId]);
 
-  // full unmount: flush pending edits so navigation does not silently drop the last change
+  // full unmount: flush the latest snapshot with keepalive; a failure leaves a visible recovery marker
   useEffect(() => () => {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const snap = pendingSnap.current;
-    if (snap) {
-      pendingSnap.current = null;
-      void studio.saveWorkflow(snap.wfId, { name: snap.name, graph: snap.graph, expectedVersion: versionRef.current }).catch(() => {});
-    }
+    const snap = dirtySnap.current;
+    if (snap) { dirtySnap.current = null; flushDirtySnap(snap); }
+  }, []);
+
+  // tab close / reload: same keepalive flush
+  useEffect(() => {
+    const onUnload = () => {
+      const snap = dirtySnap.current;
+      if (!snap) return;
+      flushDirtySnap(snap);
+    };
+    window.addEventListener("beforeunload", onUnload);
+    window.addEventListener("pagehide", onUnload);
+    return () => { window.removeEventListener("beforeunload", onUnload); window.removeEventListener("pagehide", onUnload); };
   }, []);
 
   // ---- history (undo/redo), prompt edits included with throttle ----
@@ -342,11 +371,7 @@ function Canvas() {
 
   nodeCallbacks.onModelChange = useCallback((id: string, modelId: string) => {
     setNodes((ns) => {
-      const next = markSelfAndDownstreamStale(id, ns.map((n) => {
-        if (n.id !== id) return n;
-        const mdl = (catalog?.models ?? []).find((m) => m.id === modelId);
-        return { ...n, data: { ...n.data, modelId, parameters: defaultParameters(mdl) } };
-      }));
+      const next = markSelfAndDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, modelId, parameters: undefined } } : n));
       pushHistory(next, edgesRef.current, true);
       scheduleSave(next, edgesRef.current);
       return next;
@@ -355,7 +380,12 @@ function Canvas() {
 
   nodeCallbacks.onParamChange = useCallback((id: string, key: string, value: unknown) => {
     setNodes((ns) => {
-      const next = markSelfAndDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, parameters: { ...(n.data as FlowNodeData).parameters, [key]: value } } } : n));
+      const next = markSelfAndDownstreamStale(id, ns.map((n) => {
+        if (n.id !== id) return n;
+        const params = { ...(n.data as FlowNodeData).parameters };
+        if (value === undefined) delete params[key]; else params[key] = value;
+        return { ...n, data: { ...n.data, parameters: Object.keys(params).length ? params : undefined } };
+      }));
       pushHistory(next, edgesRef.current, true);
       scheduleSave(next, edgesRef.current);
       return next;
@@ -385,14 +415,16 @@ function Canvas() {
         outputUrl: asset?.url ?? null,
         outputText: run.output?.text ?? null,
       });
+      if (run.storageBlocked) toast("保存容量を超過したため、結果を保存できませんでした。課金は実使用量のみです。プランを確認してください。", true);
       // new upstream output invalidates downstream results (non-destructive: flag only)
       setNodes((ns) => markDownstreamStale(nodeId, ns, edgesRef.current));
       return true;
     }
     setNodeRun(nodeId, { run, runReadError: null });
-    // refund is only claimable when the server reports the billing state; never claim it from a run row alone
-    const refunded = (run as Run & { billingStatus?: string }).billingStatus === "refunded";
-    toast(refunded ? "生成に失敗しました。クレジットは返却されました。" : "生成に失敗しました。クレジットの状況は残高・履歴で確認してください。", true);
+    // refund is claimed only when the server reports billingStatus=refunded; never assumed
+    toast(run.billingStatus === "refunded"
+      ? "生成に失敗しました。クレジットは返却されました。"
+      : "生成に失敗しました。クレジットの状況は残高・履歴で確認してください。", true);
     return false;
   }, [setNodeRun, markDownstreamStale]);
 
@@ -463,9 +495,19 @@ function Canvas() {
     let total = 0;
     for (const id of ids) {
       try {
-        const { quote, estimate } = await studio.quoteNode(workflowId, id);
         const nd = nodesRef.current.find((x) => x.id === id)?.data as FlowNodeData | undefined;
-        items.push({ id, quoteId: quote.id, credits: quote.credits, label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate?.exact === true });
+        const mdl = (catalog?.models ?? []).find((m) => m.id === nd?.modelId);
+        const missing = Object.entries((mdl?.parameters ?? {}) as Record<string, any>)
+          .filter(([, spec]) => spec && typeof spec === "object" && spec.required === true)
+          .filter(([k, spec]) => {
+            const v = (nd?.parameters as any)?.[k];
+            if (spec.type === "string") return !String(v ?? "").trim();
+            return v === undefined; // required enum/numeric with no explicit choice: block instead of silently picking
+          })
+          .map(([k]) => k);
+        if (missing.length) { toast(`${nd?.label ?? id}: 必須パラメータ（${missing.join(", ")}）を入力してください。`, true); return; }
+        const { quote, estimate } = await studio.quoteNode(workflowId, id);
+        items.push({ id, quoteId: quote.id, credits: quote.credits, label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true });
         total += quote.credits;
       } catch (e: any) {
         toast(e.message ?? "クレジット見積もりを取得できませんでした", true);
@@ -473,7 +515,7 @@ function Canvas() {
       }
     }
     setConfirm({ nodeId, scope, items, total });
-  }, [workflowId, flushNow, scopeTargets]);
+  }, [workflowId, flushNow, scopeTargets, catalog]);
 
   const executeConfirmed = useCallback(async () => {
     const c = confirm;
@@ -730,6 +772,31 @@ function Canvas() {
 
       <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />
 
+      {draft && (
+        <div className="card" style={{ position: "absolute", top: 14, left: "50%", transform: "translateX(-50%)", zIndex: 45, display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", maxWidth: 560 }}>
+          <span style={{ fontSize: 12 }}>
+            {workflow && draft.baseVersion === workflow.version
+              ? `保存できなかった編集があります（${new Date(draft.savedAt).toLocaleString("ja-JP")}）。`
+              : "保存できなかった編集がありますが、サーバー上に新しい変更があるため自動では復元できません。"}
+          </span>
+          {workflow && draft.baseVersion === workflow.version && (
+            <button className="btn btn-sm btn-primary" onClick={() => {
+              const ns = draft.graph.nodes.map((n) => ({ ...n, type: "studio" })) as Node[];
+              const es = draft.graph.edges.map((e) => ({ ...e })) as Edge[];
+              setNodes(ns); setEdges(es);
+              if (draft.name) setName(draft.name);
+              pushHistory(ns, es);
+              invalidateConfirm();
+              scheduleSave(ns, es, draft.name);
+              setDraft(null);
+              try { localStorage.removeItem(DRAFT_KEY); } catch {}
+              toast("未保存の編集を復元しました。保存状態を確認してください。");
+            }}>復元する</button>
+          )}
+          <button className="btn btn-sm" onClick={() => { setDraft(null); try { localStorage.removeItem(DRAFT_KEY); } catch {} }}>破棄</button>
+        </div>
+      )}
+
       {confirm && (
         <div className="dialog-veil" onClick={() => setConfirm(null)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
@@ -747,7 +814,7 @@ function Canvas() {
             <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 10, fontWeight: 700 }}>
               <span>合計</span><span>{confirm.items.some((i) => !i.exact) ? "約" : ""}{confirm.total} クレジット{confirm.items.some((i) => !i.exact) ? "（見積もり・実使用量で確定）" : ""}</span>
             </div>
-            <p className="muted" style={{ fontSize: 11, margin: 0 }}>生成に失敗した場合、消費したクレジットは全額返却されます。</p>
+            <p className="muted" style={{ fontSize: 11, margin: 0 }}>失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。</p>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button className="btn btn-sm" onClick={() => setConfirm(null)}>キャンセル</button>
               <button className="btn btn-sm btn-primary" onClick={executeConfirmed}>実行する</button>

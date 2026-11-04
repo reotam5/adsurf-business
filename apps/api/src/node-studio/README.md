@@ -95,14 +95,25 @@ returns status so payments fail closed on non-active workflows.
   estimate/hash/provider payload so quote and run cannot diverge; parameters
   are never changed after quote. /quote response carries
   estimate:{providerCredits, exact, source} for UI 約-wording.
-- Pricing (kie.ai/pricing read 2026-11-04, owner read-only research):
-  TTS "Elevenlabs Text to Speech" from 6 credits/1k chars -> voice estimate
-  enabled (exact:false). Suno "from 0.4 credits/request" -> bgm estimate
-  lower-bound (exact:false). sfx: no published price found -> estimate
-  unavailable. LLM: per-M-token rates published (e.g. DeepSeek V4.1 Flash
-  from 0.5) but pre-run usage unknowable -> estimate unavailable. Seedance
-  2.5 listed from 17 credits/s vs legacy per-resolution rates; legacy rates
-  kept (exact:false, source notes both).
+- Pricing qualification (owner pages via browser, 2026-11-04, no paid calls):
+  QUALIFIED: Seedance 2.5 - owner product page kie.ai/seedance-2-5 publishes
+  exact per-resolution rates (480p 17/28, 720p 38/63, 1080p 95/158 credits/s
+  with/without reference-VIDEO input). We never send reference videos, so
+  no-video rates apply; legacy server rates matched exactly (conflict
+  resolved). Estimate = rate x duration, exact:false (beta pricing + actual
+  usage settlement); duration=-1 -> estimate_unavailable.
+  NOT QUALIFIED (estimate_unavailable, fail closed): voice TTS (pricing page
+  family "from 6 credits/1k chars" over 2 unspecified rows; model page has
+  no price; product slug unknown - kie.ai/elevenlabs-text-to-speech 404s),
+  sfx (no published price; kie.ai/elevenlabs-sound-effect 404s), bgm (Suno
+  family "from 0.4/request" across 20 model rows; playground-only detail),
+  LLM (per-token rates published but pre-run usage unknowable), image
+  (repo-registry "from" prices are the same unqualified family lower bound).
+  Remaining qualification route: interactive per-row expansion on
+  kie.ai/pricing (Music 31 / image tabs) or the KIE account dashboard.
+- Run DTO carries billingStatus (camelCase) + storageBlocked for UI money
+  labels; no faux refunded states. Storage-quota-blocked outputs: durable
+  user-visible message, 15-min retry, no paid resend, no fake failure.
 
 ## v2 review fixes (2026-11-04)
 

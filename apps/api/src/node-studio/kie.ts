@@ -104,8 +104,8 @@ function isPublicIp(ip: string): boolean {
     if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return false;                   // private
     if (p[0] === 192 && p[1] === 168) return false;                               // private
     if (p[0] === 192 && p[1] === 0 && p[2] === 2) return false;                   // TEST-NET-1
-    if (p[0] === 198 && (p[1] === 51 || p[1] === 52) && (p[1] === 51 ? p[2] === 100 : p[2] === 120)) return false; // TEST-NET-2/3... conservative
-    if (p[0] === 198 && p[1] === 18) return false;                                // benchmarking
+    if (p[0] === 198 && p[1] === 51 && p[2] === 100) return false;                // TEST-NET-2 (198.51.100.0/24)
+    if (p[0] === 198 && (p[1] === 18 || p[1] === 19)) return false;               // benchmarking 198.18.0.0/15
     if (p[0] === 203 && p[1] === 0 && p[2] === 113) return false;                 // TEST-NET-3
     if (p[0] >= 224) return false;                                                // multicast + reserved + broadcast
     return true;

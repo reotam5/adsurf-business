@@ -95,6 +95,7 @@ async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> 
     id: run.id, workflowId: run.workflowId, nodeId: run.nodeId, status: run.status as RunDto["status"],
     output, error: run.errorMessage ?? undefined, creditsCharged: run.creditsCharged,
     createdAt: run.createdAt.toISOString(), modelId: run.modelId, usagePending: run.usagePending,
+    billingStatus: run.billingStatus, storageBlocked: run.storageBlocked,
   };
 }
 

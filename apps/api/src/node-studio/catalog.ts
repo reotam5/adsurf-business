@@ -53,7 +53,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     executable: true,
     execution: "kie-task" as const,
     parameters: imageParameters(m.id),
-    estimateProviderCredits: () => imageEstimate({ model: m.id, prompt: "-", referenceCount: 0 }),
+    estimateProviderCredits: () => null, // repo registry "from" prices are the same unqualified family lower bound (main 2026-11-04): fail closed until owner per-model price rows are grounded
   })),
   {
     id: "bytedance/seedance-2-5",
@@ -70,11 +70,19 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       referenceImages: { required: false, max: 30 },
     },
     estimateProviderCredits: (p: Record<string, unknown>) => {
-      const duration = Number(p.duration ?? 5); // p is normalized: unset duration is 5 here AND in the provider payload
-      if (!Number.isFinite(duration) || duration <= 0) return null; // -1 = model-chosen duration: no honest estimate
+      // QUALIFIED 2026-11-04, owner product page https://kie.ai/seedance-2-5:
+      //   480p: 17 credits/s with video input | 28 without
+      //   720p: 38 with video input | 63 without
+      //   1080p: 95 with video input | 158 without
+      // "with video" = reference-VIDEO input (bills ref+output seconds). This
+      // integration never sends reference videos (images only), so the
+      // no-video rates apply - the legacy server rates were exactly these.
+      // duration=-1 bills the actual generated length: no honest estimate.
+      const duration = Number(p.duration ?? 5); // normalized: unset = 5 here AND in the provider payload
+      if (!Number.isFinite(duration) || duration <= 0) return null;
       const resolution = String(p.resolution ?? "720p");
       const rate = SEEDANCE_RATES[resolution] ?? SEEDANCE_RATES["720p"];
-      return { providerCredits: rate * duration, exact: false, source: "existing per-second server rate config; kie.ai/pricing lists Seedance 2.5 from 17 credits/s (2026-11-04)" };
+      return { providerCredits: rate * duration, exact: false, source: "https://kie.ai/seedance-2-5 (published per-resolution no-video rates; beta pricing, settle = actual usage)" };
     },
   },
   {
@@ -87,7 +95,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       text: { maxChars: 5000 },
       voice: { type: "string", required: true, doc: "https://docs.kie.ai/market/elevenlabs/text-to-speech-turbo-2-5" },
     },
-    estimateProviderCredits: () => null, // no verified price yet
+    estimateProviderCredits: () => null, // kie.ai/pricing shows only a family-level "Elevenlabs Text to Speech from 6 credits/1k chars" (2 unspecified price rows); the turbo-2-5 model page publishes no price. Not model-qualified: fail closed (main 2026-11-04)
   },
   {
     id: "elevenlabs/sound-effect-v2",
@@ -102,12 +110,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       promptInfluence: { min: 0, max: 1, step: 0.01, default: 0.3 },
       outputFormat: { values: ["mp3_22050_32","mp3_44100_32","mp3_44100_64","mp3_44100_96","mp3_44100_128","mp3_44100_192","pcm_8000","pcm_16000","pcm_22050","pcm_24000","pcm_44100","pcm_48000","ulaw_8000","alaw_8000","opus_48000_32","opus_48000_64","opus_48000_96","opus_48000_128","opus_48000_192"], default: "mp3_44100_128" },
     },
-    estimateProviderCredits: (_p: Record<string, unknown>, prompt: string) => {
-      // kie.ai/pricing (read 2026-11-04): "Elevenlabs Text to Speech from 6 credits per 1,000 characters"
-      const chars = (prompt ?? "").length;
-      if (!chars) return null;
-      return { providerCredits: 6 * Math.ceil(chars / 1000), exact: false, source: "https://kie.ai/pricing (Elevenlabs Text to Speech: from 6 credits per 1,000 characters)" };
-    },
+    estimateProviderCredits: () => null, // no published sfx price found on kie.ai/pricing (2026-11-04): fail closed
   },
   {
     id: "ai-music-api/generate",
@@ -124,7 +127,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       duration: { min: 10, max: 360, doc: "seconds; omitted = model chooses" },
       negativeTags: { maxChars: 1000 },
     },
-    estimateProviderCredits: () => ({ providerCredits: 0.4, exact: false, source: "https://kie.ai/pricing (Suno: from 0.4 credits per request, varies by model - 2026-11-04)" }), // lower bound only
+    estimateProviderCredits: () => null, // kie.ai/pricing lists only a Suno family "from 0.4 credits/request" lower bound across 20 model rows - not an actionable per-model price: fail closed until exact model pricing is qualified
   },
   ...CHAT_MODELS.map((m) => ({
     id: m.id,
