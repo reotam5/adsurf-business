@@ -263,7 +263,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
       {debug.enabled && (
         <>
           <button className="llm-debug-toggle" onClick={() => setDebugOpen((v) => !v)} aria-label="LLM debug"><Bug size={16} />{debug.requests.length}</button>
-          {debugOpen && <LlmDebugPanel requests={debug.requests} imageGenerations={debug.imageGenerations ?? []} onClose={() => setDebugOpen(false)} />}
+          {debugOpen && <LlmDebugPanel requests={debug.requests} imageGenerations={debug.imageGenerations ?? []} pendingDeletions={(debug as any).pendingDeletions ?? []} onClose={() => setDebugOpen(false)} />}
         </>
       )}
     </div>
@@ -271,49 +271,202 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
   );
 }
 
-function LlmDebugPanel({ requests, imageGenerations, onClose }: { requests: any[]; imageGenerations: any[]; onClose: () => void }) {
-  const [index, setIndex] = useState(0);
-  const req = requests[Math.min(index, requests.length - 1)];
-  const body: any = req?.body && typeof req.body === "object" ? req.body : null;
-  const { input, instructions, tools, ...rest } = body ?? {};
+function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, onClose }: { requests: any[]; imageGenerations: any[]; pendingDeletions: any[]; onClose: () => void }) {
   const json = (v: unknown) => JSON.stringify(v, null, 2);
+  // Turn = one workflow run (one user message). Steps are the provider calls
+  // inside it, oldest first; turns newest first.
+  const turns = useMemo(() => {
+    const byRun = new Map<string, any[]>();
+    for (const r of requests) {
+      const k = String(r.runId ?? "unknown");
+      const arr = byRun.get(k) ?? [];
+      arr.push(r);
+      byRun.set(k, arr);
+    }
+    return [...byRun.values()]
+      .map((rs) => [...rs].sort((a, b) => a.at - b.at))
+      .sort((a, b) => b[b.length - 1].at - a[a.length - 1].at);
+  }, [requests]);
   return (
     <aside className="llm-debug" aria-label="LLM request debug">
       <header>
-        <strong>実際にLLMへ送った内容 (DEV)</strong>
+        <strong>LLMデバッグ (DEV)</strong>
         <button onClick={onClose} aria-label="close"><X size={14} /></button>
       </header>
       {imageGenerations.length > 0 && (
-        <>
-          <h4>画像生成リクエスト (Kie, 参照URLは伏せています)</h4>
+        <details className="llm-block">
+          <summary>画像生成リクエスト {imageGenerations.length}件 (Kie, 参照URL伏字)</summary>
           <pre>{json(imageGenerations)}</pre>
-        </>
+        </details>
       )}
-      {!req ? <p>まだ送信されたリクエストはありません。</p> : (
-        <>
-          <div className="llm-debug-nav">
-            <button disabled={index >= requests.length - 1} onClick={() => setIndex(index + 1)}><ChevronLeft size={14} /></button>
-            <span>{index + 1} / {requests.length} (新しい順)</span>
-            <button disabled={index === 0} onClick={() => setIndex(index - 1)}><ChevronRight size={14} /></button>
-          </div>
-          <p className="llm-debug-meta">{req.method} {req.url}<br />{new Date(req.at).toLocaleTimeString()} · {req.error ? `error: ${req.error}` : req.status == null ? "送信中…" : `HTTP ${req.status} · ${req.ms}ms`}</p>
-          {body ? (
-            <>
-              <h4>Instructions (system)</h4><pre>{instructions == null ? "(none)" : typeof instructions === "string" ? instructions : json(instructions)}</pre>
-              <h4>Input messages</h4><pre>{json(input)}</pre>
-              <h4>Tools</h4><pre>{json(tools ?? [])}</pre>
-              <h4>Other parameters</h4><pre>{json(rest)}</pre>
-            </>
-          ) : <pre>{String(req.body)}</pre>}
-          <h4>Response ({req.responseState ?? "none"}{req.responseError ? `: ${req.responseError}` : ""})</h4>
-          <ResponseView raw={req.rawResponse ?? ""} status={req.status} />
-          <h4>Raw response (exact bytes received, as text)</h4><pre>{req.rawResponse || "(empty)"}</pre>
-          <h4>Raw request body (exact string sent)</h4><pre>{req.rawBody ?? "(not stored)"}</pre>
-          <h4>Headers (credentials hidden)</h4><pre>{json(req.headers)}</pre>
-        </>
+      {pendingDeletions.length > 0 && (
+        <details className="llm-block">
+          <summary>削除待ちファイル {pendingDeletions.length}件</summary>
+          <pre>{json(pendingDeletions)}</pre>
+        </details>
       )}
+      {turns.length === 0 ? <p>まだ送信されたリクエストはありません。</p> : turns.map((steps, i) => (
+        <TurnView key={String(steps[0]?.runId ?? i)} steps={steps} turnNo={turns.length - i} defaultOpen={i === 0} />
+      ))}
     </aside>
   );
+}
+
+// Small shared helpers for the debug panel.
+const clip = (s: string, n = 3000) => (s.length > n ? s.slice(0, n) + `\n… (残り${s.length - n}文字)` : s);
+const pretty = (raw: unknown): string => {
+  if (raw == null) return "(none)";
+  if (typeof raw !== "string") return clip(JSON.stringify(raw, null, 2));
+  try { return clip(JSON.stringify(JSON.parse(raw), null, 2)); } catch { return clip(raw); }
+};
+
+// Extracts a readable preview of the newest user text in a request's input.
+function firstUserText(body: any): string {
+  try {
+    for (const item of body?.input ?? []) {
+      const role = item?.role ?? (item?.type === "message" ? item?.role : null);
+      if (role !== "user") continue;
+      const c = item?.content;
+      if (typeof c === "string") return c;
+      if (Array.isArray(c)) {
+        const t = c.find((p: any) => (p?.type === "input_text" || p?.type === "text") && p?.text);
+        if (t) return String(t.text);
+      }
+    }
+  } catch { /* preview only */ }
+  return "";
+}
+
+function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number; defaultOpen: boolean }) {
+  // Tool names by call_id, gathered from function_call items sent in any step.
+  const toolNames = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const st of steps) {
+      for (const item of st?.body?.input ?? []) {
+        if (item?.type === "function_call" && (item.call_id ?? item.id)) m.set(String(item.call_id ?? item.id), String(item.name ?? "?"));
+      }
+    }
+    return m;
+  }, [steps]);
+  const preview = firstUserText(steps[0]?.body);
+  const last = steps[steps.length - 1];
+  const state = last?.error ? "error" : last?.status == null ? "送信中" : `HTTP ${last.status}`;
+  return (
+    <details className="llm-turn" open={defaultOpen}>
+      <summary>
+        <span className="llm-turn-title">ターン{turnNo} · {steps.length}ステップ</span>
+        <span className="llm-turn-sub">{preview ? `「${clip(preview, 40)}」 · ` : ""}{new Date(steps[0].at).toLocaleTimeString()} · {state}</span>
+      </summary>
+      {steps.map((req, i) => <StepView key={req.id ?? i} req={req} stepNo={i + 1} toolNames={toolNames} />)}
+    </details>
+  );
+}
+
+function StepView({ req, stepNo, toolNames }: { req: any; stepNo: number; toolNames: Map<string, string> }) {
+  const body: any = req?.body && typeof req.body === "object" ? req.body : null;
+  const { input, instructions, tools, ...rest } = body ?? {};
+  const inputItems: any[] = Array.isArray(input) ? input : [];
+  return (
+    <section className="llm-step">
+      <h4 className="llm-step-head">
+        ステップ{stepNo}
+        <span className="llm-step-meta">{new Date(req.at).toLocaleTimeString()} · {req.error ? `error: ${req.error}` : req.status == null ? "送信中…" : `HTTP ${req.status} · ${req.ms}ms`}</span>
+      </h4>
+      <div className="llm-sec-title">送信 ({req.method} {(() => { try { return new URL(req.url).pathname; } catch { return req.url; } })()})</div>
+      {instructions != null && (
+        <details className="llm-block">
+          <summary>Instructions (system)</summary>
+          <pre>{typeof instructions === "string" ? instructions : pretty(instructions)}</pre>
+        </details>
+      )}
+      {inputItems.length > 0 ? inputItems.map((item, i) => <SentItem key={i} item={item} toolNames={toolNames} />) : (
+        body ? <pre>{pretty(rest && Object.keys(rest).length ? { input, ...rest } : input)}</pre> : <pre>{String(req.body)}</pre>
+      )}
+      {tools != null && (
+        <details className="llm-block">
+          <summary>ツール定義 {Array.isArray(tools) ? tools.length : 0}件</summary>
+          <pre>{pretty(tools)}</pre>
+        </details>
+      )}
+      {body && Object.keys(rest).length > 0 && (
+        <details className="llm-block">
+          <summary>その他のパラメータ</summary>
+          <pre>{pretty(rest)}</pre>
+        </details>
+      )}
+      <div className="llm-sec-title">応答 ({req.responseState ?? "none"}{req.responseError ? `: ${req.responseError}` : ""})</div>
+      <ResponseView raw={req.rawResponse ?? ""} status={req.status} />
+      <details className="llm-block">
+        <summary>Raw (送信body / 応答bytes / headers)</summary>
+        <h5>Raw request body</h5><pre>{clip(req.rawBody ?? "(not stored)", 6000)}</pre>
+        <h5>Raw response</h5><pre>{clip(req.rawResponse || "(empty)", 6000)}</pre>
+        <h5>Headers (credentials hidden)</h5><pre>{pretty(req.headers)}</pre>
+      </details>
+    </section>
+  );
+}
+
+// One item from the request's input array, rendered for reading.
+function SentItem({ item, toolNames }: { item: any; toolNames: Map<string, string> }) {
+  if (!item || typeof item !== "object") return <pre>{pretty(item)}</pre>;
+  if (item.type === "function_call") {
+    return (
+      <div className="llm-msg llm-call">
+        <span className="llm-chip call">ツール呼出 {String(item.name ?? "?")}</span>
+        <pre>{pretty(item.arguments ?? item.args)}</pre>
+      </div>
+    );
+  }
+  if (item.type === "function_call_output") {
+    const id = String(item.call_id ?? "");
+    const name = toolNames.get(id) ?? id.slice(0, 12) ?? "?";
+    return (
+      <div className="llm-msg llm-result">
+        <span className="llm-chip result">ツール結果 {name}</span>
+        <ToolResultBody output={item.output} />
+      </div>
+    );
+  }
+  const role = item.role ?? (item.type === "message" ? "unknown" : item.type);
+  const c = item.content;
+  let parts: { text?: string; image?: boolean; other?: string }[] = [];
+  if (typeof c === "string") parts = [{ text: c }];
+  else if (Array.isArray(c)) {
+    parts = c.map((p: any) => {
+      if (p?.type === "input_text" || p?.type === "text" || p?.type === "output_text") return { text: String(p.text ?? "") };
+      if (p?.type === "input_image" || p?.type === "image_url" || p?.type === "input_file" || p?.type === "file") return { image: true };
+      return { other: JSON.stringify(p?.type ?? p) };
+    });
+  } else if (c != null) parts = [{ other: JSON.stringify(c).slice(0, 200) }];
+  return (
+    <div className={`llm-msg role-${String(role)}`}>
+      <span className={`llm-chip ${String(role)}`}>{String(role)}</span>
+      {parts.map((p, i) => p.text != null
+        ? <div key={i} className="llm-msg-text">{clip(p.text, 2000)}</div>
+        : p.image
+          ? <div key={i} className="llm-msg-media">[画像データ]</div>
+          : <pre key={i}>{p.other}</pre>)}
+    </div>
+  );
+}
+
+// Tool results can be plain text, JSON, or content arrays with text/file parts.
+// Media never renders inline; it shows as a labeled placeholder.
+function ToolResultBody({ output }: { output: unknown }) {
+  let v: any = output;
+  if (typeof v === "string") { try { v = JSON.parse(v); } catch { return <pre>{clip(v)}</pre>; } }
+  if (Array.isArray(v)) {
+    return (
+      <>
+        {v.map((p: any, i: number) => p?.type === "text"
+          ? <div key={i} className="llm-msg-text">{clip(String(p.text ?? ""), 2000)}</div>
+          : p?.type === "file" || p?.type === "image" || p?.mediaType
+            ? <div key={i} className="llm-msg-media">[画像データ {String(p.mediaType ?? "")}]</div>
+            : <pre key={i}>{pretty(p)}</pre>)}
+      </>
+    );
+  }
+  return <pre>{pretty(v)}</pre>;
 }
 
 // Summarises a Responses-API event stream (or a plain JSON/error body) for reading only.
@@ -356,7 +509,12 @@ function ResponseView({ raw, status }: { raw: string; status: number | null }) {
       {r.errors.length > 0 && <pre>{"error: " + r.errors.join("\n")}</pre>}
       <pre>{"text:\n" + (r.text || "(none)")}</pre>
       {r.reasoning && <pre>{"reasoning summary:\n" + r.reasoning}</pre>}
-      {r.calls.length > 0 && <pre>{"tool calls:\n" + r.calls.map((c) => `${c.name ?? "?"}(${c.args})`).join("\n")}</pre>}
+      {r.calls.length > 0 && (
+        <div className="llm-msg llm-call">
+          <span className="llm-chip call">ツール呼出</span>
+          {r.calls.map((c, i) => <div key={i}><div className="llm-msg-text">{c.name ?? "?"}</div><pre>{pretty(c.args)}</pre></div>)}
+        </div>
+      )}
       <pre>{"status: " + (r.status ?? "(none yet)") + "\nusage: " + JSON.stringify(r.usage)}</pre>
     </>
   );
