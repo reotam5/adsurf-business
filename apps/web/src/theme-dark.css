@@ -123,3 +123,15 @@ html[data-theme="dark"] .theme-choice:hover { background: #302b27; color: var(--
 
 html[data-theme="dark"] .badge-paid{background:var(--theme-info-surface);color:var(--theme-info-text)}
 html[data-theme="dark"] .au-wave .au-bar{background:var(--theme-surface)}
+html[data-theme="dark"] .anode-preview{background:var(--theme-surface-raised)}
+html[data-theme="dark"] .port.t-image{background:var(--theme-info-surface);color:var(--theme-info-text)}
+html[data-theme="dark"] .port.t-video{background:var(--theme-violet-surface);color:var(--theme-violet-text)}
+html[data-theme="dark"] .port.t-audio{background:var(--theme-violet-surface);color:var(--theme-violet-text)}
+html[data-theme="dark"] .port.t-text,
+html[data-theme="dark"] .port.t-any{background:var(--theme-surface-raised);color:var(--theme-text-secondary)}
+html[data-theme="dark"] .au-play{background:var(--theme-surface-raised)}
+html[data-theme="dark"] .au-wave .au-bar{background:var(--theme-surface-soft)}
+html[data-theme="dark"] .anode-label{color:var(--theme-text-secondary)}
+html[data-theme="dark"] .anode-label .model{color:var(--theme-text-secondary)}
+html[data-theme="dark"] .anode-card,
+html[data-theme="dark"] .anode-body{background:var(--theme-surface-raised)}

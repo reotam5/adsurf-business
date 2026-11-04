@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Plus, Workflow as WorkflowIcon } from "lucide-react";
+import { Plus, Search, Workflow as WorkflowIcon } from "lucide-react";
 import { studio, type Workflow } from "../api";
 import { toast } from "../toasts";
 
@@ -8,6 +8,10 @@ export function LibraryPage() {
   const navigate = useNavigate();
   const [workflows, setWorkflows] = useState<Workflow[] | null>(null);
   const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState("");
+  const [visibility, setVisibility] = useState("all");
+  const [sort, setSort] = useState("recent");
+  const visible = (workflows ?? []).filter(w => w.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) && (visibility === "all" || w.visibility === visibility)).sort((a,b) => sort === "name" ? a.name.localeCompare(b.name,"ja") : Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
 
   useEffect(() => {
     studio.listWorkflows()
@@ -35,13 +39,15 @@ export function LibraryPage() {
         </div>
         <button className="btn btn-primary" onClick={create} disabled={creating}><Plus size={15} />新規ワークフロー</button>
       </div>
+      <div className="library-search"><Search size={16}/><input aria-label="ワークフローを検索" placeholder="ワークフローを検索…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+      <div className="library-filters"><select aria-label="公開範囲" value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="all">公開範囲: すべて</option><option value="private">非公開</option><option value="public">公開中</option></select><select aria-label="並び替え" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">更新日時順</option><option value="name">名前順</option></select></div>
       {workflows === null ? (
         <p className="muted">読み込み中…</p>
       ) : workflows.length === 0 ? (
         <div className="empty-note">まだワークフローがありません。「新規ワークフロー」から始めましょう。</div>
-      ) : (
+      ) : visible.length === 0 ? <div className="empty-note">条件に一致するワークフローがありません。</div> : (
         <div className="grid-cards">
-          {workflows.map((w) => (
+          {visible.map((w) => (
             <button key={w.id} className="flow-card" onClick={() => navigate({ to: "/studio/$workflowId", params: { workflowId: w.id } })}>
               <div className="flow-thumb">{w.thumbnailUrl ? <img src={w.thumbnailUrl} alt="" /> : <WorkflowIcon size={28} />}</div>
               <p className="flow-name">{w.name}</p>

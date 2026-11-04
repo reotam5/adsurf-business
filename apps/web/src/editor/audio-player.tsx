@@ -143,7 +143,7 @@ export function AudioPlayer({ url, voiceName, compact }: { url: string; voiceNam
     setPlaying(false);
     setPlayError(false);
     audioRef.current = el;
-    return () => { el.pause(); el.src = ""; audioRef.current = null; };
+    return () => { el.ontimeupdate = null; el.ondurationchange = null; el.onloadedmetadata = null; el.onended = null; el.onpause = null; el.onplay = null; el.onerror = null; el.pause(); el.removeAttribute("src"); el.load(); audioRef.current = null; };
   }, [url]);
 
   const toggle = () => {

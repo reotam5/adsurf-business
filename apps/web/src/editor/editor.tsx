@@ -6,7 +6,7 @@ import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand
 import {
   studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
 } from "../api";
-import { nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
+import { nodeIdentity, nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
 import { capabilities, outputType, checkEdges, nodePortErrors } from "./model-ports";
 import { PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
@@ -911,6 +911,20 @@ function Canvas() {
     commit(ns,es);
   }, [catalog,commit,markDownstreamStale,invalidateConfirm]);
 
+  nodeCallbacks.onConnectInput = (source,target,role) => {
+    const n=nodesRef.current.find(x=>x.id===source);
+    const type=n?outputType(n,catalog?.models??[]):null;
+    if(type)onConnect({source,target,sourceHandle:type,targetHandle:role});
+  };
+  nodeCallbacks.onDeleteConnection = edgeId => {
+    if(!authReadyRef.current||publishOpenRef.current)return;
+    const edge=edgesRef.current.find(e=>e.id===edgeId);
+    if(!edge)return;
+    const es=edgesRef.current.filter(e=>e.id!==edgeId);
+    const ns=markSelfAndDownstreamStale(edge.target,nodesRef.current);
+    invalidateConfirm();commit(ns,es);
+  };
+
   const onConnectStart: OnConnectStart = useCallback((_e, params) => {
     if (params?.nodeId && params.handleType === "source") {
       const n = nodesRef.current.find((x) => x.id === params.nodeId);
@@ -931,7 +945,10 @@ function Canvas() {
   }, [rf]);
 
   const addNode = useCallback((kind: string, at?: { x: number; y: number }) => {
-    const prefer = at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    // The first node has no spatial relationship to preserve. Give it a stable
+    // graph origin, not the screen-space palette button's right-edge anchor.
+    // Initial framing centers the measured node and repeats on hard reload.
+    const prefer = nodesRef.current.length === 0 ? { x: 0, y: 0 } : at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
     const defaults = catalog?.models.filter((m) => m.kind === kind);
     const node: Node = {
       id: `n-${newId()}`,
@@ -1031,6 +1048,8 @@ function Canvas() {
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
     return {...n,data:{...n.data,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes),
+      connectionSources:nodes.filter(x=>x.id!==n.id).flatMap(x=>{const type=outputType(x,catalog?.models??[]);return type?[{id:x.id,label:nodeIdentity(x.id,(x.data as FlowNodeData).label||kindLabel((x.data as FlowNodeData).kind)),type}]:[];}),
+      incomingConnections:incoming.map(c=>({id:c.edge.id,label:nodeIdentity(c.edge.source,(nodes.find(x=>x.id===c.edge.source)?.data as FlowNodeData|undefined)?.label??"ノード"),role:c.edge.targetHandle??"用途未設定",valid:c.valid,reason:c.reason})),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });
@@ -1078,8 +1097,10 @@ function Canvas() {
 
         {nodes.length === 0 && (
           <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 5 }}>
-            <div className="card" style={{ padding: "18px 24px", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
-              右クリックまたは下のボタンからノードを追加してください
+            <div className="empty-flow-start">
+              <MessageSquarePlus size={18}/><span>最初のノードを追加して、制作を始める</span>
+              <button className="btn btn-sm" onClick={() => addNode("upload")}>添付</button>
+              <button className="empty-flow-add" aria-label="ノードを選ぶ" onClick={(e) => { const r=e.currentTarget.getBoundingClientRect();const p=rf.screenToFlowPosition({x:r.x,y:r.y});setCtx({x:r.x,y:r.y-340,flowX:p?.x??0,flowY:p?.y??0}); }}>＋</button>
             </div>
           </div>
         )}

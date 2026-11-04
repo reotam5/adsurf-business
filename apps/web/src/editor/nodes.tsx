@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
+import { MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
 import { AudioPlayer, usePeaks, formatClock } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
 import { roleLabel } from "./model-ports";
@@ -19,6 +20,8 @@ export type StudioNodeType = Node<FlowNodeData & {
   portCounts?: Record<string, number>;
   portBoundRoles?: string[];
   portErrors?: string[];
+  connectionSources?: {id:string;label:string;type:WireType}[];
+  incomingConnections?: {id:string;label:string;role:string;valid:boolean;reason?:string}[];
   invalidTargetHandles?: (string | null)[];
   invalidSourceHandles?: (string | null)[];
   run?: Run | null;
@@ -29,12 +32,17 @@ export type StudioNodeType = Node<FlowNodeData & {
   __upSig?: string;
 }, "studio">;
 
+// Stable visible graph identity, never DOM order. Full id is also shown on demand.
+export function nodeIdentity(id:string,label:string):string { return `${label} [${id}]`; }
+
 export type ScopeInfo = { credits: number; count: number } | null;
 export type NodeCallbacks = {
   onPromptChange: (id: string, prompt: string) => void;
   onModelChange: (id: string, modelId: string) => void;
   onParamChange: (id: string, key: string, value: unknown) => void;
   onDelete: (id: string) => void;
+  onConnectInput: (source:string,target:string,role:string) => void;
+  onDeleteConnection: (edgeId:string) => void;
   onRun: (id: string, scope: "one" | "from" | "till") => void;
   quoteNode: (id: string, opts?: { fresh?: boolean }) => Promise<number | null>;
   quoteScope: (id: string, scope: "from" | "till") => Promise<ScopeInfo>;
@@ -46,6 +54,7 @@ export type NodeCallbacks = {
 
 export const nodeCallbacks: NodeCallbacks = {
   onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
+  onConnectInput: () => {}, onDeleteConnection: () => {},
   quoteNode: async () => null, quoteScope: async () => null, isExecutable: () => false,
   models: [], busyNodes: new Set(), hasInput: () => false,
 };
@@ -78,14 +87,15 @@ const VALUE_LABEL_JA: Record<string, string> = {
 
 // Render catalog-driven generation parameters (aspect/size/duration/resolution etc.).
 // Defensive: arrays become selects, {min,max,default} become number inputs, anything else is skipped.
-function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data: FlowNodeData }) {
+function ParamControls({ id, model, data, advanced = false }: { id: string; model: ModelInfo; data: FlowNodeData; advanced?: boolean }) {
   const params = (model.parameters ?? {}) as Record<string, unknown>;
   // non-control metadata entries (referenceImages, maxPromptChars, null specs) render nothing
   const keys = Object.keys(params).filter((k) => {
     const spec: any = params[k];
     if (!spec) return false;
     if (k === "referenceImages" || k === "maxPromptChars") return false;
-    return true;
+    const primary=["aspectRatio","aspect","resolution","size","duration"];
+    return advanced ? !primary.includes(k) : primary.includes(k);
   });
   if (keys.length === 0) return null;
   const labelJa = (k: string) => PARAM_LABEL_JA[k] ?? k;
@@ -115,6 +125,9 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
       const hasAuto = typeof spec.auto === "number";
       const cur = saved ?? spec.default;
       const isAuto = hasAuto && Number(cur) === spec.auto;
+      if(k==="duration" && !advanced && (spec.step === undefined || spec.step === 1) && Number.isInteger(spec.min) && spec.max-spec.min <= 360)return <select key={k} title={title} className="nodrag" value={isAuto?String(spec.auto):String(cur??"")} onChange={e=>nodeCallbacks.onParamChange(id,k,e.target.value===""?undefined:Number(e.target.value))}>
+        {!hasAuto&&cur===undefined?<option value="">自動</option>:null}{hasAuto?<option value={spec.auto}>自動</option>:null}{Array.from({length:Math.min(360,Math.floor(spec.max-spec.min)+1)},(_,i)=>spec.min+i).map(v=><option key={v} value={v}>{v}秒</option>)}
+      </select>;
       return (
         <span key={k} className="nodrag" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
           <span style={{ fontSize: 10, color: "var(--muted)" }}>{labelJa(k)}</span>
@@ -167,6 +180,12 @@ export function modelDisabled(model?: ModelInfo): string | null {
 
 export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeProps<StudioNodeType>) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const [inputsOpen,setInputsOpen]=useState(false);
+  const inputsRef=useRef<HTMLDivElement>(null);
+  const inputTriggerRef=useRef<HTMLButtonElement>(null);
+  const closeInputs=()=>{setInputsOpen(false);inputTriggerRef.current?.focus();};
+  const openInputs=(role?:string)=>{setInputsOpen(true);requestAnimationFrame(()=>{const el=inputsRef.current;const focus=role?(el?.querySelector<HTMLElement>(`button[data-input-role="${role}"]:not(:disabled)`)??el?.querySelector<HTMLElement>(`[data-role-explanation="${role}"]`)):el?.querySelector<HTMLElement>('button');(focus??el)?.focus();});};
   const [hoverCost, setHoverCost] = useState<number | null>(null);
   // any edit invalidates the displayed estimate; the next hover re-quotes
   const editSig = `${data.modelId}|${data.prompt}|${JSON.stringify(data.parameters ?? {})}`;
@@ -175,9 +194,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const [showUnavailable,setShowUnavailable] = useState(false);
   const allRoles=data.portCaps?.inputs??[];
   const roles=allRoles.filter(r=>r.enabled!==false||showUnavailable||data.portBoundRoles?.includes(r.role));
-  const disabledRoles=allRoles.filter(r=>r.enabled===false);
-  const railRows=roles.length+(data.invalidTargetHandles?.length??0);
-  const railFooter=(data.portCaps?.exclusiveGroups?21:0)+(disabledRoles.length?23:0);
+
   const updateInternals = useUpdateNodeInternals();
   const portSig = JSON.stringify([data.portCaps, data.portOutput,data.invalidTargetHandles,data.invalidSourceHandles,showUnavailable,data.portBoundRoles]);
   useEffect(() => { updateInternals(id); }, [id, portSig, updateInternals]);
@@ -208,34 +225,32 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide" : ""}`}>
       <div className="anode-label">
         <Icon size={12} />
-        <span>{kindLabel(data.kind)}</span>
+        <span title={id}>{kindLabel(data.kind)} <small className="node-identity">[{id}]</small></span>
         <span className="model">{model?.label ?? ""}</span>
         {status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
-      <div className="anode-media" style={allRoles.length ? {paddingTop:railRows*23+railFooter+10} : undefined}>
-        {allRoles.length ? <div className="port-input-panel" style={{height:railRows*23+railFooter+4}} aria-hidden /> : null}
+      <div className="anode-media">
         <div className="anode-badges">
           {data.stale && <span className="stale-tag">要再生成</span>}
           {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={data.runReadError}>状態不明・要確認</span>}
-          {modelNeedsReference(model) && !nodeCallbacks.hasInput(id) && <span className="stale-tag">参照入力が必要です（上流の画像を接続）</span>}
         </div>
-        {data.portCaps ? roles.map((r, i) => {
+        {data.portCaps ? roles.map((r) => {
           const P = PortIcon(r.accepts.length === 1 ? r.accepts[0] : null);
           const count = data.portCounts?.[r.role] ?? 0;
           const unavailable = r.enabled === false;
           return <Handle isConnectable={!unavailable} key={r.role} id={r.role} type="target" position={Position.Left}
             className={`port role-port t-${r.accepts.length === 1 ? r.accepts[0] : "any"}`}
-            style={{ top: 14 + i * 23 }}
+            tabIndex={0} role="button" aria-label={`${roleLabel(r.role)} 入力 ${count}/${r.max??"制限なし"}${unavailable?" 現在利用不可":""}。Enterで接続を選択`}
+            onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();openInputs(r.role);}}}
+            style={r.accepts.includes("text") ? {top:"auto",bottom:26} : {top:"auto",bottom:72+(roles.filter(x=>!x.accepts.includes("text")).length-1-roles.filter(x=>!x.accepts.includes("text")).indexOf(r))*28}}
             title={`${roleLabel(r.role)}: ${r.accepts.join("/")} (${count}/${r.max ?? "制限なし"})${r.required ? "・必須" : ""}${unavailable ? `・${r.disabledReason ?? "現在利用できません"}` : ""}`}>
-            <P size={12} /><span className="port-role-label">{roleLabel(r.role)} {count}/{r.max ?? "∞"}{r.required ? " *" : ""}{unavailable ? "・検証準備中" : ""}</span>
+            <P size={11} /><span className="port-role-label">{roleLabel(r.role)} {count}/{r.max ?? "∞"}{r.required ? " *" : ""}{unavailable ? "・検証準備中" : ""}</span>
           </Handle>;
         }) : data.portCaps === undefined && data.kind !== "text" && data.kind !== "upload" ? <Handle type="target" position={Position.Left} className="port t-any" isConnectable={false}><CircleHelp size={12}/></Handle> : null}
-        {data.invalidTargetHandles?.map((h,i)=><Handle key={`invalid-target-${h}`} id={h??undefined} type="target" position={Position.Left} isConnectable={false} className="port invalid-port" style={{top:14+(roles.length+i)*23}} title="旧接続: 入力の用途を確認して接続し直してください"><CircleHelp size={12}/></Handle>)}
+        {data.invalidTargetHandles?.map((h,i)=><Handle key={`invalid-target-${h}`} id={h??undefined} type="target" position={Position.Left} isConnectable={false} className="port invalid-port" style={{top:34+i*28}} title="旧接続: 入力の用途を確認して接続し直してください"><CircleHelp size={12}/></Handle>)}
         {data.invalidSourceHandles?.map(h=><Handle key={`invalid-source-${h}`} id={h??undefined} type="source" position={Position.Right} isConnectable={false} className="port invalid-port" title="旧接続: 出力の種類が変わりました"><CircleHelp size={12}/></Handle>)}
-        {data.portCaps?.exclusiveGroups ? <span className="port-mode-note" style={{top:railRows*23+3}}>{(data.portCounts?.first_frame??0)>0 ? "開始・終了画像モード" : (data.portCounts?.reference_images??0)>0 ? "参照モード" : "開始・終了画像 / 参照入力を選択"} ・併用不可</span> : null}
-        {disabledRoles.length ? <button type="button" className="port-unavailable-toggle nodrag" style={{top:railRows*23+(data.portCaps?.exclusiveGroups?22:2)}} onClick={()=>setShowUnavailable(x=>!x)} aria-expanded={showUnavailable} title={disabledRoles.map(r=>`${roleLabel(r.role)}: ${r.disabledReason??"現在利用できません"}`).join("\n")}>{showUnavailable?"準備中の入力を閉じる":`準備中の入力 ${disabledRoles.length}件`}</button> : null}
         <Handle id={data.portCaps === undefined ? undefined : data.portOutput ?? "unknown"} type="source" position={Position.Right}
-          isConnectable={!!data.portOutput} className={`port t-${data.portOutput ?? "any"}`}
+          isConnectable={!!data.portOutput} style={{top:18}} className={`port t-${data.portOutput ?? "any"}`}
           title={data.portOutput ? `出力: ${data.portOutput}` : "出力の種類は未確認です"}><OutIcon size={12} /></Handle>
         <div className="anode-card">
         {data.kind === "preview" ? (
@@ -251,7 +266,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             {data.outputUrl ? (
               media === "image" ? <img src={data.outputUrl} alt="" /> : <video src={data.outputUrl} controls />
             ) : (
-              <span style={{ padding: 18 }}>生成結果がここに表示されます</span>
+              <span className="generation-placeholder"><Icon size={17}/><span>生成結果がここに表示されます</span></span>
             )}
           </div>
         ) : media === "audio" && data.outputUrl ? (
@@ -306,7 +321,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       </div>
       <div className="anode-strip nodrag">
         {models.length > 0 && (
-          <select className="nodrag" value={data.modelId ?? ""} onChange={(e) => nodeCallbacks.onModelChange(id, e.target.value)}>
+          <select className="nodrag node-model-select" title={model?.label??"モデルを選択"} value={data.modelId ?? ""} onChange={(e) => nodeCallbacks.onModelChange(id, e.target.value)}>
             <option value="" disabled>モデルを選択</option>
             {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
@@ -316,8 +331,20 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {data.outputUrl && (
           <a className="icon-btn nodrag" href={data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード"><Download size={14} /></a>
         )}
+        {allRoles.length>0&&<button ref={inputTriggerRef} className="input-list-btn nodrag" onClick={()=>inputsOpen?closeInputs():openInputs()} aria-expanded={inputsOpen}>入力</button>}
+        <button className="icon-btn nodrag" title="詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={14}/></button>
         <button className="icon-btn nodrag anode-del" title="削除" onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>
+      {inputsOpen&&createPortal(<div ref={inputsRef} className="node-input-panel nodrag" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
+        <div className="node-detail-heading"><span>{nodeIdentity(id,data.label||kindLabel(data.kind))} の入力と接続</span><button className="icon-btn" aria-label="入力一覧を閉じる" onClick={closeInputs}>×</button></div>
+        <p className="muted">役割を選んで接続します。準備中の入力には接続できません。</p>
+        {(data.incomingConnections?.length??0)>0&&<div className="input-edge-list"><b>現在の接続</b>{data.incomingConnections?.map(e=><div key={e.id}><span>{e.label} → {roleLabel(e.role)}{!e.valid&&<strong>・要確認: {e.reason??"用途を確認し、削除して接続し直してください"}</strong>}</span><button className="btn btn-sm" aria-label={`${e.label}から${roleLabel(e.role)}への接続を削除`} onClick={()=>nodeCallbacks.onDeleteConnection(e.id)}>接続を削除</button></div>)}</div>}
+        {allRoles.map(r=><div className="input-role-row" key={r.role} tabIndex={-1} data-role-explanation={r.role} aria-label={`${roleLabel(r.role)} ${data.portCounts?.[r.role]??0}/${r.max??"制限なし"}${r.enabled===false?` 利用不可 ${r.disabledReason??"現在利用できません"}`:r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max?" 上限に達しています":!data.connectionSources?.some(x=>r.accepts.includes(x.type))?" 対応する出力ノードがありません":" 接続元を選択"}`}>
+          <label htmlFor={`${id}-${r.role}`}>{roleLabel(r.role)} <span>{data.portCounts?.[r.role]??0}/{r.max??"∞"}{r.required?" 必須":""}</span></label>
+          {r.enabled===false?<p>{r.disabledReason??"現在利用できません"}</p>:<div className="input-connect-row">{data.connectionSources?.filter(x=>r.accepts.includes(x.type)).map(x=><button key={x.id} data-input-role={r.role} className="btn btn-sm" disabled={r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max} onClick={()=>nodeCallbacks.onConnectInput(x.id,id,r.role)}>{x.label}を接続</button>)}{!data.connectionSources?.some(x=>r.accepts.includes(x.type))&&<span className="muted">対応する出力ノードがありません</span>}</div>}
+        </div>)}
+      </div>,document.body)}
+      {settingsOpen && model ? <div className="node-detail-panel nodrag"><div className="node-detail-heading">詳細設定<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><ParamControls id={id} model={model} data={data} advanced/><div className="node-input-help"><button type="button" className="btn btn-sm" onClick={()=>setShowUnavailable(x=>!x)}>{showUnavailable?"準備中のソケットを隠す":"準備中のソケットを表示"}</button>{allRoles.map(r=><p key={r.role}>{roleLabel(r.role)}: {data.portCounts?.[r.role]??0}/{r.max??"∞"}{r.enabled===false?`・${r.disabledReason??"準備中"}`:""}</p>)}</div></div> : null}
     </div>
   );
 });
@@ -372,7 +399,7 @@ function TrackAudioControl({ url, volume, muted }: { url: string; volume: number
     setPlaying(false);
     setPlayError(false);
     ref.current = el;
-    return () => { el.pause(); el.src = ""; ref.current = null; };
+    return () => { el.ontimeupdate = null; el.onended = null; el.onpause = null; el.onplay = null; el.onerror = null; el.pause(); el.removeAttribute("src"); el.load(); ref.current = null; };
   }, [url]);
   useEffect(() => {
     const el = ref.current;
