@@ -320,19 +320,22 @@ const pretty = (raw: unknown): string => {
   try { return clip(JSON.stringify(JSON.parse(raw), null, 2)); } catch { return clip(raw); }
 };
 
-// Extracts a readable preview of the newest user text in a request's input.
+// Extracts a readable preview of THIS turn's trigger: the last user text in
+// the first request's input (earlier user texts are prior-turn history).
 function firstUserText(body: any): string {
   try {
+    let found = "";
     for (const item of body?.input ?? []) {
       const role = item?.role ?? (item?.type === "message" ? item?.role : null);
       if (role !== "user") continue;
       const c = item?.content;
-      if (typeof c === "string") return c;
+      if (typeof c === "string") { found = c; continue; }
       if (Array.isArray(c)) {
         const t = c.find((p: any) => (p?.type === "input_text" || p?.type === "text") && p?.text);
-        if (t) return String(t.text);
+        if (t) found = String(t.text);
       }
     }
+    return found;
   } catch { /* preview only */ }
   return "";
 }
@@ -365,6 +368,17 @@ function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number
     });
     return (lastWithBody.body.input as any[]).map((item: any) => ({ item, first: firstSeen.get(sigOf(item)) ?? 0 }));
   }, [steps]);
+  // Prior turns ride inside this turn's first request. Everything in call 1's
+  // input except its last item (this turn's trigger message) is replayed
+  // history - collapse it so prior-turn calls never read as current work.
+  const { historyItems, currentItems } = useMemo(() => {
+    if (!flow) return { historyItems: [] as any[], currentItems: [] as any[] };
+    const firstInput: any[] = Array.isArray(steps[0]?.body?.input) ? steps[0].body.input : [];
+    const triggerSig = firstInput.length ? sigOf(firstInput[firstInput.length - 1]) : null;
+    const historyItems = flow.filter((f) => f.first === 0 && sigOf(f.item) !== triggerSig);
+    const currentItems = flow.filter((f) => f.first > 0 || sigOf(f.item) === triggerSig);
+    return { historyItems, currentItems };
+  }, [flow, steps]);
   const preview = firstUserText(steps[0]?.body);
   const last = steps[steps.length - 1];
   const state = last?.error ? "error" : last?.status == null ? "送信中" : `HTTP ${last.status}`;
@@ -377,8 +391,14 @@ function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number
       {flow ? (
         <section className="llm-step">
           <div className="llm-sec-title">このターンの流れ (重複する再送信は1回だけ表示)</div>
-          <div className="llm-flow-legend">+呼出N = そのリクエストで初めて送られた内容。タグなし = 最初の呼出からある文脈。</div>
-          {flow.map((f, i) => <SentItem key={i} item={f.item} toolNames={toolNames} prov={f.first > 0 ? f.first + 1 : null} />)}
+          <div className="llm-flow-legend">+呼出N = そのリクエストで初めて送られた内容 (呼出N-1の応答が要求・生成したもの)。</div>
+          {historyItems.length > 0 && (
+            <details className="llm-block llm-history">
+              <summary>前の会話履歴 {historyItems.length}件 (最初の呼出に含まれる文脈・今回の実行ではありません)</summary>
+              {historyItems.map((f, i) => <SentItem key={i} item={f.item} toolNames={toolNames} />)}
+            </details>
+          )}
+          {currentItems.map((f, i) => <SentItem key={i} item={f.item} toolNames={toolNames} prov={f.first > 0 ? f.first + 1 : null} />)}
         </section>
       ) : (
         <section className="llm-step"><pre>まだ送信内容を取得していません。</pre></section>
