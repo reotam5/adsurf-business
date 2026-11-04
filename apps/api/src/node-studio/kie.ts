@@ -83,75 +83,107 @@ export async function kieChatCompletion(endpoint: string, providerId: string, pr
 }
 
 // ---- Provider output download with SSRF/DoS guards (v2 security review) ----
-// Result URLs come from the provider payload. Validate every hop: https only,
-// public DNS only, redirects re-validated (max 3), and a hard byte cap.
+// Result URLs come from the provider payload. Guards (v3 review): https only,
+// EVERY resolved IP must be public (full reserved/loopback/multicast/CGNAT
+// ranges, v4 + v6), and the TCP connection is PINNED to a verified address via
+// a custom lookup (DNS-rebind TOCTOU closed: fetch never re-resolves).
+// Redirects are re-validated (max 3); hard byte cap with streaming.
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import https from "node:https";
 
 const MAX_OUTPUT_BYTES = 512 * 1024 * 1024; // hard cap; typical outputs are MBs
 
 function isPublicIp(ip: string): boolean {
-  if (isIP(ip) === 4) {
+  const v = isIP(ip);
+  if (v === 4) {
     const p = ip.split(".").map(Number);
-    if (p[0] === 10 || p[0] === 127 || p[0] === 0) return false;
-    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return false;
-    if (p[0] === 192 && p[1] === 168) return false;
-    if (p[0] === 169 && p[1] === 254) return false; // link-local / metadata
-    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return false; // CGNAT
+    if (p[0] === 0 || p[0] === 10 || p[0] === 127) return false;                  // current-net, private, loopback
+    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return false;                  // CGNAT
+    if (p[0] === 169 && p[1] === 254) return false;                               // link-local / metadata
+    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return false;                   // private
+    if (p[0] === 192 && p[1] === 168) return false;                               // private
+    if (p[0] === 192 && p[1] === 0 && p[2] === 2) return false;                   // TEST-NET-1
+    if (p[0] === 198 && (p[1] === 51 || p[1] === 52) && (p[1] === 51 ? p[2] === 100 : p[2] === 120)) return false; // TEST-NET-2/3... conservative
+    if (p[0] === 198 && p[1] === 18) return false;                                // benchmarking
+    if (p[0] === 203 && p[1] === 0 && p[2] === 113) return false;                 // TEST-NET-3
+    if (p[0] >= 224) return false;                                                // multicast + reserved + broadcast
     return true;
   }
-  if (isIP(ip) === 6) {
+  if (v === 6) {
     const lower = ip.toLowerCase();
     if (lower === "::1" || lower === "::") return false;
-    if (lower.startsWith("fc") || lower.startsWith("fd")) return false; // ULA
-    if (lower.startsWith("fe80")) return false; // link-local
-    if (lower.startsWith("::ffff:")) return isPublicIp(lower.slice(7)); // v4-mapped
+    if (lower.startsWith("::ffff:")) return isPublicIp(lower.slice(7));           // v4-mapped
+    if (/^f[cd]/.test(lower)) return false;                                       // ULA fc00::/7
+    if (/^fe[89ab]/.test(lower)) return false;                                    // link-local fe80::/10
+    if (lower.startsWith("ff")) return false;                                     // multicast ff00::/8
     return true;
   }
   return false;
 }
 
-async function assertPublicHttpsUrl(raw: string): Promise<URL> {
+type VerifiedTarget = { hostname: string; port: number; path: string; address: string };
+
+async function verifyProviderUrl(raw: string): Promise<VerifiedTarget> {
   const url = new URL(raw);
   if (url.protocol !== "https:") throw new Error("provider output URL is not https");
   if (url.username || url.password) throw new Error("provider output URL carries credentials");
-  const host = url.hostname;
-  if (isIP(host)) {
-    if (!isPublicIp(host)) throw new Error("provider output host is not public");
-  } else {
-    const { address } = await lookup(host); // DNS rebind note: re-resolved by fetch; pinned-IP fetch is not available here, so hosts must be provider-CDN shaped
-    if (!isPublicIp(address)) throw new Error("provider output host resolves to a private address");
-  }
-  return url;
+  const hostname = url.hostname;
+  let addresses: string[];
+  if (isIP(hostname)) addresses = [hostname];
+  else addresses = (await lookup(hostname, { all: true, verbatim: true })).map((a) => a.address);
+  if (!addresses.length) throw new Error("provider output host did not resolve");
+  // ALL resolved addresses must be public; pick one verified address and pin it.
+  for (const addr of addresses) if (!isPublicIp(addr)) throw new Error("provider output host resolves to a non-public address");
+  const port = url.port ? Number(url.port) : 443;
+  return { hostname, port, path: url.pathname + url.search, address: addresses[0] };
 }
 
-// Downloads a provider result URL into a Buffer with redirect + size guards.
+function httpsGetBuffer(target: VerifiedTarget): Promise<{ status: number; headers: Record<string, unknown>; bytes: Buffer }> {
+  return new Promise((resolvePromise, reject) => {
+    const req = https.request({
+      hostname: target.hostname, // SNI + Host + TLS cert validation use the real name
+      port: target.port,
+      path: target.path,
+      method: "GET",
+      timeout: 120000,
+      // Pin the DNS answer we verified: the socket dials target.address, never re-resolving.
+      lookup: (_h, _o, cb) => cb(null, target.address, isIP(target.address) as 4 | 6),
+    }, (res) => {
+      const status = res.statusCode ?? 0;
+      if (status >= 300 && status < 400) { res.resume(); resolvePromise({ status, headers: res.headers as Record<string, unknown>, bytes: Buffer.alloc(0) }); return; }
+      const chunks: Buffer[] = [];
+      let total = 0;
+      const length = Number(res.headers["content-length"] ?? 0);
+      if (length > MAX_OUTPUT_BYTES) { req.destroy(new Error("生成結果が大きすぎます")); return; }
+      res.on("data", (chunk: Buffer) => {
+        total += chunk.byteLength;
+        if (total > MAX_OUTPUT_BYTES) { req.destroy(new Error("生成結果が大きすぎます")); return; }
+        chunks.push(chunk);
+      });
+      res.on("end", () => resolvePromise({ status, headers: res.headers as Record<string, unknown>, bytes: Buffer.concat(chunks) }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("provider output download timed out")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+// Downloads a provider result URL into a Buffer with pinned-DNS redirect + size guards.
 export async function downloadProviderFile(rawUrl: string): Promise<{ bytes: Buffer; contentType: string }> {
-  let url = await assertPublicHttpsUrl(rawUrl);
+  let target = await verifyProviderUrl(rawUrl);
   for (let redirects = 0; ; redirects++) {
-    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(120000) });
-    if (response.status >= 300 && response.status < 400) {
+    const { status, headers, bytes } = await httpsGetBuffer(target);
+    if (status >= 300 && status < 400) {
       if (redirects >= 3) throw new Error("provider output redirect limit exceeded");
-      const location = response.headers.get("location");
-      if (!location) throw new Error("provider output redirect without location");
-      url = await assertPublicHttpsUrl(new URL(location, url).toString());
+      const location = headers["location"];
+      if (typeof location !== "string" || !location) throw new Error("provider output redirect without location");
+      target = await verifyProviderUrl(new URL(location, `https://${target.hostname}${target.path}`).toString());
       continue;
     }
-    if (!response.ok) throw new Error(`生成結果の取得に失敗しました (${response.status})`);
-    const length = Number(response.headers.get("content-length") ?? 0);
-    if (length > MAX_OUTPUT_BYTES) throw new Error("生成結果が大きすぎます");
-    if (!response.body) throw new Error("生成結果の本文がありません");
-    const reader = response.body.getReader();
-    const chunks: Buffer[] = [];
-    let total = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_OUTPUT_BYTES) { await reader.cancel().catch(() => {}); throw new Error("生成結果が大きすぎます"); }
-      chunks.push(Buffer.from(value));
-    }
-    const contentType = (response.headers.get("content-type") ?? "application/octet-stream").split(";")[0];
-    return { bytes: Buffer.concat(chunks), contentType };
+    if (status < 200 || status >= 300) throw new Error(`生成結果の取得に失敗しました (${status})`);
+    const contentType = String(headers["content-type"] ?? "application/octet-stream").split(";")[0];
+    return { bytes, contentType };
   }
 }

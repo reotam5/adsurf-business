@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { ChevronDown, Download, Trash2 } from "lucide-react";
 import type { FlowNodeData, ModelInfo, Run } from "../api";
@@ -22,17 +22,20 @@ export type NodeCallbacks = {
   quoteScope: (id: string, scope: "from" | "till") => Promise<ScopeInfo>;
   models: ModelInfo[];
   busyNodes: Set<string>;
+  hasInput: (id: string) => boolean;
 };
 
 export const nodeCallbacks: NodeCallbacks = {
   onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
   quoteNode: async () => null, quoteScope: async () => null,
-  models: [], busyNodes: new Set(),
+  models: [], busyNodes: new Set(), hasInput: () => false,
 };
 
 function statusOf(run?: Run | null): { cls: string; label: string } | null {
   if (!run) return null;
-  const map = { queued: { cls: "st-queued", label: "待機中" }, running: { cls: "st-running", label: "生成中" }, succeeded: { cls: "st-succeeded", label: "完了" }, failed: { cls: "st-failed", label: "失敗・返却済み" } } as const;
+  // Never claim a refund here: refund state is only knowable from billing records, not the run row.
+  if (run.status === "succeeded" && run.usagePending) return { cls: "st-running", label: "完了・料金確認中" };
+  const map = { queued: { cls: "st-queued", label: "待機中" }, running: { cls: "st-running", label: "生成中" }, succeeded: { cls: "st-succeeded", label: "完了" }, failed: { cls: "st-failed", label: "失敗" } } as const;
   return map[run.status] ?? null;
 }
 
@@ -40,37 +43,99 @@ function statusOf(run?: Run | null): { cls: string; label: string } | null {
 // Defensive: arrays become selects, {min,max,default} become number inputs, anything else is skipped.
 function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data: FlowNodeData }) {
   const params = (model.parameters ?? {}) as Record<string, unknown>;
-  const keys = Object.keys(params).filter((k) => {
-    const v = params[k];
-    return Array.isArray(v) || (v && typeof v === "object" && ("min" in (v as any) || "options" in (v as any)));
-  });
+  const keys = Object.keys(params);
   if (keys.length === 0) return null;
-  return (
-    <>
-      {keys.map((k) => {
-        const spec: any = params[k];
-        const current = (data.parameters as any)?.[k] ?? spec.default ?? (Array.isArray(spec) ? spec[0] : spec.options?.[0] ?? spec.min);
-        if (Array.isArray(spec) || spec.options) {
-          const opts: (string | number)[] = Array.isArray(spec) ? spec : spec.options;
-          return (
-            <select key={k} className="nodrag" title={k} value={String(current)} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value)}>
-              {opts.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
-            </select>
-          );
-        }
-        return (
-          <input key={k} className="nodrag" title={k} type="number" min={spec.min} max={spec.max} value={Number(current)}
+  const render = (k: string) => {
+    const spec = params[k] as any;
+    const saved = (data.parameters as any)?.[k];
+    const required = spec && typeof spec === "object" && spec.required === true;
+    const title = required ? `${k}（必須）` : k;
+    // enumerated: plain array, {values:[...]}, or {options:[...]}
+    const opts: (string | number)[] | null = Array.isArray(spec) ? spec
+      : (spec && typeof spec === "object" && (Array.isArray(spec.values) ? spec.values : Array.isArray(spec.options) ? spec.options : null));
+    if (opts) {
+      const current = String(saved ?? (spec?.default ?? opts[0]));
+      return (
+        <select key={k} className="nodrag" title={title} value={current} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value)}>
+          {opts.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
+        </select>
+      );
+    }
+    // numeric range: {min, max, default?}; an auto sentinel (e.g. duration -1) gets a 自動 toggle
+    if (spec && typeof spec === "object" && "min" in spec) {
+      const hasAuto = typeof spec.auto === "number";
+      const isAuto = hasAuto && Number(saved ?? spec.default) === spec.auto;
+      return (
+        <span key={k} className="nodrag" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          {hasAuto && (
+            <label title={`${k}を自動にする`} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
+              <input type="checkbox" checked={isAuto} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.checked ? spec.auto : (spec.default ?? spec.min))} />自動
+            </label>
+          )}
+          <input title={title} type="number" min={spec.min} max={spec.max} disabled={isAuto}
+            value={isAuto ? spec.min : Number(saved ?? spec.default ?? spec.min)}
             style={{ width: 56, border: "1px solid var(--line)", borderRadius: 7, fontSize: 11, padding: "3px 6px", background: "var(--paper)" }}
             onChange={(e) => nodeCallbacks.onParamChange(id, k, Number(e.target.value))} />
-        );
-      })}
-    </>
-  );
+        </span>
+      );
+    }
+    // free-form string: {type:'string', required?} or a string default
+    if ((spec && typeof spec === "object" && spec.type === "string") || typeof spec === "string") {
+      return (
+        <input key={k} className="nodrag" title={title} type="text" placeholder={k + (required ? "（必須）" : "")}
+          value={String(saved ?? (typeof spec === "string" ? spec : spec.default ?? ""))}
+          style={{ width: 110, border: "1px solid var(--line)", borderRadius: 7, fontSize: 11, padding: "3px 6px", background: "var(--paper)" }}
+          onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value)} />
+      );
+    }
+    // boolean toggle: {type:'boolean'|'bool'} or boolean default (e.g. {default:true})
+    if ((spec && typeof spec === "object" && (spec.type === "boolean" || spec.type === "bool" || typeof spec.default === "boolean")) || typeof spec === "boolean") {
+      const current = Boolean(saved ?? (typeof spec === "boolean" ? spec : spec.default ?? false));
+      return (
+        <label key={k} className="nodrag" title={title} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+          <input type="checkbox" checked={current} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.checked)} />{k}
+        </label>
+      );
+    }
+    return null;
+  };
+  return <>{keys.map(render)}</>;
+}
+
+// The value the UI shows for a parameter; the same value is what gets submitted (defaults are explicit, never display-only).
+export function effectiveParamValue(spec: any, saved: unknown): unknown {
+  if (saved !== undefined) return saved;
+  if (spec && typeof spec === "object" && !Array.isArray(spec)) {
+    if (spec.default !== undefined) return spec.default;
+    const enumVals = Array.isArray(spec.values) ? spec.values : Array.isArray(spec.options) ? spec.options : null;
+    if (enumVals && enumVals.length) return enumVals[0];
+    if ("min" in spec) return spec.min;
+    if (spec.type === "boolean" || spec.type === "bool") return false;
+    if (spec.type === "string") return "";
+    return undefined;
+  }
+  if (Array.isArray(spec)) return spec[0];
+  if (typeof spec === "boolean") return spec;
+  if (typeof spec === "string") return spec;
+  return undefined;
+}
+// Full default parameter set for a model (used when a model is chosen and when the graph is saved).
+export function defaultParameters(model?: ModelInfo): Record<string, unknown> | undefined {
+  const specs = (model?.parameters ?? {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(specs)) {
+    const v = effectiveParamValue(specs[k], undefined);
+    if (v !== undefined && v !== "") out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeProps<StudioNodeType>) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [hoverCost, setHoverCost] = useState<number | null>(null);
+  // any edit invalidates the displayed estimate; the next hover re-quotes
+  const editSig = `${data.modelId}|${data.prompt}|${JSON.stringify(data.parameters ?? {})}`;
+  useEffect(() => { setHoverCost(null); }, [editSig]);
   const [scopeInfo, setScopeInfo] = useState<{ from: ScopeInfo; till: ScopeInfo }>({ from: null, till: null });
   const Icon = kindIcon(data.kind);
   const media = mediaOfKind(data.kind);
@@ -81,7 +146,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const runnable = data.kind !== "text" && data.kind !== "upload";
 
   const showCost = () => {
-    if (hoverCost !== null || busy) return;
+    if (busy) return;
     nodeCallbacks.quoteNode(id).then((c) => setHoverCost(c));
   };
   const openMenu = () => {
@@ -96,6 +161,8 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   return (
     <div className={`anode ${selected ? "selected" : ""}`}>
       {data.stale && <span className="stale-tag">要再生成</span>}
+      {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={data.runReadError}>状態不明・要確認</span>}
+      {model?.requiresReference && !nodeCallbacks.hasInput(id) && <span className="stale-tag">参照入力が必要です（上流の画像を接続）</span>}
       <Handle type="target" position={Position.Left} className={`port t-${acceptsClass(data.kind)}`} style={{ width: 22, height: 22 }} />
       <Handle type="source" position={Position.Right} className={`port t-${media}`} style={{ width: 22, height: 22 }} />
       <div className="anode-head">
@@ -140,8 +207,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <button className="icon-btn nodrag" title="削除" onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
         {runnable && (
           <div className="anode-run nodrag">
-            <button className="run-btn" disabled={busy} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost} title={hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります` : undefined}>
-              {busy ? "生成中…" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
+            <button className="run-btn" disabled={busy || !!model?.disabled} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
+              title={model?.disabled ? (model.disabledReason ?? "このモデルは価格確認中のため実行できません") : hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined}>
+              {busy ? "生成中…" : model?.disabled ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
             </button>
             <button className="run-caret" onClick={openMenu}><ChevronDown size={12} /></button>
             {menuOpen && (

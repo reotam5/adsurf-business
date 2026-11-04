@@ -72,6 +72,38 @@ returns status so payments fail closed on non-active workflows.
   table + disposable-domain list; lazy signup-bonus grant happens server-side
   there too (payments exposes grantSignupBonus; no public HTTP grant endpoint).
 
+## v3 review fixes (2026-11-04, second pass)
+
+- Copy arbitrary-asset leak closed at the source: create/save validate every
+  graph assetId exists and is caller-owned (400 otherwise); copy hard-fails
+  400 copy_refs_unavailable on missing refs and re-checks source ownership.
+- Storage quota: withStorageQuota (per-user advisory lock + tx, array-shaped
+  postgres-js result) wraps uploads, copy clones and generated-output inserts;
+  unknown plan state fails CLOSED. Free users uncapped only on the gated-off
+  upload path / paid-generation outputs pending policy.
+- SSRF: download pinned to a DNS-verified public IP via https.request lookup
+  (rebind TOCTOU closed); full reserved/multicast/CGNAT v4+v6 ranges; every
+  resolved address checked; redirects re-verified (max 3); 512MB stream cap.
+- LLM timeout/5xx = unknown acceptance: pending_usage, never refund-as-failed,
+  never resend. Multi-output runs resume per-index; succeeded only when every
+  output is stored.
+- Whole background runner gated: STUDIO_BACKGROUND_ENABLED=1 required
+  (default OFF for the first candidate). Paid dispatch additionally needs
+  STUDIO_RUNS_ENABLED=1. Lapse sweep additionally needs
+  STUDIO_PLAN_LAPSE_RETENTION_ENABLED=1 (user policy pending).
+- Shared normalization (normalizeNode): catalog defaults applied before
+  estimate/hash/provider payload so quote and run cannot diverge; parameters
+  are never changed after quote. /quote response carries
+  estimate:{providerCredits, exact, source} for UI 約-wording.
+- Pricing (kie.ai/pricing read 2026-11-04, owner read-only research):
+  TTS "Elevenlabs Text to Speech" from 6 credits/1k chars -> voice estimate
+  enabled (exact:false). Suno "from 0.4 credits/request" -> bgm estimate
+  lower-bound (exact:false). sfx: no published price found -> estimate
+  unavailable. LLM: per-M-token rates published (e.g. DeepSeek V4.1 Flash
+  from 0.5) but pre-run usage unknowable -> estimate unavailable. Seedance
+  2.5 listed from 17 credits/s vs legacy per-resolution rates; legacy rates
+  kept (exact:false, source notes both).
+
 ## v2 review fixes (2026-11-04)
 
 Idempotent run replay validates owner/workflow/node/quote (409 idempotency_conflict);

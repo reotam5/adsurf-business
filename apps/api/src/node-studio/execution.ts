@@ -23,7 +23,7 @@ import { studioAssets, studioNodeRuns, studioWorkflows } from "../db/node-studio
 import { buildImageTask, validateImageRequest } from "../image-models.js";
 import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
-import { nodeTypeDef, studioModel } from "./catalog.js";
+import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
 import { downstreamNodeIds, parametersHash, upstreamNodeIds } from "./graph.js";
 import { KieRejected, downloadProviderFile, kieChatCompletion, kieCreateTask, kieCreditsConsumed, kieOutputUrls, kieTaskInfo, kieTaskState, studioRunsEnabled } from "./kie.js";
 import { deleteObject, putBytes, signedGetUrl } from "./storage.js";
@@ -64,6 +64,11 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
   const assets: AssetRow[] = [];
   const texts: string[] = [];
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  // Seller assets are consumable ONLY when the exact asset id is referenced by
+  // an upload node inside this authorized graph - never any seller-owned UUID.
+  const graphUploadRefs = new Set(
+    graph.nodes.filter((n) => n.data?.kind === "upload" && typeof n.data?.assetId === "string").map((n) => n.data.assetId as string),
+  );
 
   if (upstream.length) {
     // Caller-scoped upstream runs only.
@@ -93,7 +98,7 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
       // Static upload nodes upstream: resolve their referenced asset.
       if (upNode?.data.kind === "upload" && upNode.data.assetId) {
         const [asset] = await db.select().from(studioAssets).where(eq(studioAssets.id, upNode.data.assetId)).limit(1);
-        if (asset && (asset.userId === user.id || asset.userId === workflow.ownerId)) assets.push(asset);
+        if (asset && (asset.userId === user.id || (asset.userId === workflow.ownerId && graphUploadRefs.has(asset.id)))) assets.push(asset);
       }
     }
   }
@@ -101,7 +106,9 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
   if (node.data.assetId) {
     if (!/^[0-9a-f-]{36}$/i.test(node.data.assetId)) throw new StudioError(400, "bad_reference", "参照アセットIDが不正です。");
     const [asset] = await db.select().from(studioAssets).where(eq(studioAssets.id, node.data.assetId)).limit(1);
-    if (!asset || (asset.userId !== user.id && asset.userId !== workflow.ownerId)) throw new StudioError(400, "bad_reference", "参照アセットが見つかりません。");
+    const callerOwned = asset?.userId === user.id;
+    const graphReferencedSellerAsset = !!asset && asset.userId === workflow.ownerId && graphUploadRefs.has(asset.id);
+    if (!asset || (!callerOwned && !graphReferencedSellerAsset)) throw new StudioError(400, "bad_reference", "参照アセットが見つかりません。");
     assets.push(asset);
   }
   return { assets, texts };
@@ -222,6 +229,25 @@ function redactedSnapshot(task: ProviderTask): Record<string, unknown> {
   return { mode: task.mode, model: task.model, input };
 }
 
+// Storage quota (lead review): payments supplies the plan quota; accounting is
+// ours. Fail CLOSED when the plan state cannot be read (no silent bypass).
+// Free users (no plan / quota 0) are uncapped here - free upload policy is
+// unresolved and the uploads route is separately gated off by default.
+// Runs inside one transaction with a per-user advisory lock so parallel
+// writes cannot overshoot.
+export async function withStorageQuota<T>(billing: BillingService, userId: string, additionalBytes: number, fn: (tx: any) => Promise<T>): Promise<T> {
+  const plan = await billing.getPlanState(userId); // throw = fail closed
+  if (!plan || !(plan.storageQuotaBytes > 0)) return db.transaction(fn);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`);
+    const res: any = await tx.execute(sql`SELECT COALESCE(SUM(size_bytes),0)::bigint AS total FROM studio_assets WHERE user_id = ${userId}`);
+    const row = Array.isArray(res) ? res[0] : res?.rows?.[0]; // postgres-js returns an array-like
+    const used = Number(row?.total ?? 0);
+    if (used + additionalBytes > plan.storageQuotaBytes) throw new StudioError(402, "storage_quota_exceeded", "ストレージ容量が不足しています。不要なファイルを削除するかプランを確認してください。");
+    return fn(tx);
+  });
+}
+
 // Settle with persisted outcome. On transport failure the caller keeps the run
 // non-terminal with billingStatus='reconcile' so the runner retries.
 async function safeSettle(billing: BillingService, input: { ticketId: string; outcome: "succeeded" | "failed"; actualKieCredits?: number; providerRunId?: string }) {
@@ -244,17 +270,18 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
     return existing;
   }
 
-  const { assets, texts } = await resolveInputs(user, workflow, node, graph);
-  const inputHash = parametersHash({ nodeId: node.id, modelId: node.data.modelId ?? null, prompt: node.data.prompt ?? "", parameters: node.data.parameters ?? {}, inputs: assets.map((a) => a.id).sort() });
+  const normNode = normalizeNode(node); // shared defaults: estimate, hash and provider payload all agree
+  const { assets, texts } = await resolveInputs(user, workflow, normNode, graph);
+  const inputHash = parametersHash({ nodeId: normNode.id, modelId: normNode.data.modelId ?? null, prompt: normNode.data.prompt ?? "", parameters: normNode.data.parameters ?? {}, inputs: assets.map((a) => a.id).sort() });
   // Pre-flight: payments enforces the quote binding server-side (v3):
   // workflowId/nodeId/modelId/parametersHash must match the stored quote
   // exactly or authorize rejects with 409 quote_mismatch. Holds NO credits.
   const { ticket } = await billing.authorizeGeneration({
     userId: user.id, quoteId, idempotencyKey,
-    workflowId: workflow.id, nodeId: node.id,
-    modelId: node.data.modelId ?? undefined, parametersHash: quoteBindingHash(workflow, node),
+    workflowId: workflow.id, nodeId: normNode.id,
+    modelId: normNode.data.modelId ?? "", parametersHash: quoteBindingHash(workflow, normNode),
   });
-  const task = await buildProviderTask(node, assets, texts);
+  const task = await buildProviderTask(normNode, assets, texts);
   const snapshot = redactedSnapshot(task);
 
   // Atomic claim: onConflictDoNothing means exactly ONE requester inserts the
@@ -306,17 +333,24 @@ function failureMessage(failMsg: unknown): string {
   return `生成に失敗しました。クレジットは請求されません。${detail ? ` (${detail})` : ""}時間をおいて再生成してください。`;
 }
 
+let billingRef: BillingService; // set by startStudioRunner/pollStudioRuns entry
 async function storeOutputAsset(run: RunRow, url: string, index: number, expiresAt: Date | null): Promise<void> {
   const { bytes, contentType } = await downloadProviderFile(url); // SSRF/DoS guarded
   const ext = contentType.includes("jpeg") ? "jpg" : contentType.includes("webp") ? "webp" : contentType.includes("mp4") ? "mp4" : contentType.includes("mpeg") ? "mp3" : contentType.includes("wav") ? "wav" : contentType.includes("png") ? "png" : "bin";
   const objectKey = `studio/${run.workflowId}/${run.id}/${index}.${ext}`;
   await putBytes(objectKey, bytes, contentType);
-  await db.insert(studioAssets).values({
-    workflowId: run.workflowId, runId: run.id, userId: run.userId,
-    kind: assetKindFor(run.nodeType), source: "generated",
-    objectKey, fileName: `run-${run.id.slice(0, 8)}-${index}.${ext}`, contentType, sizeBytes: bytes.length,
-    expiresAt,
-  }).onConflictDoNothing();
+  try {
+    await withStorageQuota(billingRef, run.userId, bytes.length, (tx) =>
+      tx.insert(studioAssets).values({
+        workflowId: run.workflowId, runId: run.id, userId: run.userId,
+        kind: assetKindFor(run.nodeType), source: "generated",
+        objectKey, fileName: `run-${run.id.slice(0, 8)}-${index}.${ext}`, contentType, sizeBytes: bytes.length,
+        expiresAt,
+      }).onConflictDoNothing());
+  } catch (e) {
+    await deleteObject(objectKey).catch(() => {});
+    throw e;
+  }
 }
 
 // Re-running a node marks ONLY downstream outputs stale (non-destructive, PRD 5.1).
@@ -366,10 +400,11 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
       const usagePending = settlement.status === "pending_usage";
       const plan = await deps.billing.getPlanState(run.userId).catch(() => null);
       const expiresAt = plan?.planKey ? null : new Date(Date.now() + RETENTION_MS);
-      const existing = await db.select({ id: studioAssets.id }).from(studioAssets).where(eq(studioAssets.runId, run.id)).limit(1);
-      if (!existing.length) {
-        let index = 0;
-        for (const url of kieOutputUrls(data)) await storeOutputAsset(run, url, index++, expiresAt);
+      const urls = kieOutputUrls(data);
+      const stored = await db.select({ key: studioAssets.objectKey }).from(studioAssets).where(eq(studioAssets.runId, run.id));
+      const storedIdx = new Set(stored.map((r) => { const m = /\/(\d+)\.[a-z0-9]+$/.exec(r.key); return m ? Number(m[1]) : -1; }));
+      for (let index = 0; index < urls.length; index++) {
+        if (!storedIdx.has(index)) await storeOutputAsset(run, urls[index], index, expiresAt); // throws -> run stays running, retried next poll
       }
       await db.update(studioNodeRuns).set({
         status: "succeeded", creditsCharged: settlement.creditsCharged,
@@ -413,12 +448,31 @@ async function runLlmQueue(deps: { billing: BillingService }): Promise<void> {
       }
     } catch (e: any) {
       const message = String(e?.message ?? e).slice(0, 500);
-      try {
-        await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "failed", providerRunId: run.id });
-        await db.update(studioNodeRuns).set({ status: "failed", errorMessage: failureMessage(message), billingStatus: "refunded", updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id));
-      } catch (settleErr) {
-        console.error("STUDIO SETTLE FAILED - reconcile pending", { runId: run.id, err: String((settleErr as any)?.message ?? settleErr) });
-        await db.update(studioNodeRuns).set({ errorMessage: message, billingStatus: "reconcile", updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id));
+      if (e instanceof KieRejected || e instanceof StudioError) {
+        // Provider definitely refused OR the request never left us: refund.
+        try {
+          await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "failed", providerRunId: run.id });
+          await db.update(studioNodeRuns).set({ status: "failed", errorMessage: failureMessage(message), billingStatus: "refunded", updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id));
+        } catch (settleErr) {
+          console.error("STUDIO SETTLE FAILED - reconcile pending", { runId: run.id, err: String((settleErr as any)?.message ?? settleErr) });
+          await db.update(studioNodeRuns).set({ errorMessage: message, billingStatus: "reconcile", updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id));
+        }
+      } else {
+        // Timeout/5xx/empty: provider may have processed the call. NEVER resend,
+        // NEVER refund-as-failed: settle as succeeded with unknown usage ->
+        // pending_usage (a clear reconcile state), run terminal failed.
+        try {
+          await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: undefined, providerRunId: run.id });
+          await db.update(studioNodeRuns).set({
+            status: "failed", usagePending: true, billingStatus: "pending_usage",
+            errorMessage: "LLM呼び出しの結果を確認できませんでした。プロバイダ側で処理された可能性があるため照合が必要です。クレジットは未確定です。",
+            updatedAt: new Date(),
+          }).where(eq(studioNodeRuns.id, run.id));
+          console.error("STUDIO LLM OUTCOME UNKNOWN - reconcile needed; no automatic resend", { runId: run.id });
+        } catch (settleErr) {
+          console.error("STUDIO SETTLE FAILED - reconcile pending", { runId: run.id, err: String((settleErr as any)?.message ?? settleErr) });
+          await db.update(studioNodeRuns).set({ billingStatus: "reconcile", updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id));
+        }
       }
     }
   }
@@ -530,14 +584,17 @@ async function sweepExpiredAssets(): Promise<void> {
   }
 }
 
-// Plan lapse (main 2026-11-04): assets generated/uploaded while a plan was
-// active carry expiresAt=null. When the plan lapses, the non-plan 30-day rule
-// applies PROSPECTIVELY: expiresAt = now + 30 days (grace), never backdated,
-// studio_assets only. Read-only billing (getPlanState); skips when billing is
-// unavailable. Flagged to lead for confirmation of the grace semantics.
+// Plan lapse (main 2026-11-04): assets generated while a plan was active carry
+// expiresAt=null. When the plan lapses, the non-plan 30-day rule applies
+// PROSPECTIVELY: expiresAt = now + 30 days (grace), never backdated,
+// studio_assets only, GENERATED outputs only - uploads are NEVER stamped
+// (their free-user retention policy is unresolved; stamping them would be an
+// unapproved deletion path). The whole sweep is DISABLED unless
+// STUDIO_PLAN_LAPSE_RETENTION_ENABLED=1 (policy unconfirmed: fail closed).
 async function applyPlanLapseRetention(deps: { billing: BillingService }): Promise<void> {
+  if (process.env.STUDIO_PLAN_LAPSE_RETENTION_ENABLED !== "1") return; // user policy pending
   const rows = await db.select().from(studioAssets)
-    .where(sql`${studioAssets.expiresAt} is null`)
+    .where(sql`${studioAssets.expiresAt} is null and ${studioAssets.source} = 'generated'`)
     .orderBy(studioAssets.createdAt).limit(10);
   if (!rows.length) return;
   const planByUser = new Map<string, { active: boolean } | null>();
@@ -570,7 +627,9 @@ export async function pollStudioRuns(deps: { billing: BillingService }): Promise
 
 let timer: ReturnType<typeof setInterval> | null = null;
 export function startStudioRunner(deps: { billing: BillingService }): void {
-  if (timer || process.env.STUDIO_RUNNER_ENABLED !== "1") return;
+  billingRef = deps.billing;
+  if (timer) return;
+  if (process.env.STUDIO_BACKGROUND_ENABLED !== "1") return; // lead gates the whole loop for the first candidate
   timer = setInterval(() => { void pollStudioRuns(deps).catch((e) => console.error("studio runner cycle failed", e)); }, 5000);
   timer.unref?.();
 }

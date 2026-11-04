@@ -1,5 +1,5 @@
 // BillingService interface consumed by node-studio via dependency injection.
-// Matches node-billing/CONTRACT.md v3 (payments worker, FINAL proposal agreed
+// Matches node-billing/CONTRACT.md v4 (payments worker; binding fields REQUIRED symmetric
 // via lead/main 2026-11-04). Lead wires the concrete implementation from
 // node-billing/helpers.js. This module never imports or edits payment code,
 // and never touches the legacy credit_ledger.
@@ -23,8 +23,8 @@ export type StudioSettlement = { ticketId: string; status: StudioTicketStatus; c
 export type StudioPlanState = { planKey: string | null; storageQuotaBytes: number; activeUntil: Date | string | null; cancelAtPeriodEnd: boolean };
 
 export interface BillingService {
-  quoteGeneration(input: { userId: string; workflowId?: string; nodeId?: string; modelId?: string; providerCredits: number; parametersHash?: string }): Promise<{ quote: StudioBillingQuote }>;
-  authorizeGeneration(input: { userId: string; quoteId: string; idempotencyKey: string; workflowId: string; nodeId: string; modelId?: string; parametersHash: string }): Promise<{ ticket: StudioExecutionTicket }>;
+  quoteGeneration(input: { userId: string; workflowId: string; nodeId: string; modelId: string; providerCredits: number; parametersHash: string }): Promise<{ quote: StudioBillingQuote }>; // v4: symmetric REQUIRED binding fields
+  authorizeGeneration(input: { userId: string; quoteId: string; idempotencyKey: string; workflowId: string; nodeId: string; modelId: string; parametersHash: string }): Promise<{ ticket: StudioExecutionTicket }>; // v4: all binding fields REQUIRED
   settleGeneration(input: { ticketId: string; outcome: "succeeded" | "failed"; actualKieCredits?: number; providerRunId?: string }): Promise<{ settlement: StudioSettlement }>;
   hasWorkflowPurchase(userId: string, workflowId: string): Promise<boolean>;
   getPlanState(userId: string): Promise<StudioPlanState>;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createRootRoute, createRoute, createRouter, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LayoutGrid, Compass, CreditCard, UserRound, ShieldCheck, LogOut, Coins } from "lucide-react";
 import { authClient } from "./auth";
-import { billing } from "./api";
+import { billing, studio } from "./api";
 import { AuthPage } from "./pages/auth";
 import { LibraryPage } from "./pages/library";
 import { EditorPage } from "./editor/editor";
@@ -14,7 +14,7 @@ import { AdminPage } from "./pages/admin";
 import { LegalPage } from "./pages/legal";
 import { Toasts } from "./toasts";
 
-type Session = { user?: { id: string; name?: string; email?: string; role?: string } } | null;
+type Session = { user?: { id: string; name?: string; email?: string } } | null;
 
 export function useSession() {
   const sess = authClient.useSession();
@@ -26,10 +26,12 @@ function Shell() {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [credits, setCredits] = useState<number | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     if (!session) return;
     billing.balance().then((b) => setCredits(b.balance?.balance ?? null)).catch(() => setCredits(null));
+    studio.me().then((m) => setIsAdmin(m.isAdmin === true)).catch(() => setIsAdmin(false)); // fail closed
   }, [session, path]);
 
   useEffect(() => {
@@ -44,7 +46,7 @@ function Shell() {
     { icon: CreditCard, label: "クレジット・プラン", path: "/billing" },
     { icon: UserRound, label: "アカウント", path: "/account" },
   ];
-  if (session.user?.role === "admin") nav.push({ icon: ShieldCheck, label: "運営", path: "/admin" });
+  if (isAdmin) nav.push({ icon: ShieldCheck, label: "運営", path: "/admin" });
 
   return (
     <div className="shell">

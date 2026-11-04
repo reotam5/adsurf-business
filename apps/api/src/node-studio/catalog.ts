@@ -28,7 +28,7 @@ export type StudioModel = {
   disabledReason?: string;
   execution: ExecutionMode;
   parameters: Record<string, unknown>;
-  estimateProviderCredits?: (parameters: Record<string, unknown>) => { providerCredits: number; exact: boolean; source: string } | null;
+  estimateProviderCredits?: (parameters: Record<string, unknown>, prompt: string) => { providerCredits: number; exact: boolean; source: string } | null;
 };
 
 const SEEDANCE_RATES: Record<string, number> = { "480p": 28, "720p": 63, "1080p": 158 }; // provider credits / second (existing server config)
@@ -53,7 +53,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     executable: true,
     execution: "kie-task" as const,
     parameters: imageParameters(m.id),
-    estimateProviderCredits: (_p: Record<string, unknown>) => imageEstimate({ model: m.id, prompt: "-", referenceCount: 0 }),
+    estimateProviderCredits: () => imageEstimate({ model: m.id, prompt: "-", referenceCount: 0 }),
   })),
   {
     id: "bytedance/seedance-2-5",
@@ -70,11 +70,11 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       referenceImages: { required: false, max: 30 },
     },
     estimateProviderCredits: (p: Record<string, unknown>) => {
-      const duration = Number(p.duration ?? 5);
+      const duration = Number(p.duration ?? 5); // p is normalized: unset duration is 5 here AND in the provider payload
       if (!Number.isFinite(duration) || duration <= 0) return null; // -1 = model-chosen duration: no honest estimate
       const resolution = String(p.resolution ?? "720p");
       const rate = SEEDANCE_RATES[resolution] ?? SEEDANCE_RATES["720p"];
-      return { providerCredits: rate * duration, exact: false, source: "existing per-second server rate config (not re-verified KIE pricing)" };
+      return { providerCredits: rate * duration, exact: false, source: "existing per-second server rate config; kie.ai/pricing lists Seedance 2.5 from 17 credits/s (2026-11-04)" };
     },
   },
   {
@@ -102,7 +102,12 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       promptInfluence: { min: 0, max: 1, step: 0.01, default: 0.3 },
       outputFormat: { values: ["mp3_22050_32","mp3_44100_32","mp3_44100_64","mp3_44100_96","mp3_44100_128","mp3_44100_192","pcm_8000","pcm_16000","pcm_22050","pcm_24000","pcm_44100","pcm_48000","ulaw_8000","alaw_8000","opus_48000_32","opus_48000_64","opus_48000_96","opus_48000_128","opus_48000_192"], default: "mp3_44100_128" },
     },
-    estimateProviderCredits: () => null, // no verified price yet
+    estimateProviderCredits: (_p: Record<string, unknown>, prompt: string) => {
+      // kie.ai/pricing (read 2026-11-04): "Elevenlabs Text to Speech from 6 credits per 1,000 characters"
+      const chars = (prompt ?? "").length;
+      if (!chars) return null;
+      return { providerCredits: 6 * Math.ceil(chars / 1000), exact: false, source: "https://kie.ai/pricing (Elevenlabs Text to Speech: from 6 credits per 1,000 characters)" };
+    },
   },
   {
     id: "ai-music-api/generate",
@@ -119,7 +124,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       duration: { min: 10, max: 360, doc: "seconds; omitted = model chooses" },
       negativeTags: { maxChars: 1000 },
     },
-    estimateProviderCredits: () => null, // no verified price yet
+    estimateProviderCredits: () => ({ providerCredits: 0.4, exact: false, source: "https://kie.ai/pricing (Suno: from 0.4 credits per request, varies by model - 2026-11-04)" }), // lower bound only
   },
   ...CHAT_MODELS.map((m) => ({
     id: m.id,
@@ -129,7 +134,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     disabledReason: m.endpoint.includes("/openai/") ? undefined : "このエンドポイント形式は未検証のため無効です",
     execution: "kie-chat" as const,
     parameters: { prompt: { maxChars: 20000 } },
-    estimateProviderCredits: () => null as null, // token-based billing has no verified KIE credit mapping
+    estimateProviderCredits: () => null as null, // kie.ai/pricing publishes per-M-token rates (e.g. DeepSeek V4.1 Flash from 0.5), but pre-run token usage is unknowable: no honest estimate, settle stays pending_usage
   })),
 ];
 
@@ -157,4 +162,31 @@ export function studioCatalog() {
     })),
     nodeTypes: NODE_TYPES,
   };
+}
+
+// Shared normalization (v3 review): apply catalog defaults BEFORE the
+// parametersHash/estimate/provider payload so all three agree. Only defaults
+// that are actually sent to the provider are filled; omitted-means-auto values
+// (sfx durationSeconds, bgm duration) stay absent.
+export function normalizeParameters(modelId: string, kind: string, raw: Record<string, unknown>): Record<string, unknown> {
+  const p = { ...(raw ?? {}) };
+  if (kind === "video" && modelId === "bytedance/seedance-2-5") {
+    if (p.resolution === undefined) p.resolution = "720p";
+    if (p.aspectRatio === undefined) p.aspectRatio = "adaptive";
+    if (p.duration === undefined) p.duration = 5;
+    if (p.generateAudio === undefined) p.generateAudio = true;
+  } else if (kind === "sfx") {
+    if (p.loop === undefined) p.loop = false;
+    if (p.promptInfluence === undefined) p.promptInfluence = 0.3;
+    if (p.outputFormat === undefined) p.outputFormat = "mp3_44100_128";
+  } else if (kind === "bgm") {
+    if (p.sunoModel === undefined) p.sunoModel = "V6";
+    if (p.instrumental === undefined) p.instrumental = true;
+  }
+  return p;
+}
+
+// Node with normalized parameters (graph record itself is never mutated).
+export function normalizeNode<T extends { data: { kind: string; modelId?: string; parameters?: Record<string, unknown> } }>(node: T): T {
+  return { ...node, data: { ...node.data, parameters: normalizeParameters(node.data.modelId ?? "", node.data.kind, node.data.parameters ?? {}) } };
 }

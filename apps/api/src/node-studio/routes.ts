@@ -5,14 +5,14 @@
 // ledger/purchases); this module never imports payment code.
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { studioAssets, studioNodeRuns, studioReports, studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
 import { users } from "../db/schema.js";
 import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
-import { nodeTypeDef, studioCatalog, studioModel } from "./catalog.js";
-import { quoteBindingHash, startNodeRun, startStudioRunner } from "./execution.js";
+import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
+import { quoteBindingHash, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
 import { validateGraph } from "./graph.js";
 import { copyObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
@@ -42,6 +42,22 @@ function rateLimiter(limit: number, windowMs: number) {
 }
 const reportLimit = rateLimiter(10, 60 * 60 * 1000);  // 10 reports/hour/IP
 const uploadLimit = rateLimiter(30, 60 * 1000);       // 30 uploads/min/user
+
+// Every assetId referenced in a saved graph must exist AND belong to the
+// caller. Without this, a user could save a graph referencing a victim's
+// asset UUID and exfiltrate it through copy (v3 lead finding).
+async function validateGraphAssetRefs(userId: string, graph: StudioGraph): Promise<void> {
+  const refs = graph.nodes.map((n) => n.data?.assetId).filter((v): v is string => typeof v === "string" && v.length > 0);
+  if (!refs.length) return;
+  for (const ref of refs) {
+    if (!/^[0-9a-f-]{36}$/i.test(ref)) throw new StudioError(400, "bad_reference", "参照アセットIDが不正です。");
+  }
+  const rows = await db.select({ id: studioAssets.id, userId: studioAssets.userId }).from(studioAssets).where(inArray(studioAssets.id, [...new Set(refs)]));
+  const owned = new Set(rows.filter((r) => r.userId === userId).map((r) => r.id));
+  for (const ref of new Set(refs)) {
+    if (!owned.has(ref)) throw new StudioError(400, "bad_reference", "参照アセットが見つかりません。"); // unknown or foreign: same 400, no existence leak
+  }
+}
 
 // Verify actual bytes, not just the declared mimetype (v2 security review).
 function matchesMagicBytes(bytes: Buffer, mimeType: string): boolean {
@@ -110,6 +126,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const body = (req.body ?? {}) as { name?: unknown; graph?: unknown };
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 200) : "無題のワークフロー";
       const graph = body.graph !== undefined ? validateGraph(body.graph) : { nodes: [], edges: [] };
+      await validateGraphAssetRefs(user.id, graph);
       const [row] = await db.insert(studioWorkflows).values({ ownerId: user.id, name, graph }).returning();
       return { workflow: toWorkflowFull(row) };
     } catch (e) { return handleError(reply, e); }
@@ -138,6 +155,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!Number.isInteger(body.expectedVersion)) throw new StudioError(400, "invalid_request", "expectedVersion が必要です。");
       const name = body.name !== undefined ? String(body.name).trim().slice(0, 200) || workflow.name : workflow.name;
       const graph = body.graph !== undefined ? validateGraph(body.graph) : (workflow.graph as StudioGraph);
+      await validateGraphAssetRefs(user.id, graph);
       // Atomic optimistic concurrency: the version guard is inside the UPDATE.
       const updated = await db.update(studioWorkflows)
         .set({ name, graph, version: workflow.version + 1, updatedAt: new Date() })
@@ -162,28 +180,43 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       // object + row owned by the copier; missing assets are dropped.
       const sourceGraph = (workflow.graph as StudioGraph) ?? { nodes: [], edges: [] };
       const graph: StudioGraph = JSON.parse(JSON.stringify(sourceGraph));
-      let droppedAssetRefs = 0;
-      for (const node of graph.nodes) {
-        const refId = node.data?.assetId;
-        if (!refId || !/^[0-9a-f-]{36}$/i.test(refId)) { if (node.data) delete node.data.assetId; continue; }
-        const [asset] = await db.select().from(studioAssets).where(eq(studioAssets.id, refId)).limit(1);
-        if (!asset) { delete node.data.assetId; droppedAssetRefs++; continue; }
-        if (asset.userId === user.id) continue;
-        const ext = asset.objectKey.split(".").pop() ?? "bin";
-        const newKey = `studio-uploads/${user.id}/${randomUUID()}.${ext}`;
-        await copyObject(asset.objectKey, newKey);
-        const [copied] = await db.insert(studioAssets).values({
-          workflowId: null, runId: null, userId: user.id, kind: asset.kind, source: "upload",
-          objectKey: newKey, fileName: asset.fileName, contentType: asset.contentType, sizeBytes: asset.sizeBytes,
-          expiresAt: null,
-        }).returning();
-        node.data.assetId = copied.id;
+      // Missing references fail the copy explicitly - never a silent paid-content loss.
+      const refs = graph.nodes.map((n) => n.data?.assetId).filter((v): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v));
+      const found = refs.length ? await db.select().from(studioAssets).where(inArray(studioAssets.id, [...new Set(refs)])) : [];
+      const byId = new Map(found.map((a) => [a.id, a]));
+      const missing = [...new Set(refs)].filter((r) => !byId.has(r));
+      if (missing.length) throw new StudioError(400, "copy_refs_unavailable", `参照アセットが${missing.length}件見つからないためコピーできません。`);
+      // Only assets owned by the SOURCE workflow owner (or already the copier)
+      // may be cloned - save-time validation guarantees graph refs are
+      // owner-authorized; re-checked here.
+      for (const a of found) {
+        if (a.userId !== user.id && a.userId !== workflow.ownerId) throw new StudioError(403, "forbidden", "コピー元のアセット参照が不正です。");
       }
-      const [row] = await db.insert(studioWorkflows).values({
-        ownerId: user.id, name: `${workflow.name} (コピー)`.slice(0, 200), graph,
-        visibility: "private", priceCredits: 0, copiedFromId: workflow.id,
-      }).returning();
-      return { workflow: toWorkflowFull(row), ...(droppedAssetRefs ? { droppedAssetRefs } : {}) };
+      const toClone = found.filter((a) => a.userId !== user.id);
+      const totalBytes = toClone.reduce((sum, a) => sum + a.sizeBytes, 0);
+      const row = await withStorageQuota(billing, user.id, totalBytes, async (tx) => {
+        for (const node of graph.nodes) {
+          const refId = node.data?.assetId;
+          if (!refId) continue;
+          const asset = byId.get(refId)!;
+          if (asset.userId === user.id) continue;
+          const ext = asset.objectKey.split(".").pop() ?? "bin";
+          const newKey = `studio-uploads/${user.id}/${randomUUID()}.${ext}`;
+          await copyObject(asset.objectKey, newKey);
+          const [copied] = await tx.insert(studioAssets).values({
+            workflowId: null, runId: null, userId: user.id, kind: asset.kind, source: "upload",
+            objectKey: newKey, fileName: asset.fileName, contentType: asset.contentType, sizeBytes: asset.sizeBytes,
+            expiresAt: null,
+          }).returning();
+          node.data.assetId = copied.id;
+        }
+        const [inserted] = await tx.insert(studioWorkflows).values({
+          ownerId: user.id, name: `${workflow.name} (コピー)`.slice(0, 200), graph,
+          visibility: "private", priceCredits: 0, copiedFromId: workflow.id,
+        }).returning();
+        return inserted;
+      });
+      return { workflow: toWorkflowFull(row) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -268,16 +301,18 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const node = graph.nodes.find((n) => n.id === String(req.params.nodeId));
       if (!node) throw new StudioError(404, "not_found", "ノードが見つかりません。");
       if (!nodeTypeDef(node.data.kind)?.executable) throw new StudioError(400, "node_not_executable", "このノードは実行対象ではありません。");
-      const model = node.data.modelId ? studioModel(node.data.modelId) : null;
-      if (!model || model.kind !== node.data.kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
+      const normNode = normalizeNode(node); // shared defaults: estimate, binding hash and run payload agree
+      const model = normNode.data.modelId ? studioModel(normNode.data.modelId) : null;
+      if (!model || model.kind !== normNode.data.kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
       if (!model.executable) throw new StudioError(400, "model_disabled", model.disabledReason ?? "このモデルは現在利用できません。");
-      const estimate = model.estimateProviderCredits?.(node.data.parameters ?? {}) ?? null;
+      const estimate = model.estimateProviderCredits?.(normNode.data.parameters ?? {}, (normNode.data.prompt ?? "").trim()) ?? null;
       if (!estimate) throw new StudioError(400, "estimate_unavailable", "このモデルの料金見積もりは未確認のため、実行前のクレジット表示を用意できません。価格の確認後に有効化します。");
       const { quote } = await billing.quoteGeneration({
-        userId: user.id, workflowId: workflow.id, nodeId: node.id, modelId: model.id,
-        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, node),
+        userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
+        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode),
       });
-      return { quote };
+      // exact=false => 見積もり (UI shows 約Nクレジット; settle charges ACTUAL usage)
+      return { quote, estimate: { providerCredits: estimate.providerCredits, exact: estimate.exact, source: estimate.source } };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -333,6 +368,10 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
     try {
       const user = await requireUser(req);
       await requireNotSuspended(user.id);
+      // Uploads fail closed until free-user upload policy (cap/retention) is
+      // grounded: STUDIO_UPLOADS_ENABLED=1 required. Plan-quota enforcement
+      // below only applies the payments-supplied quota - no invented caps.
+      if (process.env.STUDIO_UPLOADS_ENABLED !== "1") throw new StudioError(503, "uploads_disabled", "アップロード機能は現在準備中です。");
       if (!uploadLimit(user.id)) throw new StudioError(429, "rate_limited", "アップロードが多すぎます。しばらく待ってからお試しください。");
       const file = await req.file();
       if (!file) throw new StudioError(400, "invalid_request", "ファイルが必要です。");
@@ -342,23 +381,25 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const bytes = await file.toBuffer();
       if (!bytes.length) throw new StudioError(400, "invalid_request", "空のファイルはアップロードできません。");
       if (!matchesMagicBytes(bytes, mimeType)) throw new StudioError(400, "unsupported_type", "ファイル内容が宣言された形式と一致しません。");
-      // Storage quota (payments supplies plan quota; accounting is ours):
-      // enforced only when the plan reports a positive quota.
-      const plan = await billing.getPlanState(user.id).catch(() => null);
-      if (plan && plan.storageQuotaBytes > 0) {
-        const used = await db.execute(sql`SELECT COALESCE(SUM(size_bytes), 0)::bigint AS total FROM studio_assets WHERE user_id = ${user.id}`);
-        const usedBytes = Number((used as any).rows?.[0]?.total ?? 0);
-        if (usedBytes + bytes.length > plan.storageQuotaBytes) throw new StudioError(402, "storage_quota_exceeded", "ストレージ容量が不足しています。不要なファイルを削除するかプランを確認してください。");
-      }
       const ext = mimeType.split("/")[1].replace("jpeg", "jpg");
       const id = randomUUID();
       const objectKey = `studio-uploads/${user.id}/${id}.${ext}`;
       await putBytes(objectKey, bytes, mimeType);
-      const [row] = await db.insert(studioAssets).values({
-        workflowId: null, runId: null, userId: user.id, kind, source: "upload",
-        objectKey, fileName: String(file.filename ?? `upload.${ext}`).slice(0, 200), contentType: mimeType, sizeBytes: bytes.length,
-        expiresAt: null, // upload retention for free users is not specified in the PRD; flagged to main
-      }).returning();
+      let row: typeof studioAssets.$inferSelect;
+      try {
+        row = await withStorageQuota(billing, user.id, bytes.length, async (tx) => {
+          const [inserted] = await tx.insert(studioAssets).values({
+            workflowId: null, runId: null, userId: user.id, kind, source: "upload",
+            objectKey, fileName: String(file.filename ?? `upload.${ext}`).slice(0, 200), contentType: mimeType, sizeBytes: bytes.length,
+            expiresAt: null, // upload retention for free users is not specified in the PRD; uploads route is gated off until policy lands
+          }).returning();
+          return inserted;
+        });
+      } catch (e) {
+        const { deleteObject } = await import("./storage.js");
+        await deleteObject(objectKey).catch(() => {});
+        throw e;
+      }
       return { asset: { id: row.id, name: row.fileName, mimeType: row.contentType, sizeBytes: row.sizeBytes, url: await signedGetUrl(row.objectKey, 7 * 24 * 3600), expiresAt: null } };
     } catch (e) { return handleError(reply, e); }
   });

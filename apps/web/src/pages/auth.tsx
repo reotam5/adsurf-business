@@ -2,6 +2,14 @@ import { useState, type FormEvent } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { authClient } from "../auth";
 
+// Better Auth emailOTPClient plugin surface (explicit contract instead of any-casts)
+type OtpResult = { error?: { message?: string } | null };
+type OtpClient = {
+  sendVerificationOtp: (a: { email: string; type: "email-verification" }) => Promise<OtpResult>;
+  verifyEmail: (a: { email: string; otp: string }) => Promise<OtpResult>;
+};
+const emailOtp = (): OtpClient | null => (authClient as unknown as { emailOtp?: OtpClient }).emailOtp ?? null;
+
 export function AuthPage() {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { next?: string };
@@ -27,10 +35,8 @@ export function AuthPage() {
         if (result.error) {
           setError("登録できませんでした。メールアドレスを確認してください。");
         } else {
-          // PRD sec 4: email verification required. Send OTP and show the verify step.
-          const sent = await (authClient as any).emailOtp.sendVerificationOtp({ email, type: "email-verification" });
-          if (sent?.error) setError("確認メールを送信できませんでした。時間をおいて試してください。");
-          else setVerifyEmail(email);
+          // Better Auth sendOnSignup already sends the verification code; never send a second one (replaces the in-flight code / rate limits).
+          setVerifyEmail(email);
         }
       } else {
         const result = await authClient.signIn.email({ email, password });
@@ -49,7 +55,9 @@ export function AuthPage() {
     setError("");
     setBusy(true);
     try {
-      const result = await (authClient as any).emailOtp.verifyEmail({ email: verifyEmail, otp: otp.trim() });
+      const otp2 = emailOtp();
+      if (!otp2) { setError("確認コード機能を利用できません。"); setBusy(false); return; }
+      const result = await otp2.verifyEmail({ email: verifyEmail as string, otp: otp.trim() });
       if (result?.error) setError("コードが正しくありません。");
       else navigate({ to: callbackPath });
     } catch {
@@ -77,6 +85,13 @@ export function AuthPage() {
             {error && <p className="field-error">{error}</p>}
             <button className="btn btn-primary" disabled={busy}>{busy ? "確認中…" : "確認して始める"}</button>
           </form>
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={async () => {
+            setError("");
+            const c = emailOtp();
+            if (!c) { setError("確認コード機能を利用できません。"); return; }
+            const r = await c.sendVerificationOtp({ email: verifyEmail, type: "email-verification" });
+            if (r?.error) setError("再送信できませんでした。時間をおいて試してください。");
+          }}>コードを再送信</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setVerifyEmail(null)}>戻る</button>
         </div>
       </div>

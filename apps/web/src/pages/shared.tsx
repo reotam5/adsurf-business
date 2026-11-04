@@ -45,7 +45,8 @@ export function SharedPage() {
 
   const copy = async () => {
     try {
-      const { workflow } = await studio.copyWorkflow(workflowId);
+      const { workflow, droppedRefs } = await studio.copyWorkflow(workflowId);
+      if (droppedRefs && droppedRefs > 0) toast(`一部の参照（${droppedRefs}件）は期限切れなどでコピーされませんでした。該当ノードで素材を指定し直してください。`, true);
       toast("自分のアカウントにコピーしました。");
       navigate({ to: "/studio/$workflowId", params: { workflowId: workflow.id } });
     } catch (e: any) {
@@ -88,11 +89,17 @@ export function SharedPage() {
             </div>
             <div className="card blur-card">
               <Lock size={22} />
-              {data.access === "anonymous" ? (
+              {data.access === "anonymous" && !(w.priceCredits && w.priceCredits > 0) ? (
                 <>
                   <h2>ログインして中身を見る</h2>
                   <p className="muted" style={{ margin: 0 }}>このワークフローの構成とプロンプトは、ログインすると確認できます。</p>
                   <button className="btn btn-primary" onClick={() => navigate({ to: "/login", search: { next: `/w/${workflowId}` } })}><LogIn size={14} />ログイン / 無料登録</button>
+                </>
+              ) : data.access === "anonymous" ? (
+                <>
+                  <h2>このワークフローは有料です</h2>
+                  <p className="muted" style={{ margin: 0 }}>ログインして {w.priceCredits} クレジットで購入すると、内容の閲覧とコピーができます。ログインだけでは閲覧できません。</p>
+                  <button className="btn btn-primary" onClick={() => navigate({ to: "/login", search: { next: `/w/${workflowId}` } })}><LogIn size={14} />ログインして購入</button>
                 </>
               ) : (
                 <>

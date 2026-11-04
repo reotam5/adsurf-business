@@ -9,12 +9,12 @@ import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand
 import {
   studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
 } from "../api";
-import { nodeTypes, nodeCallbacks } from "./nodes";
+import { nodeTypes, nodeCallbacks, defaultParameters } from "./nodes";
 import { KIND_META, PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
 
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; suggestMedia?: string } | null;
-type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string; credits: number }[]; total: number } | null;
+type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean }[]; total: number } | null;
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const RUNNABLE = (kind: string) => kind !== "text" && kind !== "upload";
@@ -58,6 +58,40 @@ function topoOrder(ids: string[], edges: Edge[]): string[] {
   return out;
 }
 
+// Auto-placement: use actual measured node bounds so expanded settings never bury another card.
+const NODE_W = 332;
+const GAP = 48;
+// Conservative height estimates per kind for not-yet-measured nodes (settings rows included).
+const KIND_H: Record<string, number> = {
+  image: 400, video: 430, voice: 360, sfx: 340, bgm: 340, llm: 380, text: 300, preview: 380, upload: 320,
+};
+type Rect = { x: number; y: number; w: number; h: number };
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP;
+
+function freeSpot(prefer: { x: number; y: number }, kind: string, existing: Node[]): { x: number; y: number } {
+  const rects: Rect[] = existing.map((n) => ({
+    x: n.position.x,
+    y: n.position.y,
+    w: n.measured?.width ?? NODE_W,
+    h: n.measured?.height ?? KIND_H[(n.data as FlowNodeData).kind] ?? 340,
+  }));
+  const cand: Rect = { x: prefer.x, y: prefer.y, w: NODE_W, h: KIND_H[kind] ?? 340 };
+  if (!rects.some((r) => overlaps(cand, r))) return { x: cand.x, y: cand.y };
+  // Walk a downward-then-right spiral of candidate slots until one is free.
+  const stepX = NODE_W + GAP;
+  for (let ring = 1; ring <= 24; ring++) {
+    for (let dy = 0; dy <= ring; dy++) {
+      for (const dx of [ring - dy, -(ring - dy)]) {
+        const c: Rect = { x: prefer.x + dx * stepX, y: prefer.y + dy * (KIND_H[kind] ?? 340) + dy * GAP, w: cand.w, h: cand.h };
+        if (!rects.some((r) => overlaps(c, r))) return { x: c.x, y: c.y };
+      }
+    }
+  }
+  // Fallback: below the lowest occupied bound.
+  const bottom = Math.max(...rects.map((r) => r.y + r.h), prefer.y);
+  return { x: prefer.x, y: bottom + GAP };
+}
+
 function stripRuntime(d: FlowNodeData & Record<string, unknown>): FlowNodeData {
   const { label, kind, modelId, prompt, parameters, assetId } = d;
   const out: FlowNodeData = { label, kind };
@@ -90,6 +124,15 @@ function Canvas() {
   const [busyNodes, setBusyNodes] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<"select" | "pan">("select");
   const [confirm, setConfirm] = useState<ConfirmRun>(null);
+  const confirmRef = useRef<ConfirmRun>(null);
+  confirmRef.current = confirm;
+  // Any graph mutation invalidates an open estimate: never execute a graph different from the quoted one.
+  const invalidateConfirm = useCallback(() => {
+    if (confirmRef.current) {
+      setConfirm(null);
+      toast("内容が変更されたため、実行前の見積もりを取り直してください。", true);
+    }
+  }, []);
 
   const versionRef = useRef(0);
   const nameRef = useRef("");
@@ -107,17 +150,24 @@ function Canvas() {
 
   // ---- serialized autosave queue: one in flight, coalesced, version-guarded ----
   const saveChain = useRef<Promise<void>>(Promise.resolve());
-  const pendingSnap = useRef<{ name: string; graph: Graph } | null>(null);
+  const pendingSnap = useRef<{ wfId: string; name: string; graph: Graph } | null>(null);
   const saveOkRef = useRef(true);
 
   const graphOf = (ns: Node[], es: Edge[]): Graph => ({
-    nodes: ns.map((n) => ({ id: n.id, type: "studio", position: n.position, data: stripRuntime(n.data as FlowNodeData & Record<string, unknown>) })) as Graph["nodes"],
+    nodes: ns.map((n) => {
+      const d = stripRuntime(n.data as FlowNodeData & Record<string, unknown>);
+      // defaults are material to the quote hash and provider payload: persist exactly what the UI shows
+      const mdl = (catalog?.models ?? []).find((m) => m.id === d.modelId);
+      if (mdl) d.parameters = { ...defaultParameters(mdl), ...(d.parameters ?? {}) };
+      return { id: n.id, type: "studio", position: n.position, data: d };
+    }) as Graph["nodes"],
     edges: es.map((e) => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined })),
   });
 
   const flushSaves = useCallback(async (): Promise<boolean> => {
     while (pendingSnap.current) {
       const snap = pendingSnap.current;
+      if (snap.wfId !== workflowId) { pendingSnap.current = null; continue; } // stale snapshot from a previous workflow
       pendingSnap.current = null;
       setSaveState("saving");
       try {
@@ -144,15 +194,17 @@ function Canvas() {
 
   const enqueueSave = useCallback((ns?: Node[], es?: Edge[], newName?: string) => {
     pendingSnap.current = {
+      wfId: workflowId,
       name: newName ?? nameRef.current,
       graph: graphOf(ns ?? nodesRef.current, es ?? edgesRef.current),
     };
     setSaveState("dirty");
     saveChain.current = saveChain.current.then(async () => { await flushSaves(); });
-  }, [flushSaves]);
+  }, [flushSaves, workflowId]);
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduleSave = useCallback((ns?: Node[], es?: Edge[], newName?: string) => {
+    setSaveState("dirty");
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => enqueueSave(ns, es, newName), 800);
   }, [enqueueSave]);
@@ -204,8 +256,21 @@ function Canvas() {
       toast(e.message ?? "ワークフローを開けませんでした", true);
       studio.catalog().then(setCatalog).catch((ce) => setCatalogErr(ce.message ?? "カタログを取得できません"));
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; } // never fire a pending debounce into the next workflow
+    };
   }, [workflowId]);
+
+  // full unmount: flush pending edits so navigation does not silently drop the last change
+  useEffect(() => () => {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    const snap = pendingSnap.current;
+    if (snap) {
+      pendingSnap.current = null;
+      void studio.saveWorkflow(snap.wfId, { name: snap.name, graph: snap.graph, expectedVersion: versionRef.current }).catch(() => {});
+    }
+  }, []);
 
   // ---- history (undo/redo), prompt edits included with throttle ----
   const pushHistory = useCallback((ns: Node[], es: Edge[], throttle = false) => {
@@ -226,9 +291,10 @@ function Canvas() {
 
   const commit = useCallback((ns: Node[], es: Edge[], throttleHist = false) => {
     setNodes(ns); setEdges(es);
+    invalidateConfirm();
     pushHistory(ns, es, throttleHist);
     scheduleSave(ns, es);
-  }, [pushHistory, scheduleSave]);
+  }, [pushHistory, scheduleSave, invalidateConfirm]);
 
   const undo = () => {
     if (historyIdx.current <= 0) return;
@@ -248,38 +314,53 @@ function Canvas() {
   // ---- node callbacks ----
   nodeCallbacks.models = useMemo(() => catalog?.models ?? [], [catalog]);
   nodeCallbacks.busyNodes = busyNodes;
+  nodeCallbacks.hasInput = useCallback((id: string) => edgesRef.current.some((e) => e.target === id), []);
 
   const markDownstreamStale = useCallback((id: string, ns: Node[], es: Edge[]) => {
     const down = new Set(related(id, es, "down"));
     return ns.map((n) => down.has(n.id) && (n.data as any).outputUrl ? { ...n, data: { ...n.data, stale: true } } : n);
   }, []);
 
+  // edits invalidate the node's own result too (it no longer reflects its inputs), not only downstream
+  const markSelfAndDownstreamStale = useCallback((id: string, ns: Node[]): Node[] => {
+    const marked = markDownstreamStale(id, ns, edgesRef.current);
+    return marked.map((n) => {
+      if (n.id !== id) return n;
+      const d = n.data as FlowNodeData;
+      return d.outputUrl || d.outputText ? { ...n, data: { ...d, stale: true } } : n;
+    });
+  }, [markDownstreamStale]);
+
   nodeCallbacks.onPromptChange = useCallback((id: string, prompt: string) => {
     setNodes((ns) => {
-      const next = markDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, prompt } } : n), edgesRef.current);
+      const next = markSelfAndDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, prompt } } : n));
       pushHistory(next, edgesRef.current, true);
       scheduleSave(next, edgesRef.current);
       return next;
     });
-  }, [markDownstreamStale, pushHistory, scheduleSave]);
+  }, [markSelfAndDownstreamStale, pushHistory, scheduleSave]);
 
   nodeCallbacks.onModelChange = useCallback((id: string, modelId: string) => {
     setNodes((ns) => {
-      const next = ns.map((n) => n.id === id ? { ...n, data: { ...n.data, modelId, parameters: undefined } } : n);
+      const next = markSelfAndDownstreamStale(id, ns.map((n) => {
+        if (n.id !== id) return n;
+        const mdl = (catalog?.models ?? []).find((m) => m.id === modelId);
+        return { ...n, data: { ...n.data, modelId, parameters: defaultParameters(mdl) } };
+      }));
       pushHistory(next, edgesRef.current, true);
       scheduleSave(next, edgesRef.current);
       return next;
     });
-  }, [pushHistory, scheduleSave]);
+  }, [markSelfAndDownstreamStale, pushHistory, scheduleSave, catalog]);
 
   nodeCallbacks.onParamChange = useCallback((id: string, key: string, value: unknown) => {
     setNodes((ns) => {
-      const next = markDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, parameters: { ...(n.data as FlowNodeData).parameters, [key]: value } } } : n), edgesRef.current);
+      const next = markSelfAndDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, parameters: { ...(n.data as FlowNodeData).parameters, [key]: value } } } : n));
       pushHistory(next, edgesRef.current, true);
       scheduleSave(next, edgesRef.current);
       return next;
     });
-  }, [markDownstreamStale, pushHistory, scheduleSave]);
+  }, [markSelfAndDownstreamStale, pushHistory, scheduleSave]);
 
   nodeCallbacks.onDelete = useCallback((id: string) => {
     const ns = nodesRef.current.filter((n) => n.id !== id);
@@ -300,7 +381,7 @@ function Canvas() {
     if (run.status === "succeeded") {
       const asset = run.output?.assets?.[0];
       setNodeRun(nodeId, {
-        run, stale: !!asset?.stale,
+        run, runReadError: null, stale: !!asset?.stale,
         outputUrl: asset?.url ?? null,
         outputText: run.output?.text ?? null,
       });
@@ -308,24 +389,38 @@ function Canvas() {
       setNodes((ns) => markDownstreamStale(nodeId, ns, edgesRef.current));
       return true;
     }
-    setNodeRun(nodeId, { run });
-    toast(`生成に失敗しました。${run.creditsCharged}クレジットは返却されます。`, true);
+    setNodeRun(nodeId, { run, runReadError: null });
+    // refund is only claimable when the server reports the billing state; never claim it from a run row alone
+    const refunded = (run as Run & { billingStatus?: string }).billingStatus === "refunded";
+    toast(refunded ? "生成に失敗しました。クレジットは返却されました。" : "生成に失敗しました。クレジットの状況は残高・履歴で確認してください。", true);
     return false;
   }, [setNodeRun, markDownstreamStale]);
 
   const runAndWait = useCallback(async (nodeId: string, quoteId: string): Promise<boolean> => {
     setBusy(nodeId, true);
+    let unknown = false;
     try {
       const { run } = await studio.runNode(workflowId, nodeId, quoteId, newId());
-      setNodeRun(nodeId, { run, stale: false });
+      setNodeRun(nodeId, { run, runReadError: null, stale: false });
       let current = run;
+      let readErrors = 0;
       while (current.status === "queued" || current.status === "running") {
-        await new Promise((r) => setTimeout(r, 2000));
+        await new Promise((r) => setTimeout(r, Math.min(2000 * (readErrors + 1), 8000)));
         try {
           current = (await studio.getRun(run.id)).run;
-          setNodeRun(nodeId, { run: current });
+          readErrors = 0;
+          setNodeRun(nodeId, { run: current, runReadError: null });
         } catch (e: any) {
-          setNodeRun(nodeId, { run: { ...current, status: "failed", error: `実行状態を確認できませんでした（${e.message ?? "通信エラー"}）。残高と履歴を確認してください。` } });
+          // a poll read failure says nothing about the server-side run: never fabricate failure or refund
+          readErrors += 1;
+          const msg = `実行状態を確認できません（${e.message ?? "通信エラー"}）。`;
+          if (readErrors < 5) {
+            setNodeRun(nodeId, { runReadError: msg + "再試行します。" });
+            continue;
+          }
+          unknown = true;
+          setNodeRun(nodeId, { runReadError: msg + "サーバーで継続中の可能性があります。残高と履歴で確認するまで再実行しないでください。" });
+          toast("実行状態を確認できません。完了・失敗のどちらとも判断していません。", true);
           return false;
         }
       }
@@ -334,7 +429,8 @@ function Canvas() {
       toast(e.message ?? "実行を開始できませんでした", true);
       return false;
     } finally {
-      setBusy(nodeId, false);
+      // unknown acceptance keeps the node locked: no new paid run until the user reconciles via history/balance
+      if (!unknown) setBusy(nodeId, false);
     }
   }, [workflowId, setBusy, setNodeRun, applyTerminal]);
 
@@ -363,12 +459,13 @@ function Canvas() {
 
     // 2. quote every target fresh, then show the estimate BEFORE any execution
     const ids = scopeTargets(nodeId, scope);
-    const items: { id: string; quoteId: string; credits: number }[] = [];
+    const items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean }[] = [];
     let total = 0;
     for (const id of ids) {
       try {
-        const { quote } = await studio.quoteNode(workflowId, id);
-        items.push({ id, quoteId: quote.id, credits: quote.credits });
+        const { quote, estimate } = await studio.quoteNode(workflowId, id);
+        const nd = nodesRef.current.find((x) => x.id === id)?.data as FlowNodeData | undefined;
+        items.push({ id, quoteId: quote.id, credits: quote.credits, label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate?.exact === true });
         total += quote.credits;
       } catch (e: any) {
         toast(e.message ?? "クレジット見積もりを取得できませんでした", true);
@@ -434,11 +531,12 @@ function Canvas() {
       if (changes.some((c) => c.type === "remove")) {
         const es = edgesRef.current.filter((e) => next.some((n) => n.id === e.source) && next.some((n) => n.id === e.target));
         setEdges(es);
+        invalidateConfirm();
         pushHistory(next, es); scheduleSave(next, es);
       }
       return next;
     });
-  }, [pushHistory, scheduleSave]);
+  }, [pushHistory, scheduleSave, invalidateConfirm]);
 
   const onEdgesChange = useCallback((changes: any[]) => {
     setEdges((es) => {
@@ -447,10 +545,10 @@ function Canvas() {
         if (c.type === "select") next = next.map((e) => e.id === c.id ? { ...e, selected: c.selected } : e);
         if (c.type === "remove") next = next.filter((e) => e.id !== c.id);
       }
-      if (changes.some((c) => c.type === "remove")) { pushHistory(nodesRef.current, next); scheduleSave(nodesRef.current, next); }
+      if (changes.some((c) => c.type === "remove")) { invalidateConfirm(); pushHistory(nodesRef.current, next); scheduleSave(nodesRef.current, next); }
       return next;
     });
-  }, [pushHistory, scheduleSave]);
+  }, [pushHistory, scheduleSave, invalidateConfirm]);
 
   // connection type validation via KIND_META.accepts
   const acceptsConnection = useCallback((sourceId: string, targetId: string): boolean => {
@@ -464,6 +562,7 @@ function Canvas() {
   }, []);
 
   const onConnect = useCallback((conn: Connection) => {
+    invalidateConfirm();
     if (!conn.source || !conn.target) return;
     if (!acceptsConnection(conn.source, conn.target)) {
       toast("この接続はメディアの種類が合いません。", true);
@@ -472,7 +571,7 @@ function Canvas() {
     const es = [...edgesRef.current, { id: `e-${newId()}`, source: conn.source, target: conn.target, sourceHandle: conn.sourceHandle ?? undefined, targetHandle: conn.targetHandle ?? undefined }];
     const ns = markDownstreamStale(conn.target, nodesRef.current.map((n) => n.id === conn.target ? { ...n, data: { ...n.data, stale: (n.data as any).outputUrl ? true : (n.data as any).stale } } : n), es);
     commit(ns, es);
-  }, [acceptsConnection, commit, markDownstreamStale]);
+  }, [acceptsConnection, commit, markDownstreamStale, invalidateConfirm]);
 
   const onConnectStart: OnConnectStart = useCallback((_e, params) => {
     if (params?.nodeId && params.handleType === "source") {
@@ -493,12 +592,12 @@ function Canvas() {
   }, [rf]);
 
   const addNode = useCallback((kind: string, at?: { x: number; y: number }) => {
-    const center = at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    const prefer = at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
     const defaults = catalog?.models.filter((m) => m.kind === kind);
     const node: Node = {
       id: `n-${newId()}`,
       type: "studio",
-      position: center,
+      position: freeSpot(prefer, kind, nodesRef.current),
       data: { label: kindLabel(kind), kind, modelId: defaults?.[0]?.id, prompt: "" },
     };
     let es = edgesRef.current;
@@ -636,19 +735,17 @@ function Canvas() {
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
             <h2>実行の確認</h2>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {confirm.items.map((it) => {
-                const n = nodes.find((x) => x.id === it.id);
-                const d = n?.data as FlowNodeData | undefined;
-                return (
-                  <div key={it.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-                    <span>{d ? kindLabel(d.kind) : it.id}</span>
-                    <b>{it.credits} cr</b>
-                  </div>
-                );
-              })}
+              {confirm.items.map((it, i) => (
+                <div key={it.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13 }}>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {i + 1}. {it.label}{it.snippet ? <span className="muted" style={{ fontSize: 11 }}> — {it.snippet}</span> : null}
+                  </span>
+                  <b>{it.exact ? "" : "約"}{it.credits} cr{it.exact ? "" : "（見積）"}</b>
+                </div>
+              ))}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 10, fontWeight: 700 }}>
-              <span>合計</span><span>{confirm.total} クレジット</span>
+              <span>合計</span><span>{confirm.items.some((i) => !i.exact) ? "約" : ""}{confirm.total} クレジット{confirm.items.some((i) => !i.exact) ? "（見積もり・実使用量で確定）" : ""}</span>
             </div>
             <p className="muted" style={{ fontSize: 11, margin: 0 }}>生成に失敗した場合、消費したクレジットは全額返却されます。</p>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
@@ -668,13 +765,15 @@ function PublishDialog({ workflow, onClose, onSaved }: { workflow: Workflow; onC
   const [visibility, setVisibility] = useState<"private" | "public">(workflow.visibility);
   const [free, setFree] = useState(workflow.priceCredits === 0);
   const [price, setPrice] = useState(workflow.priceCredits || 100);
+  // explicit public creator name; blank stays null (server must never fall back to the private account name)
+  const [displayName, setDisplayName] = useState((workflow as Workflow & { displayName?: string | null }).displayName ?? "");
   const [busy, setBusy] = useState(false);
   const shareUrl = `${window.location.origin}/w/${workflow.id}`;
 
   const save = async () => {
     setBusy(true);
     try {
-      const { workflow: w } = await studio.publishWorkflow(workflow.id, visibility, free ? 0 : Math.max(1, Math.floor(price)));
+      const { workflow: w } = await studio.publishWorkflow(workflow.id, visibility, free ? 0 : Math.max(1, Math.floor(price)), displayName.trim() || null);
       toast(visibility === "public" ? "公開しました。" : "非公開にしました。");
       onSaved(w);
     } catch (e: any) {
@@ -704,6 +803,10 @@ function PublishDialog({ workflow, onClose, onSaved }: { workflow: Workflow; onC
               </label>
             )}
             {!free && <p className="muted" style={{ fontSize: 11, margin: 0 }}>販売手数料20%。作者の取り分80%は現金で支払われます（1クレジット=7円固定）。</p>}
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+              公開する作者名（任意）
+              <input className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="未入力なら名前は公開されません" style={{ marginTop: 6 }} maxLength={60} />
+            </label>
             <div>
               <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>共有リンク（未ログインにはぼかし表示{!free && "・購入前は購入ボタンのみ"}）</div>
               <input className="input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />

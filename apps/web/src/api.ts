@@ -41,6 +41,9 @@ export type ModelInfo = {
   label: string;
   kind: string;             // canonical: image | video | voice | sfx | bgm | text | llm | upload | preview
   parameters?: Record<string, unknown>; // nested server-defined parameter schema
+  disabled?: boolean;       // e.g. pricing not yet verified server-side (estimate_unavailable fail-closed)
+  disabledReason?: string;
+  requiresReference?: boolean; // model needs a reference input connection (e.g. image-edit)
 };
 // Server nodeTypes carry no mediaType; the UI derives media from kind via its own registry.
 export type NodeTypeInfo = { kind: string; label?: string; models?: string[] } & Record<string, unknown>;
@@ -55,6 +58,12 @@ export type FlowNodeData = {
   prompt?: string;
   parameters?: Record<string, unknown>;
   assetId?: string;
+  // runtime-only fields (never persisted; stripRuntime whitelists the persisted keys)
+  run?: Run | null;
+  runReadError?: string | null;
+  outputUrl?: string | null;
+  outputText?: string | null;
+  stale?: boolean;
 };
 export type FlowNode = {
   id: string;
@@ -86,7 +95,7 @@ export type Workflow = {
   thumbnailUrl?: string;
 };
 
-export type Quote = { id: string; credits: number; kieCredits: number; expiresAt: string; modelId: string };
+export type Quote = { id: string; credits: number; kieCredits: number; expiresAt: string; modelId: string; exact?: boolean };
 export type RunAsset = { id: string; url: string; kind: string; mimeType: string; sizeBytes: number; stale?: boolean; expiresAt?: string | null };
 export type Run = {
   id: string;
@@ -95,6 +104,7 @@ export type Run = {
   status: "queued" | "running" | "succeeded" | "failed";
   output?: { assets?: RunAsset[]; text?: string } | null;
   usagePending?: boolean;
+  billingStatus?: "authorized" | "pending_usage" | "reconcile" | "settled" | "refunded" | "none";
   error?: string | null;
   creditsCharged: number;
   createdAt: string;
@@ -107,6 +117,7 @@ export type Asset = { id: string; name: string; mimeType: string; sizeBytes: num
 
 // ---- endpoints ----
 export const studio = {
+  me: () => api<{ isAdmin: boolean }>("/api/me"),
   catalog: () => api<Catalog>("/api/studio/catalog"),
 
   listWorkflows: () => api<{ workflows: Workflow[] }>("/api/studio/workflows"),
@@ -115,12 +126,12 @@ export const studio = {
   getWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`),
   saveWorkflow: (id: string, fields: { name?: string; graph?: Graph; expectedVersion: number }) =>
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PUT", body: JSON.stringify(fields) }),
-  copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
-  publishWorkflow: (id: string, visibility: "private" | "public", priceCredits: number) =>
-    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility, priceCredits }) }),
+  copyWorkflow: (id: string) => api<{ workflow: Workflow; droppedRefs?: number }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
+  publishWorkflow: (id: string, visibility: "private" | "public", priceCredits: number, displayName?: string | null) =>
+    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility, priceCredits, ...(displayName ? { displayName } : {}) }) }),
 
   quoteNode: (workflowId: string, nodeId: string) =>
-    api<{ quote: Quote }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
+    api<{ quote: Quote; estimate?: { providerCredits: number; exact: boolean; source: string } }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
   runNode: (workflowId: string, nodeId: string, quoteId: string, idempotencyKey: string) =>
     api<{ run: Run }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/run`, { method: "POST", body: JSON.stringify({ quoteId, idempotencyKey }) }),
   getRun: (runId: string) => api<{ run: Run }>(`/api/studio/runs/${runId}`),
@@ -159,7 +170,7 @@ export type AdminReport = {
 // ---- billing v2 (actual backend shapes; UI surfaces backend errors verbatim, no fallbacks) ----
 export type BillingBalance = {
   balance: { balance: number; lots?: unknown[]; canGenerate?: boolean } & Record<string, unknown>;
-  plan?: { key: string; nameJa?: string } | null;
+  plan?: { planKey: string; storageQuotaBytes?: number; activeUntil?: string | null; cancelAtPeriodEnd?: boolean } | null;
 };
 export type BillingCatalog = {
   packs: { key: string; nameJa: string; priceJpy: number; credits: number }[];

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { billing, fmtYen, type BillingBalance, type BillingCatalog } from "../api";
 import { toast } from "../toasts";
 
-const gb = (bytes: number) => Math.round(bytes / 1_000_000_000);
+const gb = (bytes: number) => Math.round(bytes / 2 ** 30); // server quotas are GiB-based; display same unit so 10 GiB never renders as 11 GB
 
 export function BillingPage() {
   const [balance, setBalance] = useState<BillingBalance | null>(null);
@@ -32,7 +32,7 @@ export function BillingPage() {
   };
 
   const credits = balance?.balance?.balance ?? null;
-  const currentPlanKey = balance?.plan?.key ?? null;
+  const currentPlanKey = balance?.plan?.planKey ?? null;
 
   return (
     <>
