@@ -71,11 +71,17 @@ async function mockDoStream(options: any) {
   } else if (!toolChoiceNone && lastRole === "user" && lastUserText.includes("skill-test:")) {
     // mock-only: drives the real loadSkill dispatch (actual filesystem read of
     // the shipped SKILL.md, zero model/provider cost).
+    console.log(`MOCK_SKILL_PROMPT phase:call body:${seen.includes("画像を使った広告作業の標準手順")} note:${seen.includes("スキル本文はこの呼び出し内でのみ有効")}`);
     const m = lastUserText.match(/skill-test:([A-Za-z0-9_-]+)/);
     chunks.push(meta, call("skill-call-1", "loadSkill", { name: m?.[1] ?? "?" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
   } else if (lastRole === "tool" && lastToolName === "loadSkill") {
-    chunks.push(meta, ...text("t6", "スキルを読み込みました。この手順に沿って進めます。"),
+    // Truthful outcome: a failed load must not produce a success reply.
+    const ok = !JSON.stringify(last?.content ?? "").includes('"status":"error"');
+    console.log(`MOCK_SKILL_PROMPT phase:result result:${ok ? "ok" : "error"} body:${seen.includes("画像を使った広告作業の標準手順")} note:${seen.includes("スキル本文はこの呼び出し内でのみ有効")}`);
+    chunks.push(meta, ...text("t6", ok
+      ? "スキルを読み込みました。この手順に沿って進めます。"
+      : "スキルが見つかりませんでした。利用できるスキル名を確認してから再度お試しください。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
   } else if (toolChoiceNone) {
     chunks.push(meta, ...text("t9", "ループ制限に達したためツール呼び出しを停止しました。"),

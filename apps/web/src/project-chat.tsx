@@ -307,8 +307,21 @@ function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, skillLoad
       )}
       {skillLoads.length > 0 && (
         <details className="llm-block" open>
-          <summary>読み込まれたスキル {skillLoads.length}件 (run別)</summary>
-          <pre>{json(skillLoads)}</pre>
+          <summary>
+            読み込まれたスキル: {[...new Set(skillLoads.flatMap((s: any) => s.names ?? []))].join("、")}
+            （{skillLoads.length}回 / {[...new Set(skillLoads.flatMap((s: any) => s.names ?? []))].length}種）
+          </summary>
+          <ul>
+            {skillLoads.map((s: any, i: number) => (
+              <li key={s.runId ?? i}>
+                {(s.names ?? []).join("、")} - {s.at ? new Date(s.at).toLocaleString("ja-JP") : "?"}
+                <details>
+                  <summary>run id</summary>
+                  <code>{s.runId}</code>
+                </details>
+              </li>
+            ))}
+          </ul>
         </details>
       )}
       {turns.length === 0 ? <p>まだ送信されたリクエストはありません。</p> : turns.map((steps, i) => (
