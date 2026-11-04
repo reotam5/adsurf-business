@@ -60,6 +60,12 @@ const PARAM_LABEL_JA: Record<string, string> = {
   loop: "ループ", language: "言語", guidance: "ガイダンス", steps: "ステップ数",
 };
 
+// Japanese labels for known catalog enum VALUES observed in real catalogs
+// (e.g. Seedance aspect "adaptive"). Unknown values render raw, never invented.
+const VALUE_LABEL_JA: Record<string, string> = {
+  adaptive: "自動", auto: "自動", landscape: "横", portrait: "縦", square: "正方形",
+};
+
 // Render catalog-driven generation parameters (aspect/size/duration/resolution etc.).
 // Defensive: arrays become selects, {min,max,default} become number inputs, anything else is skipped.
 function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data: FlowNodeData }) {
@@ -90,7 +96,7 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
         <select key={k} className="nodrag" title={title} value={current} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value === "" ? undefined : e.target.value)}
           style={required && saved === undefined && def === undefined ? { outline: "2px solid var(--accent)" } : undefined}>
           {!hasValue && <option value="">{required ? "選択してください" : "自動"}</option>}
-          {opts.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
+          {opts.map((o) => <option key={String(o)} value={String(o)}>{VALUE_LABEL_JA[String(o)] ?? String(o)}</option>)}
         </select>
       );
     }

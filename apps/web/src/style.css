@@ -137,7 +137,7 @@ a{color:var(--accent);text-decoration:none}
 .st-succeeded{background:var(--green)}
 .st-failed{background:var(--red)}
 @keyframes pulse{50%{opacity:.35}}
-.anode-badges{position:absolute;top:-9px;right:10px;display:flex;gap:4px;z-index:3}
+.anode-badges{position:absolute;top:8px;right:10px;display:flex;gap:4px;z-index:3;max-width:calc(100% - 20px);flex-wrap:wrap}
 .stale-tag{background:var(--amber);color:#fff;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;box-shadow:var(--shadow-sm)}
 .err-line{color:var(--red);font-size:11px;padding:6px 12px 8px;margin:0}
 .cost-tag{font-size:11px;color:var(--muted);font-weight:600}
