@@ -342,7 +342,7 @@ function placeholder(kind: string): string {
     case "bgm": return "曲の雰囲気を説明してください…";
     case "llm": return "指示を入力…";
     case "text": return "テキストを入力…";
-    case "preview": return "合成の指示（任意）…";
+    case "preview": return "合成メモ（任意）…";
     default: return "";
   }
 }

@@ -168,6 +168,12 @@ function Canvas() {
   const userId = (sess.data as { user?: { id?: string } } | null)?.user?.id ?? null;
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
+  // No editor mutation until the authenticated identity is resolved AND stable: an edit captured in
+  // the cold pending window would carry no draft identity - lost work on flush and a cross-session
+  // key risk. The veil below blocks pointer interaction; these guards block every mutation path.
+  const authReady = authResolved && !!userId;
+  const authReadyRef = useRef(authReady);
+  authReadyRef.current = authReady;
   const draftKeyFor = (uid: string, wfId: string) => `adsurf.unsavedDraft.${uid}.${wfId}`;
   const [draft, setDraft] = useState<{ key: string; name: string; graph: Graph; baseVersion: number; savedAt: string } | null>(null);
   // One snap object per edit, shared by dirtySnap and pendingSnap: an ack of an older save can never clear a newer edit.
@@ -177,7 +183,9 @@ function Canvas() {
   const epoch = useRef(0);     // bumped on every workflow switch: responses from the old workflow apply nothing
   // Preserve the draft locally FIRST, then attempt a keepalive save. Used by unmount, tab close, and A->B route changes.
   const flushDirtySnap = (snap: Snap) => {
-    if (!snap.key) return; // identity was unresolved when this edit was captured: no local draft, server save still runs
+    // Mutations are gated on authReady, so every snap carries its captured identity key. This guard
+    // is defensive only: a keyless snap must not write a draft under a key it cannot own.
+    if (!snap.key) return;
     try { localStorage.setItem(snap.key, JSON.stringify({ name: snap.name, graph: snap.graph, baseVersion: versionRef.current, savedAt: new Date().toISOString(), seq: snap.seq })); } catch {}
     void studio.saveWorkflow(snap.wfId, { name: snap.name, graph: snap.graph, expectedVersion: versionRef.current }, { keepalive: true })
       .then(() => {
@@ -412,6 +420,7 @@ function Canvas() {
   }, []);
 
   const commit = useCallback((ns: Node[], es: Edge[], throttleHist = false) => {
+    if (!authReadyRef.current) return; // no mutation before authenticated identity is stable
     if (publishOpenRef.current) return; // no graph mutation while a publish is open/in flight
     setNodes(ns); setEdges(es);
     invalidateConfirm();
@@ -420,6 +429,7 @@ function Canvas() {
   }, [pushHistory, scheduleSave, invalidateConfirm]);
 
   const undo = () => {
+    if (!authReadyRef.current) return;
     if (historyIdx.current <= 0) return;
     historyIdx.current -= 1;
     const h = history.current[historyIdx.current];
@@ -427,6 +437,7 @@ function Canvas() {
     scheduleSave(h.nodes, h.edges);
   };
   const redo = () => {
+    if (!authReadyRef.current) return;
     if (historyIdx.current >= history.current.length - 1) return;
     historyIdx.current += 1;
     const h = history.current[historyIdx.current];
@@ -666,6 +677,7 @@ function Canvas() {
 
   // ---- canvas interactions ----
   const onNodesChange = useCallback((changes: any[]) => {
+    if (!authReadyRef.current) changes = changes.filter((c) => c.type === "select"); // selection only before auth settles
     if (publishOpenRef.current && changes.some((c) => c.type === "remove")) return; // Delete/Backspace during publish
     setNodes((ns) => {
       let next = ns;
@@ -686,6 +698,7 @@ function Canvas() {
   }, [pushHistory, scheduleSave, invalidateConfirm]);
 
   const onEdgesChange = useCallback((changes: any[]) => {
+    if (!authReadyRef.current) changes = changes.filter((c) => c.type === "select");
     if (publishOpenRef.current && changes.some((c) => c.type === "remove")) return;
     setEdges((es) => {
       let next = es;
@@ -710,6 +723,7 @@ function Canvas() {
   }, []);
 
   const onConnect = useCallback((conn: Connection) => {
+    if (!authReadyRef.current) return;
     if (publishOpenRef.current) return;
     invalidateConfirm();
     if (!conn.source || !conn.target) return;
@@ -802,12 +816,12 @@ function Canvas() {
       <div className="editor-topbar">
         <button className="icon-btn" onClick={() => navigate({ to: "/studio" })} title="戻る"><ArrowLeft size={16} /></button>
         <div className="editor-brand"><img src="/brand-mark.png" alt="" />AdSurf</div>
-        <input className="editor-title" value={name} onChange={(e) => saveName(e.target.value)} />
+        <input className="editor-title" value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value)} />
         <span className="save-state">{saveState === "saving" ? "保存中…" : saveState === "dirty" ? "未保存" : saveState === "error" ? "保存エラー" : "保存済み"}</span>
         <div className="editor-topright">
           <button className="icon-btn" onClick={undo} title="元に戻す"><Undo2 size={15} /></button>
           <button className="icon-btn" onClick={redo} title="やり直す"><Redo2 size={15} /></button>
-          <button className="btn btn-sm btn-primary" onClick={() => setPublishOpen(true)}><Share2 size={13} />公開・共有</button>
+          <button className="btn btn-sm btn-primary" disabled={!authReady} onClick={() => setPublishOpen(true)}><Share2 size={13} />公開・共有</button>
         </div>
       </div>
       <div className="canvas-wrap">
@@ -926,6 +940,12 @@ function Canvas() {
           )}
           <button className="btn btn-sm" onClick={() => { setDraft(null); try { localStorage.removeItem(draft.key); } catch {} }}>破棄</button>
           </div>
+        </div>
+      )}
+
+      {!authReady && (
+        <div style={{ position: "absolute", inset: 0, zIndex: 70, display: "grid", placeItems: "center", background: "var(--canvas)" }}>
+          <span className="muted">認証を確認しています…</span>
         </div>
       )}
 
