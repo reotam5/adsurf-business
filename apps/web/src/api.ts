@@ -178,8 +178,12 @@ export type BillingBalance = {
   plan?: { planKey: string; storageQuotaBytes?: number; activeUntil?: string | null; cancelAtPeriodEnd?: boolean } | null;
 };
 export type BillingCatalog = {
-  packs: { key: string; nameJa: string; priceJpy: number; credits: number }[];
-  plans: { key: string; nameJa: string; priceJpy: number; creditsPerMonth: number; storageQuotaBytes: number; creditsApproximate?: boolean }[];
+  packs: { key: string; nameJa: string; priceJpy: number; credits: number; available?: boolean }[];
+  plans: { key: string; nameJa: string; priceJpy: number; creditsPerMonth: number; storageQuotaBytes: number; creditsApproximate?: boolean; available?: boolean }[];
+  // Server-declared purchase capability. Absent = not declared = UI renders purchases
+  // unavailable (fail-closed for money). The UI never invents this flag client-side.
+  purchasesEnabled?: boolean;
+  purchaseNote?: string;
 };
 export type CreatorEarnings = {
   creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; entries?: unknown[] };

@@ -33,11 +33,16 @@ export function BillingPage() {
 
   const credits = balance?.balance?.balance ?? null;
   const currentPlanKey = balance?.plan?.planKey ?? null;
+  // Availability is server-declared only: purchases render active ONLY when the catalog
+  // payload explicitly says purchasesEnabled === true. Absent means not declared, which
+  // renders as unavailable (fail-closed for money). No client-side assumption.
+  const purchasesEnabled = catalog?.purchasesEnabled === true;
+  const purchaseNote = typeof catalog?.purchaseNote === "string" && catalog.purchaseNote.trim() ? catalog.purchaseNote : null;
 
   return (
     <>
       <h1 className="page-title">クレジット・プラン</h1>
-      <p className="page-sub">1クレジット = 7円。生成に失敗した場合はクレジットを全額お返しします。</p>
+      <p className="page-sub">1クレジット = 7円。課金は実際の使用量に基づき確定します。失敗がサーバーで確定した生成は返却対象です。最終的な課金・返却は履歴と残高で確認してください。</p>
 
       <div className="card balance-hero">
         <span className="balance-num">{credits === null ? "—" : credits.toLocaleString("ja-JP")}</span>
@@ -45,6 +50,12 @@ export function BillingPage() {
       </div>
 
       {catalogErr && <p className="field-error">価格情報を取得できません: {catalogErr}</p>}
+
+      {catalog && !purchasesEnabled && (
+        <p className="muted" style={{ fontSize: 13, maxWidth: 640 }}>
+          {purchaseNote ?? "現在、購入・加入の手続きは利用できません。サーバー側で有効化されている場合のみ購入できます。"}
+        </p>
+      )}
 
       <h2 className="section-title">クレジットパック</h2>
       {!catalog ? (
@@ -56,8 +67,8 @@ export function BillingPage() {
               <span className="pack-price">{fmtYen(p.priceJpy)}</span>
               <b>{p.nameJa}</b>
               <span className="muted" style={{ fontSize: 12 }}>{p.credits.toLocaleString("ja-JP")} クレジット</span>
-              <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => buy(p.key)}>
-                {busy === p.key ? "処理中…" : "購入する"}
+              <button className="btn btn-primary btn-sm" disabled={!!busy || !purchasesEnabled || p.available === false} onClick={() => buy(p.key)}>
+                {busy === p.key ? "処理中…" : purchasesEnabled ? "購入する" : "購入できません"}
               </button>
             </div>
           ))}
@@ -77,18 +88,19 @@ export function BillingPage() {
               <span className="muted" style={{ fontSize: 12 }}>
                 毎月 {p.creditsApproximate ? "約" : ""}{p.creditsPerMonth.toLocaleString("ja-JP")}クレジット・保存容量{gb(p.storageQuotaBytes)}GB
               </span>
-              <button className="btn btn-sm btn-primary" disabled={!!busy || currentPlanKey === p.key} onClick={() => buy(p.key)}>
-                {busy === p.key ? "処理中…" : currentPlanKey === p.key ? "加入中" : "加入する"}
+              <button className="btn btn-sm btn-primary" disabled={!!busy || currentPlanKey === p.key || !purchasesEnabled || p.available === false} onClick={() => buy(p.key)}>
+                {busy === p.key ? "処理中…" : currentPlanKey === p.key ? "加入中" : purchasesEnabled ? "加入する" : "加入できません"}
               </button>
             </div>
           ))}
         </div>
       )}
 
-      <h2 className="section-title">保存ルール</h2>
+      <h2 className="section-title">保存ポリシー（運用開始前）</h2>
       <p className="muted" style={{ fontSize: 13, maxWidth: 640 }}>
-        無料・クレジットのみの利用では、生成した画像・動画・音声は30日後に自動削除されます。
+        運用開始後は、無料・クレジットのみの利用では生成した画像・動画・音声が30日後に削除対象となる予定です。
         月額プラン加入中はプランの容量の範囲で保存されます。ワークフロー自体は期限なく保存されます。
+        現在、この自動削除の運用は開始されておらず、生成物が期限で削除されることはありません。
       </p>
     </>
   );
