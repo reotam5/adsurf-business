@@ -263,7 +263,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
       {debug.enabled && (
         <>
           <button className="llm-debug-toggle" onClick={() => setDebugOpen((v) => !v)} aria-label="LLM debug"><Bug size={16} />{debug.requests.length}</button>
-          {debugOpen && <LlmDebugPanel requests={debug.requests} imageGenerations={debug.imageGenerations ?? []} pendingDeletions={(debug as any).pendingDeletions ?? []} skillLoads={(debug as any).skillLoads ?? []} onClose={() => setDebugOpen(false)} />}
+          {debugOpen && <LlmDebugPanel requests={debug.requests} imageGenerations={debug.imageGenerations ?? []} pendingDeletions={(debug as any).pendingDeletions ?? []} skillLoads={(debug as any).skillLoads ?? []} delegateCalls={(debug as any).delegateCalls ?? []} onClose={() => setDebugOpen(false)} />}
         </>
       )}
     </div>
@@ -271,7 +271,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
   );
 }
 
-function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, skillLoads, onClose }: { requests: any[]; imageGenerations: any[]; pendingDeletions: any[]; skillLoads: any[]; onClose: () => void }) {
+function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, skillLoads, delegateCalls, onClose }: { requests: any[]; imageGenerations: any[]; pendingDeletions: any[]; skillLoads: any[]; delegateCalls: any[]; onClose: () => void }) {
   const json = (v: unknown) => JSON.stringify(v, null, 2);
   // Turn = one workflow run (one user message). Steps are the provider calls
   // inside it, oldest first; turns newest first.
@@ -319,6 +319,25 @@ function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, skillLoad
                   <summary>run id</summary>
                   <code>{s.runId}</code>
                 </details>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {delegateCalls.length > 0 && (
+        <details className="llm-block" open>
+          <summary>サブエージェント呼出 {delegateCalls.length}件</summary>
+          <ul>
+            {delegateCalls.map((d: any, i: number) => (
+              <li key={i}>
+                <div>タスク: {d.task ?? "?"}</div>
+                <div>状態: {d.state ?? "?"} · {d.at ? new Date(d.at).toLocaleString("ja-JP") : "?"}</div>
+                {d.result != null && (
+                  <details>
+                    <summary>結果</summary>
+                    <pre>{String(d.result)}</pre>
+                  </details>
+                )}
               </li>
             ))}
           </ul>

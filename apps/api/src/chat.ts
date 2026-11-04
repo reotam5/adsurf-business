@@ -145,7 +145,13 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const { kieRequests, unbound } = llmCaptureStats();
     const pendingDeletions = await db.select().from(pendingFileDeletions).where(eq(pendingFileDeletions.projectId, p.id));
     const skillLoads = runs.filter((r) => Array.isArray(r.loadedSkills) && (r.loadedSkills as any[]).length).map((r) => ({ runId: r.runId, names: r.loadedSkills, at: r.createdAt }));
-    return { enabled: true, requests: llmCapturesForRuns(new Set(runs.map((r) => r.runId))), kieRequests, unbound, imageGenerations: await imageGenerationDebug(p.id), pendingDeletions, skillLoads };
+    // Subagent delegations from persisted tool-delegate parts (works in mock
+    // mode too: no Kie request is captured for the scripted model).
+    const nodes = await db.select({ parts: chatNodes.parts, createdAt: chatNodes.createdAt }).from(chatNodes).where(eq(chatNodes.projectId, p.id));
+    const delegateCalls = nodes.flatMap((n) => ((n.parts as any[]) ?? [])
+      .filter((pt: any) => pt?.type === "tool-delegate")
+      .map((pt: any) => ({ task: pt.input?.task ?? null, state: pt.state ?? null, result: pt.output?.result ?? null, at: n.createdAt })));
+    return { enabled: true, requests: llmCapturesForRuns(new Set(runs.map((r) => r.runId))), kieRequests, unbound, imageGenerations: await imageGenerationDebug(p.id), pendingDeletions, skillLoads, delegateCalls };
   });
 
   app.get("/api/projects/:id/chat/images/:genId", async (req: any, reply: any) => {

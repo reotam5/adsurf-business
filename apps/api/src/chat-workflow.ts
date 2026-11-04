@@ -24,8 +24,8 @@ registerSerializationClass("adsurf/MockChatModel", MockChatModel);
 
 // Mock scenarios, gated to CHAT_MOCK_MODEL=1 and driven by the tail of the
 // prompt so no customer behavior is exercised: a fresh user turn answers text1
-// and calls the fixture subagent; after the fixture result it answers final text.
-// A "loop-test" user message keeps requesting the fixture tool so the workflow
+// and calls the delegate subagent; after the subagent result it answers final text.
+// A "loop-test" user message keeps requesting the delegate tool so the workflow
 // loop cutoff must force text-only output; toolChoice "none" is always honored.
 async function mockDoStream(options: any) {
   const prompt: any[] = options?.prompt ?? [];
@@ -96,24 +96,32 @@ async function mockDoStream(options: any) {
     chunks.push(meta, ...text("t5", "画像生成を依頼しました。完了までお待ちください。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
   } else if (lastRole === "user" && lastUserText.includes("loop-test")) {
-    chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }),
+    chunks.push(meta, call(`loop-${toolResults}`, "delegate", { task: "loop" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
-  } else if (lastRole === "tool" && lastToolName === "fixtureConsult" && seen.includes("loop-test")) {
-    chunks.push(meta, call(`loop-${toolResults}`, "fixtureConsult", { question: "loop" }),
+  } else if (lastRole === "tool" && lastToolName === "delegate" && seen.includes("loop-test")) {
+    chunks.push(meta, call(`loop-${toolResults}`, "delegate", { task: "loop" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
-  } else if (lastRole === "tool" && lastToolName === "fixtureConsult") {
+  } else if (lastRole === "tool" && lastToolName === "delegate") {
     chunks.push(meta, ...text("t3", "サブエージェントの提案も反映しました。次はターゲット層を絞りましょう。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
   } else {
     chunks.push(meta, ...text("t1", "承知しました。プロジェクトの前提を記憶します。"),
-      call("call-1", "fixtureConsult", { question: "次の一手は?" }),
+      call("call-1", "delegate", { task: "次の一手は?" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
   }
   return { stream: simulateReadableStream({ chunks }) };
 }
 
-// Non-streaming path for nested agents (subagent fixture uses generate()).
+// Non-streaming path for nested agents (the delegate subagent uses generate()).
 async function mockDoGenerate(options: any) {
+  // Subagent observability (mock-only): the delegate subagent's call is the one
+  // whose system message is the subagent instructions. Logs prove isolated
+  // context (system + task only, no history) and absent child tools.
+  const p: any[] = options?.prompt ?? [];
+  if (p[0]?.role === "system" && JSON.stringify(p[0]?.content ?? "").includes("サブエージェント")) {
+    const t = options?.tools;
+    console.log(`MOCK_DELEGATE_SUBPROMPT messages:${p.length} childTools:${Array.isArray(t) && t.length ? "PRESENT" : "none"}`);
+  }
   const { stream } = await mockDoStream(options);
   const reader = (stream as ReadableStream<any>).getReader();
   let text = "";
@@ -165,11 +173,20 @@ async function generateImageStep(input: any, { context, toolCallId }: any) {
   }
 }
 
-async function consultFixtureStep(input: { question: string }) {
+// General-purpose subagent (official pattern, https://ai-sdk.dev/docs/agents/subagents):
+// a separate ToolLoopAgent with its own isolated context, invoked through the
+// delegate tool below. Inherits the chat's selected model; no tools of its own
+// yet. Under CHAT_MOCK_MODEL=1 resolveModel returns the scripted mock, so mock
+// runs exercise this same real dispatch path (mock-only, zero provider cost).
+async function delegateStep(input: { task: string }, { context, abortSignal }: any) {
   "use step";
-  const advisor = new ToolLoopAgent({ model: await resolveModel("fixture"), instructions: "短く答えてください。" });
-  const res: any = await advisor.generate({ messages: [{ role: "user", content: input.question }] as any });
-  return { advice: res?.text ?? "" };
+  if (IS_MOCK()) console.log(`MOCK_DELEGATE model:${context?.modelId} childTools:none task:${String(input?.task ?? "").slice(0, 120)}`);
+  const subagent = new ToolLoopAgent({
+    model: await resolveModel(String(context?.modelId)),
+    instructions: "あなたはAdSurfの動画広告ディレクターを支援する汎用サブエージェントです。委任されたタスクに集中して自律的に取り組み、最終回答として結果を簡潔にまとめてください。この最終回答がメインエージェントに返されます。",
+  });
+  const res: any = await subagent.generate({ messages: [{ role: "user", content: input.task }] as any, abortSignal });
+  return { status: "ok", result: res?.text ?? "" };
 }
 
 // Loads one skill body on demand. The catalog (name/description) lives in
@@ -520,18 +537,19 @@ export async function chatTurn(payload: {
     },
   });
   const toolsContext: Record<string, any> = {
+    delegate: { modelId: payload.modelId },
     generate_image: { projectId: payload.projectId, userId: payload.userId },
     list_project_images: { projectId: payload.projectId, userId: payload.userId },
     view_images: { projectId: payload.projectId, userId: payload.userId },
     ...(skillList.length ? { loadSkill: { skills: skillList } } : {}),
   };
-  if (IS_MOCK()) {
-    tools.fixtureConsult = tool({
-      description: "fixture subagent",
-      inputSchema: z.object({ question: z.string() }),
-      execute: consultFixtureStep as any,
-    });
-  }
+  // Real subagent delegation (mock model drives this same tool under CHAT_MOCK_MODEL=1).
+  tools.delegate = tool({
+    description: "焦点を絞ったタスクを汎用サブエージェントに委任する。サブエージェントは独立したコンテキストで自律的に作業し、結果の要約だけが返る。会話履歴は共有されないので、タスクには必要な前提をすべて含めて自己完結に書く。画像生成などこのチャットのツールはサブエージェントからは使えない。",
+    inputSchema: z.object({ task: z.string().min(1).describe("サブエージェントに委任する自己完結のタスク") }),
+    contextSchema: z.object({ modelId: z.string() }),
+    execute: delegateStep as any,
+  });
   const agent = new WorkflowAgent({
     model: await resolveModel(payload.modelId),
     instructions: payload.instructions,
