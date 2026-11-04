@@ -79,7 +79,6 @@ async function projectContext(projectId: string) {
     p?.productDescription ? `商品/サービス: ${p.productDescription}` : "",
     p?.style ? `スタイル: ${p.style}` : "",
     p?.targetDuration ? `目標尺: ${p.targetDuration}秒` : "",
-    "プロジェクトの画像は list_project_images で一覧できます（新しい順・ページング・追加日時つき・全件網羅）。画像の内容を見るには view_images（IDを1〜4件）を使ってください。generate_image の参照画像にも画像IDを使います。",
     "画像が実際に見えていないのに、見えたかのような批評・説明をしてはいけません。見えていない場合は「画像が見えていない」と正直に伝え、見直しの方法を提案してください。",
   ].filter(Boolean).join("\n");
   return { instructions };
