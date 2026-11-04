@@ -177,3 +177,19 @@ a{color:var(--accent);text-decoration:none}
 .empty-note{border:1px dashed var(--line-2);border-radius:12px;padding:34px;text-align:center;color:var(--muted)}
 .legal-body{max-width:720px;line-height:1.9;font-size:13px}
 .legal-body h2{font-size:15px;margin:26px 0 8px}
+
+/* composition preview node */
+.anode-preview .comp{width:100%;display:flex;flex-direction:column;align-items:stretch}
+.anode-preview .comp>video,.anode-preview .comp>img{width:100%;display:block;object-fit:cover;max-height:200px}
+.comp-tracks{display:flex;flex-direction:column;gap:4px;padding:6px 8px;border-top:1px solid var(--line);width:100%;box-sizing:border-box}
+.comp-track{display:flex;align-items:center;gap:6px;min-height:26px}
+.comp-track-label{font-size:10px;color:var(--muted);width:36px;flex:none;text-align:left}
+.comp-track-items{display:flex;gap:4px;overflow-x:auto;flex:1;padding:2px 0}
+.comp-chip{display:inline-flex;align-items:center;gap:4px;flex:none;max-width:150px;border:1px solid var(--line);border-radius:6px;padding:2px 6px;font-size:10px;background:var(--paper);color:var(--ink-2)}
+.comp-chip img{width:28px;height:20px;object-fit:cover;border-radius:3px}
+.comp-chip audio{height:18px;width:90px}
+.comp-chip-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comp-chip.stale{border-color:#b45309}
+.comp-move{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border:none;background:none;color:var(--muted);cursor:pointer;border-radius:4px}
+.comp-move:hover:not(:disabled){color:var(--ink);background:var(--canvas)}
+.comp-move:disabled{opacity:.3;cursor:default}

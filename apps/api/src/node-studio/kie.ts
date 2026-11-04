@@ -77,6 +77,16 @@ export const LLM_TOKEN_RATES: Record<string, { inputPer1M: number; cachedInputPe
 
 export type LlmUsage = { inputTokens: number; outputTokens: number; cachedInputTokens: number };
 
+// Technical anomaly guard (security review 2026-11-04), NOT billing policy: token counts
+// above the model's owner-documented 1,000,000-token context window
+// (https://kie.ai/deepseek-v4-1-Flash) cannot be real usage - a 1e12 claim would otherwise
+// bill ~24M KIE credits. Absurd values are quarantined as pending_usage (unbilled, flagged
+// for reconcile), never clamped into a guessed amount. Override only with evidence via env.
+const LLM_TOKEN_CEILING = (() => {
+  const v = Number(process.env.STUDIO_LLM_TOKEN_CEILING);
+  return Number.isSafeInteger(v) && v > 0 ? v : 1_000_000;
+})();
+
 // KIE credits owed for a call with known token usage, per the owner rate table.
 // DERIVED amount (published rates x self-reported usage), NOT a provider-rendered
 // credit total - KIE's chat response carries no creditsConsumed field. Null when
@@ -109,6 +119,9 @@ export function parseLlmUsage(u: any): LlmUsage | null {
   if (!fields.every((v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0)) return null;
   const [inputTokens, outputTokens, cachedInputTokens] = fields as number[];
   if (cachedInputTokens > inputTokens) return null; // internally inconsistent: unknown, not Math.max(0)
+  // Context window covers input AND output combined (security 2026-11-04): per-field checks
+  // would let 2M total through a 1M documented bound.
+  if (inputTokens > LLM_TOKEN_CEILING || outputTokens > LLM_TOKEN_CEILING || inputTokens + outputTokens > LLM_TOKEN_CEILING) return null; // anomaly guard: quarantine, never bill
   return { inputTokens, outputTokens, cachedInputTokens };
 }
 

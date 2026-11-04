@@ -9,16 +9,18 @@ import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand
 import {
   studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
 } from "../api";
-import { nodeTypes, nodeCallbacks } from "./nodes";
+import { nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
 import { KIND_META, PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
 import { authClient } from "../auth";
 
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; suggestMedia?: string } | null;
-type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean }[]; total: number } | null;
+type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
-const RUNNABLE = (kind: string) => kind !== "text" && kind !== "upload";
+// Fallback only - the server catalog's nodeTypes[].executable is the source of truth (preview is
+// a non-executable utility kind there; quoting it server-side returns node_not_executable).
+const RUNNABLE = (kind: string) => kind !== "text" && kind !== "upload" && kind !== "preview";
 
 function related(nodeId: string, edges: Edge[], dir: "down" | "up"): string[] {
   const out: string[] = [];
@@ -153,30 +155,36 @@ function Canvas() {
 
   // ---- serialized autosave queue: one in flight, coalesced, version-guarded ----
   const saveChain = useRef<Promise<void>>(Promise.resolve());
-  const pendingSnap = useRef<{ key: string; wfId: string; name: string; graph: Graph; seq: number; epoch: number } | null>(null);
+  const pendingSnap = useRef<{ key: string | null; userId: string | null; wfId: string; name: string; graph: Graph; seq: number; epoch: number } | null>(null);
   const saveOkRef = useRef(true);
   // Latest unsaved snapshot, captured SYNCHRONOUSLY on every edit (not when the debounce fires),
   // so navigation/unload inside the 800ms window still has the full graph to save.
   // Drafts are scoped user+workflow: another account on this browser never sees or restores them.
-  const userId = (authClient.useSession()?.data as { user?: { id?: string } } | null)?.user?.id ?? "anon";
+  const sess = authClient.useSession();
+  const authResolved = !sess.isPending;
+  // null until the authenticated identity resolves. Drafts are keyed user+workflow and are
+  // read/written ONLY under a resolved identity - never an anon or workflow-only key, so one
+  // account on this browser can never see or restore another account's draft.
+  const userId = (sess.data as { user?: { id?: string } } | null)?.user?.id ?? null;
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
-  const DRAFT_KEY = `adsurf.unsavedDraft.${userId}.${workflowId}`;
-  const [draft, setDraft] = useState<{ name: string; graph: Graph; baseVersion: number; savedAt: string } | null>(null);
+  const draftKeyFor = (uid: string, wfId: string) => `adsurf.unsavedDraft.${uid}.${wfId}`;
+  const [draft, setDraft] = useState<{ key: string; name: string; graph: Graph; baseVersion: number; savedAt: string } | null>(null);
   // One snap object per edit, shared by dirtySnap and pendingSnap: an ack of an older save can never clear a newer edit.
-  type Snap = { key: string; wfId: string; name: string; graph: Graph; seq: number; epoch: number };
+  type Snap = { key: string | null; userId: string | null; wfId: string; name: string; graph: Graph; seq: number; epoch: number };
   const dirtySnap = useRef<Snap | null>(null);
   const editSeq = useRef(0);   // monotonic per edit: a late ack must never mark a newer edit as saved
   const epoch = useRef(0);     // bumped on every workflow switch: responses from the old workflow apply nothing
   // Preserve the draft locally FIRST, then attempt a keepalive save. Used by unmount, tab close, and A->B route changes.
   const flushDirtySnap = (snap: Snap) => {
+    if (!snap.key) return; // identity was unresolved when this edit was captured: no local draft, server save still runs
     try { localStorage.setItem(snap.key, JSON.stringify({ name: snap.name, graph: snap.graph, baseVersion: versionRef.current, savedAt: new Date().toISOString(), seq: snap.seq })); } catch {}
     void studio.saveWorkflow(snap.wfId, { name: snap.name, graph: snap.graph, expectedVersion: versionRef.current }, { keepalive: true })
       .then(() => {
         // remove only if the stored draft is still THIS edit - a newer edit (e.g. after bfcache restore) must survive
         try {
-          const raw = localStorage.getItem(snap.key);
-          if (raw && (JSON.parse(raw) as { seq?: number }).seq === snap.seq) localStorage.removeItem(snap.key);
+          const raw = snap.key ? localStorage.getItem(snap.key) : null;
+          if (snap.key && raw && (JSON.parse(raw) as { seq?: number }).seq === snap.seq) localStorage.removeItem(snap.key);
         } catch {}
       })
       .catch(() => { /* draft stays preserved; next open offers explicit restore */ });
@@ -206,7 +214,7 @@ function Canvas() {
         if (!pendingSnap.current && dirtySnap.current === snap && snap.seq === editSeq.current) {
           setSaveState("saved");
           dirtySnap.current = null;
-          try { localStorage.removeItem(DRAFT_KEY); } catch {}
+          try { if (snap.key) localStorage.removeItem(snap.key); } catch {}
           setDraft(null);
         }
       } catch (e: any) {
@@ -223,9 +231,10 @@ function Canvas() {
     return saveOkRef.current;
   }, [workflowId]);
 
-  const enqueueSave = useCallback((snap?: { key: string; wfId: string; name: string; graph: Graph; seq: number; epoch: number }) => {
+  const enqueueSave = useCallback((snap?: Snap) => {
     pendingSnap.current = snap ?? dirtySnap.current ?? {
-      key: `adsurf.unsavedDraft.${userIdRef.current}.${workflowId}`,
+      key: userIdRef.current ? draftKeyFor(userIdRef.current, workflowId) : null,
+      userId: userIdRef.current,
       wfId: workflowId, name: nameRef.current, graph: graphOf(nodesRef.current, edgesRef.current),
       seq: editSeq.current, epoch: epoch.current,
     };
@@ -239,7 +248,8 @@ function Canvas() {
     setSaveState("dirty");
     editSeq.current += 1;
     dirtySnap.current = {
-      key: `adsurf.unsavedDraft.${userIdRef.current}.${workflowId}`,
+      key: userIdRef.current ? draftKeyFor(userIdRef.current, workflowId) : null,
+      userId: userIdRef.current,
       wfId: workflowId, name: newName ?? nameRef.current, graph: graphOf(ns ?? nodesRef.current, es ?? edgesRef.current),
       seq: editSeq.current, epoch: epoch.current,
     };
@@ -268,6 +278,37 @@ function Canvas() {
       return result;
     });
   }, []);
+
+  // ---- composition preview: mirror connected upstream outputs into preview node data ----
+  // Runtime-only (stripRuntime drops it on save). Recomputed on any node/edge change, guarded by a
+  // content signature so the effect never loops.
+  useEffect(() => {
+    setNodes((ns) => {
+      let changed = false;
+      const next = ns.map((n) => {
+        const d = n.data as FlowNodeData & { outputUrl?: string | null; outputText?: string | null; stale?: boolean; run?: Run | null; upstream?: UpstreamItem[]; __upSig?: string };
+        if (d.kind !== "preview") return n;
+        const up: UpstreamItem[] = edges
+          .filter((e) => e.target === n.id)
+          .map((e) => ns.find((x) => x.id === e.source))
+          .filter((x): x is Node => !!x)
+          .sort((a, b) => (a.position.y - b.position.y) || (a.position.x - b.position.x))
+          .map((x) => {
+            const xd = x.data as FlowNodeData & { outputUrl?: string | null; outputText?: string | null; stale?: boolean; run?: Run | null };
+            return {
+              id: x.id, label: xd.label, kind: xd.kind, media: mediaOfKind(xd.kind),
+              url: xd.outputUrl ?? null, text: xd.outputText ?? null,
+              stale: !!xd.stale, running: xd.run?.status === "running" || xd.run?.status === "queued",
+            };
+          });
+        const sig = JSON.stringify(up);
+        if (d.__upSig === sig) return n;
+        changed = true;
+        return { ...n, data: { ...d, __upSig: sig, upstream: up } };
+      });
+      return changed ? next : ns;
+    });
+  }, [nodes, edges]);
 
   // ---- load (workflow + catalog + latest runs for output restore) ----
   useEffect(() => {
@@ -310,14 +351,6 @@ function Canvas() {
       toast(e.message ?? "ワークフローを開けませんでした", true);
       studio.catalog().then(setCatalog).catch((ce) => setCatalogErr(ce.message ?? "カタログを取得できません"));
     });
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) {
-        const d = JSON.parse(raw) as { name: string; graph: Graph; baseVersion: number; savedAt: string };
-        if (d && d.graph && typeof d.baseVersion === "number") setDraft(d);
-        else localStorage.removeItem(DRAFT_KEY);
-      }
-    } catch {}
     return () => {
       cancelled = true;
       if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; } // never fire a pending debounce into the next workflow
@@ -326,6 +359,21 @@ function Canvas() {
       if (snap && snap.wfId === workflowId) { dirtySnap.current = null; flushDirtySnap(snap); }
     };
   }, [workflowId]);
+
+  // Draft recovery read: runs only once the authenticated identity is resolved, and reruns if the
+  // identity changes (cold reload settles anon-pending -> real user). Never reads any other key.
+  useEffect(() => {
+    if (!authResolved || !userId) return;
+    const key = draftKeyFor(userId, workflowId);
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const d = JSON.parse(raw) as { name: string; graph: Graph; baseVersion: number; savedAt: string };
+        if (d && d.graph && typeof d.baseVersion === "number") setDraft({ ...d, key });
+        else localStorage.removeItem(key);
+      }
+    } catch {}
+  }, [workflowId, userId, authResolved]);
 
   // full unmount: flush the latest snapshot with keepalive; a failure leaves a visible recovery marker
   useEffect(() => () => {
@@ -512,6 +560,14 @@ function Canvas() {
     }
   }, [workflowId, setBusy, setNodeRun, applyTerminal]);
 
+  // Executable per server catalog when loaded; kind fallback otherwise. Utility/input kinds are
+  // never quoted or run themselves.
+  const isRunnable = useCallback((kind: string): boolean => {
+    const t = (catalog?.nodeTypes ?? []).find((x) => x.kind === kind) as { executable?: unknown } | undefined;
+    if (t && typeof t.executable === "boolean") return t.executable;
+    return RUNNABLE(kind);
+  }, [catalog]);
+
   const scopeTargets = useCallback((nodeId: string, scope: "one" | "from" | "till"): string[] => {
     if (scope === "one") return [nodeId];
     const ids = scope === "from"
@@ -519,17 +575,18 @@ function Canvas() {
       : [...related(nodeId, edgesRef.current, "up"), nodeId];
     const runnable = ids.filter((id) => {
       const n = nodesRef.current.find((x) => x.id === id);
-      return n && RUNNABLE((n.data as FlowNodeData).kind);
+      return n && isRunnable((n.data as FlowNodeData).kind);
     });
     return topoOrder(runnable, edgesRef.current);
-  }, []);
+  }, [isRunnable]);
 
   const requestRun = useCallback(async (nodeId: string, scope: "one" | "from" | "till") => {
     const node = nodesRef.current.find((n) => n.id === nodeId);
     if (!node) return;
     const d = node.data as FlowNodeData;
-    if (!RUNNABLE(d.kind)) return;
-    if (!d.modelId && d.kind !== "preview") { toast("モデルを選択してください。", true); return; }
+    // preview nodes are not executable themselves, but "till" runs their upstream (Flows parity)
+    if (!isRunnable(d.kind) && !(d.kind === "preview" && scope === "till")) return;
+    if (!d.modelId && d.kind !== "preview" && scope === "one") { toast("モデルを選択してください。", true); return; }
 
     // 1. flush pending edits so the quote binds the latest saved graph
     const saved = await flushNow();
@@ -537,7 +594,7 @@ function Canvas() {
 
     // 2. quote every target fresh, then show the estimate BEFORE any execution
     const ids = scopeTargets(nodeId, scope);
-    const items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean }[] = [];
+    const items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[] = [];
     let total = 0;
     for (const id of ids) {
       try {
@@ -553,7 +610,7 @@ function Canvas() {
           .map(([k]) => k);
         if (missing.length) { toast(`${nd?.label ?? id}: 必須パラメータ（${missing.join(", ")}）を入力してください。`, true); return; }
         const { quote, estimate } = await studio.quoteNode(workflowId, id);
-        items.push({ id, quoteId: quote.id, credits: quote.credits, label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true });
+        items.push({ id, quoteId: quote.id, credits: quote.credits, label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true, basis: estimate?.basis ?? null });
         total += quote.credits;
       } catch (e: any) {
         toast(e.message ?? "クレジット見積もりを取得できませんでした", true);
@@ -574,6 +631,7 @@ function Canvas() {
   }, [confirm, runAndWait]);
 
   nodeCallbacks.onRun = requestRun;
+  nodeCallbacks.isExecutable = isRunnable;
 
   // quotes for hover/menu display (cached; execution always re-quotes fresh above)
   const quoteCache = useRef<Map<string, { credits: number; at: number }>>(new Map());
@@ -581,7 +639,7 @@ function Canvas() {
     const node = nodesRef.current.find((n) => n.id === nodeId);
     if (!node) return null;
     const d = node.data as FlowNodeData;
-    if (!RUNNABLE(d.kind)) return null;
+    if (!isRunnable(d.kind)) return null;
     const key = `${nodeId}:${d.modelId ?? ""}:${d.prompt ?? ""}:${JSON.stringify(d.parameters ?? {})}`;
     const hit = quoteCache.current.get(key);
     if (hit && Date.now() - hit.at < 30_000) return hit.credits;
@@ -822,12 +880,13 @@ function Canvas() {
       <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />
 
       {draft && (
-        <div className="card" style={{ position: "absolute", top: 14, left: "50%", transform: "translateX(-50%)", zIndex: 45, display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", maxWidth: 560 }}>
-          <span style={{ fontSize: 12 }}>
+        <div className="card" style={{ position: "absolute", top: 14, left: "50%", transform: "translateX(-50%)", zIndex: 45, display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", maxWidth: 560, width: "min(560px, calc(100% - 28px))" }}>
+          <span style={{ fontSize: 12, lineHeight: 1.6 }}>
             {workflow && draft.baseVersion === workflow.version
               ? `保存できなかった編集があります（${new Date(draft.savedAt).toLocaleString("ja-JP")}）。`
               : "保存できなかった編集がありますが、サーバー上に新しい変更があるため自動では復元できません。"}
           </span>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
           {workflow && draft.baseVersion !== workflow.version && (
             <button className="btn btn-sm" onClick={() => {
               const blob = new Blob([JSON.stringify({ name: draft.name, graph: draft.graph, savedAt: draft.savedAt }, null, 2)], { type: "application/json" });
@@ -842,7 +901,7 @@ function Canvas() {
             <button className="btn btn-sm btn-primary" onClick={async () => {
               try {
                 const { workflow: created } = await studio.createWorkflow(`${draft.name || name}（復元）`, draft.graph);
-                try { localStorage.removeItem(DRAFT_KEY); } catch {}
+                try { localStorage.removeItem(draft.key); } catch {}
                 setDraft(null);
                 toast("未保存の編集を新しいワークフローとして復元しました。");
                 navigate({ to: "/studio/$workflowId", params: { workflowId: created.id } });
@@ -861,11 +920,12 @@ function Canvas() {
               invalidateConfirm();
               scheduleSave(ns, es, draft.name);
               setDraft(null);
-              try { localStorage.removeItem(DRAFT_KEY); } catch {}
+              try { localStorage.removeItem(draft.key); } catch {}
               toast("未保存の編集を復元しました。保存状態を確認してください。");
             }}>復元する</button>
           )}
-          <button className="btn btn-sm" onClick={() => { setDraft(null); try { localStorage.removeItem(DRAFT_KEY); } catch {} }}>破棄</button>
+          <button className="btn btn-sm" onClick={() => { setDraft(null); try { localStorage.removeItem(draft.key); } catch {} }}>破棄</button>
+          </div>
         </div>
       )}
 
@@ -886,6 +946,9 @@ function Canvas() {
             <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 10, fontWeight: 700 }}>
               <span>合計</span><span>{confirm.items.some((i) => !i.exact) ? "約" : ""}{confirm.total} クレジット{confirm.items.some((i) => !i.exact) ? "（見積もり・実使用量で確定）" : ""}</span>
             </div>
+            {[...new Set(confirm.items.map((i) => i.basis).filter((b): b is string => !!b))].map((b) => (
+              <p key={b} className="muted" style={{ fontSize: 11, margin: 0 }}>見積もりの根拠（サーバー応答）: {b}</p>
+            ))}
             <p className="muted" style={{ fontSize: 11, margin: 0 }}>失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。</p>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button className="btn btn-sm" onClick={() => setConfirm(null)}>キャンセル</button>

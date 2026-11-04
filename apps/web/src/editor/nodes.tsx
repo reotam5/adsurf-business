@@ -1,14 +1,22 @@
 import { memo, useEffect, useState } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { ChevronDown, Download, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Trash2, Volume2, VolumeX } from "lucide-react";
 import type { FlowNodeData, ModelInfo, Run } from "../api";
 import { kindIcon, kindLabel, mediaOfKind } from "./node-defs";
+
+// One connected upstream node's contribution to a composition preview (runtime-only, never saved).
+export type UpstreamItem = {
+  id: string; label: string; kind: string; media: string;
+  url: string | null; text: string | null; stale: boolean; running: boolean;
+};
 
 export type StudioNodeType = Node<FlowNodeData & {
   run?: Run | null;
   stale?: boolean;
   outputUrl?: string | null;
   outputText?: string | null;
+  upstream?: UpstreamItem[];
+  __upSig?: string;
 }, "studio">;
 
 export type ScopeInfo = { credits: number; count: number } | null;
@@ -20,6 +28,7 @@ export type NodeCallbacks = {
   onRun: (id: string, scope: "one" | "from" | "till") => void;
   quoteNode: (id: string) => Promise<number | null>;
   quoteScope: (id: string, scope: "from" | "till") => Promise<ScopeInfo>;
+  isExecutable: (kind: string) => boolean;
   models: ModelInfo[];
   busyNodes: Set<string>;
   hasInput: (id: string) => boolean;
@@ -27,7 +36,7 @@ export type NodeCallbacks = {
 
 export const nodeCallbacks: NodeCallbacks = {
   onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
-  quoteNode: async () => null, quoteScope: async () => null,
+  quoteNode: async () => null, quoteScope: async () => null, isExecutable: () => false,
   models: [], busyNodes: new Set(), hasInput: () => false,
 };
 
@@ -141,7 +150,8 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const model = models.find((m) => m.id === data.modelId);
   const status = statusOf(data.run);
   const busy = nodeCallbacks.busyNodes.has(id);
-  const runnable = data.kind !== "text" && data.kind !== "upload";
+  const runnable = nodeCallbacks.isExecutable(data.kind);
+  const [tillInfo, setTillInfo] = useState<ScopeInfo | undefined>(undefined);
 
   const showCost = () => {
     if (busy) return;
@@ -181,7 +191,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         ) : data.kind === "text" ? (
           <span style={{ padding: 14 }}>下のテキストがそのまま下流の入力になります</span>
         ) : data.kind === "preview" ? (
-          <span style={{ padding: 14 }}>上流の結果がここに並びます</span>
+          <CompositionPreview id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} />
         ) : (
           <span style={{ padding: 18 }}>生成結果がここに表示されます</span>
         )}
@@ -207,6 +217,19 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           <a className="icon-btn nodrag" href={data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード"><Download size={14} /></a>
         )}
         <button className="icon-btn nodrag" title="削除" onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
+        {data.kind === "preview" && (
+          <div className="anode-run nodrag">
+            <button
+              className="run-btn"
+              disabled={tillInfo !== undefined && (tillInfo === null || tillInfo.count === 0)}
+              onClick={() => nodeCallbacks.onRun(id, "till")}
+              onMouseEnter={() => { if (tillInfo === undefined) nodeCallbacks.quoteScope(id, "till").then(setTillInfo); }}
+              title={tillInfo ? `上流 ${tillInfo.count} ノードをまとめて実行` : tillInfo === null ? "実行可能な上流ノードがありません" : "上流のノードをまとめて実行（ここまで実行）"}
+            >
+              {tillInfo ? `上流を実行（${tillInfo.credits} cr）` : "上流を実行"}
+            </button>
+          </div>
+        )}
         {runnable && (
           <div className="anode-run nodrag">
             <button className="run-btn" disabled={busy || !!modelDisabled(model)} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
@@ -230,6 +253,78 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     </div>
   );
 });
+
+// Composition preview: client-side arrangement of connected upstream outputs (video stage +
+// horizontal tracks, Flows parity). The preview kind is server-side non-executable; this never
+// triggers generation and never invents a composite render - it shows the actual upstream outputs.
+// Clip order and per-clip audio level/mute are EXPLICIT user settings, persisted in the preview
+// node's parameters (server graph.ts preserves parameters on any kind): clipOrder: string[],
+// clipVolume: Record<nodeId, 0..1>, clipMuted: Record<nodeId, boolean>. Default order is the
+// visible spatial order, never a hidden creation order.
+function CompositionPreview({ id, upstream, parameters }: { id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown> }) {
+  const up = upstream ?? [];
+  const params = parameters ?? {};
+  const explicit = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  const rank = (nid: string) => { const i = explicit.indexOf(nid); return i === -1 ? Number.MAX_SAFE_INTEGER : i; };
+  const ordered = [...up].sort((a, b) => rank(a.id) - rank(b.id));
+  const volumes = (params.clipVolume ?? {}) as Record<string, number>;
+  const muted = (params.clipMuted ?? {}) as Record<string, boolean>;
+  const move = (nid: string, dir: -1 | 1) => {
+    const ids = ordered.map((u) => u.id);
+    const i = ids.indexOf(nid);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    nodeCallbacks.onParamChange(id, "clipOrder", ids);
+  };
+  const setVolume = (nid: string, v: number) => nodeCallbacks.onParamChange(id, "clipVolume", { ...volumes, [nid]: v });
+  const setMuted = (nid: string, m: boolean) => nodeCallbacks.onParamChange(id, "clipMuted", { ...muted, [nid]: m });
+  if (!up.length) return <span style={{ padding: 14 }}>上流のノードを接続すると、ここで合成プレビューを確認できます</span>;
+  const stage = ordered.find((u) => u.media === "video" && u.url) ?? ordered.find((u) => u.media === "image" && u.url) ?? null;
+  const running = up.some((u) => u.running);
+  const anyOutput = up.some((u) => u.url || u.text);
+  const tracks = [
+    { label: "映像", items: ordered.filter((u) => u.media === "video" || u.media === "image") },
+    { label: "音声", items: ordered.filter((u) => u.media === "audio") },
+    { label: "テキスト", items: ordered.filter((u) => u.media !== "video" && u.media !== "image" && u.media !== "audio") },
+  ].filter((t) => t.items.length);
+  return (
+    <div className="comp">
+      {stage ? (
+        stage.media === "video" ? <video src={stage.url ?? undefined} controls /> : <img src={stage.url ?? undefined} alt="" />
+      ) : (
+        <span className="muted" style={{ padding: "12px 0", display: "block" }}>
+          {running ? "上流が生成中です…" : anyOutput ? "" : "まだ出力がありません。上流を実行してください。"}
+        </span>
+      )}
+      <div className="comp-tracks">
+        {tracks.map((t) => (
+          <div key={t.label} className="comp-track">
+            <span className="comp-track-label">{t.label}</span>
+            <div className="comp-track-items">
+              {t.items.map((u) => (
+                <span key={u.id} className={`comp-chip${u.stale ? " stale" : ""}`} title={`${u.label}${u.stale ? "（要再生成）" : ""}`}>
+                  <button className="comp-move nodrag" aria-label="前へ" disabled={ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
+                  {u.media === "image" && u.url ? <img src={u.url} alt="" /> : null}
+                  {u.media === "audio" && u.url ? (
+                    <>
+                      <audio key={`${u.id}:${volumes[u.id] ?? 1}:${muted[u.id] ? 1 : 0}`} ref={(el) => { if (el) { el.volume = Math.max(0, Math.min(1, volumes[u.id] ?? 1)); el.muted = !!muted[u.id]; } }} src={u.url} controls />
+                      <button className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
+                      <input className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} style={{ width: 52 }} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
+                        onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
+                    </>
+                  ) : null}
+                  <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}</span>
+                  <button className="comp-move nodrag" aria-label="後ろへ" disabled={ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function acceptsClass(kind: string): string {
   if (kind === "preview") return "video";

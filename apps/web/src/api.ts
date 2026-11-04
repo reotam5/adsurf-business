@@ -96,7 +96,10 @@ export type Workflow = {
 
 export type Quote = { id: string; credits: number; kieCredits: number; expiresAt: string; modelId: string };
 // API v3: POST quote returns { quote, estimate } - exact/source live on estimate, not quote.
-export type QuoteEstimate = { providerCredits: number; exact: boolean; source: string };
+// API v9: estimate.basis carries the server's own pricing-basis note (e.g. conservative block
+// estimate for TTS - NOT a guaranteed upper bound). Surface verbatim when present; never paraphrase
+// it into a promise.
+export type QuoteEstimate = { providerCredits: number; exact: boolean; source: string; basis?: string | null };
 export type RunAsset = { id: string; url: string; kind: string; mimeType: string; sizeBytes: number; stale?: boolean; expiresAt?: string | null };
 export type Run = {
   id: string;
@@ -110,6 +113,9 @@ export type Run = {
   storageBlocked?: boolean;
   error?: string | null;
   creditsCharged: number;
+  // provider_rendered = read back from the provider; derived_token_rates = computed from published
+  // token rates (LLM). NEVER present a derived amount as a provider-rendered charge.
+  kieCreditsProvenance?: "provider_rendered" | "derived_token_rates" | null;
   createdAt: string;
 };
 
