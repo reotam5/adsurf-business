@@ -1,29 +1,21 @@
-#!/bin/sh
-# DEV image retention: keep what is deployed plus one previous build, per component.
-# Applies to the independently deployed adsurf-dev-api and adsurf-dev-web repositories only.
-# Never touches worker, db-migrate, studio-render, adsurf-business-*, volumes, or containers.
-# Usage: dev-retain-images.sh           (dry run, prints what would be removed)
-#        dev-retain-images.sh --apply   (removes the extra tags)
-# Run after every DEV deploy. Docker refuses to remove an image a container uses.
-set -eu
-APPLY=${1:-}
-used_ids=$(docker ps -a --format '{{.Image}}' | xargs -r -n1 docker image inspect --format '{{.Id}}' 2>/dev/null | sort -u)
-for repo in adsurf-dev-api adsurf-dev-web; do
-  # image ids for this repo, newest first
-  ids=$(docker images --no-trunc --format '{{.CreatedAt}}|{{.ID}}' "$repo" | sort -r | awk -F'|' '!seen[$2]++ {print $2}')
-  keep=""
-  prev=0
-  for id in $ids; do
-    if echo "$used_ids" | grep -qx "$id"; then keep="$keep $id"; fi
-  done
-  for id in $ids; do
-    echo "$keep" | grep -q "$id" && continue
-    if [ "$prev" -lt 1 ]; then keep="$keep $id"; prev=$((prev+1)); fi
-  done
-  for id in $ids; do
-    echo "$keep" | grep -q "$id" && continue
-    for tag in $(docker images --no-trunc --format '{{.ID}} {{.Repository}}:{{.Tag}}' "$repo" | awk -v i="$id" '$1==i {print $2}'); do
-      if [ "$APPLY" = "--apply" ]; then docker rmi "$tag" >/dev/null 2>&1 && echo "removed $tag" || echo "kept (in use) $tag"; else echo "would remove $tag"; fi
-    done
-  done
-done
+#!/usr/bin/env bash
+# No rollback images retained. Run ONLY after replacement is verified running.
+# Default dry-run. --apply requires --replacement-verified. No volumes/cache prune.
+set -euo pipefail
+APPLY=0; VERIFIED=0
+for arg in "$@"; do case "$arg" in --apply) APPLY=1;; --replacement-verified) VERIFIED=1;; *) echo "Unknown argument: $arg" >&2; exit 2;; esac; done
+[ "$APPLY" = 0 ] || [ "$VERIFIED" = 1 ] || { echo 'Refused: replacement must be verified running' >&2; exit 1; }
+PROTECTED_FILE=${PROTECTED_FILE:-/opt/adsurf-repo/adsurf-dev/protected-image-tags}
+[ -r "$PROTECTED_FILE" ] || { echo 'Refused: protected baseline inventory unavailable' >&2; exit 1; }
+used_ids=$(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)
+while read -r tag; do
+ id=$(docker image inspect "$tag" --format '{{.Id}}')
+ printf '%s\n' "$used_ids" | grep -Fxq "$id" && continue
+ # Protect entire image if any of its tags is a registered baseline.
+ protected=0
+ while read -r alias; do grep -qxF "$alias" "$PROTECTED_FILE" && protected=1; done < <(docker image inspect "$tag" --format '{{range .RepoTags}}{{println .}}{{end}}')
+ [ "$protected" = 0 ] || continue
+ # Optional in-progress chain tag, never treated as a retained rollback.
+ [ -z "${CANDIDATE_TAG:-}" ] || [ "${tag##*:}" != "$CANDIDATE_TAG" ] || continue
+ if [ "$APPLY" = 1 ]; then docker image rm "$tag"; else echo "would remove $tag"; fi
+done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^adsurf-dev-(api|web|worker|db-migrate):sha-[0-9a-f]+$' || true)
