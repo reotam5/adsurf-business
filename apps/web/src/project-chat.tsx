@@ -335,7 +335,7 @@ function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, skillLoad
                 {d.result != null && (
                   <details>
                     <summary>結果</summary>
-                    <pre>{String(d.result)}</pre>
+                    <div className="llm-msg-text">{String(d.result)}</div>
                   </details>
                 )}
               </li>

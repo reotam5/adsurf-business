@@ -1480,7 +1480,7 @@ h5,h6{font-size:12px}
 .llm-debug{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);z-index:70;background:#fff;border-left:1px solid #ddd;box-shadow:-8px 0 24px rgba(0,0,0,.12);overflow:auto;padding:12px 14px;font-size:12px}
 .llm-debug header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .llm-debug h4{margin:12px 0 4px;font-size:12px}
-.llm-debug pre{margin:0;padding:8px;background:#f6f5f3;border-radius:8px;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;font-size:11px}
+.llm-debug pre{margin:0;padding:8px;background:#f6f5f3;border-radius:8px;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,'Noto Sans JP',monospace}
 .llm-debug-nav{display:flex;gap:8px;align-items:center}
 .llm-debug-meta{margin:8px 0;word-break:break-all;color:#555}
 
