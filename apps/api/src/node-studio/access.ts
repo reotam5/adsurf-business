@@ -1,0 +1,121 @@
+// Auth/session, admin, suspension and workflow access rules for node-studio.
+// Paid workflows: view/copy/run only after purchase (Reo's 2026-11-04 amendment
+// to PRD sections 4/5.2). Purchase entitlement is READ through the payments
+// helper (hasWorkflowPurchase); the purchase record itself is payments-owned.
+//
+// v2 security review fixes:
+// - A suspended (operator-takedown) workflow blocks owner run/copy too; only
+//   admins keep access for moderation. Owner can still VIEW their own
+//   suspended workflow but cannot execute/copy/publish it.
+// - lookupStudioWorkflow returns status so payments can refuse to sell a
+//   suspended workflow.
+// - Public DTOs never serialize users.name (private account real name); the
+//   public label is creatorDisplayName, chosen explicitly at publish time.
+import { eq } from "drizzle-orm";
+import { auth } from "../auth.js";
+import { db } from "../db/index.js";
+import { studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
+import { users } from "../db/schema.js";
+import type { BillingService } from "./billing-service.js";
+import { StudioError, type StudioGraph, type WorkflowFull, type WorkflowRestricted } from "./types.js";
+
+export type SessionUser = { id: string; email?: string | null; name?: string | null };
+export type WorkflowRow = typeof studioWorkflows.$inferSelect;
+
+export async function getSessionUser(req: any): Promise<SessionUser | null> {
+  const session = await auth.api.getSession({ headers: req.headers });
+  return (session?.user as SessionUser | undefined) ?? null;
+}
+
+export async function requireUser(req: any): Promise<SessionUser> {
+  const user = await getSessionUser(req);
+  if (!user?.id) throw new StudioError(401, "unauthorized", "ログインが必要です。");
+  return user;
+}
+
+// Same operator policy as the existing server (ADMIN_EMAILS env, owner default).
+const adminEmails = new Set((process.env.ADMIN_EMAILS ?? "reotamai5@gmail.com").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
+export function isAdminUser(user: SessionUser | null): boolean {
+  return !!user && adminEmails.has(String(user.email ?? "").trim().toLowerCase());
+}
+export function requireAdmin(user: SessionUser): void {
+  if (!isAdminUser(user)) throw new StudioError(403, "forbidden", "管理者権限がありません。");
+}
+
+export async function isSuspended(userId: string): Promise<boolean> {
+  const [row] = await db.select({ userId: studioUserSuspensions.userId }).from(studioUserSuspensions).where(eq(studioUserSuspensions.userId, userId)).limit(1);
+  return !!row;
+}
+export async function requireNotSuspended(userId: string): Promise<void> {
+  if (await isSuspended(userId)) throw new StudioError(403, "account_suspended", "このアカウントは停止されています。");
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export async function loadWorkflow(id: string): Promise<WorkflowRow | null> {
+  if (!UUID_RE.test(String(id ?? ""))) return null;
+  const [row] = await db.select().from(studioWorkflows).where(eq(studioWorkflows.id, id)).limit(1);
+  return row ?? null;
+}
+
+// Injected into node-billing by the lead as deps.lookupWorkflow. Includes
+// status so payments can refuse purchases of suspended workflows.
+export async function lookupStudioWorkflow(workflowId: string) {
+  const row = await loadWorkflow(workflowId);
+  return row ? { id: row.id, ownerId: row.ownerId, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status } : null;
+}
+
+export type AccessLevel = "owner" | "owner_suspended" | "admin" | "granted" | "purchase_required" | "anonymous" | "none";
+
+export async function accessFor(user: SessionUser | null, workflow: WorkflowRow, billing: BillingService): Promise<AccessLevel> {
+  if (isAdminUser(user)) return "admin"; // moderation keeps full access
+  if (workflow.status !== "active") {
+    // Operator takedown: owner may view but not run/copy/publish; everyone
+    // else (including buyers) gets nothing.
+    if (user && workflow.ownerId === user.id) return "owner_suspended";
+    return "none";
+  }
+  if (user && workflow.ownerId === user.id) return "owner";
+  if (workflow.visibility !== "public") return "none";
+  if (!user) return "anonymous";
+  if (workflow.priceCredits > 0 && !(await billing.hasWorkflowPurchase(user.id, workflow.id))) return "purchase_required";
+  return "granted";
+}
+
+// Execution/copy access: suspended workflows are blocked for everyone but admins.
+export function canRun(access: AccessLevel): boolean {
+  return access === "owner" || access === "admin" || access === "granted";
+}
+// Read-own access (view, edit metadata): owner keeps read access when suspended.
+export function canView(access: AccessLevel): boolean {
+  return canRun(access) || access === "owner_suspended";
+}
+
+// Hide existence of workflows the caller may not see at all.
+export function accessError(access: AccessLevel): StudioError {
+  if (access === "none") return new StudioError(404, "not_found", "ワークフローが見つかりません。");
+  if (access === "purchase_required") return new StudioError(403, "purchase_required", "このワークフローは購入後に利用できます。");
+  if (access === "owner_suspended") return new StudioError(403, "workflow_suspended", "このワークフローは運営により非公開化されています。");
+  return new StudioError(403, "forbidden", "このワークフローへのアクセス権がありません。");
+}
+
+export function toWorkflowFull(row: WorkflowRow): WorkflowFull {
+  return {
+    id: row.id, name: row.name, ownerId: row.ownerId, version: row.version,
+    graph: (row.graph as StudioGraph) ?? { nodes: [], edges: [] },
+    visibility: row.visibility, priceCredits: row.priceCredits,
+    creatorDisplayName: row.creatorDisplayName ?? null,
+    createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+// Restricted metadata: no graph, prompts, asset URLs or outputs. The public
+// creator label is creatorDisplayName only (never the account's real name).
+export function toWorkflowRestricted(row: WorkflowRow): WorkflowRestricted {
+  const graph = (row.graph as StudioGraph | undefined) ?? { nodes: [], edges: [] };
+  return {
+    id: row.id, name: row.name, creatorDisplayName: row.creatorDisplayName ?? null,
+    visibility: row.visibility, priceCredits: row.priceCredits,
+    nodeCount: Array.isArray(graph.nodes) ? graph.nodes.length : 0,
+    createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+  };
+}

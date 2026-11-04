@@ -1,0 +1,38 @@
+// Shared Node Studio types + error shape. Route/response contract follows
+// docs/node-studio/coordination.md (prefix /api/studio).
+export type StudioNodeData = {
+  label: string;
+  kind: string;
+  modelId?: string;
+  prompt?: string;
+  parameters?: Record<string, unknown>;
+  assetId?: string;
+};
+export type StudioNode = { id: string; type: string; position: { x: number; y: number }; data: StudioNodeData };
+export type StudioEdge = { id: string; source: string; target: string; sourceHandle?: string; targetHandle?: string };
+export type StudioGraph = { nodes: StudioNode[]; edges: StudioEdge[] };
+
+export type WorkflowFull = {
+  id: string; name: string; ownerId: string; version: number;
+  graph: StudioGraph; visibility: string; priceCredits: number;
+  creatorDisplayName: string | null; // public label chosen at publish
+  createdAt: string; updatedAt: string;
+};
+// Restricted metadata for shared/marketplace responses. Never contains graph,
+// prompts, asset URLs or run outputs (blur is client-side only; content stays server-side).
+export type WorkflowRestricted = {
+  id: string; name: string; creatorDisplayName: string | null; visibility: string; priceCredits: number;
+  nodeCount: number; createdAt: string; updatedAt: string;
+};
+export type SharedAccess = "anonymous" | "purchase_required" | "granted";
+export type RunStatus = "queued" | "running" | "succeeded" | "failed";
+export type RunDto = {
+  id: string; workflowId: string; nodeId: string; status: RunStatus;
+  output?: unknown; error?: string; creditsCharged: number; createdAt: string;
+  modelId?: string | null; usagePending?: boolean;
+};
+
+export class StudioError extends Error {
+  constructor(public statusCode: number, public code: string, message: string) { super(message); }
+}
+export const studioErrorBody = (e: StudioError) => ({ error: { code: e.code, message: e.message } });

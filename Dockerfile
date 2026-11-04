@@ -49,9 +49,24 @@ WORKDIR /app
 COPY scripts ./scripts
 CMD ["node", "scripts/ensure-schema.mjs"]
 
-FROM api AS studio-api
+FROM base AS studio-build
+RUN npm run build --workspace=@adsurf/web && npx tsc -p apps/api/tsconfig.json
+
+FROM node:22-alpine AS studio-api
+WORKDIR /app
+COPY --from=runtime-deps /app/node_modules ./node_modules
+COPY package.json ./package.json
+COPY apps/api/package.json ./apps/api/package.json
+COPY apps/api/data ./apps/api/data
+COPY --from=studio-build /app/apps/api/dist ./apps/api/dist
+WORKDIR /app/apps/api
 ENV PORT=3000
+EXPOSE 3000
 CMD ["node", "dist/node-studio-server.js"]
+
+FROM nginx:1.27-alpine AS studio-web
+COPY --from=studio-build /app/apps/web/dist /usr/share/nginx/html
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 
 FROM studio-api AS studio-migrate
 WORKDIR /app

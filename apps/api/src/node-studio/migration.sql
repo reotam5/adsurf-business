@@ -1,0 +1,93 @@
+-- Node Studio revamp: additive migration (API worker scope). Creates only new
+-- studio_-prefixed tables; legacy tables and the billing worker's migration.sql
+-- are untouched. Idempotent: safe to re-run. Lead wires this into
+-- scripts/ensure-schema.mjs after review.
+-- Run order note (per lead): billing migration.sql first, then this file.
+-- studio_* tables here have no FK into billing tables.
+
+CREATE TABLE IF NOT EXISTS studio_workflows (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  graph jsonb NOT NULL DEFAULT '{"nodes":[],"edges":[]}',
+  visibility text NOT NULL DEFAULT 'private',
+  price_credits integer NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'active',
+  version integer NOT NULL DEFAULT 1,
+  copied_from_id uuid REFERENCES studio_workflows(id) ON DELETE SET NULL,
+  published_at timestamp,
+  created_at timestamp NOT NULL DEFAULT now(),
+  updated_at timestamp NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS studio_workflows_owner_idx ON studio_workflows(owner_id);
+CREATE INDEX IF NOT EXISTS studio_workflows_public_idx ON studio_workflows(visibility, status);
+
+CREATE TABLE IF NOT EXISTS studio_node_runs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workflow_id uuid NOT NULL REFERENCES studio_workflows(id) ON DELETE CASCADE,
+  node_id text NOT NULL,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  node_type text NOT NULL,
+  model_id text,
+  quote_id text,
+  ticket_id text,
+  status text NOT NULL DEFAULT 'queued',
+  kie_task_id text,
+  kie_credits_consumed text,
+  credits_charged integer NOT NULL DEFAULT 0,
+  input_hash text,
+  request_snapshot jsonb,
+  usage_pending boolean NOT NULL DEFAULT false,
+  error_message text,
+  output jsonb,
+  idempotency_key text NOT NULL UNIQUE,
+  created_at timestamp NOT NULL DEFAULT now(),
+  updated_at timestamp NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS studio_node_runs_workflow_node_idx ON studio_node_runs(workflow_id, node_id);
+CREATE INDEX IF NOT EXISTS studio_node_runs_status_idx ON studio_node_runs(status);
+CREATE INDEX IF NOT EXISTS studio_node_runs_user_idx ON studio_node_runs(user_id);
+
+CREATE TABLE IF NOT EXISTS studio_assets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workflow_id uuid REFERENCES studio_workflows(id) ON DELETE CASCADE,
+  run_id uuid REFERENCES studio_node_runs(id) ON DELETE SET NULL,
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  source text NOT NULL,
+  object_key text NOT NULL UNIQUE,
+  file_name text NOT NULL,
+  content_type text NOT NULL,
+  size_bytes integer NOT NULL,
+  stale boolean NOT NULL DEFAULT false,
+  expires_at timestamp,
+  created_at timestamp NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS studio_assets_workflow_idx ON studio_assets(workflow_id);
+CREATE INDEX IF NOT EXISTS studio_assets_user_idx ON studio_assets(user_id);
+CREATE INDEX IF NOT EXISTS studio_assets_expiry_idx ON studio_assets(expires_at);
+
+CREATE TABLE IF NOT EXISTS studio_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workflow_id uuid NOT NULL REFERENCES studio_workflows(id) ON DELETE CASCADE,
+  reporter_user_id text REFERENCES "user"(id) ON DELETE SET NULL,
+  reporter_ip text,
+  reason text NOT NULL,
+  status text NOT NULL DEFAULT 'received',
+  created_at timestamp NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS studio_reports_status_idx ON studio_reports(status);
+CREATE INDEX IF NOT EXISTS studio_reports_workflow_idx ON studio_reports(workflow_id);
+
+CREATE TABLE IF NOT EXISTS studio_user_suspensions (
+  user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+  reason text NOT NULL,
+  suspended_by text REFERENCES "user"(id) ON DELETE SET NULL,
+  created_at timestamp NOT NULL DEFAULT now()
+);
+
+-- v2 review fixes (2026-11-04): durable billing state on runs; public creator
+-- display name chosen at publish (account real name is never exposed).
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS billing_status text NOT NULL DEFAULT 'none';
+CREATE INDEX IF NOT EXISTS studio_node_runs_billing_idx ON studio_node_runs(billing_status);
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS creator_display_name text;

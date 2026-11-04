@@ -1,0 +1,44 @@
+import { useParams } from "@tanstack/react-router";
+
+// STAGING DRAFTS ONLY. Not legal clearance; the 文書 agent and Reo finalize before production.
+// Deliberately contains no claims about tax treatment, grant timing, transferability, or contact
+// methods that have not been decided yet.
+const PAGES: Record<string, { title: string; body: string[] }> = {
+  terms: {
+    title: "利用規約（草案）",
+    body: [
+      "本規約は、AdSurf（以下「本サービス」）の利用条件を定めるものです。",
+      "禁止事項: 著作権・肖像権を侵害するコンテンツ、有名人に似せた画像の生成、公序良俗に反する不適切な内容の生成・公開を禁止します。",
+      "違反が確認された場合、運営はワークフローの非公開化、アカウントの停止を行うことがあります。",
+      "生成に失敗した場合、消費されたクレジットは全額返却されます。",
+    ],
+  },
+  tokusho: {
+    title: "特定商取引法に基づく表記（草案）",
+    body: [
+      "販売事業者: AdSurf 運営",
+      "販売価格: 各クレジットパック・月額プランの表示価格。",
+      "支払方法: クレジットカード（Stripe）。",
+      "その他の表記項目は公開前に確定します。",
+    ],
+  },
+  privacy: {
+    title: "プライバシーポリシー（草案）",
+    body: [
+      "本サービスは、アカウント情報（氏名・メールアドレス）、決済に必要な情報、アップロードされた素材、生成物を、サービス提供の目的で取得・利用します。",
+      "決済処理はStripeに委託します。",
+    ],
+  },
+};
+
+export function LegalPage() {
+  const { page } = useParams({ strict: false }) as { page: string };
+  const doc = PAGES[page] ?? PAGES.terms;
+  return (
+    <div className="legal-body">
+      <h1 className="page-title">{doc.title}</h1>
+      {doc.body.map((p, i) => <p key={i}>{p}</p>)}
+      <p className="muted" style={{ fontSize: 11 }}>※ ステージング用の草案です。公開前に内容を確定します。</p>
+    </div>
+  );
+}

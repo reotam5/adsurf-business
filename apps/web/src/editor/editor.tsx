@@ -1,0 +1,728 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ReactFlow, ReactFlowProvider, Background, BackgroundVariant, Controls, useReactFlow, useViewport,
+  type Connection, type Edge, type Node, type OnConnectEnd, type OnConnectStart,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand } from "lucide-react";
+import {
+  studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
+} from "../api";
+import { nodeTypes, nodeCallbacks } from "./nodes";
+import { KIND_META, PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
+import { toast } from "../toasts";
+
+type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; suggestMedia?: string } | null;
+type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string; credits: number }[]; total: number } | null;
+
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const RUNNABLE = (kind: string) => kind !== "text" && kind !== "upload";
+
+function related(nodeId: string, edges: Edge[], dir: "down" | "up"): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>([nodeId]);
+  let frontier = [nodeId];
+  while (frontier.length) {
+    const next: string[] = [];
+    for (const e of edges) {
+      const [from, to] = dir === "down" ? [e.source, e.target] : [e.target, e.source];
+      if (frontier.includes(from) && !seen.has(to)) { seen.add(to); out.push(to); next.push(to); }
+    }
+    frontier = next;
+  }
+  return out;
+}
+
+// Kahn topological sort (upstream first) over the given node set
+function topoOrder(ids: string[], edges: Edge[]): string[] {
+  const set = new Set(ids);
+  const indeg = new Map<string, number>();
+  ids.forEach((id) => indeg.set(id, 0));
+  for (const e of edges) if (set.has(e.source) && set.has(e.target)) indeg.set(e.target, (indeg.get(e.target) ?? 0) + 1);
+  const queue = ids.filter((id) => (indeg.get(id) ?? 0) === 0);
+  const out: string[] = [];
+  while (queue.length) {
+    const id = queue.shift()!;
+    out.push(id);
+    for (const e of edges) {
+      if (e.source === id && set.has(e.target)) {
+        const d = (indeg.get(e.target) ?? 0) - 1;
+        indeg.set(e.target, d);
+        if (d === 0) queue.push(e.target);
+      }
+    }
+  }
+  // cycle fallback: append leftovers in original order
+  for (const id of ids) if (!out.includes(id)) out.push(id);
+  return out;
+}
+
+function stripRuntime(d: FlowNodeData & Record<string, unknown>): FlowNodeData {
+  const { label, kind, modelId, prompt, parameters, assetId } = d;
+  const out: FlowNodeData = { label, kind };
+  if (modelId) out.modelId = modelId;
+  if (prompt) out.prompt = prompt;
+  if (parameters) out.parameters = parameters;
+  if (assetId) out.assetId = assetId;
+  return out;
+}
+
+function ZoomLabel() {
+  const { zoom } = useViewport();
+  return <span className="chip" style={{ position: "absolute", right: 12, bottom: 18, zIndex: 15 }}>{Math.round(zoom * 100)}%</span>;
+}
+
+function Canvas() {
+  const { workflowId } = useParams({ strict: false }) as { workflowId: string };
+  const navigate = useNavigate();
+  const rf = useReactFlow();
+
+  const [workflow, setWorkflow] = useState<Workflow | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalogErr, setCatalogErr] = useState("");
+  const [nodes, setNodes] = useState<Node[]>([]);
+  const [edges, setEdges] = useState<Edge[]>([]);
+  const [name, setName] = useState("");
+  const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
+  const [ctx, setCtx] = useState<CtxMenu>(null);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [busyNodes, setBusyNodes] = useState<Set<string>>(new Set());
+  const [mode, setMode] = useState<"select" | "pan">("select");
+  const [confirm, setConfirm] = useState<ConfirmRun>(null);
+
+  const versionRef = useRef(0);
+  const nameRef = useRef("");
+  const nodesRef = useRef<Node[]>([]);
+  const edgesRef = useRef<Edge[]>([]);
+  nodesRef.current = nodes; edgesRef.current = edges; nameRef.current = name;
+
+  const history = useRef<{ nodes: Node[]; edges: Edge[] }[]>([]);
+  const historyIdx = useRef(-1);
+  const lastHistPush = useRef(0);
+  const histTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingFrom = useRef<{ nodeId: string; media: string } | null>(null);
+  const pendingUploadNode = useRef<string | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
+
+  // ---- serialized autosave queue: one in flight, coalesced, version-guarded ----
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
+  const pendingSnap = useRef<{ name: string; graph: Graph } | null>(null);
+  const saveOkRef = useRef(true);
+
+  const graphOf = (ns: Node[], es: Edge[]): Graph => ({
+    nodes: ns.map((n) => ({ id: n.id, type: "studio", position: n.position, data: stripRuntime(n.data as FlowNodeData & Record<string, unknown>) })) as Graph["nodes"],
+    edges: es.map((e) => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined })),
+  });
+
+  const flushSaves = useCallback(async (): Promise<boolean> => {
+    while (pendingSnap.current) {
+      const snap = pendingSnap.current;
+      pendingSnap.current = null;
+      setSaveState("saving");
+      try {
+        const { workflow: w } = await studio.saveWorkflow(workflowId, {
+          name: snap.name, graph: snap.graph, expectedVersion: versionRef.current,
+        });
+        versionRef.current = w.version;
+        setWorkflow(w);
+        saveOkRef.current = true;
+        if (!pendingSnap.current) setSaveState("saved");
+      } catch (e: any) {
+        saveOkRef.current = false;
+        if (!pendingSnap.current) setSaveState("error");
+        if (e instanceof StudioError && e.status === 409) {
+          toast("他の変更と競合しました。最新の状態を読み込み直してください。", true);
+        } else {
+          toast(e.message ?? "保存に失敗しました", true);
+        }
+        return false;
+      }
+    }
+    return saveOkRef.current;
+  }, [workflowId]);
+
+  const enqueueSave = useCallback((ns?: Node[], es?: Edge[], newName?: string) => {
+    pendingSnap.current = {
+      name: newName ?? nameRef.current,
+      graph: graphOf(ns ?? nodesRef.current, es ?? edgesRef.current),
+    };
+    setSaveState("dirty");
+    saveChain.current = saveChain.current.then(async () => { await flushSaves(); });
+  }, [flushSaves]);
+
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleSave = useCallback((ns?: Node[], es?: Edge[], newName?: string) => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => enqueueSave(ns, es, newName), 800);
+  }, [enqueueSave]);
+
+  const flushNow = useCallback(async (): Promise<boolean> => {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    enqueueSave();
+    await saveChain.current;
+    return saveOkRef.current && !pendingSnap.current;
+  }, [enqueueSave]);
+
+  // ---- load (workflow + catalog + latest runs for output restore) ----
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      studio.getWorkflow(workflowId),
+      studio.catalog(),
+      studio.workflowRuns(workflowId).catch(() => ({ runs: [] as Run[] })),
+    ]).then(([w, c, r]) => {
+      if (cancelled) return;
+      setWorkflow(w.workflow);
+      versionRef.current = w.workflow.version;
+      setName(w.workflow.name);
+      setCatalog(c);
+      const latest = new Map<string, Run>();
+      for (const run of r.runs) {
+        const prev = latest.get(run.nodeId);
+        if (!prev || run.createdAt > prev.createdAt) latest.set(run.nodeId, run);
+      }
+      const ns = w.workflow.graph.nodes.map((n) => {
+        const run = latest.get(n.id);
+        const extra: Record<string, unknown> = {};
+        if (run) {
+          extra.run = run;
+          if (run.status === "succeeded") {
+            const asset = run.output?.assets?.[0];
+            if (asset) { extra.outputUrl = asset.url; if (asset.stale) extra.stale = true; }
+            if (run.output?.text) extra.outputText = run.output.text;
+          }
+        }
+        return { ...n, type: "studio", data: { ...n.data, ...extra } };
+      });
+      const es = w.workflow.graph.edges.map((e) => ({ ...e }));
+      setNodes(ns); setEdges(es);
+      history.current = [{ nodes: ns, edges: es }];
+      historyIdx.current = 0;
+    }).catch((e) => {
+      if (cancelled) return;
+      toast(e.message ?? "ワークフローを開けませんでした", true);
+      studio.catalog().then(setCatalog).catch((ce) => setCatalogErr(ce.message ?? "カタログを取得できません"));
+    });
+    return () => { cancelled = true; };
+  }, [workflowId]);
+
+  // ---- history (undo/redo), prompt edits included with throttle ----
+  const pushHistory = useCallback((ns: Node[], es: Edge[], throttle = false) => {
+    const doPush = () => {
+      history.current = history.current.slice(0, historyIdx.current + 1);
+      history.current.push({ nodes: ns, edges: es });
+      if (history.current.length > 60) history.current.shift();
+      historyIdx.current = history.current.length - 1;
+      lastHistPush.current = Date.now();
+    };
+    if (!throttle) { if (histTimer.current) clearTimeout(histTimer.current); doPush(); return; }
+    if (Date.now() - lastHistPush.current > 1500) doPush();
+    else {
+      if (histTimer.current) clearTimeout(histTimer.current);
+      histTimer.current = setTimeout(doPush, 1500);
+    }
+  }, []);
+
+  const commit = useCallback((ns: Node[], es: Edge[], throttleHist = false) => {
+    setNodes(ns); setEdges(es);
+    pushHistory(ns, es, throttleHist);
+    scheduleSave(ns, es);
+  }, [pushHistory, scheduleSave]);
+
+  const undo = () => {
+    if (historyIdx.current <= 0) return;
+    historyIdx.current -= 1;
+    const h = history.current[historyIdx.current];
+    setNodes(h.nodes); setEdges(h.edges);
+    scheduleSave(h.nodes, h.edges);
+  };
+  const redo = () => {
+    if (historyIdx.current >= history.current.length - 1) return;
+    historyIdx.current += 1;
+    const h = history.current[historyIdx.current];
+    setNodes(h.nodes); setEdges(h.edges);
+    scheduleSave(h.nodes, h.edges);
+  };
+
+  // ---- node callbacks ----
+  nodeCallbacks.models = useMemo(() => catalog?.models ?? [], [catalog]);
+  nodeCallbacks.busyNodes = busyNodes;
+
+  const markDownstreamStale = useCallback((id: string, ns: Node[], es: Edge[]) => {
+    const down = new Set(related(id, es, "down"));
+    return ns.map((n) => down.has(n.id) && (n.data as any).outputUrl ? { ...n, data: { ...n.data, stale: true } } : n);
+  }, []);
+
+  nodeCallbacks.onPromptChange = useCallback((id: string, prompt: string) => {
+    setNodes((ns) => {
+      const next = markDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, prompt } } : n), edgesRef.current);
+      pushHistory(next, edgesRef.current, true);
+      scheduleSave(next, edgesRef.current);
+      return next;
+    });
+  }, [markDownstreamStale, pushHistory, scheduleSave]);
+
+  nodeCallbacks.onModelChange = useCallback((id: string, modelId: string) => {
+    setNodes((ns) => {
+      const next = ns.map((n) => n.id === id ? { ...n, data: { ...n.data, modelId, parameters: undefined } } : n);
+      pushHistory(next, edgesRef.current, true);
+      scheduleSave(next, edgesRef.current);
+      return next;
+    });
+  }, [pushHistory, scheduleSave]);
+
+  nodeCallbacks.onParamChange = useCallback((id: string, key: string, value: unknown) => {
+    setNodes((ns) => {
+      const next = markDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, parameters: { ...(n.data as FlowNodeData).parameters, [key]: value } } } : n), edgesRef.current);
+      pushHistory(next, edgesRef.current, true);
+      scheduleSave(next, edgesRef.current);
+      return next;
+    });
+  }, [markDownstreamStale, pushHistory, scheduleSave]);
+
+  nodeCallbacks.onDelete = useCallback((id: string) => {
+    const ns = nodesRef.current.filter((n) => n.id !== id);
+    const es = edgesRef.current.filter((e) => e.source !== id && e.target !== id);
+    commit(ns, es);
+  }, [commit]);
+
+  // ---- run execution: quote -> visible estimate -> confirm -> sequential topo runs ----
+  const setNodeRun = useCallback((id: string, patch: Record<string, unknown>) => {
+    setNodes((ns) => ns.map((n) => n.id === id ? { ...n, data: { ...n.data, ...patch } } : n));
+  }, []);
+
+  const setBusy = useCallback((id: string, on: boolean) => {
+    setBusyNodes((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  }, []);
+
+  const applyTerminal = useCallback((nodeId: string, run: Run): boolean => {
+    if (run.status === "succeeded") {
+      const asset = run.output?.assets?.[0];
+      setNodeRun(nodeId, {
+        run, stale: !!asset?.stale,
+        outputUrl: asset?.url ?? null,
+        outputText: run.output?.text ?? null,
+      });
+      // new upstream output invalidates downstream results (non-destructive: flag only)
+      setNodes((ns) => markDownstreamStale(nodeId, ns, edgesRef.current));
+      return true;
+    }
+    setNodeRun(nodeId, { run });
+    toast(`生成に失敗しました。${run.creditsCharged}クレジットは返却されます。`, true);
+    return false;
+  }, [setNodeRun, markDownstreamStale]);
+
+  const runAndWait = useCallback(async (nodeId: string, quoteId: string): Promise<boolean> => {
+    setBusy(nodeId, true);
+    try {
+      const { run } = await studio.runNode(workflowId, nodeId, quoteId, newId());
+      setNodeRun(nodeId, { run, stale: false });
+      let current = run;
+      while (current.status === "queued" || current.status === "running") {
+        await new Promise((r) => setTimeout(r, 2000));
+        try {
+          current = (await studio.getRun(run.id)).run;
+          setNodeRun(nodeId, { run: current });
+        } catch (e: any) {
+          setNodeRun(nodeId, { run: { ...current, status: "failed", error: `実行状態を確認できませんでした（${e.message ?? "通信エラー"}）。残高と履歴を確認してください。` } });
+          return false;
+        }
+      }
+      return applyTerminal(nodeId, current);
+    } catch (e: any) {
+      toast(e.message ?? "実行を開始できませんでした", true);
+      return false;
+    } finally {
+      setBusy(nodeId, false);
+    }
+  }, [workflowId, setBusy, setNodeRun, applyTerminal]);
+
+  const scopeTargets = useCallback((nodeId: string, scope: "one" | "from" | "till"): string[] => {
+    if (scope === "one") return [nodeId];
+    const ids = scope === "from"
+      ? [nodeId, ...related(nodeId, edgesRef.current, "down")]
+      : [...related(nodeId, edgesRef.current, "up"), nodeId];
+    const runnable = ids.filter((id) => {
+      const n = nodesRef.current.find((x) => x.id === id);
+      return n && RUNNABLE((n.data as FlowNodeData).kind);
+    });
+    return topoOrder(runnable, edgesRef.current);
+  }, []);
+
+  const requestRun = useCallback(async (nodeId: string, scope: "one" | "from" | "till") => {
+    const node = nodesRef.current.find((n) => n.id === nodeId);
+    if (!node) return;
+    const d = node.data as FlowNodeData;
+    if (!RUNNABLE(d.kind)) return;
+    if (!d.modelId && d.kind !== "preview") { toast("モデルを選択してください。", true); return; }
+
+    // 1. flush pending edits so the quote binds the latest saved graph
+    const saved = await flushNow();
+    if (!saved) { toast("保存を完了できないため実行できません。保存状態を確認してください。", true); return; }
+
+    // 2. quote every target fresh, then show the estimate BEFORE any execution
+    const ids = scopeTargets(nodeId, scope);
+    const items: { id: string; quoteId: string; credits: number }[] = [];
+    let total = 0;
+    for (const id of ids) {
+      try {
+        const { quote } = await studio.quoteNode(workflowId, id);
+        items.push({ id, quoteId: quote.id, credits: quote.credits });
+        total += quote.credits;
+      } catch (e: any) {
+        toast(e.message ?? "クレジット見積もりを取得できませんでした", true);
+        return;
+      }
+    }
+    setConfirm({ nodeId, scope, items, total });
+  }, [workflowId, flushNow, scopeTargets]);
+
+  const executeConfirmed = useCallback(async () => {
+    const c = confirm;
+    setConfirm(null);
+    if (!c) return;
+    for (const item of c.items) {
+      const okRun = await runAndWait(item.id, item.quoteId);
+      if (!okRun) { toast("失敗したため後続の実行を停止しました。", true); break; }
+    }
+  }, [confirm, runAndWait]);
+
+  nodeCallbacks.onRun = requestRun;
+
+  // quotes for hover/menu display (cached; execution always re-quotes fresh above)
+  const quoteCache = useRef<Map<string, { credits: number; at: number }>>(new Map());
+  const fetchQuote = useCallback(async (nodeId: string): Promise<number | null> => {
+    const node = nodesRef.current.find((n) => n.id === nodeId);
+    if (!node) return null;
+    const d = node.data as FlowNodeData;
+    if (!RUNNABLE(d.kind)) return null;
+    const key = `${nodeId}:${d.modelId ?? ""}:${d.prompt ?? ""}:${JSON.stringify(d.parameters ?? {})}`;
+    const hit = quoteCache.current.get(key);
+    if (hit && Date.now() - hit.at < 30_000) return hit.credits;
+    try {
+      const { quote } = await studio.quoteNode(workflowId, nodeId);
+      quoteCache.current.set(key, { credits: quote.credits, at: Date.now() });
+      return quote.credits;
+    } catch {
+      return null;
+    }
+  }, [workflowId]);
+
+  nodeCallbacks.quoteNode = fetchQuote;
+  nodeCallbacks.quoteScope = useCallback(async (nodeId: string, scope: "from" | "till") => {
+    const ids = scopeTargets(nodeId, scope);
+    let total = 0;
+    for (const id of ids) {
+      const c = await fetchQuote(id);
+      if (c === null) return null;
+      total += c;
+    }
+    return { credits: total, count: ids.length };
+  }, [scopeTargets, fetchQuote]);
+
+  // ---- canvas interactions ----
+  const onNodesChange = useCallback((changes: any[]) => {
+    setNodes((ns) => {
+      let next = ns;
+      for (const c of changes) {
+        if (c.type === "position" && c.position) next = next.map((n) => n.id === c.id ? { ...n, position: c.position } : n);
+        if (c.type === "select") next = next.map((n) => n.id === c.id ? { ...n, selected: c.selected } : n);
+        if (c.type === "remove") next = next.filter((n) => n.id !== c.id);
+      }
+      if (changes.some((c) => c.type === "position" && c.dragging === false)) { pushHistory(next, edgesRef.current); scheduleSave(next, edgesRef.current); }
+      if (changes.some((c) => c.type === "remove")) {
+        const es = edgesRef.current.filter((e) => next.some((n) => n.id === e.source) && next.some((n) => n.id === e.target));
+        setEdges(es);
+        pushHistory(next, es); scheduleSave(next, es);
+      }
+      return next;
+    });
+  }, [pushHistory, scheduleSave]);
+
+  const onEdgesChange = useCallback((changes: any[]) => {
+    setEdges((es) => {
+      let next = es;
+      for (const c of changes) {
+        if (c.type === "select") next = next.map((e) => e.id === c.id ? { ...e, selected: c.selected } : e);
+        if (c.type === "remove") next = next.filter((e) => e.id !== c.id);
+      }
+      if (changes.some((c) => c.type === "remove")) { pushHistory(nodesRef.current, next); scheduleSave(nodesRef.current, next); }
+      return next;
+    });
+  }, [pushHistory, scheduleSave]);
+
+  // connection type validation via KIND_META.accepts
+  const acceptsConnection = useCallback((sourceId: string, targetId: string): boolean => {
+    const src = nodesRef.current.find((n) => n.id === sourceId);
+    const tgt = nodesRef.current.find((n) => n.id === targetId);
+    if (!src || !tgt) return false;
+    const srcMedia = mediaOfKind((src.data as FlowNodeData).kind);
+    const accepts = KIND_META[(tgt.data as FlowNodeData).kind]?.accepts ?? [];
+    if (accepts.length === 0) return false;
+    return srcMedia === "any" || accepts.includes(srcMedia) || accepts.includes("any");
+  }, []);
+
+  const onConnect = useCallback((conn: Connection) => {
+    if (!conn.source || !conn.target) return;
+    if (!acceptsConnection(conn.source, conn.target)) {
+      toast("この接続はメディアの種類が合いません。", true);
+      return;
+    }
+    const es = [...edgesRef.current, { id: `e-${newId()}`, source: conn.source, target: conn.target, sourceHandle: conn.sourceHandle ?? undefined, targetHandle: conn.targetHandle ?? undefined }];
+    const ns = markDownstreamStale(conn.target, nodesRef.current.map((n) => n.id === conn.target ? { ...n, data: { ...n.data, stale: (n.data as any).outputUrl ? true : (n.data as any).stale } } : n), es);
+    commit(ns, es);
+  }, [acceptsConnection, commit, markDownstreamStale]);
+
+  const onConnectStart: OnConnectStart = useCallback((_e, params) => {
+    if (params?.nodeId && params.handleType === "source") {
+      const n = nodesRef.current.find((x) => x.id === params.nodeId);
+      const media = n ? mediaOfKind((n.data as FlowNodeData).kind) : "any";
+      pendingFrom.current = { nodeId: params.nodeId, media };
+    }
+  }, []);
+
+  const onConnectEnd: OnConnectEnd = useCallback((event) => {
+    const from = pendingFrom.current;
+    pendingFrom.current = null;
+    if (!from) return;
+    const target = (event.target as HTMLElement).closest(".react-flow__node");
+    if (target) return;
+    const { x, y } = rf.screenToFlowPosition({ x: (event as MouseEvent).clientX, y: (event as MouseEvent).clientY });
+    setCtx({ x: (event as MouseEvent).clientX, y: (event as MouseEvent).clientY, flowX: x, flowY: y, fromNodeId: from.nodeId, suggestMedia: from.media });
+  }, [rf]);
+
+  const addNode = useCallback((kind: string, at?: { x: number; y: number }) => {
+    const center = at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    const defaults = catalog?.models.filter((m) => m.kind === kind);
+    const node: Node = {
+      id: `n-${newId()}`,
+      type: "studio",
+      position: center,
+      data: { label: kindLabel(kind), kind, modelId: defaults?.[0]?.id, prompt: "" },
+    };
+    let es = edgesRef.current;
+    const ns = [...nodesRef.current, node];
+    if (ctx?.fromNodeId && ctx.suggestMedia) {
+      const accepts = KIND_META[kind]?.accepts ?? [];
+      if (ctx.suggestMedia === "any" || accepts.includes(ctx.suggestMedia as never)) {
+        es = [...es, { id: `e-${newId()}`, source: ctx.fromNodeId, target: node.id }];
+      }
+    }
+    setCtx(null);
+    commit(ns, es);
+    if (kind === "upload") {
+      pendingUploadNode.current = node.id;
+      setTimeout(() => fileInput.current?.click(), 50);
+    }
+  }, [catalog, rf, ctx, commit]);
+
+  const onPaneContextMenu = useCallback((e: MouseEvent | React.MouseEvent) => {
+    e.preventDefault();
+    const { x, y } = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    setCtx({ x: e.clientX, y: e.clientY, flowX: x, flowY: y });
+  }, [rf]);
+
+  const onUploadFile = async (file: File | undefined) => {
+    const targetId = pendingUploadNode.current;
+    pendingUploadNode.current = null;
+    if (!file || !targetId) return;
+    try {
+      const { asset } = await studio.upload(file);
+      setNodes((ns) => {
+        const next = ns.map((n) => n.id === targetId ? { ...n, data: { ...n.data, assetId: asset.id, outputUrl: asset.url, prompt: asset.name } } : n);
+        scheduleSave(next, edgesRef.current);
+        return next;
+      });
+      toast("アップロードしました。");
+    } catch (e: any) {
+      toast(e.message ?? "アップロードに失敗しました", true);
+    }
+  };
+
+  const saveName = (v: string) => { setName(v); scheduleSave(undefined, undefined, v); };
+
+  if (!workflow) return <div className="auth-wrap"><span className="muted">読み込み中…</span></div>;
+
+  const palette = PALETTE_ORDER.filter((k) => !catalog || catalog.nodeTypes.length === 0 || catalog.nodeTypes.some((t) => t.kind === k));
+  const suggested = ctx?.suggestMedia
+    ? palette.filter((k) => { const a = KIND_META[k]?.accepts ?? []; return a.length > 0 && (ctx.suggestMedia === "any" || a.includes(ctx.suggestMedia as never)); })
+    : palette;
+
+  return (
+    <div className="editor-root">
+      <div className="editor-topbar">
+        <button className="icon-btn" onClick={() => navigate({ to: "/studio" })} title="戻る"><ArrowLeft size={16} /></button>
+        <div className="editor-brand"><img src="/brand-mark.png" alt="" />AdSurf</div>
+        <input className="editor-title" value={name} onChange={(e) => saveName(e.target.value)} />
+        <span className="save-state">{saveState === "saving" ? "保存中…" : saveState === "dirty" ? "未保存" : saveState === "error" ? "保存エラー" : "保存済み"}</span>
+        <div className="editor-topright">
+          <button className="icon-btn" onClick={undo} title="元に戻す"><Undo2 size={15} /></button>
+          <button className="icon-btn" onClick={redo} title="やり直す"><Redo2 size={15} /></button>
+          <button className="btn btn-sm btn-primary" onClick={() => setPublishOpen(true)}><Share2 size={13} />公開・共有</button>
+        </div>
+      </div>
+      <div className="canvas-wrap">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onConnect={onConnect}
+          onConnectStart={onConnectStart}
+          onConnectEnd={onConnectEnd}
+          onPaneContextMenu={onPaneContextMenu}
+          onPaneClick={() => setCtx(null)}
+          panOnDrag={mode === "pan" ? true : [1, 2]}
+          selectionOnDrag={mode === "select"}
+          fitView
+          proOptions={{ hideAttribution: true }}
+          deleteKeyCode={["Backspace", "Delete"]}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--canvas-dot)" />
+          <Controls showInteractive={false} position="bottom-left" />
+        </ReactFlow>
+        <ZoomLabel />
+
+        {nodes.length === 0 && (
+          <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 5 }}>
+            <div className="card" style={{ padding: "18px 24px", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
+              右クリックまたは下のボタンからノードを追加してください
+            </div>
+          </div>
+        )}
+
+        <div className="fab-bar">
+          <div className="fab-group">
+            <button className={`fab-btn ${mode === "select" ? "active" : ""}`} title="選択" onClick={() => setMode("select")}><MousePointer2 size={15} /></button>
+            <button className={`fab-btn ${mode === "pan" ? "active" : ""}`} title="移動" onClick={() => setMode("pan")}><Hand size={15} /></button>
+            <button className="fab-btn" title="コメント（準備中）" onClick={() => toast("コメントは今後の更新で追加されます。")}><MessageSquarePlus size={15} /></button>
+          </div>
+          <div className="fab-group">
+            {palette.map((k) => { const I = kindIcon(k); return (
+              <button key={k} className="fab-btn" title={kindLabel(k)} onClick={() => addNode(k)}><I size={15} /></button>
+            ); })}
+          </div>
+        </div>
+
+        {ctx && (
+          <>
+            <button style={{ position: "fixed", inset: 0, zIndex: 39, background: "none", border: "none", cursor: "default" }} onClick={() => setCtx(null)} aria-hidden />
+            <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }}>
+              <div className="ctx-title">{ctx.suggestMedia ? "次のノードを追加" : "ノードを追加"}</div>
+              {suggested.map((k) => { const I = kindIcon(k); return (
+                <button key={k} className="ctx-item" onClick={() => addNode(k, { x: ctx.flowX, y: ctx.flowY })}><I size={15} />{kindLabel(k)}</button>
+              ); })}
+              {ctx.suggestMedia && suggested.length < palette.length && (
+                <>
+                  <div className="ctx-sep" />
+                  {palette.filter((k) => !suggested.includes(k)).map((k) => { const I = kindIcon(k); return (
+                    <button key={k} className="ctx-item muted" onClick={() => addNode(k, { x: ctx.flowX, y: ctx.flowY })}><I size={15} />{kindLabel(k)}</button>
+                  ); })}
+                </>
+              )}
+            </div>
+          </>
+        )}
+
+        {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>カタログを取得できません: {catalogErr}</div>}
+      </div>
+
+      <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />
+
+      {confirm && (
+        <div className="dialog-veil" onClick={() => setConfirm(null)}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>実行の確認</h2>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {confirm.items.map((it) => {
+                const n = nodes.find((x) => x.id === it.id);
+                const d = n?.data as FlowNodeData | undefined;
+                return (
+                  <div key={it.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                    <span>{d ? kindLabel(d.kind) : it.id}</span>
+                    <b>{it.credits} cr</b>
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 10, fontWeight: 700 }}>
+              <span>合計</span><span>{confirm.total} クレジット</span>
+            </div>
+            <p className="muted" style={{ fontSize: 11, margin: 0 }}>生成に失敗した場合、消費したクレジットは全額返却されます。</p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button className="btn btn-sm" onClick={() => setConfirm(null)}>キャンセル</button>
+              <button className="btn btn-sm btn-primary" onClick={executeConfirmed}>実行する</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {publishOpen && <PublishDialog workflow={workflow} onClose={() => setPublishOpen(false)} onSaved={(w) => { setWorkflow(w); setPublishOpen(false); }} />}
+    </div>
+  );
+}
+
+function PublishDialog({ workflow, onClose, onSaved }: { workflow: Workflow; onClose: () => void; onSaved: (w: Workflow) => void }) {
+  const [visibility, setVisibility] = useState<"private" | "public">(workflow.visibility);
+  const [free, setFree] = useState(workflow.priceCredits === 0);
+  const [price, setPrice] = useState(workflow.priceCredits || 100);
+  const [busy, setBusy] = useState(false);
+  const shareUrl = `${window.location.origin}/w/${workflow.id}`;
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const { workflow: w } = await studio.publishWorkflow(workflow.id, visibility, free ? 0 : Math.max(1, Math.floor(price)));
+      toast(visibility === "public" ? "公開しました。" : "非公開にしました。");
+      onSaved(w);
+    } catch (e: any) {
+      toast(e.message ?? "公開設定を保存できませんでした", true);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="dialog-veil" onClick={onClose}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <h2>公開・共有</h2>
+        <div className="seg">
+          <button className={visibility === "private" ? "active" : ""} onClick={() => setVisibility("private")}>非公開</button>
+          <button className={visibility === "public" ? "active" : ""} onClick={() => setVisibility("public")}>リンクで公開</button>
+        </div>
+        {visibility === "public" && (
+          <>
+            <div className="seg">
+              <button className={free ? "active" : ""} onClick={() => setFree(true)}>無料</button>
+              <button className={!free ? "active" : ""} onClick={() => setFree(false)}>有料（クレジット）</button>
+            </div>
+            {!free && (
+              <label style={{ fontSize: 12, fontWeight: 600 }}>
+                価格（クレジット）
+                <input className="input" type="number" min={1} value={price} onChange={(e) => setPrice(Number(e.target.value))} style={{ marginTop: 6 }} />
+              </label>
+            )}
+            {!free && <p className="muted" style={{ fontSize: 11, margin: 0 }}>販売手数料20%。作者の取り分80%は現金で支払われます（1クレジット=7円固定）。</p>}
+            <div>
+              <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>共有リンク（未ログインにはぼかし表示{!free && "・購入前は購入ボタンのみ"}）</div>
+              <input className="input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
+            </div>
+          </>
+        )}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button className="btn btn-sm" onClick={onClose}>閉じる</button>
+          <button className="btn btn-sm btn-primary" onClick={save} disabled={busy}>{busy ? "保存中…" : "保存"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function EditorPage() {
+  return (
+    <ReactFlowProvider>
+      <Canvas />
+    </ReactFlowProvider>
+  );
+}

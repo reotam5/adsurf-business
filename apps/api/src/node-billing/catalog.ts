@@ -1,0 +1,50 @@
+// Fixed billing constants for the node-studio revamp.
+// Nominal value: 1 credit = 7 JPY (credit pack basis). Never read legacy APP_CREDIT_YEN (0.5).
+export const CREDIT_YEN = 7;
+export const KIE_CREDITS_PER_APP_CREDIT = 5; // KIE 5 -> app 1, ceil, min 1 (PRD 6.1)
+export const CREATOR_SHARE_TENTHS_PER_CREDIT = 56; // 7 JPY * 80% = 5.6 JPY, exact tenths
+export const PLATFORM_SHARE_TENTHS_PER_CREDIT = 14; // 7 JPY * 20% = 1.4 JPY
+export const SIGNUP_BONUS_CREDITS = 4; // PRD: 30 yen worth (~4 credits)
+export const QUOTE_TTL_MS = 15 * 60 * 1000;
+
+// UNRESOLVED POLICIES - flagged, not silently decided (main 2026-11-04).
+// Anything gated on these must fail closed on the affected commitment only.
+export const BILLING_POLICY = {
+  // PRD shows plan credits as 約165/500/1650 (approximate). Provisional values below; user confirm pending.
+  planCreditsConfirmed: false,
+  // PRD "毎月更新" read as reset-to-plan-amount; rollover vs reset is UNRESOLVED.
+  planCreditGrantMode: "reset" as "reset" | "accumulate",
+  planCreditGrantModeConfirmed: false,
+  // Free/bonus credits buying paid workflows: UNRESOLVED. Fail closed = bonus lot excluded from purchases.
+  marketplaceBonusEligible: false,
+  marketplaceBonusEligibleConfirmed: false,
+  // Creator earning rounding at payout, payout minimum/schedule: UNSET. Payouts disabled on staging.
+  payoutRounding: "unset" as string,
+  payoutMinTenthsJpy: null as number | null,
+  // Workflow purchase refunds: UNSET. No refund endpoint, no policy promise either way.
+  workflowPurchaseRefunds: "unset" as string,
+  // Concurrent in-flight generation limit: user question 2026-11-02 15:47 unanswered. No cap implemented.
+  concurrentRunLimit: null as number | null,
+};
+
+export type PackKey = "pack_small" | "pack_medium" | "pack_large";
+export type PlanKey = "plan_intro" | "plan_mid" | "plan_pro";
+
+export const PACKS: Record<PackKey, { key: PackKey; nameJa: string; priceJpy: number; credits: number }> = {
+  pack_small: { key: "pack_small", nameJa: "スモール", priceJpy: 700, credits: 100 },
+  pack_medium: { key: "pack_medium", nameJa: "ミディアム", priceJpy: 2100, credits: 300 },
+  pack_large: { key: "pack_large", nameJa: "ラージ", priceJpy: 7000, credits: 1000 },
+};
+
+export const PLANS: Record<PlanKey, { key: PlanKey; nameJa: string; priceJpy: number; creditsPerMonth: number; storageQuotaBytes: number }> = {
+  plan_intro: { key: "plan_intro", nameJa: "入門", priceJpy: 980, creditsPerMonth: 165, storageQuotaBytes: 10 * 1024 ** 3 },
+  plan_mid: { key: "plan_mid", nameJa: "中間", priceJpy: 2980, creditsPerMonth: 500, storageQuotaBytes: 30 * 1024 ** 3 },
+  plan_pro: { key: "plan_pro", nameJa: "上位", priceJpy: 9800, creditsPerMonth: 1650, storageQuotaBytes: 100 * 1024 ** 3 },
+};
+
+export const stripeLookupKey = (itemKey: string) => `studio_${itemKey}`;
+
+// Server-authoritative conversion. Estimate AND charge both use this one rate.
+export function kieToAppCredits(kieCredits: number): number {
+  return Math.max(1, Math.ceil(kieCredits / KIE_CREDITS_PER_APP_CREDIT));
+}

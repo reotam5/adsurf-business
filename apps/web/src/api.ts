@@ -1,0 +1,183 @@
+// Typed client for the canonical /api/studio contract (docs/node-studio/coordination.md).
+// Never fabricate data: every render path reflects real backend state or an honest error.
+
+export type ApiError = { error: { code: string; message: string } };
+
+export class StudioError extends Error {
+  code: string;
+  status: number;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const BASE = import.meta.env.VITE_API_URL || "";
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    credentials: "include",
+    ...init,
+    headers: {
+      ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON error body */ }
+  if (!res.ok) {
+    const code = json?.error?.code ?? `http_${res.status}`;
+    const message = json?.error?.message ?? `リクエストに失敗しました (${res.status})`;
+    throw new StudioError(res.status, code, message);
+  }
+  return json as T;
+}
+
+// ---- contract types ----
+export type ModelInfo = {
+  id: string;
+  label: string;
+  kind: string;             // canonical: image | video | voice | sfx | bgm | text | llm | upload | preview
+  parameters?: Record<string, unknown>; // nested server-defined parameter schema
+};
+// Server nodeTypes carry no mediaType; the UI derives media from kind via its own registry.
+export type NodeTypeInfo = { kind: string; label?: string; models?: string[] } & Record<string, unknown>;
+export type Catalog = { models: ModelInfo[]; nodeTypes: NodeTypeInfo[] };
+
+export type MediaType = "image" | "video" | "audio" | "text" | "any";
+
+export type FlowNodeData = {
+  label: string;
+  kind: string;
+  modelId?: string;
+  prompt?: string;
+  parameters?: Record<string, unknown>;
+  assetId?: string;
+};
+export type FlowNode = {
+  id: string;
+  type: string;
+  position: { x: number; y: number };
+  data: FlowNodeData;
+};
+export type FlowEdge = {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle?: string;
+  targetHandle?: string;
+};
+export type Graph = { nodes: FlowNode[]; edges: FlowEdge[] };
+
+export type Workflow = {
+  id: string;
+  name: string;
+  ownerId: string;
+  version: number;
+  graph: Graph;
+  visibility: "private" | "public";
+  priceCredits: number;
+  createdAt: string;
+  updatedAt: string;
+  // server may attach extras on marketplace/shared views (author name, thumbnail)
+  authorName?: string;
+  thumbnailUrl?: string;
+};
+
+export type Quote = { id: string; credits: number; kieCredits: number; expiresAt: string; modelId: string };
+export type RunAsset = { id: string; url: string; kind: string; mimeType: string; sizeBytes: number; stale?: boolean; expiresAt?: string | null };
+export type Run = {
+  id: string;
+  workflowId: string;
+  nodeId: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  output?: { assets?: RunAsset[]; text?: string } | null;
+  usagePending?: boolean;
+  error?: string | null;
+  creditsCharged: number;
+  createdAt: string;
+};
+
+export type SharedAccess = "anonymous" | "purchase_required" | "granted";
+export type SharedResponse = { workflow: Partial<Workflow> & Pick<Workflow, "id" | "name">; access: SharedAccess; canCopy: boolean };
+
+export type Asset = { id: string; name: string; mimeType: string; sizeBytes: number; url: string; expiresAt?: string | null };
+
+// ---- endpoints ----
+export const studio = {
+  catalog: () => api<Catalog>("/api/studio/catalog"),
+
+  listWorkflows: () => api<{ workflows: Workflow[] }>("/api/studio/workflows"),
+  createWorkflow: (name: string, graph?: Graph) =>
+    api<{ workflow: Workflow }>("/api/studio/workflows", { method: "POST", body: JSON.stringify({ name, ...(graph ? { graph } : {}) }) }),
+  getWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`),
+  saveWorkflow: (id: string, fields: { name?: string; graph?: Graph; expectedVersion: number }) =>
+    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PUT", body: JSON.stringify(fields) }),
+  copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
+  publishWorkflow: (id: string, visibility: "private" | "public", priceCredits: number) =>
+    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility, priceCredits }) }),
+
+  quoteNode: (workflowId: string, nodeId: string) =>
+    api<{ quote: Quote }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
+  runNode: (workflowId: string, nodeId: string, quoteId: string, idempotencyKey: string) =>
+    api<{ run: Run }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/run`, { method: "POST", body: JSON.stringify({ quoteId, idempotencyKey }) }),
+  getRun: (runId: string) => api<{ run: Run }>(`/api/studio/runs/${runId}`),
+  // latest runs per node for output restore after reload (backend-added; shape coordinated via lead)
+  workflowRuns: (workflowId: string) => api<{ runs: Run[] }>(`/api/studio/workflows/${workflowId}/runs`),
+
+  marketplace: () => api<{ workflows: Workflow[] }>("/api/studio/marketplace"),
+  shared: (id: string) => api<SharedResponse>(`/api/studio/shared/${id}`),
+  reportShared: (id: string, reason: string) =>
+    api<{ report: { id: string; status: string } }>(`/api/studio/shared/${id}/report`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  upload: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return api<{ asset: Asset }>("/api/studio/uploads", { method: "POST", body: fd });
+  },
+
+  adminReports: () => api<{ reports: AdminReport[] }>("/api/studio/admin/reports"),
+  adminUnpublish: (workflowId: string) =>
+    api<unknown>(`/api/studio/admin/workflows/${workflowId}/unpublish`, { method: "POST" }),
+  adminSuspend: (userId: string, reason: string) =>
+    api<unknown>(`/api/studio/admin/users/${userId}/suspend`, { method: "POST", body: JSON.stringify({ reason }) }),
+};
+
+export type AdminReport = {
+  id: string;
+  workflowId: string;
+  workflowName?: string;
+  reporterId?: string;
+  reason: string;
+  status: string;
+  createdAt: string;
+  ownerId?: string;
+};
+
+// ---- billing v2 (actual backend shapes; UI surfaces backend errors verbatim, no fallbacks) ----
+export type BillingBalance = {
+  balance: { balance: number; lots?: unknown[]; canGenerate?: boolean } & Record<string, unknown>;
+  plan?: { key: string; nameJa?: string } | null;
+};
+export type BillingCatalog = {
+  packs: { key: string; nameJa: string; priceJpy: number; credits: number }[];
+  plans: { key: string; nameJa: string; priceJpy: number; creditsPerMonth: number; storageQuotaBytes: number; creditsApproximate?: boolean }[];
+};
+export type CreatorEarnings = {
+  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; entries?: unknown[] };
+};
+export const billing = {
+  balance: () => api<BillingBalance>("/api/studio/billing/balance"),
+  catalog: () => api<BillingCatalog>("/api/studio/billing/catalog"),
+  checkout: (itemKey: string) =>
+    api<{ checkout: { id: string; url: string } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey }) }),
+  purchaseWorkflow: (workflowId: string) =>
+    api<{ purchase: { id: string; status: string } }>(`/api/studio/billing/purchases`, { method: "POST", body: JSON.stringify({ workflowId }) }),
+  creatorEarnings: () => api<CreatorEarnings>("/api/studio/billing/creator/earnings"),
+  creatorConnectLink: () => api<{ connect: { accountId: string; onboardingUrl: string } }>("/api/studio/billing/creator/connect", { method: "POST" }),
+};
+
+export const fmtCredits = (n: number) => `${n.toLocaleString("ja-JP")} クレジット`;
+export const fmtYen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;
