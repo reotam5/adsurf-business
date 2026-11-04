@@ -140,6 +140,20 @@ try {
     )
   `);
   await sql.unsafe(`CREATE INDEX IF NOT EXISTS chat_files_project_idx ON chat_files (project_id)`);
+  await sql.unsafe(`ALTER TABLE chat_files ADD COLUMN IF NOT EXISTS deleted_at timestamp`);
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS pending_file_deletions (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      file_id uuid NOT NULL,
+      storage_path text NOT NULL,
+      attempts integer NOT NULL DEFAULT 0,
+      last_error text,
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
+  await sql.unsafe(`CREATE INDEX IF NOT EXISTS pending_file_deletions_created_idx ON pending_file_deletions (created_at)`);
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS chat_memories (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -7,11 +7,11 @@
 // the balance is negative. No per-user concurrency cap (the user has not
 // decided on one) and no auto-reload involvement.
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { db } from "./db/index.js";
-import { chatFiles, creditLedger, projects, users, workflowGenerations } from "./db/schema.js";
+import { chatFiles, creditLedger, pendingFileDeletions, projects, users, workflowGenerations } from "./db/schema.js";
 import { availableBalance, settleReservedCredits } from "./credit-reservations.js";
 import { getManagedSecret } from "./admin-secrets.js";
 import { buildImageTask, imageEstimate, validateImageRequest, type ImageRequest } from "./image-models.js";
@@ -50,6 +50,8 @@ function storage(): { s3: S3Client; bucket: string } | null {
   return { s3: s3Client, bucket };
 }
 export function useStorage(client: S3Client | null, bucket: string | undefined) { s3Client = client; bucketName = bucket; }
+// Read-only accessor for sibling modules (e.g. the view_images tool step).
+export function storageFor() { return storage(); }
 
 async function kieKey(): Promise<string> {
   const key = (await getManagedSecret("kie-api-key").catch(() => null)) ?? process.env.KIE_API_KEY;
@@ -128,7 +130,7 @@ export async function startImageGeneration(userId: string, projectId: string, in
   if (prior) return { generationId: prior.id, state: prior.state, reused: true };
 
   const refIds = [...new Set(input.referenceFileIds)];
-  const files = refIds.length ? await db.select().from(chatFiles).where(eq(chatFiles.projectId, projectId)) : [];
+  const files = refIds.length ? await db.select().from(chatFiles).where(and(eq(chatFiles.projectId, projectId), isNull(chatFiles.deletedAt))) : [];
   const byId = new Map(files.map((f) => [f.id, f]));
   const refFiles = refIds.map((id) => byId.get(id));
   if (refFiles.some((f) => !f)) throw new ImageStartError("BAD_REFERENCE", "参照画像がこのプロジェクトに見つかりません");
@@ -146,6 +148,14 @@ export async function startImageGeneration(userId: string, projectId: string, in
     await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
     const balance = await availableBalance(tx, userId);
     if (balance < 0) throw new ImageStartError("INSUFFICIENT_CREDITS", `クレジット残高がありません（現在: ${balance}）。チャージすると生成できます。実費は完了後に精算されます。`, balance);
+    if (refIds.length) {
+      // Lock the referenced file rows. A permanent delete takes the same row
+      // lock before tombstoning, so either this start fails cleanly here or
+      // the delete waits and then sees this generation's in-flight row.
+      const locked = await tx.select({ id: chatFiles.id }).from(chatFiles)
+        .where(and(inArray(chatFiles.id, refIds), eq(chatFiles.projectId, projectId), isNull(chatFiles.deletedAt))).for("update");
+      if (locked.length !== refIds.length) throw new ImageStartError("BAD_REFERENCE", "参照画像がこのプロジェクトに見つかりません");
+    }
     const [g] = await tx.insert(workflowGenerations).values({
       projectId, userId, type: CHAT_IMAGE_TYPE, provider: "kie", model: valid.kieModel, prompt: input.prompt.trim(),
       inputAssetIds: refIds, state: "generating",
@@ -186,7 +196,7 @@ export async function imageGenerationStatus(projectId: string, generationId: str
   if (g.outputAssetId) {
     const [f] = await db.select().from(chatFiles).where(eq(chatFiles.id, g.outputAssetId));
     const st = storage();
-    if (f && st) { fileId = f.id; url = await getSignedUrl(st.s3, new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }), { expiresIn: 3600 }); }
+    if (f && !f.deletedAt && st) { fileId = f.id; url = await getSignedUrl(st.s3, new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }), { expiresIn: 3600 }); }
   }
   return {
     id: g.id, state: g.state === "complete" ? "complete" : g.state === "failed" ? (cfg.needsReconciliation ? "needs_reconciliation" : "failed") : "generating",
@@ -326,6 +336,42 @@ export async function sweepImageSettlements() {
   }
 }
 
+// Permanent asset deletion outbox. The chat_files tombstone commits first;
+// the object delete is attempted here (immediately after the request, then
+// every poller cycle) until it succeeds, and only then is the row removed.
+// S3/R2 DeleteObject is idempotent, so retries and double-processing are safe.
+// Returns true only when every selected row's object is confirmed deleted.
+export async function processPendingFileDeletions(targetId?: string): Promise<boolean> {
+  const st = storage();
+  if (!st) return false;
+  let rows: any[] = [];
+  try {
+    rows = targetId
+      ? await db.select().from(pendingFileDeletions).where(eq(pendingFileDeletions.id, targetId)).limit(1)
+      : await db.select().from(pendingFileDeletions).orderBy(asc(pendingFileDeletions.createdAt)).limit(10);
+  } catch (e) { console.warn("pending file deletion read failed", e); return false; }
+  let allGone = rows.length > 0;
+  for (const row of rows) {
+    try {
+      await st.s3.send(new DeleteObjectCommand({ Bucket: st.bucket, Key: row.storagePath }));
+      // Object is gone: now drop the file row and the outbox entry atomically.
+      // If this fails, the outbox row SURVIVES and the next cycle retries, so
+      // the cleanup duty is never lost (S3 delete is idempotent).
+      await db.transaction(async (tx) => {
+        await tx.delete(chatFiles).where(eq(chatFiles.id, row.fileId));
+        await tx.delete(pendingFileDeletions).where(eq(pendingFileDeletions.id, row.id));
+      });
+    } catch (e: any) {
+      allGone = false;
+      // Durable failure record: attempts/last_error stay queryable via the
+      // DEV chat debug endpoint; retry continues every poller cycle.
+      console.error("FILE DELETION RETRY PENDING - object still stored", { fileId: row.fileId, storagePath: row.storagePath, err: String(e?.message ?? e) });
+      await db.update(pendingFileDeletions).set({ attempts: row.attempts + 1, lastError: String(e?.message ?? e).slice(0, 500), updatedAt: new Date() }).where(eq(pendingFileDeletions.id, row.id)).catch(() => {});
+    }
+  }
+  return allGone;
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 export function startImagePoller() {
   if (timer) return;
@@ -333,6 +379,6 @@ export function startImagePoller() {
   timer = setInterval(async () => {
     if (running) return;
     running = true;
-    try { await pollImageGenerations(); await sweepImageSettlements(); } finally { running = false; }
+    try { await pollImageGenerations(); await sweepImageSettlements(); await processPendingFileDeletions(); } finally { running = false; }
   }, 5000);
 }

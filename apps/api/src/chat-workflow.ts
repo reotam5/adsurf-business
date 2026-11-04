@@ -45,7 +45,22 @@ async function mockDoStream(options: any) {
   const call = (toolCallId: string, toolName: string, input: unknown) => ({
     type: "tool-call", toolCallId, toolName, input: JSON.stringify(input),
   });
-  if (toolChoiceNone) {
+  if (!toolChoiceNone && lastRole === "user" && lastUserText.includes("view-test:")) {
+    // mock-only: drives the real view_images dispatch + toModelOutput conversion
+    const m = lastUserText.match(/view-test:([0-9a-fA-F,-]+)/);
+    chunks.push(meta, call("view-call-1", "view_images", { imageIds: (m?.[1] ?? "").split(",").filter(Boolean) }),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
+  } else if (!toolChoiceNone && lastRole === "user" && lastUserText.includes("list-test")) {
+    const cm = lastUserText.match(/list-test:([A-Za-z0-9_-]+)/);
+    chunks.push(meta, call("list-call-1", "list_project_images", cm?.[1] ? { cursor: cm[1] } : {}),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
+  } else if (!toolChoiceNone && lastRole === "tool" && (lastToolName === "view_images" || lastToolName === "list_project_images")) {
+    // Sanitized proof: shape/types of what the model would receive, URLs redacted.
+    const redacted = seen.replace(/https:\/\/[^"\\]+/g, "<URL>");
+    console.log("MOCK_TOOL_RESULT_SHAPE " + redacted.slice(0, 4000));
+    chunks.push(meta, ...text("t7", "ツール結果を確認しました。"),
+      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
+  } else if (toolChoiceNone) {
     chunks.push(meta, ...text("t9", "ループ制限に達したためツール呼び出しを停止しました。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
   } else if (lastRole === "user" && lastUserText.includes("image-test:")) {
@@ -134,6 +149,160 @@ async function consultFixtureStep(input: { question: string }) {
   return { advice: res?.text ?? "" };
 }
 
+// Project image tools: full-library discovery (list) and actual viewing (view).
+// Execute returns lightweight JSON (persisted + shown in the UI); toModelOutput
+// turns a successful view into interleaved labels + actual images for the live
+// model call only. History replays the JSON, never image bytes.
+async function listProjectImagesStep(input: { cursor?: string; limit?: number }, { context }: any) {
+  "use step";
+  const { db } = await import("./db/index.js");
+  const { chatFiles, projects } = await import("./db/schema.js");
+  const { and, eq, isNull, sql, desc } = await import("drizzle-orm");
+  const projectId = String(context?.projectId), userId = String(context?.userId);
+  const [owner] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.userId, userId))).limit(1);
+  if (!owner) return { status: "error", message: "プロジェクトが見つかりません" };
+  const limit = Math.min(50, Math.max(1, Number(input.limit) || 50));
+  let cursor: { createdAt: string; id: string } | null = null;
+  if (input.cursor) {
+    try { cursor = JSON.parse(Buffer.from(String(input.cursor), "base64url").toString("utf8")); } catch { return { status: "error", message: "cursor が不正です" }; }
+  }
+  const base = and(eq(chatFiles.projectId, projectId), isNull(chatFiles.deletedAt), sql`${chatFiles.mimeType} like 'image/%'`);
+  const where = cursor
+    ? and(base, sql`(${chatFiles.createdAt}, ${chatFiles.id}) < (${cursor.createdAt}::timestamp, ${cursor.id}::uuid)`)
+    : base;
+  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(chatFiles).where(base);
+  const rows = await db.select().from(chatFiles).where(where).orderBy(desc(chatFiles.createdAt), desc(chatFiles.id)).limit(limit + 1);
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  // createdAt is a timezone-less UTC timestamp (DEV DB TimeZone = Etc/UTC).
+  const iso = (v: any) => (v instanceof Date ? v : new Date(v)).toISOString();
+  return {
+    status: "ok",
+    images: page.map((f: any) => ({
+      id: f.id, filename: f.filename,
+      source: f.storagePath.startsWith(`chat/${projectId}/generated-`) ? "generated" : "uploaded",
+      addedAt: iso(f.createdAt),
+    })),
+    total: Number(count),
+    nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ createdAt: iso(last.createdAt), id: last.id })).toString("base64url") : null,
+  };
+}
+
+// Reads only the image header to learn pixel dimensions - no decode, no
+// third-party deps. Returns null when the format is unrecognized - the caller
+// then decodes metadata with bounded sharp instead of skipping the bound.
+function sniffImageDimensions(buf: any, mime: string): { w: number; h: number } | null {
+  try {
+    if (buf.length >= 24 && buf.readUInt32BE(0) === 0x89504e47) return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) }; // PNG
+    if (buf.length >= 10 && buf.toString("ascii", 0, 3) === "GIF") return { w: buf.readUInt16LE(6), h: buf.readUInt16LE(8) }; // GIF
+    if (buf.length >= 30 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
+      const kind = buf.toString("ascii", 12, 16);
+      if (kind === "VP8X") return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+      if (kind === "VP8 " && buf.length >= 30) return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+      if (kind === "VP8L" && buf.length >= 25) { const b = buf.readUInt32LE(21); return { w: (b & 0x3fff) + 1, h: ((b >> 14) & 0x3fff) + 1 }; }
+      return null;
+    }
+    if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) { // JPEG: scan for SOF0-SOF15 (excl DHT/DAC/RST)
+      let off = 2;
+      while (off + 9 < buf.length) {
+        if (buf[off] !== 0xff) { off++; continue; }
+        const marker = buf[off + 1];
+        if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { h: buf.readUInt16BE(off + 5), w: buf.readUInt16BE(off + 7) };
+        const len = buf.readUInt16BE(off + 2);
+        if (len < 2) return null;
+        off += 2 + len;
+      }
+      return null;
+    }
+    return null;
+  } catch { return null; }
+}
+
+// Vision-cost bound, grounded in actual inspected pixels: roughly the
+// high-detail budget of current vision models. Larger originals are refused
+// explicitly instead of silently handed to the provider.
+const VIEW_MAX_SIDE = 2048;
+const VIEW_MAX_PIXELS = 4_000_000;
+// Decode is bounded too: 25MB compressed cap first (above), then libvips
+// refuses to decode inputs past 100MP. animated: false reads frame 1 only
+// (GIF/WebP), so a huge animation cannot expand into memory.
+const SHARP_OPTS = { limitInputPixels: 100_000_000, animated: false } as const;
+
+async function viewImagesStep(input: { imageIds: string[] }, { context, toolCallId }: any) {
+  "use step";
+  const { db } = await import("./db/index.js");
+  const { chatFiles, projects } = await import("./db/schema.js");
+  const { and, eq, inArray, isNull } = await import("drizzle-orm");
+  const { GetObjectCommand } = await import("@aws-sdk/client-s3");
+  const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
+  const { storageFor } = await import("./image-generation.js");
+  const projectId = String(context?.projectId), userId = String(context?.userId);
+  const [owner] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.userId, userId))).limit(1);
+  if (!owner) return { status: "error", message: "プロジェクトが見つかりません" };
+  const st = storageFor();
+  if (!st) return { status: "error", message: "ファイルストレージが未設定です" };
+  const ids = [...new Set((input.imageIds ?? []).map(String))].slice(0, 4);
+  if (!ids.length) return { status: "error", message: "画像IDを1〜4件指定してください" };
+  const rows = await db.select().from(chatFiles).where(and(inArray(chatFiles.id, ids), eq(chatFiles.projectId, projectId), isNull(chatFiles.deletedAt)));
+  const images: any[] = [];
+  const bad: string[] = [];
+  const tooBig: string[] = [];
+  const unreadable: string[] = [];
+  for (const id of ids) {
+    const f: any = rows.find((r: any) => r.id === id);
+    if (!f || !String(f.mimeType).startsWith("image/")) { bad.push(id); continue; }
+    // Hard memory guard only: anything beyond this is refused honestly.
+    if (Number(f.byteSize) > 25 * 1024 * 1024) { tooBig.push(`${f.filename} (${Math.round(Number(f.byteSize) / 1048576)}MB)`); continue; }
+    const head = await st.s3.send(new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath, Range: "bytes=0-262143" }));
+    const headBuf = head.Body ? Buffer.from(await head.Body.transformToByteArray()) : Buffer.alloc(0);
+    let dims = sniffImageDimensions(headBuf, String(f.mimeType));
+    let fullBuf: any = null;
+    if (!dims) {
+      // Fail CLOSED: unknown header layout never skips the pixel budget.
+      // Decode metadata with sharp and decide from real dimensions.
+      const full = await st.s3.send(new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }));
+      fullBuf = full.Body ? Buffer.from(await full.Body.transformToByteArray()) : Buffer.alloc(0);
+      try {
+        const { default: sharp } = await import("sharp");
+        const meta = await sharp(fullBuf, SHARP_OPTS).metadata();
+        if (!meta.width || !meta.height) throw new Error("no dimensions");
+        dims = { w: meta.width, h: meta.height };
+      } catch {
+        unreadable.push(f.filename);
+        continue;
+      }
+    }
+    if (dims.w > VIEW_MAX_SIDE || dims.h > VIEW_MAX_SIDE || dims.w * dims.h > VIEW_MAX_PIXELS) {
+      // Ordinary large images (e.g. our own 1536x2752 generations) are
+      // downscaled into the vision budget, never rejected.
+      if (!fullBuf) {
+        const full = await st.s3.send(new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }));
+        fullBuf = full.Body ? Buffer.from(await full.Body.transformToByteArray()) : Buffer.alloc(0);
+      }
+      try {
+        const { default: sharp } = await import("sharp");
+        // Preserve alpha: transparent product cutouts must never be flattened
+        // onto an invented background. PNG keeps RGBA; JPEG only for opaque.
+        const meta2 = await sharp(fullBuf, SHARP_OPTS).metadata();
+        const hasAlpha = !!meta2.hasAlpha;
+        const pipe = sharp(fullBuf, SHARP_OPTS).rotate().resize(VIEW_MAX_SIDE, VIEW_MAX_SIDE, { fit: "inside", withoutEnlargement: true });
+        const resized = hasAlpha ? await pipe.png({ compressionLevel: 9 }).toBuffer() : await pipe.jpeg({ quality: 85 }).toBuffer();
+        images.push({ id: f.id, filename: f.filename, mediaType: hasAlpha ? "image/png" : "image/jpeg", data: resized.toString("base64"), downscaledFrom: `${dims.w}x${dims.h}` });
+      } catch {
+        unreadable.push(f.filename);
+      }
+      continue;
+    }
+    const url = await getSignedUrl(st.s3, new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }), { expiresIn: 3600 });
+    images.push({ id: f.id, filename: f.filename, mediaType: f.mimeType, url });
+  }
+  // No silent partial success: an unknown ID or unreadably large file fails the call.
+  if (bad.length) return { status: "error", message: `このプロジェクトに存在しない画像IDです: ${bad.join(", ")}` };
+  if (tooBig.length) return { status: "error", message: `画像が大きすぎて表示できません（25MB超）: ${tooBig.join(", ")}` };
+  if (unreadable.length) return { status: "error", message: `画像データを読み取れません（破損または上限100MP超）: ${unreadable.join(", ")}` };
+  return { status: "ok", images, note: "画像はこの呼び出し内でのみ表示されます。履歴には画像データを保存しません。後で必要なら view_images を再度呼んでください。" };
+}
+
 async function persistAssistantStep(input: { projectId: string; parentId: string | null; updateNodeId: string | null; modelId: string; parts: any[]; toolResults: { toolCallId: string; toolName: string; output: any }[] }) {
   "use step";
   const { db } = await import("./db/index.js");
@@ -194,7 +363,7 @@ export async function chatTurn(payload: {
       execute: async () => listImageModels(),
     }),
     generate_image: tool({
-      description: "画像を生成する。modelは必須。使えるモデルと設定、既定の優先順位は list_image_models で確認する。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。",
+      description: "画像を生成する。modelは必須。使えるモデルと設定、既定の優先順位は list_image_models で確認する。参照画像はプロジェクト内の画像ID(referenceFileIds)で指定する。画像IDの検索には list_project_images、内容の確認には view_images を使う。呼び出すとすぐに開始され、完了まで時間がかかる。リクエスト直後は『生成した』と言わず、依頼済みであることだけを伝える。",
       inputSchema: z.object({
         model: z.enum(IMAGE_MODEL_IDS),
         prompt: z.string().min(1),
@@ -207,7 +376,42 @@ export async function chatTurn(payload: {
       execute: generateImageStep as any,
     }),
   };
-  const toolsContext: Record<string, any> = { generate_image: { projectId: payload.projectId, userId: payload.userId } };
+  tools.list_project_images = tool({
+    description: "プロジェクト内の全画像を新しい順にページングして一覧する。各項目は id / filename / source(uploaded|generated) / addedAt(ISO8601 UTC)。画像IDを探すときに最初に呼ぶ。nextCursor が null でない限り続きがある。",
+    inputSchema: z.object({
+      cursor: z.string().optional(),
+      limit: z.number().int().min(1).max(50).optional(),
+    }),
+    contextSchema: z.object({ projectId: z.string(), userId: z.string() }),
+    execute: listProjectImagesStep as any,
+  });
+  tools.view_images = tool({
+    description: "画像ID(1〜4件)の画像そのものをラベル付きで見る。内容の確認や比較に使う。存在しないIDを1つでも含むとエラーになる。大きい画像は自動で縮小されて表示される。画像はこの呼び出し内だけで有効。",
+    inputSchema: z.object({ imageIds: z.array(z.string().min(1)).min(1).max(4) }),
+    contextSchema: z.object({ projectId: z.string(), userId: z.string() }),
+    execute: viewImagesStep as any,
+    // Live call only: interleaved labels + actual images. The persisted/UI
+    // output stays the lightweight execute JSON, so history never re-bills vision.
+    toModelOutput: ({ output }: any) => {
+      if (!output || output.status !== "ok" || !Array.isArray(output.images)) {
+        return { type: "content" as const, value: [{ type: "text" as const, text: JSON.stringify(output ?? null) }] };
+      }
+      const value: any[] = [];
+      for (const img of output.images) {
+        value.push({ type: "text" as const, text: `画像ID ${img.id} (${img.filename}${img.downscaledFrom ? `, 元 ${img.downscaledFrom}px から縮小` : ""}):` });
+        value.push(img.data
+          ? { type: "file" as const, mediaType: String(img.mediaType), data: { type: "data" as const, data: String(img.data) } }
+          : { type: "file" as const, mediaType: String(img.mediaType), data: { type: "url" as const, url: new URL(String(img.url)) } });
+      }
+      value.push({ type: "text" as const, text: String(output.note ?? "") });
+      return { type: "content" as const, value };
+    },
+  });
+  const toolsContext: Record<string, any> = {
+    generate_image: { projectId: payload.projectId, userId: payload.userId },
+    list_project_images: { projectId: payload.projectId, userId: payload.userId },
+    view_images: { projectId: payload.projectId, userId: payload.userId },
+  };
   if (IS_MOCK()) {
     tools.fixtureConsult = tool({
       description: "fixture subagent",
@@ -233,6 +437,32 @@ export async function chatTurn(payload: {
   const fromMsgs = newMsgs
     .filter((m: any) => m.role === "tool")
     .flatMap((m: any) => (m.content ?? []).filter((c: any) => c.type === "tool-result"));
+  // Never persist image payloads/URLs from view_images: ids + filenames only.
+  // result.messages holds MODEL messages: tool outputs arrive already
+  // converted by toModelOutput (content arrays), not as the execute JSON.
+  // Strip image payloads/URLs from BOTH shapes - history keeps ids+filenames only.
+  const slimToolOutput = (name: string, out: any) => {
+    if (name !== "view_images" || !out) return out;
+    if (out.status === "ok") return { status: "ok", images: (out.images ?? []).map((i: any) => ({ id: i.id, filename: i.filename })), note: String(out.note ?? "") };
+    if (Array.isArray(out)) {
+      const images = out
+        .filter((p: any) => p?.type === "text")
+        .map((p: any) => String(p.text).match(/^画像ID ([0-9a-fA-F-]+) \(([^,)]+)/))
+        .filter(Boolean)
+        .map((m: any) => ({ id: m[1], filename: m[2] }));
+      if (images.length) return { status: "ok", images, note: "画像はこの呼び出し内でのみ表示されました。履歴には画像データを保存しません。" };
+      // No labels: a FAILED call (bad ID / unreadable / oversize) arrives as
+      // the error JSON wrapped in a text part. Persist that error truthfully.
+      // Never emit a fake success, and never persist an unrecognized shape
+      // wholesale - it could carry media.
+      try {
+        const parsed = JSON.parse(String(out.find((p: any) => p?.type === "text")?.text));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && !("url" in parsed) && !("data" in parsed)) return parsed;
+      } catch { /* fall through */ }
+      return { status: "error", message: "view_images の結果を履歴に保存できませんでした" };
+    }
+    return out;
+  };
   const resultsByToolCall = new Map<string, any>(fromMsgs.map((c: any) => [c.toolCallId, c]));
   const parts: any[] = newMsgs
     .filter((m: any) => m.role === "assistant")
@@ -242,17 +472,20 @@ export async function chatTurn(payload: {
         const base = { type: `tool-${c.toolName}`, toolCallId: c.toolCallId, input: c.input };
         const r = resultsByToolCall.get(c.toolCallId);
         return [r
-          ? { ...base, state: "output-available", output: unwrap(r.output) ?? null }
+          ? { ...base, state: "output-available", output: slimToolOutput(c.toolName, unwrap(r.output)) ?? null }
           : { ...base, state: "approval-requested", approval: { id: `approval-${c.toolCallId}` } }];
       }
       return [];
     }));
   const toolResults = fromMsgs
-    .map((r: any) => ({
-      toolCallId: r.toolCallId ?? r.toolCall?.toolCallId,
-      toolName: r.toolName ?? r.toolCall?.toolName,
-      output: unwrap(r.output ?? r.result) ?? null,
-    }))
+    .map((r: any) => {
+      const toolName = r.toolName ?? r.toolCall?.toolName;
+      return {
+        toolCallId: r.toolCallId ?? r.toolCall?.toolCallId,
+        toolName,
+        output: slimToolOutput(toolName, unwrap(r.output ?? r.result)) ?? null,
+      };
+    })
     .filter((r: any) => r.toolCallId);
   await persistAssistantStep({
     projectId: payload.projectId, parentId: payload.parentId, updateNodeId: payload.updateNodeId,

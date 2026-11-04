@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { PutObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
 // Side-effect import: registers the provider model classes in the workflow class registry
@@ -11,9 +11,9 @@ import "@ai-sdk/openai";
 import { getRun, start } from "workflow/api";
 import { installLlmCapture, llmCaptureEnabled, llmCaptureStats, llmCapturesForRuns } from "./chat-debug.js";
 import { db } from "./db/index.js";
-import { chatBranchSelections, chatFiles, chatNodes, chatRuns, projects } from "./db/schema.js";
+import { chatBranchSelections, chatFiles, chatNodes, chatRuns, pendingFileDeletions, projects, workflowGenerations } from "./db/schema.js";
 import { chatTurn } from "./chat-workflow.js";
-import { imageGenerationDebug, imageGenerationStatus, startImagePoller, useStorage } from "./image-generation.js";
+import { imageGenerationDebug, imageGenerationStatus, processPendingFileDeletions, startImagePoller, useStorage } from "./image-generation.js";
 
 import { CHAT_MODELS, chatModel } from "./chat-models.js";
 
@@ -71,8 +71,6 @@ function activeBranch(nodes: NodeRow[], selections: (typeof chatBranchSelections
 
 async function projectContext(projectId: string) {
   const [p] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-  const imgs = (await db.select({ id: chatFiles.id, filename: chatFiles.filename, mimeType: chatFiles.mimeType }).from(chatFiles).where(eq(chatFiles.projectId, projectId)).orderBy(asc(chatFiles.createdAt)))
-    .filter((f) => String(f.mimeType).startsWith("image/")).slice(-40);
   const instructions = [
     "あなたはAdSurfの動画広告ディレクターです。ユーザーと一緒に動画広告のアイデアを育てます。",
     "日本語で、短く具体的に答えてください。",
@@ -80,7 +78,7 @@ async function projectContext(projectId: string) {
     p?.productDescription ? `商品/サービス: ${p.productDescription}` : "",
     p?.style ? `スタイル: ${p.style}` : "",
     p?.targetDuration ? `目標尺: ${p.targetDuration}秒` : "",
-    imgs.length ? `プロジェクト内の画像（generate_imageの参照にはIDを使う）:\n${imgs.map((f) => `- ${f.id}: ${f.filename}`).join("\n")}` : "",
+    "プロジェクトの画像は list_project_images で一覧できます（新しい順・ページング・追加日時つき・全件網羅）。画像の内容を見るには view_images（IDを1〜4件）を使ってください。generate_image の参照画像にも画像IDを使います。",
   ].filter(Boolean).join("\n");
   return { instructions };
 }
@@ -112,13 +110,16 @@ export async function registerChatRoutes(app: any, deps: Deps) {
   // Never trust a stored, expiring URL or a client-supplied URL as file authority.
   // Match only files uploaded into this project, then mint a fresh read URL.
   const refreshFiles = async (projectId: string, messages: UIMessage[]) => {
-    const files = await db.select().from(chatFiles).where(eq(chatFiles.projectId, projectId));
+    const files = await db.select().from(chatFiles).where(and(eq(chatFiles.projectId, projectId), isNull(chatFiles.deletedAt)));
     const identity = (url: string) => { try { const u = new URL(url); return `${u.origin}${u.pathname}`; } catch { return ""; } };
     const known = new Map(files.map(f => [identity(f.url), f]));
     return Promise.all(messages.map(async m => ({ ...m, parts: await Promise.all(m.parts.map(async (part: any) => {
       if (part.type !== "file") return part;
       const file = known.get(identity(part.url));
-      if (!file || !s3 || !bucket) throw new Error("Attachment is not available in this project");
+      // Permanently deleted (or unknown) attachment: degrade to a readable
+      // placeholder so chat load and send never break on old references.
+      if (!file) return { type: "text", text: `[削除済み] ${String(part.filename ?? "ファイル")}` };
+      if (!s3 || !bucket) throw new Error("Attachment is not available in this project");
       const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: file.storagePath }), { expiresIn: 3600 });
       return { ...part, url, filename: file.filename, mediaType: file.mimeType };
     })) }))) as Promise<UIMessage[]>;
@@ -141,7 +142,8 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
     const runs = await db.select({ runId: chatRuns.runId }).from(chatRuns).where(eq(chatRuns.projectId, p.id));
     const { kieRequests, unbound } = llmCaptureStats();
-    return { enabled: true, requests: llmCapturesForRuns(new Set(runs.map((r) => r.runId))), kieRequests, unbound, imageGenerations: await imageGenerationDebug(p.id) };
+    const pendingDeletions = await db.select().from(pendingFileDeletions).where(eq(pendingFileDeletions.projectId, p.id));
+    return { enabled: true, requests: llmCapturesForRuns(new Set(runs.map((r) => r.runId))), kieRequests, unbound, imageGenerations: await imageGenerationDebug(p.id), pendingDeletions };
   });
 
   app.get("/api/projects/:id/chat/images/:genId", async (req: any, reply: any) => {
@@ -294,7 +296,7 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const [p] = await db.select().from(projects).where(and(eq(projects.id, req.params.id), eq(projects.userId, user.id))).limit(1);
     if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
     if (!s3 || !bucket) return reply.code(503).send({ error: "ファイルストレージが未設定です" });
-    const rows = await db.select().from(chatFiles).where(eq(chatFiles.projectId, p.id)).orderBy(desc(chatFiles.createdAt));
+    const rows = await db.select().from(chatFiles).where(and(eq(chatFiles.projectId, p.id), isNull(chatFiles.deletedAt))).orderBy(desc(chatFiles.createdAt));
     const files = await Promise.all(rows.map(async (f) => ({
       id: f.id, filename: f.filename, mimeType: f.mimeType, byteSize: f.byteSize, createdAt: f.createdAt,
       kind: f.storagePath.startsWith(`chat/${p.id}/generated-`) ? "generated" : "uploaded",
@@ -315,10 +317,64 @@ export async function registerChatRoutes(app: any, deps: Deps) {
     const safeName = String(file.filename ?? "file").replace(/[^\w.\-぀-ヿ一-龯]/g, "_").slice(0, 120);
     const key = `chat/${p.id}/${randomUUID()}-${safeName}`;
     await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: buf, ContentType: file.mimetype }));
-    const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 60 * 60 * 24 * 7 });
+    // 1h, same as refresh remints: a stored URL stops serving soon after a delete.
+    const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 3600 });
     const [row] = await db.insert(chatFiles).values({
       projectId: p.id, storagePath: key, url, filename: safeName, mimeType: file.mimetype ?? "application/octet-stream", byteSize: buf.byteLength,
     }).returning();
     return { id: row.id, url, filename: row.filename, mimeType: row.mimeType, byteSize: row.byteSize };
+  });
+
+  // Permanent asset delete. Order is deliberate: tombstone + outbox commit
+  // first, object delete second (idempotent; retried by the poller), row
+  // removed only after the object is gone. A live row whose object is missing
+  // is the only broken state, so the row never outlives the object.
+  app.delete("/api/projects/:id/chat/files/:fileId", async (req: any, reply: any) => {
+    const user = await signedInForProjectAccess(req, reply);
+    if (!user) return;
+    const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, req.params.id), eq(projects.userId, user.id))).limit(1);
+    if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
+    if (!s3 || !bucket) return reply.code(503).send({ error: "ファイルストレージが未設定です" });
+    const fileId = String(req.params.fileId ?? "");
+    if (!isUuid(fileId)) return reply.code(404).send({ error: "ファイルが見つかりません" });
+    const [f] = await db.select().from(chatFiles).where(and(eq(chatFiles.id, fileId), eq(chatFiles.projectId, p.id))).limit(1);
+    // Idempotent, but truthful: a tombstoned file whose object is still being
+    // deleted reports pending, never "already deleted".
+    if (!f) return { ok: true, pending: false, alreadyDeleted: true };
+    if (f.deletedAt) {
+      const [pend] = await db.select({ id: pendingFileDeletions.id }).from(pendingFileDeletions).where(eq(pendingFileDeletions.fileId, f.id)).limit(1);
+      return { ok: true, pending: !!pend, alreadyDeleted: !pend };
+    }
+    const inFlight = () => db.select({ id: workflowGenerations.id }).from(workflowGenerations)
+      .where(and(eq(workflowGenerations.projectId, p.id),
+        sql`${workflowGenerations.state} not in ('complete','failed')`,
+        sql`${workflowGenerations.inputAssetIds} @> ${JSON.stringify([fileId])}::jsonb`)).limit(1);
+    // Server-side guard before locking (fast path).
+    if ((await inFlight()).length) return reply.code(409).send({ error: "このファイルを参照している生成が進行中です。完了してから削除してください。" });
+    let conflict = false;
+    const [pending] = await db.transaction(async (tx) => {
+      // UPDATE takes the file row lock; generation starts re-verify references
+      // under the same lock, so delete vs generation-start is serialized.
+      const marked = await tx.update(chatFiles).set({ deletedAt: new Date() }).where(and(eq(chatFiles.id, f.id), isNull(chatFiles.deletedAt))).returning({ id: chatFiles.id });
+      if (!marked.length) return [null];
+      // Why the row lock serializes the race: generate_image re-verifies its
+      // references with SELECT ... FOR UPDATE on the same chat_files rows inside
+      // its start transaction. This UPDATE blocks until any such start commits
+      // (then this re-check sees its in-flight row and 409s), or wins first
+      // (then the start's re-verification sees the tombstone and fails
+      // BAD_REFERENCE). No third outcome.
+      // Re-check under the row lock: a generation may have committed while we waited.
+      if ((await inFlight()).length) { conflict = true; throw new Error("IN_FLIGHT_REFERENCE"); }
+      const [row] = await tx.insert(pendingFileDeletions).values({ projectId: p.id, fileId: f.id, storagePath: f.storagePath }).returning();
+      return [row];
+    }).catch((e: any) => {
+      if (conflict) return [null];
+      throw e;
+    });
+    if (conflict) return reply.code(409).send({ error: "このファイルを参照している生成が進行中です。完了してから削除してください。" });
+    if (!pending) return { ok: true, pending: false, alreadyDeleted: true };
+    // Best-effort immediate delete; anything left goes to the poller's retry loop.
+    const done = await processPendingFileDeletions(pending.id);
+    return { ok: true, pending: !done };
   });
 }

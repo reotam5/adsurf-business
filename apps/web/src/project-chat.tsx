@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { uiMessageChunkSchema, parseJsonEventStream, readUIMessageStream, type UIMessage } from "ai";
 import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import { useChat } from "@ai-sdk/react";
-import { ArrowLeft, Bug, ChevronLeft, ChevronRight, ExternalLink, FileText, Paperclip, Plus, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Bug, ChevronLeft, ChevronRight, ExternalLink, FileText, Paperclip, Plus, RotateCcw, SendHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import { t } from "./i18n";
 
 type Project = { id: string; name: string };
@@ -26,7 +26,19 @@ function AssetsPanel({ projectId, onUse }: { projectId: string; onUse: (f: Asset
   const [files, setFiles] = useState<AssetFile[] | null>(null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const remove = async (f: AssetFile) => {
+    if (!window.confirm(t("assets.deleteConfirm", { name: f.filename }))) return;
+    setDeleting(f.id); setError("");
+    try {
+      const res = await api(`/projects/${projectId}/chat/files/${f.id}`, { method: "DELETE" });
+      // Truthful state: object deletion may still be retrying in the background.
+      if (res?.pending) setError(t("assets.deletePending"));
+      await load();
+    } catch (e: any) { setError(e.message); }
+    finally { setDeleting(null); }
+  };
   const load = useCallback(async () => {
     try { setFiles((await api(`/projects/${projectId}/chat/files`)).files); setError(""); }
     catch (e: any) { setError(e.message || t("assets.loadError")); }
@@ -62,6 +74,7 @@ function AssetsPanel({ projectId, onUse }: { projectId: string; onUse: (f: Asset
             <div className="asset-actions">
               <a className="secondary-button" href={f.url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> {t("assets.open")}</a>
               <button className="primary-button" onClick={() => onUse(f)}>{t("assets.useInChat")}</button>
+              <button className="secondary-button" disabled={deleting === f.id} onClick={() => void remove(f)}><Trash2 size={13} /> {t("assets.delete")}</button>
             </div>
           </div>
         ))}

@@ -327,9 +327,27 @@ export const chatFiles = pgTable("chat_files", {
   filename: text("filename").notNull(),
   mimeType: text("mime_type").notNull(),
   byteSize: integer("byte_size").notNull(),
+  // Tombstone for permanent deletes: set before the object is removed; the row
+  // itself is hard-deleted only after the object is confirmed gone.
+  deletedAt: timestamp("deleted_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   index("chat_files_project_idx").on(t.projectId),
+]);
+
+// Permanent-delete outbox: one row per chat_files tombstone until its storage
+// object is confirmed deleted (durable retry across restarts).
+export const pendingFileDeletions = pgTable("pending_file_deletions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  fileId: uuid("file_id").notNull(),
+  storagePath: text("storage_path").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("pending_file_deletions_created_idx").on(t.createdAt),
 ]);
 
 export const chatMemories = pgTable("chat_memories", {
