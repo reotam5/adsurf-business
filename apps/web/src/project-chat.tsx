@@ -348,19 +348,65 @@ function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number
     }
     return m;
   }, [steps]);
+  // Dedup timeline: every request resends the whole conversation, so the LAST
+  // call's input already contains each item exactly once. An item's "+呼出N"
+  // tag means call N's request was the first to include it - untagged items
+  // were part of the first call's context. Replayed history is never rendered
+  // as a fresh execution; the full per-call requests stay inspectable below.
+  const flow = useMemo(() => {
+    const lastWithBody = [...steps].reverse().find((s) => Array.isArray(s?.body?.input));
+    if (!lastWithBody) return null;
+    const firstSeen = new Map<string, number>();
+    steps.forEach((st, idx) => {
+      for (const item of st?.body?.input ?? []) {
+        const sig = sigOf(item);
+        if (!firstSeen.has(sig)) firstSeen.set(sig, idx);
+      }
+    });
+    return (lastWithBody.body.input as any[]).map((item: any) => ({ item, first: firstSeen.get(sigOf(item)) ?? 0 }));
+  }, [steps]);
   const preview = firstUserText(steps[0]?.body);
   const last = steps[steps.length - 1];
   const state = last?.error ? "error" : last?.status == null ? "送信中" : `HTTP ${last.status}`;
   return (
     <details className="llm-turn" open={defaultOpen}>
       <summary>
-        <span className="llm-turn-title">ターン{turnNo} · {steps.length}ステップ</span>
+        <span className="llm-turn-title">ターン{turnNo} · 呼出{steps.length}回</span>
         <span className="llm-turn-sub">{preview ? `「${clip(preview, 40)}」 · ` : ""}{new Date(steps[0].at).toLocaleTimeString()} · {state}</span>
       </summary>
-      {steps.map((req, i) => <StepView key={req.id ?? i} req={req} stepNo={i + 1} toolNames={toolNames} />)}
+      {flow ? (
+        <section className="llm-step">
+          <div className="llm-sec-title">このターンの流れ (重複する再送信は1回だけ表示)</div>
+          <div className="llm-flow-legend">+呼出N = そのリクエストで初めて送られた内容。タグなし = 最初の呼出からある文脈。</div>
+          {flow.map((f, i) => <SentItem key={i} item={f.item} toolNames={toolNames} prov={f.first > 0 ? f.first + 1 : null} />)}
+        </section>
+      ) : (
+        <section className="llm-step"><pre>まだ送信内容を取得していません。</pre></section>
+      )}
+      <section className="llm-step">
+        <div className="llm-sec-title">最終応答 ({last?.responseState ?? "none"}{last?.responseError ? `: ${last.responseError}` : ""})</div>
+        <ResponseView raw={last?.rawResponse ?? ""} status={last?.status ?? null} />
+      </section>
+      <details className="llm-step llm-calls">
+        <summary className="llm-sec-title">呼出ごとの詳細 ({steps.length}件 · 送信全文・応答・Raw)</summary>
+        {steps.map((req, i) => (
+          <details key={req.id ?? i} className="llm-call-detail">
+            <summary>呼出{i + 1} · {new Date(req.at).toLocaleTimeString()} · {req.error ? `error: ${req.error}` : req.status == null ? "送信中…" : `HTTP ${req.status}${req.ms != null ? ` · ${req.ms}ms` : ""}`}</summary>
+            <StepView req={req} stepNo={i + 1} toolNames={toolNames} />
+          </details>
+        ))}
+      </details>
     </details>
   );
 }
+
+// Stable signature for dedup: long strings (image data URLs etc.) are hashed
+// by prefix+length so base64 payloads never blow up the comparison.
+const sigOf = (item: any): string => {
+  try {
+    return JSON.stringify(item, (_k, v) => (typeof v === "string" && v.length > 120 ? v.slice(0, 64) + "#" + v.length : v));
+  } catch { return String(item); }
+};
 
 function StepView({ req, stepNo, toolNames }: { req: any; stepNo: number; toolNames: Map<string, string> }) {
   const body: any = req?.body && typeof req.body === "object" ? req.body : null;
@@ -369,7 +415,7 @@ function StepView({ req, stepNo, toolNames }: { req: any; stepNo: number; toolNa
   return (
     <section className="llm-step">
       <h4 className="llm-step-head">
-        ステップ{stepNo}
+        呼出{stepNo}の送信内容
         <span className="llm-step-meta">{new Date(req.at).toLocaleTimeString()} · {req.error ? `error: ${req.error}` : req.status == null ? "送信中…" : `HTTP ${req.status} · ${req.ms}ms`}</span>
       </h4>
       <div className="llm-sec-title">送信 ({req.method} {(() => { try { return new URL(req.url).pathname; } catch { return req.url; } })()})</div>
@@ -407,12 +453,12 @@ function StepView({ req, stepNo, toolNames }: { req: any; stepNo: number; toolNa
 }
 
 // One item from the request's input array, rendered for reading.
-function SentItem({ item, toolNames }: { item: any; toolNames: Map<string, string> }) {
+function SentItem({ item, toolNames, prov }: { item: any; toolNames: Map<string, string>; prov?: number | null }) {
   if (!item || typeof item !== "object") return <pre>{pretty(item)}</pre>;
   if (item.type === "function_call") {
     return (
       <div className="llm-msg llm-call">
-        <span className="llm-chip call">ツール呼出 {String(item.name ?? "?")}</span>
+        <span className="llm-chip call">ツール呼出 {String(item.name ?? "?")}</span>{prov ? <span className="llm-prov">+呼出{prov}</span> : null}
         <pre>{pretty(item.arguments ?? item.args)}</pre>
       </div>
     );
@@ -422,7 +468,7 @@ function SentItem({ item, toolNames }: { item: any; toolNames: Map<string, strin
     const name = toolNames.get(id) ?? id.slice(0, 12) ?? "?";
     return (
       <div className="llm-msg llm-result">
-        <span className="llm-chip result">ツール結果 {name}</span>
+        <span className="llm-chip result">ツール結果 {name}</span>{prov ? <span className="llm-prov">+呼出{prov}</span> : null}
         <ToolResultBody output={item.output} />
       </div>
     );
@@ -440,7 +486,7 @@ function SentItem({ item, toolNames }: { item: any; toolNames: Map<string, strin
   } else if (c != null) parts = [{ other: JSON.stringify(c).slice(0, 200) }];
   return (
     <div className={`llm-msg role-${String(role)}`}>
-      <span className={`llm-chip ${String(role)}`}>{String(role)}</span>
+      <span className={`llm-chip ${String(role)}`}>{String(role)}</span>{prov ? <span className="llm-prov">+呼出{prov}</span> : null}
       {parts.map((p, i) => p.text != null
         ? <div key={i} className="llm-msg-text">{clip(p.text, 2000)}</div>
         : p.image
@@ -458,9 +504,9 @@ function ToolResultBody({ output }: { output: unknown }) {
   if (Array.isArray(v)) {
     return (
       <>
-        {v.map((p: any, i: number) => p?.type === "text"
+        {v.map((p: any, i: number) => p?.type === "text" || p?.type === "input_text" || p?.type === "output_text"
           ? <div key={i} className="llm-msg-text">{clip(String(p.text ?? ""), 2000)}</div>
-          : p?.type === "file" || p?.type === "image" || p?.mediaType
+          : p?.type === "file" || p?.type === "image" || p?.type === "input_image" || p?.type === "input_file" || p?.mediaType
             ? <div key={i} className="llm-msg-media">[画像データ {String(p.mediaType ?? "")}]</div>
             : <pre key={i}>{pretty(p)}</pre>)}
       </>
