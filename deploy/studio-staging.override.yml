@@ -1,0 +1,17 @@
+# Apply only with /opt/adsurf-repo/adsurf-dev/docker-compose.yml.
+# Never use against production. Build tags independently from this file.
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:${STUDIO_IMAGE_TAG:?STUDIO_IMAGE_TAG required}
+    environment:
+      STUDIO_STAGING: "1"
+      STUDIO_TRUSTED_PROXIES: "172.19.0.4"
+      STUDIO_RUNS_ENABLED: "0"
+      WORKFLOW_STARTS_ENABLED: "0"
+      STUDIO_BILLING_EFFECTS_ENABLED: "false"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "false"
+    depends_on:
+      dev-db:
+        condition: service_healthy
+  dev-web:
+    image: adsurf-dev-web:${STUDIO_IMAGE_TAG:?STUDIO_IMAGE_TAG required}

@@ -52,3 +52,10 @@ CMD ["node", "scripts/ensure-schema.mjs"]
 FROM api AS studio-api
 ENV PORT=3000
 CMD ["node", "dist/node-studio-server.js"]
+
+FROM studio-api AS studio-migrate
+WORKDIR /app
+COPY scripts ./scripts
+COPY apps/api/src/node-billing/migration.sql ./apps/api/src/node-billing/migration.sql
+COPY apps/api/src/node-studio/migration.sql ./apps/api/src/node-studio/migration.sql
+CMD ["node", "scripts/ensure-studio-schema.mjs"]

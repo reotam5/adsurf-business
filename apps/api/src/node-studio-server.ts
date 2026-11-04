@@ -5,6 +5,12 @@ import multipart from '@fastify/multipart';
 import rawBody from 'fastify-raw-body';
 import { auth } from './auth.js';
 import { signupClientIp } from './studio-signup.js';
+import { registerNodeStudioRoutes } from './node-studio/routes.js';
+import { registerNodeBillingRoutes } from './node-billing/routes.js';
+import * as billing from './node-billing/helpers.js';
+import { BillingError } from './node-billing/errors.js';
+import { StudioError } from './node-studio/types.js';
+import { isSuspended, loadWorkflow } from './node-studio/access.js';
 
 // The revamp has its own HTTP entrypoint. Legacy routes remain in source, but
 // cannot be reached through this server. No account or old data is reset.
@@ -43,6 +49,33 @@ app.all('/api/auth/*', async (request, reply) => {
   response.headers.forEach((value, name) => reply.header(name, value));
   return reply.send(response.body ? await response.text() : null);
 });
+app.addHook('preHandler', async (request, reply) => {
+  if (!request.url.startsWith('/api/studio/') || request.url === '/api/studio/billing/webhook') return;
+  // Catalog and restricted share metadata remain public. Private endpoints all
+  // use this common verified-email and suspension gate, in addition to their
+  // resource-specific authorization. Never let billing bypass studio moderation.
+  const session = await auth.api.getSession({ headers: request.headers as Record<string, string> });
+  if (session?.user) {
+    if (!session.user.emailVerified) return reply.code(403).send({ error: { code: 'email_verification_required', message: 'メールアドレスを確認してください。' } });
+    if (await isSuspended(session.user.id)) return reply.code(403).send({ error: { code: 'account_suspended', message: 'このアカウントは停止されています。' } });
+  }
+});
+app.setErrorHandler((error, request, reply) => {
+  if (error instanceof StudioError) return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
+  if (error instanceof BillingError) return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
+  const err = error as { statusCode?: number; message?: string };
+  const status = typeof err.statusCode === 'number' ? err.statusCode : 500;
+  if (status >= 500) request.log.error(error);
+  return reply.code(status).send({ error: { code: status === 413 ? 'upload_too_large' : 'request_failed', message: status >= 500 ? '処理に失敗しました。時間をおいてお試しください。' : (err.message ?? '処理に失敗しました。') } });
+});
+registerNodeBillingRoutes(app, {
+  isUserSuspended: isSuspended,
+  lookupWorkflow: async id => {
+    const row = await loadWorkflow(id);
+    return row ? { id: row.id, ownerId: row.ownerId, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status, sellerSuspended: await isSuspended(row.ownerId) } : null;
+  },
+});
+registerNodeStudioRoutes(app, { billing });
 app.get('/api/health', async () => ({ ok: true, app: 'adsurf-node-studio', version: 'revamp' }));
 app.get('/api/me', async (request, reply) => {
   const session = await auth.api.getSession({ headers: request.headers as Record<string, string> });
@@ -50,7 +83,6 @@ app.get('/api/me', async (request, reply) => {
   const admins = new Set((process.env.ADMIN_EMAILS ?? 'reotamai5@gmail.com').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
   return { user: session.user, isAdmin: admins.has(session.user.email.toLowerCase()) };
 });
-// Feature route registrations are added after their independently-owned modules
-// are integrated and reviewed. This entrypoint is not deployed as a shell.
+// Staging deploy remains gated on current feature modules and browser verification.
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3100);
 if (process.argv[1]?.endsWith('node-studio-server.js')) await app.listen({ port, host: '0.0.0.0' });
