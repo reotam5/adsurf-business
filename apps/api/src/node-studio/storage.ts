@@ -23,16 +23,18 @@ export async function signedGetUrl(objectKey: string, expiresInSeconds = 3600): 
   return getSignedUrl(st.s3, new GetObjectCommand({ Bucket: st.bucket, Key: objectKey }), { expiresIn: expiresInSeconds });
 }
 
-export async function putBytes(objectKey: string, body: Buffer, contentType: string): Promise<void> {
+export async function putBytes(objectKey: string, body: Buffer, contentType: string, signal?: AbortSignal): Promise<void> {
   const st = studioStorage();
   if (!st) throw new Error("ファイルストレージが未設定です");
-  await st.s3.send(new PutObjectCommand({ Bucket: st.bucket, Key: objectKey, Body: body, ContentType: contentType }));
+  // The abort signal cancels the actual request (PutObject is atomic), so a
+  // timed-out/fenced upload can never complete AFTER the cleanup delete.
+  await st.s3.send(new PutObjectCommand({ Bucket: st.bucket, Key: objectKey, Body: body, ContentType: contentType }), { abortSignal: signal });
 }
 
-export async function deleteObject(objectKey: string): Promise<void> {
+export async function deleteObject(objectKey: string, signal?: AbortSignal): Promise<void> {
   const st = studioStorage();
-  if (!st) return;
-  await st.s3.send(new DeleteObjectCommand({ Bucket: st.bucket, Key: objectKey }));
+  if (!st) throw new Error("storage unavailable: R2 not configured"); // never a silent no-op "success" (lead24)
+  await st.s3.send(new DeleteObjectCommand({ Bucket: st.bucket, Key: objectKey }), { abortSignal: signal });
 }
 
 export async function copyObject(sourceKey: string, destKey: string): Promise<void> {

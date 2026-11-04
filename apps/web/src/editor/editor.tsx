@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ReactFlow, ReactFlowProvider, Background, BackgroundVariant, Controls, useReactFlow, useViewport,
-  type Connection, type Edge, type Node, type OnConnectEnd, type OnConnectStart,
-} from "@xyflow/react";
+import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand } from "lucide-react";
+import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand , ChevronDown } from "lucide-react";
 import {
   studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
 } from "../api";
@@ -15,7 +12,7 @@ import { toast } from "../toasts";
 import { authClient } from "../auth";
 
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; suggestMedia?: string } | null;
-type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
+type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 // Fallback only - the server catalog's nodeTypes[].executable is the source of truth (preview is
@@ -105,20 +102,97 @@ function stripRuntime(d: FlowNodeData & Record<string, unknown>): FlowNodeData {
   return out;
 }
 
-function ZoomLabel() {
+// The header bar sits outside the ReactFlow tree, so zoom state crosses via a tiny bus:
+// ZoomSync (inside RF) publishes; ZoomMenu (in the header) reads and drives the instance.
+const zoomBus = {
+  rf: null as {
+    zoomTo: (z: number) => void;
+    fitView: (o?: { padding?: number }) => Promise<boolean>;
+    getViewport: () => { x: number; y: number; zoom: number };
+    setViewport: (v: { x: number; y: number; zoom: number }) => Promise<boolean>;
+  } | null,
+  zoom: 1,
+  subs: new Set<() => void>(),
+};
+function useZoomBus() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    zoomBus.subs.add(f);
+    return () => { zoomBus.subs.delete(f); };
+  }, []);
+  return zoomBus;
+}
+function ZoomSync() {
   const { zoom } = useViewport();
-  return <span className="chip" style={{ position: "absolute", right: 12, bottom: 18, zIndex: 15 }}>{Math.round(zoom * 100)}%</span>;
+  useEffect(() => {
+    if (Math.abs(zoomBus.zoom - zoom) > 0.001) {
+      zoomBus.zoom = zoom;
+      zoomBus.subs.forEach((f) => f());
+    }
+  }, [zoom]);
+  return null;
+}
+// fitView centers the graph in the raw canvas, but the editor/share chrome floats
+// over the top ~64px, covering top-row labels. Fit, then nudge the content down so
+// the initial framing clears the chrome. This shifts the viewport once; panning
+// stays completely free afterwards.
+function fitClearingChrome(rf: NonNullable<typeof zoomBus.rf>) {
+  rf.fitView({ padding: 0.14 }).then(() => {
+    const vp = rf.getViewport();
+    rf.setViewport({ x: vp.x, y: vp.y + 64, zoom: vp.zoom });
+  });
+}
+function ZoomMenu() {
+  const bus = useZoomBus();
+  const [open, setOpen] = useState(false);
+  const pct = Math.round(bus.zoom * 100);
+  return (
+    <span style={{ position: "relative", display: "inline-flex" }}>
+      <button className="btn btn-sm" onClick={() => setOpen((o) => !o)} title="表示倍率">{pct}%<ChevronDown size={12} /></button>
+      {open && (
+        <>
+          <button style={{ position: "fixed", inset: 0, zIndex: 39, background: "none", border: "none", cursor: "default" }} onClick={() => setOpen(false)} aria-hidden />
+          <div className="zoom-menu">
+            {[50, 75, 100, 125, 150, 200].map((z) => (
+              <button key={z} onClick={() => { bus.rf?.zoomTo(z / 100); setOpen(false); }}>{z}%{z === pct ? " ✓" : ""}</button>
+            ))}
+            <button onClick={() => { if (bus.rf) fitClearingChrome(bus.rf); setOpen(false); }}>全体を表示</button>
+          </div>
+        </>
+      )}
+    </span>
+  );
 }
 
 function Canvas() {
   const { workflowId } = useParams({ strict: false }) as { workflowId: string };
   const navigate = useNavigate();
   const rf = useReactFlow();
+  zoomBus.rf = rf;
 
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogErr, setCatalogErr] = useState("");
   const [nodes, setNodes] = useState<Node[]>([]);
+  // Initial framing: once the loaded graph is in place, fit while clearing the
+  // floating header chrome (see fitClearingChrome). One-shot per mount.
+  const fitOnce = useRef(false);
+  useEffect(() => {
+    if (!fitOnce.current && nodes.length > 0) {
+      // Defer until React Flow has measured the fresh nodes; fitting against
+      // unmeasured bounds frames the wrong box and slides labels under the chrome.
+      // Guard inside the callback: StrictMode's mount cleanup clears this timer,
+      // so a flag set here would silently suppress the retrying second schedule.
+      const t = setTimeout(() => {
+        if (fitOnce.current) return;
+        fitOnce.current = true;
+        fitClearingChrome(rf);
+      }, 150);
+      return () => clearTimeout(t);
+    }
+  }, [nodes.length, rf]);
+
   const [edges, setEdges] = useState<Edge[]>([]);
   const [name, setName] = useState("");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
@@ -296,11 +370,14 @@ function Canvas() {
       const next = ns.map((n) => {
         const d = n.data as FlowNodeData & { outputUrl?: string | null; outputText?: string | null; stale?: boolean; run?: Run | null; upstream?: UpstreamItem[]; __upSig?: string };
         if (d.kind !== "preview") return n;
+        // Direct inputs only (matches the API compose contract), deduplicated by source id
+        // keeping first-occurrence edge order - duplicate edges must not double a clip.
+        const seenSrc = new Set<string>();
         const up: UpstreamItem[] = edges
           .filter((e) => e.target === n.id)
+          .filter((e) => { if (seenSrc.has(e.source)) return false; seenSrc.add(e.source); return true; })
           .map((e) => ns.find((x) => x.id === e.source))
           .filter((x): x is Node => !!x)
-          .sort((a, b) => (a.position.y - b.position.y) || (a.position.x - b.position.x))
           .map((x) => {
             const xd = x.data as FlowNodeData & { outputUrl?: string | null; outputText?: string | null; stale?: boolean; run?: Run | null };
             return {
@@ -310,10 +387,18 @@ function Canvas() {
             };
           });
         const sig = JSON.stringify(up);
-        if (d.__upSig === sig) return n;
+        // Materialize the full clipOrder so the displayed order IS the composed order
+        // (server falls back to spatial order when clipOrder is absent - never leave that ambiguous).
+        const params = (d.parameters ?? {}) as Record<string, unknown>;
+        const storedOrder = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((v): v is string => typeof v === "string") : [];
+        const ranked = storedOrder.filter((sid) => up.some((u) => u.id === sid));
+        const desired = [...ranked, ...up.map((u) => u.id).filter((uid) => !ranked.includes(uid))];
+        const orderChanged = JSON.stringify(desired) !== JSON.stringify(storedOrder);
+        if (d.__upSig === sig && !orderChanged) return n;
         changed = true;
-        return { ...n, data: { ...d, __upSig: sig, upstream: up } };
+        return { ...n, data: { ...d, __upSig: sig, upstream: up, parameters: { ...params, clipOrder: desired } } };
       });
+      if (changed) queueMicrotask(() => scheduleSave(next, edgesRef.current));
       return changed ? next : ns;
     });
   }, [nodes, edges]);
@@ -529,11 +614,13 @@ function Canvas() {
     // refund is claimed only when the server reports billingStatus=refunded; never assumed
     toast(run.billingStatus === "refunded"
       ? "生成に失敗しました。クレジットは返却されました。"
-      : "生成に失敗しました。クレジットの状況は残高・履歴で確認してください。", true);
+      : run.billingStatus === "none"
+        ? "生成に失敗しました。この実行ではクレジットは消費されていません。"
+        : "生成に失敗しました。クレジットの状況は残高・履歴で確認してください。", true);
     return false;
   }, [setNodeRun, markDownstreamStale]);
 
-  const runAndWait = useCallback(async (nodeId: string, quoteId: string): Promise<boolean> => {
+  const runAndWait = useCallback(async (nodeId: string, quoteId: string | null): Promise<boolean> => {
     setBusy(nodeId, true);
     let unknown = false;
     try {
@@ -605,7 +692,7 @@ function Canvas() {
 
     // 2. quote every target fresh, then show the estimate BEFORE any execution
     const ids = scopeTargets(nodeId, scope);
-    const items: { id: string; quoteId: string; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[] = [];
+    const items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[] = [];
     let total = 0;
     for (const id of ids) {
       try {
@@ -621,8 +708,9 @@ function Canvas() {
           .map(([k]) => k);
         if (missing.length) { toast(`${nd?.label ?? id}: 必須パラメータ（${missing.join(", ")}）を入力してください。`, true); return; }
         const { quote, estimate } = await studio.quoteNode(workflowId, id);
-        items.push({ id, quoteId: quote.id, credits: quote.credits, label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true, basis: estimate?.basis ?? null });
-        total += quote.credits;
+        // local-compose: quote is null, estimate carries providerCredits 0 (ticketless free run)
+        items.push({ id, quoteId: quote ? quote.id : null, credits: quote ? quote.credits : (estimate?.providerCredits ?? 0), label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true, basis: estimate?.basis ?? null });
+        total += quote ? quote.credits : 0;
       } catch (e: any) {
         toast(e.message ?? "クレジット見積もりを取得できませんでした", true);
         return;
@@ -656,9 +744,21 @@ function Canvas() {
     if (hit && Date.now() - hit.at < 30_000) return hit.credits;
     try {
       const { quote } = await studio.quoteNode(workflowId, nodeId);
-      quoteCache.current.set(key, { credits: quote.credits, at: Date.now() });
-      return quote.credits;
-    } catch {
+      if (d.kind === "preview" && (node.data as any).composeNotice) {
+        setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: undefined } } : x));
+      }
+      const credits = quote ? quote.credits : 0;
+      quoteCache.current.set(key, { credits, at: Date.now() });
+      return credits;
+    } catch (e: any) {
+      // API v23: compose_recovering = admission stale-blocked (busy, retry later); compose_unavailable =
+      // runtime/gated. Neither may present quote/run as available: pin an honest notice on the node.
+      if (d.kind === "preview" && (e?.code === "compose_recovering" || e?.code === "compose_unavailable")) {
+        const notice = e.code === "compose_recovering"
+          ? "合成は現在込み合っています。しばらくしてから再度お試しください。"
+          : "合成機能は現在利用できません。";
+        setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: notice } } : x));
+      }
       return null;
     }
   }, [workflowId]);
@@ -814,11 +914,14 @@ function Canvas() {
   return (
     <div className="editor-root">
       <div className="editor-topbar">
-        <button className="icon-btn" onClick={() => navigate({ to: "/studio" })} title="戻る"><ArrowLeft size={16} /></button>
-        <div className="editor-brand"><img src="/brand-mark.png" alt="" />AdSurf</div>
-        <input className="editor-title" value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value)} />
-        <span className="save-state">{saveState === "saving" ? "保存中…" : saveState === "dirty" ? "未保存" : saveState === "error" ? "保存エラー" : "保存済み"}</span>
-        <div className="editor-topright">
+        <div className="editor-group">
+          <button className="icon-btn" onClick={() => navigate({ to: "/studio" })} title="戻る"><ArrowLeft size={16} /></button>
+          <div className="editor-brand"><img src="/brand-mark.png" alt="" />AdSurf</div>
+          <input className="editor-title" value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value)} />
+          <span className="save-state">{saveState === "saving" ? "保存中…" : saveState === "dirty" ? "未保存" : saveState === "error" ? "保存エラー" : "保存済み"}</span>
+        </div>
+        <div className="editor-group">
+          <ZoomMenu />
           <button className="icon-btn" onClick={undo} title="元に戻す"><Undo2 size={15} /></button>
           <button className="icon-btn" onClick={redo} title="やり直す"><Redo2 size={15} /></button>
           <button className="btn btn-sm btn-primary" disabled={!authReady} onClick={() => setPublishOpen(true)}><Share2 size={13} />公開・共有</button>
@@ -838,14 +941,13 @@ function Canvas() {
           onPaneClick={() => setCtx(null)}
           panOnDrag={mode === "pan" ? true : [1, 2]}
           selectionOnDrag={mode === "select"}
-          fitView
+          onInit={(rfi) => { zoomBus.rf = rfi; }}
           proOptions={{ hideAttribution: true }}
           deleteKeyCode={["Backspace", "Delete"]}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--canvas-dot)" />
-          <Controls showInteractive={false} position="bottom-left" />
         </ReactFlow>
-        <ZoomLabel />
+        <ZoomSync />
 
         {nodes.length === 0 && (
           <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 5 }}>
@@ -967,7 +1069,15 @@ function Canvas() {
               <span>合計</span><span>{confirm.items.some((i) => !i.exact) ? "約" : ""}{confirm.total} クレジット{confirm.items.some((i) => !i.exact) ? "（見積もり・実使用量で確定）" : ""}</span>
             </div>
             {[...new Set(confirm.items.map((i) => i.basis).filter((b): b is string => !!b))].map((b) => (
-              <p key={b} className="muted" style={{ fontSize: 11, margin: 0 }}>見積もりの根拠（サーバー応答）: {b}</p>
+              // Known basis codes render as accurate Japanese; unknown codes get a safe generic
+              // fallback - never the raw English code, never an upper-bound/guarantee claim.
+              <p key={b} className="muted" style={{ fontSize: 11, margin: 0 }}>{
+                b.startsWith("conservative_block_estimate")
+                  ? "1,000文字単位で切り上げた参考見積もりです。実際の課金単位は未確認のため、確定した使用量で精算します。"
+                  : b.startsWith("free_local_composition")
+                    ? "ローカル合成のため、クレジットは発生しません。"
+                    : "このクレジット表示は参考見積もりです。確定した使用量で精算します。"
+              }</p>
             ))}
             <p className="muted" style={{ fontSize: 11, margin: 0 }}>失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。</p>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>

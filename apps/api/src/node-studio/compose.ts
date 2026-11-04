@@ -1,194 +1,367 @@
 // 合成プレビュー (composition preview) core: local ffmpeg composition of
-// already-produced assets. NO provider calls, NO billing - zero KIE usage.
+// already-produced assets. NO provider calls, NO billing - zero KIE usage
+// (payments 2026-11-04: bypass quote/authorize/settle entirely; the PRD min-1
+// conversion applies to provider usage only).
 //
-// SEMANTICS STATUS (2026-11-04): v1 semantics below are the API worker's
-// recommendation, pending UI/lead confirmation (main coordination):
-//   - videos concatenated in the order given by the caller (UI-owned ordering)
-//   - every input's embedded audio + connected audio assets mixed from t=0,
-//     trimmed to the video length; audio-only graphs produce m4a
-//   - videos normalized to the FIRST clip's resolution, 30fps, h264/aac mp4
-// The builder is pure and unit-verified locally with synthetic assets; the
-// catalog/routes wiring ships only after the semantics answer lands.
+// CONTRACT (UI v11, editor/nodes.tsx CompositionPreview):
+//   preview node parameters: clipOrder: nodeId[] (master order, all tracks),
+//   clipVolume: Record<nodeId, 0..1>, clipMuted: Record<nodeId, boolean>.
+//   Default order = visible spatial order (position.y then position.x).
+//   Tracks: visual (video+image), audio, text. Text clips render as title cards
+//   (not dropped); image clips are still frames with a default duration.
 //
-// SECURITY (same bar as generation):
-//   - args are built from server-generated UUID temp paths only; no user
-//     string ever reaches the ffmpeg command line (spawn, no shell)
-//   - input count/bytes caps, per-run wall-clock timeout, -t duration cap,
-//     thread cap; temp dir always removed in finally
-//   - inputs are downloaded from OUR storage via server-side signed URLs
-//     (execution.ts); no user-supplied URL reaches this module
+// SECURITY (review 2026-11-04):
+//   - inputs are fetched server-side via the pinned downloader into UUID temp
+//     files; ffmpeg/ffprobe get -protocol_whitelist file (no URL/playlist/
+//     delegate protocols); container+codec allowlists reject HLS/concat/exotic
+//     demuxers at probe time BEFORE ffmpeg ever sees the file
+//   - drawtext runs with expansion=none + escaping (no %{...} file leakage)
+//   - all dimensions/durations validated as finite bounded numbers
+//   - spawn without shell; args are server-built from UUID paths only
+//   - per-run work dir removed in finally by the CALLER; sweepComposeOrphans
+//     removes only our own prefixed dirs older than a TTL (crash safety)
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, open, rm, stat, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 export const COMPOSE_LIMITS = {
   maxInputs: 32,
-  maxInputBytes: 2 * 1024 * 1024 * 1024, // 2 GiB total across inputs
-  maxOutputSeconds: 30 * 60,             // -t cap: never compose beyond 30 min
-  wallClockMs: 10 * 60 * 1000,           // hard timeout per compose
-  threads: 2,                            // CPU fairness on a shared VPS
+  maxInputBytes: 2 * 1024 * 1024 * 1024, // cumulative ACTUAL downloaded bytes, checked before write/probe
+  maxOutputBytes: 512 * 1024 * 1024,     // == kie.ts MAX_OUTPUT_BYTES per-file cap
+  diskMarginBytes: 1024 * 1024 * 1024,   // headroom beyond inputs+output (image/build share the disk)
+  maxClipSeconds: 30 * 60,       // per input media
+  maxOutputSeconds: 30 * 60,     // -t cap on the composed result
+  minWallClockMs: 10 * 60 * 1000,
+  wallClockPerOutputSecondMs: 5 * 1000, // measured: veryfast 1080p30 encodes ~3-5x realtime with 2 threads on this class of VPS
+  maxWallClockMs: 40 * 60 * 1000, // honest bound: a 30min composition may not fit; over-long inputs are rejected by the -t cap instead
+  threads: 2,
   fps: 30,
+  imageDurationSeconds: 3,
+  textDurationSeconds: 3,
+  orphanTtlMs: 60 * 60 * 1000,
 } as const;
 
-export type ProbedInput = {
-  path: string;          // server temp path (UUID name)
-  kind: "video" | "audio";
-  durationSeconds: number;
+// Container + codec allowlists (security): known-good generated/uploaded media only.
+const FORMAT_ALLOWLIST = new Set(["mov,mp4,m4a,3gp,3g2,mj2", "mp3", "wav", "aac", "ogg", "oga", "matroska,webm", "webm", "png_pipe", "jpeg_pipe", "webp_pipe", "image2"]);
+const VIDEO_CODEC_ALLOWLIST = new Set(["h264", "hevc", "vp9", "av1", "mpeg4", "png", "mjpeg", "webp"]);
+const AUDIO_CODEC_ALLOWLIST = new Set(["aac", "mp3", "opus", "vorbis", "flac", "pcm_s16le", "pcm_s24le", "pcm_f32le", "pcm_u8", "pcm_s16be"]);
+
+export type ClipKind = "video" | "image" | "audio" | "text";
+export type ComposeClip = {
+  nodeId: string;             // graph node id (clipVolume/clipMuted key)
+  kind: ClipKind;
+  path?: string;              // server UUID temp path (video/image/audio)
+  text?: string;              // text clip content (title card)
+  textFile?: string;          // server UUID temp UTF-8 file for drawtext textfile=
+  durationSeconds: number;    // media: probed; image/text: the default durations
   width?: number;
   height?: number;
-  hasAudio: boolean;
+  hasAudio?: boolean;
+  demuxer?: string;           // pinned by magic sniff; forced on ffmpeg -i
+  volume: number;             // 0..1, audio clips (UI contract)
+  muted: boolean;
 };
 
-export type ComposePlan = {
-  videos: ProbedInput[]; // in final playback order (caller/UI owns ordering)
-  audios: ProbedInput[]; // underlay tracks, mixed from t=0
-  outPath: string;       // server temp path
-};
+export type ComposePlan = { clips: ComposeClip[]; outPath: string; width: number; height: number; fontPath: string | null; audioMode?: "simultaneous" | "sequential" };
 
-// Pure ffmpeg argument builder. Deterministic given probed inputs.
+function num(v: unknown, min: number, max: number): number | null {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
+// Pure ffmpeg argument builder. Deterministic given the plan.
 export function buildFfmpegArgs(plan: ComposePlan): string[] {
-  // Local temp files ONLY (security 2026-11-04): inputs are fetched server-side via the
-  // pinned downloader into UUID files before planning; ffmpeg must never open a URL,
-  // playlist or delegate protocol. The whitelist makes a smuggled path fail closed.
-  const inputs: string[] = [];
-  for (const v of plan.videos) inputs.push("-protocol_whitelist", "file", "-i", v.path);
-  for (const a of plan.audios) inputs.push("-protocol_whitelist", "file", "-i", a.path);
+  const { clips } = plan;
+  const visual = clips.filter((c) => c.kind === "video" || c.kind === "image" || c.kind === "text");
+  const audio = clips.filter((c) => c.kind === "audio");
+  if (!visual.length && !audio.length) throw new Error("nothing to compose");
+  if (clips.length > COMPOSE_LIMITS.maxInputs) throw new Error("too many inputs");
+  // text-only graphs are valid: they compose to a sequence of title cards.
 
-  const totalSeconds = plan.videos.reduce((s, v) => s + v.durationSeconds, 0)
-    || plan.audios.reduce((s, a) => s + a.durationSeconds, 0);
-  const tCap = Math.min(Math.ceil(totalSeconds) + 60, COMPOSE_LIMITS.maxOutputSeconds);
+  const W = plan.width, H = plan.height, fps = COMPOSE_LIMITS.fps;
+  const args: string[] = ["-hide_banner", "-y", "-threads", String(COMPOSE_LIMITS.threads)];
+  const inputIndex = new Map<ComposeClip, number>();
+  let idx = 0;
+  for (const c of clips) {
+    if (c.kind === "text") continue; // generated via color source in the filtergraph
+    if (c.kind === "image") args.push("-loop", "1", "-t", String(c.durationSeconds));
+    args.push("-protocol_whitelist", "file");
+    if (c.demuxer === "mov,mp4,m4a,3gp,3g2,mj2") args.push("-enable_drefs", "0", "-use_absolute_path", "0"); // mov-demuxer AVOptions only
+    if (c.demuxer) args.push("-f", c.demuxer); // pinned interpretation, never auto-detected
+    args.push("-i", c.path!);
+    inputIndex.set(c, idx++);
+  }
 
-  const args: string[] = ["-hide_banner", "-y", "-threads", String(COMPOSE_LIMITS.threads), ...inputs];
-
-  if (plan.videos.length > 0) {
-    const w = plan.videos[0].width ?? 1280;
-    const h = plan.videos[0].height ?? 720;
-    // Normalize each video: scale preserving aspect, pad to target, fps, setsar.
-    const chains: string[] = [];
-    plan.videos.forEach((v, i) => {
+  const chains: string[] = [];
+  const vLabels: string[] = [];
+  const aLabels: string[] = [];
+  visual.forEach((c, i) => {
+    if (c.kind === "text") {
+      if (!plan.fontPath) throw new Error("title cards need STUDIO_COMPOSE_FONT (CJK font deploy dependency)");
       chains.push(
-        `[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,fps=${COMPOSE_LIMITS.fps},setsar=1,format=yuv420p[v${i}]`,
+        `color=c=0x111827:s=${W}x${H}:r=${fps}:d=${c.durationSeconds.toFixed(3)},` +
+        `drawtext=fontfile='${plan.fontPath}':textfile='${c.textFile}':fontcolor=white:fontsize=${Math.round(H / 12)}:` +
+        `x=(w-text_w)/2:y=(h-text_h)/2:borderw=2:bordercolor=black:expansion=none,format=yuv420p,setsar=1[v${i}]`,
       );
-    });
-    // Video concat. Embedded audio per clip is normalized to aac 48k stereo and
-    // concatenated alongside; clips without embedded audio contribute silence.
-    plan.videos.forEach((v, i) => {
-      if (v.hasAudio) {
-        chains.push(`[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]`);
-      } else {
-        chains.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${v.durationSeconds.toFixed(3)}[a${i}]`);
-      }
-    });
-    const vLabels = plan.videos.map((_, i) => `[v${i}]`).join("");
-    const aLabels = plan.videos.map((_, i) => `[a${i}]`).join("");
-    chains.push(`${vLabels}concat=n=${plan.videos.length}:v=1:a=0[vout]`);
-    chains.push(`${aLabels}concat=n=${plan.videos.length}:v=0:a=1[vaudio]`);
-    // Underlay: mix concatenated video audio with external audio tracks.
-    const audioCount = plan.audios.length;
-    if (audioCount > 0) {
-      const mixInputs = ["[vaudio]"];
-      plan.audios.forEach((a, j) => {
-        const idx = plan.videos.length + j;
-        chains.push(`[${idx}:a]aresample=48000,aformat=channel_layouts=stereo[u${j}]`);
-        mixInputs.push(`[u${j}]`);
-      });
-      chains.push(`${mixInputs.join("")}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0,atrim=duration=${totalSeconds.toFixed(3)}[aout]`);
     } else {
-      chains.push(`[vaudio]atrim=duration=${totalSeconds.toFixed(3)}[aout]`);
+      const src = `[${inputIndex.get(c)}:v]`;
+      chains.push(`${src}scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,fps=${fps},setsar=1,format=yuv420p,trim=duration=${c.durationSeconds.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`);
     }
-    args.push(
-      "-filter_complex", chains.join(";"),
-      "-map", "[vout]", "-map", "[aout]",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-      "-c:a", "aac", "-b:a", "160k",
-      "-t", String(tCap), "-movflags", "+faststart", plan.outPath,
-    );
+    vLabels.push(`[v${i}]`);
+    if (c.kind === "video" && c.hasAudio) {
+      // Embedded video audio honors the same per-clip volume/mute controls.
+      const vol = c.muted ? 0 : Math.max(0, Math.min(1, c.volume));
+      chains.push(`[${inputIndex.get(c)}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${vol.toFixed(3)},atrim=duration=${c.durationSeconds.toFixed(3)},asetpts=PTS-STARTPTS[av${i}]`);
+    } else {
+      chains.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${c.durationSeconds.toFixed(3)}[av${i}]`);
+    }
+    aLabels.push(`[av${i}]`);
+  });
+
+  const audioSeq = audio.map((c, j) => {
+    const vol = c.muted ? 0 : Math.max(0, Math.min(1, c.volume));
+    chains.push(`[${inputIndex.get(c)}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${vol.toFixed(3)}[u${j}]`);
+    return `[u${j}]`;
+  });
+
+  // Lead composition ruling (2026-11-04): voice/SFX/BGM clips are a
+  // SIMULTANEOUS underlay starting at t=0 (per-source clipVolume/clipMuted,
+  // default volume 1 / unmuted), mixed with any embedded video audio. Visual
+  // output ends at the visual sum and audio is trimmed to it. Audio-only
+  // compositions mix simultaneously too; sequential is opt-in via audioMode.
+  const audioMode = plan.audioMode === "sequential" ? "sequential" : "simultaneous";
+  const totalVisualSeconds = visual.reduce((s, c) => s + c.durationSeconds, 0);
+  const audioOutSeconds = audio.length
+    ? (audioMode === "sequential" ? audio.reduce((s, c) => s + c.durationSeconds, 0) : Math.max(...audio.map((c) => c.durationSeconds)))
+    : 0;
+  const totalSeconds = totalVisualSeconds || audioOutSeconds;
+  const tCap = Math.min(Math.ceil(totalSeconds) + 1, COMPOSE_LIMITS.maxOutputSeconds);
+
+  const mixUnderlay = (): string | null => {
+    if (!audioSeq.length) return null;
+    if (audioMode === "sequential") {
+      chains.push(`${audioSeq.join("")}concat=n=${audioSeq.length}:v=0:a=1[useq]`);
+      return "[useq]";
+    }
+    if (audioSeq.length === 1) return audioSeq[0];
+    chains.push(`${audioSeq.join("")}amix=inputs=${audioSeq.length}:duration=longest:dropout_transition=0[umix]`);
+    return "[umix]";
+  };
+
+  if (visual.length) {
+    chains.push(`${vLabels.join("")}concat=n=${vLabels.length}:v=1:a=0[vout]`);
+    chains.push(`${aLabels.join("")}concat=n=${aLabels.length}:v=0:a=1[vaudio]`);
+    const under = mixUnderlay();
+    if (under) {
+      chains.push(`[vaudio]${under}amix=inputs=2:duration=first:dropout_transition=0,atrim=duration=${totalVisualSeconds.toFixed(3)}[aout]`);
+    } else {
+      chains.push(`[vaudio]atrim=duration=${totalVisualSeconds.toFixed(3)}[aout]`);
+    }
+    args.push("-filter_complex", chains.join(";"), "-map", "[vout]", "-map", "[aout]",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
+      "-t", String(tCap), "-movflags", "+faststart", plan.outPath);
   } else {
-    // Audio-only: concatenate underlay tracks in order into a single output.
-    const chains: string[] = [];
-    plan.audios.forEach((a, j) => {
-      const idx = plan.videos.length + j; // videos.length === 0 here
-      chains.push(`[${idx}:a]aresample=48000,aformat=channel_layouts=stereo[u${j}]`);
-    });
-    chains.push(`${plan.audios.map((_, j) => `[u${j}]`).join("")}concat=n=${plan.audios.length}:v=0:a=1[aout]`);
-    args.push(
-      "-filter_complex", chains.join(";"),
-      "-map", "[aout]", "-c:a", "aac", "-b:a", "160k",
-      "-t", String(tCap), "-movflags", "+faststart", plan.outPath,
-    );
+    const under = mixUnderlay();
+    if (!under) throw new Error("nothing to compose");
+    chains.push(`${under}atrim=duration=${totalSeconds.toFixed(3)}[aout]`);
+    args.push("-filter_complex", chains.join(";"), "-map", "[aout]", "-c:a", "aac", "-b:a", "160k",
+      "-t", String(tCap), "-movflags", "+faststart", plan.outPath);
   }
   return args;
 }
 
-export async function probeInput(path: string, kind: "video" | "audio"): Promise<ProbedInput> {
+// Probe with protocol restriction + container/codec allowlists: reject playlists,
+// remote delegates and exotic formats BEFORE ffmpeg ingests the file.
+// Container magic sniff BEFORE ffprobe: playlist/delegate formats (m3u8,
+// concat, sdp) are plain text and are rejected here, so ffprobe's local-file
+// demuxer delegates never get a chance to follow references during probing.
+async function sniffMagic(path: string, expectedKind: "video" | "image" | "audio"): Promise<string> {
+  const fh = await open(path, "r");
+  try {
+    const buf = Buffer.alloc(12);
+    const { bytesRead } = await fh.read(buf, 0, 12, 0);
+    const head = buf.subarray(0, bytesRead);
+    const is = (sig: number[]) => sig.every((b, i) => head[i] === b);
+    const ascii = (a: number, b: number) => head.toString("ascii", a, Math.min(b, bytesRead));
+    const ftyp = bytesRead >= 8 && ascii(4, 8) === "ftyp";
+    const riff = (tag: string) => bytesRead >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === tag;
+    // Demuxer pinning: the sniffed magic selects the ONE demuxer ffprobe/ffmpeg
+    // may use, so a polyglot can never be reinterpreted as a playlist/delegate
+    // format downstream.
+    const demuxer =
+      (ftyp && "mov,mp4,m4a,3gp,3g2,mj2") ||
+      (is([0x1a, 0x45, 0xdf, 0xa3]) && "matroska,webm") ||
+      (expectedKind === "image" && is([0x89, 0x50, 0x4e, 0x47]) && "png_pipe") ||
+      (expectedKind === "image" && is([0xff, 0xd8, 0xff]) && "jpeg_pipe") ||
+      (expectedKind === "image" && riff("WEBP") && "webp_pipe") ||
+      (expectedKind === "audio" && (ascii(0, 3) === "ID3" || is([0xff, 0xfb]) || is([0xff, 0xf3]) || is([0xff, 0xf2])) && "mp3") ||
+      (expectedKind === "audio" && is([0xff, 0xf1]) && "aac") ||
+      (expectedKind === "audio" && riff("WAVE") && "wav") ||
+      (expectedKind === "audio" && ascii(0, 4) === "OggS" && "ogg") ||
+      (expectedKind === "audio" && ascii(0, 4) === "fLaC" && "flac") ||
+      null;
+    const kindOk = expectedKind === "video" ? (ftyp || is([0x1a, 0x45, 0xdf, 0xa3])) : !!demuxer;
+    if (!demuxer || !kindOk) throw new Error(`input magic does not match a safe ${expectedKind} container`);
+    return demuxer;
+  } finally {
+    await fh.close();
+  }
+}
+
+export async function probeInput(path: string, expectedKind: "video" | "image" | "audio", signal?: AbortSignal): Promise<{ durationSeconds: number; width?: number; height?: number; hasAudio: boolean; demuxer: string }> {
+  const demuxer = await sniffMagic(path, expectedKind);
   const out = await runProcess("ffprobe", [
-    "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path,
-  ], 30_000);
+    "-v", "error", "-protocol_whitelist", "file",
+    // mov family only: never follow external data references (explicit, not
+    // assumed default). The flags are mov-demuxer AVOptions; other pinned
+    // demuxers reject them, so they are conditional.
+    ...(demuxer === "mov,mp4,m4a,3gp,3g2,mj2" ? ["-enable_drefs", "0", "-use_absolute_path", "0"] : []),
+    "-f", demuxer, "-print_format", "json", "-show_format", "-show_streams", path,
+  ], 30_000, dirname(path), signal);
   const meta = JSON.parse(out);
+  const formatName = String(meta.format?.format_name ?? "");
+  if (!FORMAT_ALLOWLIST.has(formatName)) throw new Error(`container not allowed: ${formatName}`);
   const streams = Array.isArray(meta.streams) ? meta.streams : [];
   const vstream = streams.find((s: any) => s.codec_type === "video");
   const astream = streams.find((s: any) => s.codec_type === "audio");
-  const durationSeconds = Number(meta.format?.duration);
-  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > COMPOSE_LIMITS.maxOutputSeconds) {
-    throw new Error(`invalid or excessive input duration: ${meta.format?.duration}`);
+  if (vstream && !VIDEO_CODEC_ALLOWLIST.has(String(vstream.codec_name))) throw new Error(`video codec not allowed: ${vstream.codec_name}`);
+  if (astream && !AUDIO_CODEC_ALLOWLIST.has(String(astream.codec_name))) throw new Error(`audio codec not allowed: ${astream.codec_name}`);
+  if (expectedKind === "audio" && !astream) throw new Error("audio input has no audio stream");
+  if ((expectedKind === "video" || expectedKind === "image") && !vstream) throw new Error("visual input has no video stream");
+  if (vstream) {
+    const w = num(vstream.width, 2, 8192), h = num(vstream.height, 2, 8192);
+    if (!w || !h || !Number.isInteger(w) || !Number.isInteger(h)) throw new Error(`invalid frame size: ${vstream.width}x${vstream.height}`);
+    vstream.width = w; vstream.height = h;
   }
-  // Pixel-bound guard: absurd frame sizes are a memory/CPU bomb on a shared VPS.
-  if (vstream && (Number(vstream.width) > 8192 || Number(vstream.height) > 8192)) {
-    throw new Error(`input frame too large: ${vstream.width}x${vstream.height}`);
+  if (expectedKind === "image") {
+    return { durationSeconds: COMPOSE_LIMITS.imageDurationSeconds, width: vstream?.width, height: vstream?.height, hasAudio: false, demuxer };
   }
-  return {
-    path, kind, durationSeconds,
-    width: vstream?.width, height: vstream?.height,
-    hasAudio: !!astream,
-  };
+  const durationSeconds = num(meta.format?.duration, 0.1, COMPOSE_LIMITS.maxClipSeconds);
+  if (!durationSeconds) throw new Error(`invalid or excessive input duration: ${meta.format?.duration}`);
+  return { durationSeconds, width: vstream?.width, height: vstream?.height, hasAudio: !!astream, demuxer };
 }
 
-function runProcess(cmd: string, args: string[], timeoutMs: number): Promise<string> {
+function runProcess(cmd: string, args: string[], timeoutMs: number, cwd?: string, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] }); // no shell: args cannot be injected
+    // Sanitized environment: ffmpeg/ffprobe never inherit process.env (secrets).
+    // cwd scopes relative path resolution to the work dir. detached puts the
+    // child in its OWN process group so abort can SIGKILL the whole group.
+    const child = spawn(cmd, args, {
+      stdio: ["ignore", "pipe", "pipe"], // no shell
+      cwd,
+      detached: true,
+      env: { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: cwd ?? tmpdir(), LC_ALL: "C.UTF-8", FONTCONFIG_PATH: "/etc/fonts" },
+    });
+    const killGroup = () => { try { process.kill(-child.pid!, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch {} } };
+    let abortReason: Error | null = null;
+    const onAbort = () => { abortReason = new Error("compose aborted: lease lost"); killGroup(); };
+    const detachAbort = () => signal?.removeEventListener("abort", onAbort); // a late abort must never hit a REUSED PGID
+    if (signal) {
+      if (signal.aborted) { abortReason = new Error("compose aborted: lease lost"); killGroup(); }
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
     let stdout = "";
     let stderr = "";
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`${cmd} timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-    child.stdout.on("data", (d) => { stdout += d; if (stdout.length > 4_000_000) child.kill("SIGKILL"); });
+    const timer = setTimeout(() => { if (!abortReason) abortReason = new Error(`${cmd} timed out after ${timeoutMs}ms`); killGroup(); }, timeoutMs);
+    child.stdout.on("data", (d) => { stdout += d; if (stdout.length > 4_000_000) killGroup(); });
     child.stderr.on("data", (d) => { stderr += d; if (stderr.length > 4_000_000) stderr = stderr.slice(-4_000_000); });
-    child.on("error", (e) => { clearTimeout(timer); reject(e); });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolve(stdout);
-      else reject(new Error(`${cmd} exited ${code}: ${stderr.slice(-500)}`));
-    });
+    child.on("error", (e) => { clearTimeout(timer); detachAbort(); reject(abortReason ?? e); });
+    child.on("close", (code) => { clearTimeout(timer); detachAbort(); abortReason ? reject(abortReason) : code === 0 ? resolve(stdout) : reject(new Error(`${cmd} exited ${code}: ${stderr.slice(-500)}`)); });
   });
 }
 
-// Execute one compose plan inside a fresh temp dir that is ALWAYS removed.
-// Callers pass already-downloaded input file paths inside `workDir`.
-export async function runCompose(workDir: string, plan: ComposePlan): Promise<{ bytes: number }> {
-  if (plan.videos.length + plan.audios.length === 0) throw new Error("nothing to compose");
-  if (plan.videos.length + plan.audios.length > COMPOSE_LIMITS.maxInputs) throw new Error("too many inputs");
-  // Path discipline: every path the plan references must live inside this run's work dir.
-  for (const p of [...plan.videos, ...plan.audios].map((i) => i.path).concat(plan.outPath)) {
-    if (!p.startsWith(workDir + "/")) throw new Error("compose path escapes work dir");
+export function composeOutputSeconds(plan: ComposePlan): number {
+  const visualSum = plan.clips.filter((c) => c.kind !== "audio").reduce((s, c) => s + c.durationSeconds, 0);
+  if (visualSum > 0) return visualSum;
+  const audio = plan.clips.filter((c) => c.kind === "audio");
+  if (!audio.length) return 0;
+  return plan.audioMode === "sequential" ? audio.reduce((s, c) => s + c.durationSeconds, 0) : Math.max(...audio.map((c) => c.durationSeconds));
+}
+
+export function composeWallClockMs(totalSeconds: number): number {
+  return Math.min(Math.max(COMPOSE_LIMITS.minWallClockMs, totalSeconds * COMPOSE_LIMITS.wallClockPerOutputSecondMs + 120_000), COMPOSE_LIMITS.maxWallClockMs);
+}
+
+export async function runCompose(workDir: string, plan: ComposePlan, signal?: AbortSignal): Promise<{ bytes: number }> {
+  for (const c of plan.clips) if (c.path && !c.path.startsWith(workDir + "/")) throw new Error("compose path escapes work dir");
+  for (const c of plan.clips) if (c.textFile && !c.textFile.startsWith(workDir + "/")) throw new Error("compose path escapes work dir");
+  // drawtext reads literal UTF-8 text files (never inline-escaped filter text).
+  for (const c of plan.clips) {
+    if (c.kind === "text" && !c.textFile) {
+      c.textFile = join(workDir, `txt-${randomUUID()}.txt`);
+      await writeFile(c.textFile, c.text ?? "", "utf8");
+    }
   }
-  // Byte cap across all inputs (defense in depth on top of the download-time cap).
+  if (!plan.outPath.startsWith(workDir + "/")) throw new Error("compose path escapes work dir");
   let total = 0;
-  for (const i of [...plan.videos, ...plan.audios]) total += (await stat(i.path)).size;
+  for (const c of plan.clips) if (c.path) total += (await stat(c.path)).size;
   if (total > COMPOSE_LIMITS.maxInputBytes) throw new Error("compose inputs exceed byte cap");
+  const outSeconds = composeOutputSeconds(plan);
+  // Honest length limit, measured 2026-11-04: veryfast 1080p30 encodes ~3.6x
+  // realtime with 2 threads on a 2-core box of the VPS class, so the 5x
+  // wall-clock factor carries ~1.4x headroom. Outputs that cannot fit the
+  // 40min budget (~7.5min at 1080p) are REJECTED UP FRONT instead of being
+  // killed mid-encode.
+  if (outSeconds * COMPOSE_LIMITS.wallClockPerOutputSecondMs + 120_000 > COMPOSE_LIMITS.maxWallClockMs) {
+    throw new Error(`composition too long for the server time budget (>${Math.floor((COMPOSE_LIMITS.maxWallClockMs - 120_000) / COMPOSE_LIMITS.wallClockPerOutputSecondMs / 60)}min of output)`);
+  }
   const args = buildFfmpegArgs(plan);
-  await runProcess("ffmpeg", args, COMPOSE_LIMITS.wallClockMs);
+  await runProcess("ffmpeg", args, composeWallClockMs(outSeconds), workDir, signal);
   const st = await stat(plan.outPath);
   if (!st.size) throw new Error("compose produced an empty file");
   return { bytes: st.size };
 }
 
-export async function makeComposeWorkDir(): Promise<string> {
-  return mkdtemp(join(tmpdir(), `studio-compose-${randomUUID()}`));
+// Runtime capability check: staging/prod images ship static ffmpeg/ffprobe
+// binaries (deploy dependency - the e71dec4 API image has none). Fail closed
+// and honestly when they are absent; never assume dev-local availability.
+// Local composition has its OWN gate (STUDIO_COMPOSE_ENABLED=1), separate from
+// the paid-dispatch STUDIO_RUNS_ENABLED: authorized local testing must not
+// open KIE-paid calls, and vice versa.
+// Backpressure (technical, not monetary): max queued+running compositions per user.
+export const COMPOSE_PER_USER_INFLIGHT = 3;
+
+export function composeEnabled(): boolean {
+  return process.env.STUDIO_COMPOSE_ENABLED === "1";
+}
+
+let runtimeAvailable: boolean | null = null;
+export async function composeRuntimeAvailable(): Promise<boolean> {
+  if (runtimeAvailable !== null) return runtimeAvailable;
+  try {
+    await runProcess("ffmpeg", ["-version"], 10_000);
+    await runProcess("ffprobe", ["-version"], 10_000);
+    runtimeAvailable = true;
+  } catch {
+    runtimeAvailable = false;
+  }
+  return runtimeAvailable;
+}
+
+export async function makeComposeWorkDir(runId?: string): Promise<string> {
+  // runId in the dir name lets operators attribute a live/orphaned worker to
+  // its run (argv alone only shows this otherwise-random path).
+  return mkdtemp(join(tmpdir(), `studio-compose-${runId ? `${runId}-` : ""}${randomUUID()}`));
 }
 
 export async function cleanupComposeWorkDir(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true });
+}
+
+// Crash-orphan janitor: only our own prefixed dirs, only older than the TTL. Never a global rm.
+export async function sweepComposeOrphans(now = Date.now()): Promise<number> {
+  let removed = 0;
+  for (const name of await readdir(tmpdir()).catch(() => [] as string[])) {
+    if (removed >= 100) break; // bounded per cycle; leftovers are retried next tick
+    if (!name.startsWith("studio-compose-")) continue;
+    const full = join(tmpdir(), name);
+    const st = await stat(full).catch(() => null);
+    if (st && st.isDirectory() && now - st.mtimeMs > COMPOSE_LIMITS.orphanTtlMs) {
+      await rm(full, { recursive: true, force: true }).catch(() => {});
+      removed++;
+    }
+  }
+  return removed;
 }

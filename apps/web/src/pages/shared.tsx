@@ -100,6 +100,13 @@ export function SharedPage() {
                   <p className="muted" style={{ margin: 0 }}>ログインして {w.priceCredits} クレジットで購入すると、内容の閲覧とコピーができます。ログインだけでは閲覧できません。</p>
                   <button className="btn btn-primary" onClick={() => navigate({ to: "/login", search: { next: `/w/${workflowId}` } })}><LogIn size={14} />ログインして購入</button>
                 </>
+              ) : !(w.priceCredits && w.priceCredits > 0) ? (
+                // Incoherent server state (locked but no positive price): never offer a
+                // 0-credit purchase or claim a price that is not there. Honest dead-end.
+                <>
+                  <h2>このワークフローは現在購入できません</h2>
+                  <p className="muted" style={{ margin: 0 }}>販売設定が確認できないため、購入を案内できません。公開者にお問い合わせください。</p>
+                </>
               ) : (
                 <>
                   <h2>このワークフローは有料です</h2>

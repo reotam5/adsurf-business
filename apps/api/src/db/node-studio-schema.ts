@@ -44,6 +44,11 @@ export const studioNodeRuns = pgTable("studio_node_runs", {
   inputHash: text("input_hash"),
   requestSnapshot: jsonb("request_snapshot"), // provider request with URLs redacted (debug/replay for queued LLM runs)
   usagePending: boolean("usage_pending").notNull().default(false), // provider usage unknown: reconcile, never guess
+  sweepAttemptedAt: timestamp("sweep_attempted_at"), // internal: last reconciliation attempt (fair NULLS-first ordering)
+  sweepNextAttemptAt: timestamp("sweep_next_attempt_at"), // internal: eligibility gate; bounded backoff
+  sweepLastCleanAt: timestamp("sweep_last_clean_at"), // internal: last fully-clean reconciliation pass
+  sweepFailures: integer("sweep_failures").notNull().default(0), // internal: consecutive failed-delete passes
+  sweepCleanStreak: integer("sweep_clean_streak").notNull().default(0), // internal: consecutive clean passes (cadence growth)
   billingStatus: text("billing_status").notNull().default("none"), // none | authorized | settled | refunded | pending_usage | reconcile (durable follow-through state)
   storageBlocked: boolean("storage_blocked").notNull().default(false), // output settled but storage quota blocked: durable user-visible state, retried without paid resend
   errorMessage: text("error_message"),

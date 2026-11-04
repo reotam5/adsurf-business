@@ -50,6 +50,16 @@ function statusOf(run?: Run | null): { cls: string; label: string } | null {
   return map[run.status as keyof typeof map] ?? null;
 }
 
+// Japanese labels for known catalog parameter keys; unknown keys render their raw
+// key (honest - never invent a translation for a parameter we do not know).
+const PARAM_LABEL_JA: Record<string, string> = {
+  generateAudio: "音声を生成", instrumental: "インスト", duration: "長さ（秒）",
+  aspect: "アスペクト比", aspectRatio: "アスペクト比", size: "サイズ", resolution: "解像度",
+  quality: "品質", voice: "ボイス", speed: "速度", format: "形式", seed: "シード",
+  negativePrompt: "ネガティブプロンプト", style: "スタイル", lyrics: "歌詞", negativeTags: "除外タグ",
+  loop: "ループ", language: "言語", guidance: "ガイダンス", steps: "ステップ数",
+};
+
 // Render catalog-driven generation parameters (aspect/size/duration/resolution etc.).
 // Defensive: arrays become selects, {min,max,default} become number inputs, anything else is skipped.
 function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data: FlowNodeData }) {
@@ -62,11 +72,12 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
     return true;
   });
   if (keys.length === 0) return null;
+  const labelJa = (k: string) => PARAM_LABEL_JA[k] ?? k;
   const render = (k: string) => {
     const spec = params[k] as any;
     const saved = (data.parameters as any)?.[k];
     const required = spec && typeof spec === "object" && spec.required === true;
-    const title = required ? `${k}（必須）` : k;
+    const title = required ? `${labelJa(k)}（必須）` : labelJa(k);
     // enumerated: plain array, {values:[...]}, or {options:[...]}
     const opts: (string | number)[] | null = Array.isArray(spec) ? spec
       : (spec && typeof spec === "object" ? (Array.isArray(spec.values) ? spec.values : Array.isArray(spec.options) ? spec.options : null) : null);
@@ -90,6 +101,7 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
       const isAuto = hasAuto && Number(cur) === spec.auto;
       return (
         <span key={k} className="nodrag" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <span style={{ fontSize: 10, color: "var(--muted)" }}>{labelJa(k)}</span>
           {hasAuto && (
             <label title={`${k}を自動にする`} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
               <input type="checkbox" checked={isAuto} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.checked ? spec.auto : (spec.default ?? spec.min))} />自動
@@ -105,7 +117,7 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
     // free-form string: {type:'string', required?} (voice.voice, bgm style/lyrics/negativeTags)
     if (spec && typeof spec === "object" && (spec.type === "string" || typeof spec.default === "string")) {
       return (
-        <input key={k} className="nodrag" title={title} type="text" placeholder={k + (required ? "（必須）" : "")}
+        <input key={k} className="nodrag" title={title} type="text" placeholder={labelJa(k) + (required ? "（必須）" : "")}
           value={String(saved ?? "")}
           style={{ width: 110, border: "1px solid var(--line)", borderRadius: 7, fontSize: 11, padding: "3px 6px", background: "var(--paper)" }}
           onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value === "" ? undefined : e.target.value)} />
@@ -116,7 +128,7 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
       const current = Boolean(saved ?? spec.default ?? false);
       return (
         <label key={k} className="nodrag" title={title} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
-          <input type="checkbox" checked={current} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.checked)} />{k}
+          <input type="checkbox" checked={current} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.checked)} />{labelJa(k)}
         </label>
       );
     }
@@ -146,12 +158,11 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const [scopeInfo, setScopeInfo] = useState<{ from: ScopeInfo; till: ScopeInfo }>({ from: null, till: null });
   const Icon = kindIcon(data.kind);
   const media = mediaOfKind(data.kind);
-  const models = nodeCallbacks.models.filter((m) => m.kind === data.kind);
+  const models = data.kind === "preview" ? [] : nodeCallbacks.models.filter((m) => m.kind === data.kind);
   const model = models.find((m) => m.id === data.modelId);
   const status = statusOf(data.run);
   const busy = nodeCallbacks.busyNodes.has(id);
   const runnable = nodeCallbacks.isExecutable(data.kind);
-  const [tillInfo, setTillInfo] = useState<ScopeInfo | undefined>(undefined);
 
   const showCost = () => {
     if (busy) return;
@@ -167,45 +178,78 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   };
 
   return (
-    <div className={`anode ${selected ? "selected" : ""}`}>
+    <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide" : ""}`}>
       {data.stale && <span className="stale-tag">要再生成</span>}
       {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={data.runReadError}>状態不明・要確認</span>}
       {modelNeedsReference(model) && !nodeCallbacks.hasInput(id) && <span className="stale-tag">参照入力が必要です（上流の画像を接続）</span>}
-      <Handle type="target" position={Position.Left} className={`port t-${acceptsClass(data.kind)}`} style={{ width: 22, height: 22 }} />
-      <Handle type="source" position={Position.Right} className={`port t-${media}`} style={{ width: 22, height: 22 }} />
-      <div className="anode-head">
-        <Icon size={13} />
+      <div className="anode-label">
+        <Icon size={12} />
         <span>{kindLabel(data.kind)}</span>
         <span className="model">{model?.label ?? ""}</span>
         {status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
-      <div className="anode-preview">
-        {data.outputUrl ? (
-          media === "image" ? <img src={data.outputUrl} alt="" />
-          : media === "audio" ? <audio src={data.outputUrl} controls />
-          : <video src={data.outputUrl} controls />
-        ) : data.outputText ? (
-          <span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span>
+      <div className="anode-card">
+        <Handle type="target" position={Position.Left} className={`port t-${acceptsClass(data.kind)}`}><Icon size={12} /></Handle>
+        <Handle type="source" position={Position.Right} className={`port t-${media}`}><Icon size={12} /></Handle>
+        {data.kind === "preview" ? (
+          <div className="anode-preview">
+            <CompositionPreview id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} />
+          </div>
         ) : data.kind === "upload" ? (
-          <span style={{ padding: 14 }}>{data.assetId ? "アップロード済み" : "ファイルを選択してください"}</span>
-        ) : data.kind === "text" ? (
-          <span style={{ padding: 14 }}>下のテキストがそのまま下流の入力になります</span>
-        ) : data.kind === "preview" ? (
-          <CompositionPreview id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} />
-        ) : (
-          <span style={{ padding: 18 }}>生成結果がここに表示されます</span>
-        )}
+          <div className="anode-preview">
+            <span style={{ padding: 14 }}>{data.assetId ? "アップロード済み" : "ファイルを選択してください"}</span>
+          </div>
+        ) : media === "image" || media === "video" ? (
+          <div className="anode-preview">
+            {data.outputUrl ? (
+              media === "image" ? <img src={data.outputUrl} alt="" /> : <video src={data.outputUrl} controls />
+            ) : (
+              <span style={{ padding: 18 }}>生成結果がここに表示されます</span>
+            )}
+          </div>
+        ) : media === "audio" && data.outputUrl ? (
+          <div className="anode-preview compact"><audio src={data.outputUrl} controls /></div>
+        ) : data.outputText ? (
+          <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
+        ) : null}
+        <div className="anode-body">
+          <textarea
+            className="anode-prompt nodrag"
+            placeholder={placeholder(data.kind)}
+            value={data.prompt ?? ""}
+            onChange={(e) => nodeCallbacks.onPromptChange(id, e.target.value)}
+          />
+          {data.kind === "text" && <p className="muted" style={{ fontSize: 10, margin: 0 }}>このテキストがそのまま下流の入力になります</p>}
+          {data.run?.status === "failed" && data.run.error && <p className="err-line">{data.run.error}</p>}
+          {(data as any).composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{(data as any).composeNotice}</p> : null}
+          {data.kind === "preview" && data.run?.status === "queued" ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>合成の開始を待機しています…</p> : null}
+          {runnable && (
+            <div className="anode-run nodrag">
+              {(data as any).composeNotice && (
+                // separate ENABLED recheck next to the disabled Run: retries a FRESH quote;
+                // a successful quote clears the notice and Run returns without reload. No ETA promises.
+                <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id)}>再確認</button>
+              )}
+              <button className="run-btn" disabled={busy || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
+                title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined)}>
+                {busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
+              </button>
+              <button className="run-caret" onClick={openMenu}><ChevronDown size={12} /></button>
+              {menuOpen && (
+                <>
+                  <button style={{ position: "fixed", inset: 0, zIndex: 29, background: "none", border: "none", cursor: "default" }} onClick={() => setMenuOpen(false)} aria-hidden />
+                  <div className="run-menu">
+                    <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "one"); }}>このノードだけ実行<small>{hoverCost !== null ? `${hoverCost} クレジット` : "このノードのみ再生成します"}</small></button>
+                    <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "from"); }}>ここから実行<small>{scopeInfo.from ? `${scopeInfo.from.credits} クレジット・${scopeInfo.from.count} ノード` : "このノードと下流をまとめて実行"}</small></button>
+                    <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "till"); }}>ここまで実行<small>{scopeInfo.till ? `${scopeInfo.till.credits} クレジット・${scopeInfo.till.count} ノード` : "上流とこのノードをまとめて実行"}</small></button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-      <div className="anode-body">
-        <textarea
-          className="anode-prompt nodrag"
-          placeholder={placeholder(data.kind)}
-          value={data.prompt ?? ""}
-          onChange={(e) => nodeCallbacks.onPromptChange(id, e.target.value)}
-        />
-      </div>
-      {data.run?.status === "failed" && data.run.error && <p className="err-line">{data.run.error}</p>}
-      <div className="anode-foot">
+      <div className="anode-strip nodrag">
         {models.length > 0 && (
           <select className="nodrag" value={data.modelId ?? ""} onChange={(e) => nodeCallbacks.onModelChange(id, e.target.value)}>
             <option value="" disabled>モデルを選択</option>
@@ -213,55 +257,31 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           </select>
         )}
         {model && <ParamControls id={id} model={model} data={data} />}
+        <span style={{ flex: 1 }} />
         {data.outputUrl && (
           <a className="icon-btn nodrag" href={data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード"><Download size={14} /></a>
         )}
-        <button className="icon-btn nodrag" title="削除" onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
-        {data.kind === "preview" && (
-          <div className="anode-run nodrag">
-            <button
-              className="run-btn"
-              disabled={tillInfo !== undefined && (tillInfo === null || tillInfo.count === 0)}
-              onClick={() => nodeCallbacks.onRun(id, "till")}
-              onMouseEnter={() => { if (tillInfo === undefined) nodeCallbacks.quoteScope(id, "till").then(setTillInfo); }}
-              title={tillInfo ? `上流 ${tillInfo.count} ノードをまとめて実行` : tillInfo === null ? "実行可能な上流ノードがありません" : "上流のノードをまとめて実行（ここまで実行）"}
-            >
-              {tillInfo ? `上流を実行（${tillInfo.credits} cr）` : "上流を実行"}
-            </button>
-          </div>
-        )}
-        {runnable && (
-          <div className="anode-run nodrag">
-            <button className="run-btn" disabled={busy || !!modelDisabled(model)} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
-              title={modelDisabled(model) ?? (hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined)}>
-              {busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
-            </button>
-            <button className="run-caret" onClick={openMenu}><ChevronDown size={12} /></button>
-            {menuOpen && (
-              <>
-                <button style={{ position: "fixed", inset: 0, zIndex: 29, background: "none", border: "none", cursor: "default" }} onClick={() => setMenuOpen(false)} aria-hidden />
-                <div className="run-menu">
-                  <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "one"); }}>このノードだけ実行<small>{hoverCost !== null ? `${hoverCost} クレジット` : "このノードのみ再生成します"}</small></button>
-                  <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "from"); }}>ここから実行<small>{scopeInfo.from ? `${scopeInfo.from.credits} クレジット・${scopeInfo.from.count} ノード` : "このノードと下流をまとめて実行"}</small></button>
-                  <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "till"); }}>ここまで実行<small>{scopeInfo.till ? `${scopeInfo.till.credits} クレジット・${scopeInfo.till.count} ノード` : "上流とこのノードをまとめて実行"}</small></button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
+        <button className="icon-btn nodrag anode-del" title="削除" onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>
     </div>
   );
 });
 
-// Composition preview: client-side arrangement of connected upstream outputs (video stage +
-// horizontal tracks, Flows parity). The preview kind is server-side non-executable; this never
-// triggers generation and never invents a composite render - it shows the actual upstream outputs.
-// Clip order and per-clip audio level/mute are EXPLICIT user settings, persisted in the preview
-// node's parameters (server graph.ts preserves parameters on any kind): clipOrder: string[],
-// clipVolume: Record<nodeId, 0..1>, clipMuted: Record<nodeId, boolean>. Default order is the
-// visible spatial order, never a hidden creation order.
-function CompositionPreview({ id, upstream, parameters }: { id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown> }) {
+// Composition preview (API v12 "local/ffmpeg-compose" contract). Definition keys persisted in
+// the preview node's parameters and read verbatim by the server composer:
+//   clipOrder: string[] (ranked order; unranked upstream keeps connection order - the editor
+//     materializes the full list so display and compose always agree),
+//   clipVolume: Record<nodeId, 0..1>, clipMuted: Record<nodeId, boolean> (audio AND video's
+//     embedded audio),
+//   imageDurationSeconds / textDurationSeconds: GLOBAL still durations (0.5-60, default 3),
+//   audioMode: "simultaneous" (default: all audio mixed from t=0, trimmed to the visual sum)
+//     or "sequential" (audio clips concatenated in order).
+// Semantics verified in the API v12 source: visual clips (video/image/text) concat in order;
+// text renders as title cards (drawtext); nested preview nodes and uploads without an asset
+// contribute nothing and are labeled as such here. Before this node's own run succeeds, the
+// stage shows the first upstream visual for reference only (individual playback, never a fake
+// composite); after a compose, the stage shows this node's actual composed output.
+function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null }) {
   const up = upstream ?? [];
   const params = parameters ?? {};
   const explicit = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((x): x is string => typeof x === "string") : [];
@@ -269,6 +289,13 @@ function CompositionPreview({ id, upstream, parameters }: { id: string; upstream
   const ordered = [...up].sort((a, b) => rank(a.id) - rank(b.id));
   const volumes = (params.clipVolume ?? {}) as Record<string, number>;
   const muted = (params.clipMuted ?? {}) as Record<string, boolean>;
+  const imageSec = typeof params.imageDurationSeconds === "number" && Number.isFinite(params.imageDurationSeconds) ? Math.min(60, Math.max(0.5, params.imageDurationSeconds)) : 3;
+  const textSec = typeof params.textDurationSeconds === "number" && Number.isFinite(params.textDurationSeconds) ? Math.min(60, Math.max(0.5, params.textDurationSeconds)) : 3;
+  const audioMode = params.audioMode === "sequential" ? "sequential" : "simultaneous";
+  const setSeconds = (key: "imageDurationSeconds" | "textDurationSeconds", v: number) => {
+    if (!Number.isFinite(v)) return;
+    nodeCallbacks.onParamChange(id, key, Math.min(60, Math.max(0.5, v)));
+  };
   const move = (nid: string, dir: -1 | 1) => {
     const ids = ordered.map((u) => u.id);
     const i = ids.indexOf(nid);
@@ -279,8 +306,29 @@ function CompositionPreview({ id, upstream, parameters }: { id: string; upstream
   };
   const setVolume = (nid: string, v: number) => nodeCallbacks.onParamChange(id, "clipVolume", { ...volumes, [nid]: v });
   const setMuted = (nid: string, m: boolean) => nodeCallbacks.onParamChange(id, "clipMuted", { ...muted, [nid]: m });
-  if (!up.length) return <span style={{ padding: 14 }}>上流のノードを接続すると、ここで合成プレビューを確認できます</span>;
-  const stage = ordered.find((u) => u.media === "video" && u.url) ?? ordered.find((u) => u.media === "image" && u.url) ?? null;
+  // REAL media durations probed from the actual files (metadata only) - never estimated.
+  // Still clips (image/text) use the configured global seconds; unknown = duration stays undefined.
+  const [mediaDur, setMediaDur] = useState<Record<string, number>>({});
+  const probeKey = ordered.filter((u) => u.url && (u.media === "video" || u.media === "audio")).map((u) => `${u.id}:${u.url}`).join("|");
+  useEffect(() => {
+    let live = true;
+    for (const u of ordered) {
+      if (!u.url || (u.media !== "video" && u.media !== "audio")) continue;
+      if (mediaDur[u.id] !== undefined) continue;
+      const el = document.createElement(u.media === "video" ? "video" : "audio");
+      el.preload = "metadata";
+      el.onloadedmetadata = () => { if (live && Number.isFinite(el.duration)) setMediaDur((m) => ({ ...m, [u.id]: el.duration })); };
+      el.src = u.url;
+    }
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [probeKey]);
+  // duration of a visual clip on the composed timeline (undefined = not yet probed)
+  const visualDur = (u: UpstreamItem): number | undefined =>
+    u.media === "video" ? mediaDur[u.id] : u.media === "image" ? imageSec : u.media === "audio" ? undefined : textSec;
+  if (!up.length) return <span style={{ padding: 14 }}>上流のノードを接続すると、ここで合成の定義と出力を確認できます</span>;
+  const own = typeof outputUrl === "string" && outputUrl ? outputUrl : null;
+  const stage = own ? { id: "__own__", media: "video" as const, url: own } : ordered.find((u) => u.media === "video" && u.url) ?? ordered.find((u) => u.media === "image" && u.url) ?? null;
   const running = up.some((u) => u.running);
   const anyOutput = up.some((u) => u.url || u.text);
   const tracks = [
@@ -291,37 +339,85 @@ function CompositionPreview({ id, upstream, parameters }: { id: string; upstream
   return (
     <div className="comp">
       {stage ? (
-        stage.media === "video" ? <video src={stage.url ?? undefined} controls /> : <img src={stage.url ?? undefined} alt="" />
+        stage.media === "video" ? (
+          own ? (
+            <video src={stage.url ?? undefined} controls />
+          ) : (
+            <video key={`stage:${stage.id}:${volumes[stage.id] ?? 1}:${muted[stage.id] ? 1 : 0}`} ref={(el) => { if (el) { el.volume = Math.max(0, Math.min(1, volumes[stage.id] ?? 1)); el.muted = !!muted[stage.id]; } }} src={stage.url ?? undefined} controls />
+          )
+        ) : <img src={stage.url ?? undefined} alt="" />
       ) : (
         <span className="muted" style={{ padding: "12px 0", display: "block" }}>
           {running ? "上流が生成中です…" : anyOutput ? "" : "まだ出力がありません。上流を実行してください。"}
         </span>
       )}
+      {(() => {
+        // Honest timecode ruler: only real durations (probed metadata or configured still
+        // seconds). Hidden while any visual clip's duration is unknown - never estimated.
+        const timeline = ordered.filter((u) => u.media !== "audio");
+        const durs = timeline.map((u) => visualDur(u));
+        if (!timeline.length || !durs.every((d) => typeof d === "number" && (d as number) > 0)) return null;
+        const total = durs.reduce((a, b) => (a ?? 0) + (b ?? 0), 0) ?? 0;
+        if (total <= 0) return null;
+        const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((v) => total / v <= 12) ?? 120;
+        const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+        const ticks: number[] = [];
+        for (let t = 0; t <= total + 1e-6; t += step) ticks.push(t);
+        return (
+          <div className="comp-ruler" aria-hidden>
+            {ticks.map((t) => <span key={t} className="comp-ruler-tick" style={{ left: `${(t / total) * 100}%` }}>{fmt(t)}</span>)}
+          </div>
+        );
+      })()}
+      <div className="comp-def-row nodrag">
+        <label title="画像クリップ1枚あたりの表示時間（全体設定）">画像
+          <input type="number" min={0.5} max={60} step={0.5} value={imageSec} onChange={(e) => setSeconds("imageDurationSeconds", Number(e.target.value))} />秒
+        </label>
+        <label title="テキスト（タイトルカード）1件あたりの表示時間（全体設定）">テキスト
+          <input type="number" min={0.5} max={60} step={0.5} value={textSec} onChange={(e) => setSeconds("textDurationSeconds", Number(e.target.value))} />秒
+        </label>
+        <label title="同時: すべての音声を先頭からミックス（映像の合計時間に合わせる） / 順次: 音声クリップを順番に連結">音声
+          <select value={audioMode} onChange={(e) => nodeCallbacks.onParamChange(id, "audioMode", e.target.value)}>
+            <option value="simultaneous">同時にミックス</option>
+            <option value="sequential">順番に連結</option>
+          </select>
+        </label>
+      </div>
       <div className="comp-tracks">
         {tracks.map((t) => (
           <div key={t.label} className="comp-track">
             <span className="comp-track-label">{t.label}</span>
             <div className="comp-track-items">
-              {t.items.map((u) => (
-                <span key={u.id} className={`comp-chip${u.stale ? " stale" : ""}`} title={`${u.label}${u.stale ? "（要再生成）" : ""}`}>
+              {t.items.map((u) => {
+                const excluded = u.kind === "preview" || (u.kind === "upload" && !u.url);
+                return (
+                <span key={u.id} className={`comp-chip${u.stale ? " stale" : ""}`} title={`${u.label}${u.stale ? "（要再生成）" : ""}${excluded ? "（合成に含まれません）" : ""}`}>
                   <button className="comp-move nodrag" aria-label="前へ" disabled={ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
                   {u.media === "image" && u.url ? <img src={u.url} alt="" /> : null}
-                  {u.media === "audio" && u.url ? (
+                  {(u.media === "audio" || u.media === "video") && u.url ? (
                     <>
-                      <audio key={`${u.id}:${volumes[u.id] ?? 1}:${muted[u.id] ? 1 : 0}`} ref={(el) => { if (el) { el.volume = Math.max(0, Math.min(1, volumes[u.id] ?? 1)); el.muted = !!muted[u.id]; } }} src={u.url} controls />
-                      <button className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
+                      {u.media === "audio" ? (
+                        <audio key={`${u.id}:${volumes[u.id] ?? 1}:${muted[u.id] ? 1 : 0}`} ref={(el) => { if (el) { el.volume = Math.max(0, Math.min(1, volumes[u.id] ?? 1)); el.muted = !!muted[u.id]; } }} src={u.url} controls />
+                      ) : null}
+                      <button className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} title={u.media === "video" ? "動画の音声" : undefined} onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
                       <input className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} style={{ width: 52 }} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
                         onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
                     </>
                   ) : null}
-                  <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}</span>
+                  <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}{excluded ? "・合成に含まれません" : ""}{(() => { const d = u.media === "audio" ? mediaDur[u.id] : visualDur(u); return d !== undefined ? `・${Math.round(d * 10) / 10}秒` : ""; })()}</span>
                   <button className="comp-move nodrag" aria-label="後ろへ" disabled={ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
                 </span>
-              ))}
+                );
+              })}
             </div>
           </div>
         ))}
       </div>
+      <p className="muted" style={{ fontSize: 10, margin: "2px 8px 6px", lineHeight: 1.5 }}>
+        {own
+          ? "このノードの合成済み出力です。順序・秒数・音量を変更すると「要再生成」になり、再実行で作り直します。"
+          : "表示は上流の最初の映像・画像です（合成前の参考・個別再生）。実行すると、映像は順番に連結、テキストはタイトルカード、音声は上の設定どおりに合成されます（無料のローカル合成）。"}
+      </p>
     </div>
   );
 }

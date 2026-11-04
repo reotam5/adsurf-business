@@ -202,8 +202,9 @@ async function verifyProviderUrl(raw: string): Promise<VerifiedTarget> {
   return { hostname, port, path: url.pathname + url.search, address: addresses[0] };
 }
 
-function httpsGetBuffer(target: VerifiedTarget): Promise<{ status: number; headers: Record<string, unknown>; bytes: Buffer }> {
+function httpsGetBuffer(target: VerifiedTarget, signal?: AbortSignal): Promise<{ status: number; headers: Record<string, unknown>; bytes: Buffer }> {
   return new Promise((resolvePromise, reject) => {
+    if (signal?.aborted) { reject(new Error("download aborted: lease lost")); return; } // reject BEFORE the request exists: no listeners needed
     const req = https.request({
       hostname: target.hostname, // SNI + Host + TLS cert validation use the real name
       port: target.port,
@@ -212,7 +213,10 @@ function httpsGetBuffer(target: VerifiedTarget): Promise<{ status: number; heade
       timeout: 120000,
       // Pin the DNS answer we verified: the socket dials target.address, never re-resolving.
       lookup: (_h, _o, cb) => cb(null, target.address, isIP(target.address) as 4 | 6),
-    }, (res) => {
+    });
+    const onAbort = () => req.destroy(new Error("download aborted: lease lost"));
+    if (signal) signal.addEventListener("abort", onAbort, { once: true }); // pre-abort already returned above
+    req.on("response", (res) => {
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400) { res.resume(); resolvePromise({ status, headers: res.headers as Record<string, unknown>, bytes: Buffer.alloc(0) }); return; }
       const chunks: Buffer[] = [];
@@ -224,20 +228,20 @@ function httpsGetBuffer(target: VerifiedTarget): Promise<{ status: number; heade
         if (total > MAX_OUTPUT_BYTES) { req.destroy(new Error("生成結果が大きすぎます")); return; }
         chunks.push(chunk);
       });
-      res.on("end", () => resolvePromise({ status, headers: res.headers as Record<string, unknown>, bytes: Buffer.concat(chunks) }));
-      res.on("error", reject);
+      res.on("end", () => { signal?.removeEventListener("abort", onAbort); resolvePromise({ status, headers: res.headers as Record<string, unknown>, bytes: Buffer.concat(chunks) }); });
+      res.on("error", (e) => { signal?.removeEventListener("abort", onAbort); reject(e); });
     });
-    req.on("timeout", () => req.destroy(new Error("provider output download timed out")));
-    req.on("error", reject);
+    req.on("timeout", () => { signal?.removeEventListener("abort", onAbort); req.destroy(new Error("provider output download timed out")); });
+    req.on("error", (e) => { signal?.removeEventListener("abort", onAbort); reject(e); });
     req.end();
   });
 }
 
 // Downloads a provider result URL into a Buffer with pinned-DNS redirect + size guards.
-export async function downloadProviderFile(rawUrl: string): Promise<{ bytes: Buffer; contentType: string }> {
+export async function downloadProviderFile(rawUrl: string, signal?: AbortSignal): Promise<{ bytes: Buffer; contentType: string }> {
   let target = await verifyProviderUrl(rawUrl);
   for (let redirects = 0; ; redirects++) {
-    const { status, headers, bytes } = await httpsGetBuffer(target);
+    const { status, headers, bytes } = await httpsGetBuffer(target, signal);
     if (status >= 300 && status < 400) {
       if (redirects >= 3) throw new Error("provider output redirect limit exceeded");
       const location = headers["location"];

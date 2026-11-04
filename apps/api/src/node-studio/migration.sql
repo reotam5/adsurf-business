@@ -45,6 +45,15 @@ CREATE TABLE IF NOT EXISTS studio_node_runs (
   created_at timestamp NOT NULL DEFAULT now(),
   updated_at timestamp NOT NULL DEFAULT now()
 );
+-- (no DROP of v23's interim sweep_done: non-additive and unnecessary - if a
+-- worktree DB ever created it, the unused column is simply retained.)
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS sweep_attempted_at timestamp;
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS sweep_next_attempt_at timestamp;
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS sweep_last_clean_at timestamp;
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS sweep_failures integer NOT NULL DEFAULT 0;
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS sweep_clean_streak integer NOT NULL DEFAULT 0;
+-- Partial index: only rows the reconciliation sweep can ever select.
+CREATE INDEX IF NOT EXISTS studio_node_runs_sweep_eligible_idx ON studio_node_runs (sweep_attempted_at ASC NULLS FIRST) WHERE node_type = 'preview' AND status = 'failed';
 CREATE INDEX IF NOT EXISTS studio_node_runs_workflow_node_idx ON studio_node_runs(workflow_id, node_id);
 CREATE INDEX IF NOT EXISTS studio_node_runs_status_idx ON studio_node_runs(status);
 CREATE INDEX IF NOT EXISTS studio_node_runs_user_idx ON studio_node_runs(user_id);

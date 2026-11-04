@@ -12,7 +12,8 @@ import { users } from "../db/schema.js";
 import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
-import { quoteBindingHash, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { composeAdmissionBlocked, quoteBindingHash, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { composeEnabled, composeRuntimeAvailable } from "./compose.js";
 import { validateGraph } from "./graph.js";
 import { copyObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
@@ -83,6 +84,10 @@ const UPLOAD_TYPES: Record<string, string> = {
 
 async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> {
   let output: unknown = run.output ?? undefined;
+  if (output && typeof output === "object") { // internal reconciliation markers never leak to the client
+    const { composeSweepDone, composeSweepCheckedAt, composeHost, composePid, composeWorkDir, ...rest } = output as Record<string, unknown>;
+    output = rest;
+  }
   const rows = await db.select().from(studioAssets).where(eq(studioAssets.runId, run.id));
   if (rows.length) {
     const assets = [];
@@ -316,11 +321,18 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!node) throw new StudioError(404, "not_found", "ノードが見つかりません。");
       if (!nodeTypeDef(node.data.kind)?.executable) throw new StudioError(400, "node_not_executable", "このノードは実行対象ではありません。");
       const normNode = normalizeNode(node); // shared defaults: estimate, binding hash and run payload agree
-      const model = normNode.data.modelId ? studioModel(normNode.data.modelId) : null;
+      const model = normNode.data.modelId ? studioModel(normNode.data.modelId) : (normNode.data.kind === "preview" ? studioModel("local/ffmpeg-compose") ?? null : null);
       if (!model || model.kind !== normNode.data.kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
       if (!model.executable) throw new StudioError(400, "model_disabled", model.disabledReason ?? "このモデルは現在利用できません。");
       const estimate = model.estimateProviderCredits?.(normNode.data.parameters ?? {}, (normNode.data.prompt ?? "").trim()) ?? null;
       if (!estimate) throw new StudioError(400, "estimate_unavailable", "このモデルの料金見積もりは未確認のため、実行前のクレジット表示を用意できません。価格の確認後に有効化します。");
+      if (model.execution === "local-compose") {
+        // Free local composition (payments ruling 2026-11-04): no quote, no
+        // ticket, no charge - bypass quoteGeneration/authorize/settle entirely.
+        if (!composeEnabled() || !(await composeRuntimeAvailable())) throw new StudioError(503, "compose_unavailable", "合成機能は現在利用できません。しばらくしてから再度お試しください。");
+        if (await composeAdmissionBlocked()) throw new StudioError(503, "compose_recovering", "合成機能は一時的に停止しています。復旧まで今しばらくお待ちください。"); // honest busy: never queue-forever
+        return { quote: null, estimate: { providerCredits: 0, exact: true, source: estimate.source, basis: estimate.basis ?? null } };
+      }
       const { quote } = await billing.quoteGeneration({
         userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
         providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode),
@@ -341,9 +353,10 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const node = graph.nodes.find((n) => n.id === String(req.params.nodeId));
       if (!node) throw new StudioError(404, "not_found", "ノードが見つかりません。");
       const body = (req.body ?? {}) as { quoteId?: unknown; idempotencyKey?: unknown };
-      if (typeof body.quoteId !== "string" || !body.quoteId) throw new StudioError(400, "invalid_request", "quoteId が必要です。");
+      const isPreview = node.data.kind === "preview"; // ticketless 0-credit path: no quoteId
+      if (!isPreview && (typeof body.quoteId !== "string" || !body.quoteId)) throw new StudioError(400, "invalid_request", "quoteId が必要です。");
       if (typeof body.idempotencyKey !== "string" || body.idempotencyKey.length < 8 || body.idempotencyKey.length > 200) throw new StudioError(400, "invalid_request", "idempotencyKey が必要です。");
-      const run = await startNodeRun({ billing }, { user, workflow, graph, node, quoteId: body.quoteId, idempotencyKey: body.idempotencyKey });
+      const run = await startNodeRun({ billing }, { user, workflow, graph, node, quoteId: isPreview ? null : String(body.quoteId), idempotencyKey: body.idempotencyKey });
       return { run: await runDto(run) };
     } catch (e) { return handleError(reply, e); }
   });

@@ -18,7 +18,7 @@ import { IMAGE_MODELS, imageEstimate } from "../image-models.js";
 import { CHAT_MODELS } from "../chat-models.js";
 
 export type NodeKind = "image" | "video" | "voice" | "sfx" | "bgm" | "text" | "llm" | "upload" | "preview";
-export type ExecutionMode = "kie-task" | "kie-chat" | "none";
+export type ExecutionMode = "kie-task" | "kie-chat" | "none" | "local-compose";
 
 export type StudioModel = {
   id: string;
@@ -46,6 +46,33 @@ const imageParameters = (modelId: string) => {
 };
 
 export const STUDIO_MODELS: readonly StudioModel[] = [
+  // ---- Local composition (合成プレビュー): server-side ffmpeg. No provider
+  // usage, no quote/ticket, no charge - payments ruled (2026-11-04) the PRD's
+  // min-1 conversion applies only to KIE-usage conversion, so 0 is exact here.
+  // Parameter contract matches the UI v11 CompositionPreview representation:
+  // clipOrder (master order across tracks, UI-owned), clipVolume/clipMuted
+  // keyed by nodeId, default order = visible spatial order (y then x). ----
+  {
+    id: "local/ffmpeg-compose",
+    label: "合成プレビュー (ローカル合成)",
+    kind: "preview",
+    executable: true,
+    execution: "local-compose",
+    parameters: {
+      clipOrder: { type: "nodeId[]", doc: "Connected input node ids in composition order; unranked inputs follow the stable incoming edge connection order (never spatial position)." },
+      clipVolume: { type: "Record<nodeId, number>", doc: "Per-input volume 0..1 (default 1)." },
+      clipMuted: { type: "Record<nodeId, boolean>", doc: "Per-input mute (default false)." },
+      imageDurationSeconds: { min: 0.5, max: 60, default: 3, doc: "Still duration for image inputs." },
+      textDurationSeconds: { min: 0.5, max: 60, default: 3, doc: "Card duration for text inputs." },
+      audioMode: { enum: ["simultaneous", "sequential"], default: "simultaneous", doc: "Voice/SFX/BGM underlay: all clips start at t=0 (default); sequential is opt-in." },
+    },
+    estimateProviderCredits: () => ({
+      providerCredits: 0,
+      exact: true,
+      source: "local ffmpeg composition: no provider (KIE) usage",
+      basis: "free_local_composition: no provider usage, so the KIE->credit conversion (incl. min-1) never applies (payments 2026-11-04); no reservation (user 2026-11-02).",
+    }),
+  },
   ...IMAGE_MODELS.map((m) => ({
     id: m.id,
     label: m.label,
@@ -179,7 +206,7 @@ export const NODE_TYPES: readonly { kind: NodeKind; label: string; role: "genera
   { kind: "llm", label: "LLM", role: "generation", executable: true },
   { kind: "text", label: "テキスト", role: "input", executable: false },     // static input node, nothing to run
   { kind: "upload", label: "アップロード", role: "input", executable: false },
-  { kind: "preview", label: "合成プレビュー", role: "utility", executable: false },
+  { kind: "preview", label: "合成プレビュー", role: "utility", executable: true },
 ];
 
 export function studioModel(id: string) { return STUDIO_MODELS.find((m) => m.id === id); }

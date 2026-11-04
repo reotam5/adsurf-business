@@ -131,3 +131,172 @@ run/copy/publish/purchase paths.
 GET /api/studio/workflows/:id/runs -> {runs: RunDto[]} (latest run per node) -
 the editor needs past outputs when loading a canvas. Implemented here; flagged
 to lead/UI. Non-owners see only their own runs.
+
+## 合成プレビュー (local/ffmpeg-compose) — v12
+
+Ticketless 0-credit local composition (payments ruling 2026-11-04: the PRD's
+min-1 conversion applies only to provider-usage conversion; this path has no
+provider usage, so it bypasses quoteGeneration/authorize/settle entirely and
+billingStatus stays "none" for the run's whole life).
+
+Contract (UI v11/v12 CompositionPreview):
+- `clipOrder`: upstream node ids in composition order (UI-owned master order).
+  Default when absent = the VISIBLE spatial order (top-to-bottom, then
+  left-to-right), matching the UI's own default sort - never a hidden creation
+  order. Unranked upstream nodes keep their spatial order after ranked ones.
+- `clipVolume` / `clipMuted`: per-node-id volume 0..1 (default 1) / mute
+  (default false). Applies to voice/SFX/BGM underlay clips AND to embedded
+  video audio (lead ruling 2026-11-04).
+- `audioMode`: "simultaneous" (default: all audio clips start at t=0, mixed
+  under the video; audio-only outputs are a simultaneous mix) or "sequential"
+  (opt-in concat). Visual output ends at the visual sum; audio is trimmed to it.
+- `imageDurationSeconds` / `textDurationSeconds`: still/card duration, 0.5-60,
+  default 3.
+- Track mapping: video->video, image->image, voice/sfx/bgm->audio, text and
+  llm (latest succeeded text output)->text title cards, upload->by asset kind.
+- All inputs are caller-scoped (caller's own run outputs; uploads follow the
+  same caller-or-workflow-owner ACL as resolveInputs) and re-validated at
+  compose time (row exists, unstale, caller-owned, object key matches the
+  start-time snapshot).
+
+Deploy dependencies (lead):
+- ffmpeg + ffprobe in the API image. The e71dec4 staging image has NEITHER;
+  add verified static binaries before wiring. The server checks availability
+  (`composeRuntimeAvailable`) and fails closed/honestly (503
+  compose_unavailable at quote/run; queued runs wait) until present.
+- `STUDIO_COMPOSE_FONT`: absolute path to a CJK-capable font file for
+  drawtext title cards. Lead-verified on the disposable VPS (2026-11-04):
+  /usr/share/fonts/noto/NotoSansCJK-Regular.ttc renders Japanese + newline +
+  ASCII apostrophe + %{}[];:\ metacharacters ALL readable via textfile +
+  expansion=none (user text is never rewritten or filter-escaped).
+  Missing font + text inputs = honest compose failure, never dropped text.
+
+Security (per 2026-11-04 review): ffmpeg/ffprobe only ever see LOCAL files
+(pinned SSRF-guarded fetch into UUID names; `-protocol_whitelist file`);
+container + codec allowlists reject playlists/remote delegates before ingest;
+bounded inputs (count, bytes, duration, 2..8192 integer frame dims); one
+compose per poll cycle, 2 threads, 30fps; wall clock = clamp(10min,
+5s/output-second + 2min, 40min) with over-budget compositions rejected up
+front; per-attempt temp cleanup in `finally` plus a janitor
+(`sweepComposeOrphans`, studio-compose-* prefix only, 1h TTL).
+
+### v13 review fixes (lead API12 + independent security, 2026-11-04)
+- Caller-run resolution scoped to the SAME workflow (node ids repeat across workflows).
+- Text is a VISUAL track end-to-end (title cards): text-only compositions produce .mp4 video, never audio-only m4a.
+- Downloads: per-file cap 512MiB (kie MAX_OUTPUT_BYTES, aborts mid-stream); CUMULATIVE actual bytes counted after each download and rejected BEFORE write/probe at 2GiB.
+- Disk headroom pre-check via statfs: metadata-bounded inputs + 512MiB output budget + 1GiB margin must fit tmpdir (VPS measured 5.99GB free); honest 503 otherwise. Output stat-capped at 512MiB BEFORE readFile into memory.
+- Compose-time ACL mirrors start-time ACL (caller OR workflow owner) - no start-ok/compose-reject split.
+- Nested preview nodes compose from their latest composed output (not silently ignored).
+- mkdtemp moved inside try; a failed mkdtemp no longer strands a claimed run.
+- Container magic sniff BEFORE ffprobe: playlist/delegate formats (m3u8/concat/sdp are text) never reach the parser - no local-file delegate reads during probe.
+- Global render admission: pg_try_advisory_xact_lock + running-row semaphore = ONE concurrent composition across ALL API instances (not per process); crash recovery fails runs stuck "running" past wall-clock+5min.
+- Backpressure (technical): max 3 queued+running compositions per user (429), so free idempotency-unique jobs cannot flood the queue.
+- Idempotency loser branch binds user+workflow+node+quote(null), same shape as the paid path's replay check.
+- drawtext verified against real ffmpeg: literal newline breaks the filtergraph (collapsed to spaces); ASCII apostrophe is unescapable through the option layers (mapped to ’); CJK/punctuation/%{}[];, all render literally (screenshot-verified).
+- STUDIO_COMPOSE_ENABLED=1 is the LOCAL compose gate, separate from paid STUDIO_RUNS_ENABLED: authorized local testing never opens KIE-paid dispatch.
+
+### v14 security closure (2026-11-04)
+- Demuxer pinning: the magic sniff selects the ONE demuxer ffprobe/ffmpeg may
+  use (`-f mov,mp4,...` forced on probe AND every `-i`), so a polyglot is never
+  reinterpreted as a playlist/delegate format. Verified: local m3u8 and a
+  text-renamed-.mp4 are both rejected at sniff BEFORE ffprobe runs.
+- ffmpeg/ffprobe run with a SANITIZED environment (PATH/HOME/LC_ALL/
+  FONTCONFIG_PATH only - process.env secrets never inherited) and cwd=workDir.
+- openat-traced canary test (strace over a full compose): a canary file
+  outside the workdir is NEVER opened (0 opens); no /etc/passwd, /etc/shadow
+  or .env opens.
+- OPEN RESIDUAL (not claimed closed): a hostile MOV with a RELATIVE external
+  data reference (dref) could still resolve outside cwd on the host
+  filesystem. Closing that class needs real filesystem isolation (unshare/
+  nsjail bind-mount of the workdir) in the runtime image - lead dependency.
+- Atomic per-user backpressure: advisory xact lock serializes inflight check
+  + insert per user (max 3, 429 beyond); no check-then-insert race.
+- Fenced lease: terminal updates are conditioned on status="running", so a
+  crash-recovered run can never be flipped back by a late worker.
+- Idempotency: replay AND loser branches bind user+workflow+node+quote+
+  inputHash (current binding recomputed before replay) on BOTH the paid and
+  preview paths.
+
+### v15 fenced lease (2026-11-04, security round 3)
+- Compose runs carry a LEASE TOKEN (UUID in kie_task_id, unused on this path).
+  Claim writes it atomically inside the global admission tx.
+- Heartbeats: every phase (per-input download/probe, post-encode, pre-upload)
+  re-proves ownership (status="running" + token) and refreshes updatedAt, so
+  the janitor only fences genuinely dead workers.
+- Side effects are fenced, not just the terminal flip: lease gate immediately
+  before putBytes; the asset row inserts inside the storage-quota tx with an
+  in-transaction lease re-check; the uploaded object is deleted if the lease
+  was lost mid-flight. Terminal flips bind id+status+token. A fenced-out
+  worker takes the quiet ComposeLeaseLost path and touches nothing further.
+- KNOWN RESIDUAL (lead dependency, not claimed closed): the heartbeat abort
+  is COOPERATIVE (the worker kills its own children). An EXTERNAL janitor has
+  no identity-verified kill-and-wait-before-lease-free path: before freeing
+  the global lease, an external actor must kill the old process by verified
+  identity and WAIT for its exit - runtime/process-manager territory
+  (coordinate with lead; no runner architecture presumed approved).
+  (Correction: SIGKILL DOES terminate even SIGSTOP-paused processes; the gap
+  is external identity-verified kill/wait, not signal semantics.)
+
+### v16 atomic fenced commit + explicit MOV anti-dref flags (2026-11-04)
+- lead API15 race closed: the run row is taken FOR UPDATE inside the storage
+  quota tx; asset insert + terminal success flip happen in the SAME tx while
+  the row lock is held (janitor blocks behind it). Lease loss rolls back the
+  asset row AND deletes the uploaded object. No asset-without-terminal split,
+  no check-then-insert interleave.
+- Periodic heartbeat (60s) spans the long encode so the janitor never fences
+  a live worker; explicit lease gates remain between phases.
+- MOV family: `-enable_drefs 0 -use_absolute_path 0` (canonical spellings,
+  verified accepted by the actual ffmpeg/ffprobe binaries) are set EXPLICITLY
+  before every MOV probe/render input - not assumed defaults.
+- Fixture status, honestly: synthetic MOV dref fixtures (absolute + relative,
+  external url entry + emptied mdat, crafted via atom surgery on a real mp4)
+  never opened the canary EVEN WITH drefs enabled - no positive control, so
+  the flags' effectiveness is NOT trace-proven. The MOV dref class remains
+  OPEN pending lead's verified hostile fixtures or the locked runner.
+
+### v17 CPU fence + demuxer-conditional flags (2026-11-04)
+- AbortSignal threaded through probeInput/runCompose: children spawn DETACHED
+  (own process group); on lease loss the heartbeat aborts and the WHOLE group
+  is SIGKILLed. Verified on the actual binary: a 1.5s-mid-encode abort killed
+  a 1080p encode immediately with ZERO lingering ffmpeg processes. The 60s
+  heartbeat no longer swallows ComposeLeaseLost.
+- putBytes bounded by a 120s timeout race; hung uploads cannot outlive the
+  janitor window.
+- Anti-dref flags are now conditional on the MOV demuxer family only - they
+  are mov-demuxer AVOptions and other pinned demuxers (png_pipe, mp3, ...)
+  reject them ("Option enable_drefs not found", caught in actual-flow
+  retesting). Re-qualified on the actual binary: MP3 4.05s, PNG 800x600,
+  MP4 2.0s probes OK; full 4-clip compose exact 7.0s.
+
+## Operator runbook: stuck compose run recovery (INTERIM - guarded, not a blind SQL flip)
+
+A "running" preview run older than the wall-clock budget + 5min margin BLOCKS
+global compose admission (fail-closed). New quote/start requests return 503
+compose_recovering (distinct from compose_unavailable) with an honest busy
+message - users are never queued forever behind a dead worker.
+
+Ownership attribution: argv alone is useless (the only path in the command
+line is the workdir), so each compose run records composeHost / composePid /
+composeWorkDir on its run row (internal only, stripped from the run DTO), and
+the workdir name itself embeds the run id: studio-compose-<runId>-<uuid>.
+
+Recovery procedure:
+1. Read the run row: SELECT id, output->>'composeHost' AS host,
+   output->>'composePid' AS pid, output->>'composeWorkDir' AS workdir
+   FROM studio_node_runs WHERE id='<run-id>';
+2. ON THAT HOST, verify the recorded pid is gone AND no ffmpeg/ffprobe
+   process references the recorded workdir (pgrep -f studio-compose-<runId>).
+   The compose worker kills its whole detached process group on abort, so a
+   truly dead worker leaves zero processes. If ANY process is alive, STOP -
+   the run is not stuck, admission is correctly blocking, do not touch the row.
+3. Only after verified exit on the owning host:
+   UPDATE studio_node_runs SET status='failed',
+   error_message='compose worker lost: operator recovered after verified host/pid exit'
+   WHERE id='<run-id>' AND status='running';
+4. Orphaned objects under studio/<workflow>/<run>/composed.* are reclaimed by
+   the aged terminal-state sweep (failed + >60min + no asset row). The sweep
+   reconciles PERSISTENTLY: no pass is ever terminal, so an object that lands
+   late (after any number of clean passes) is still deleted later. Clean
+   passes grow the recheck cadence (60s doubling to 24h); failed deletes back
+   off (30s doubling to 15min) and are retried fairly (least-recently-attempted
+   first), so permanent failures can never starve new rows.

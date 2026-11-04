@@ -142,9 +142,10 @@ export const studio = {
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility, priceCredits, ...(displayName !== undefined && displayName !== null ? { displayName } : {}) }) }),
 
   quoteNode: (workflowId: string, nodeId: string) =>
-    api<{ quote: Quote; estimate?: QuoteEstimate }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
-  runNode: (workflowId: string, nodeId: string, quoteId: string, idempotencyKey: string) =>
-    api<{ run: Run }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/run`, { method: "POST", body: JSON.stringify({ quoteId, idempotencyKey }) }),
+    api<{ quote: Quote | null; estimate?: QuoteEstimate }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
+  // quoteId is omitted entirely for ticketless local-compose runs (API v12 contract).
+  runNode: (workflowId: string, nodeId: string, quoteId: string | null, idempotencyKey: string) =>
+    api<{ run: Run }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/run`, { method: "POST", body: JSON.stringify({ ...(quoteId ? { quoteId } : {}), idempotencyKey }) }),
   getRun: (runId: string) => api<{ run: Run }>(`/api/studio/runs/${runId}`),
   // latest runs per node for output restore after reload (backend-added; shape coordinated via lead)
   workflowRuns: (workflowId: string) => api<{ runs: Run[] }>(`/api/studio/workflows/${workflowId}/runs`),
