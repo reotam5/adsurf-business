@@ -5,26 +5,30 @@
 //
 // Stripe EFFECT routes (checkout, connect, subscription cancel) are gated behind
 // STUDIO_BILLING_EFFECTS_ENABLED=true, default OFF, until the lead verifies authorized
-// test-mode setup (seed script run, webhook secret set). Webhook stays receive-only and
-// validates owned intents, paid status, amount and currency before any grant.
+// test-mode setup (seed script run, webhook secret set). The webhook additionally requires
+// STUDIO_BILLING_WEBHOOK_ENABLED=true (default OFF): even a configured secret keeps the
+// endpoint closed until setup is verified. Processing rules live in ./webhook.ts.
 // Plan purchase/grant additionally requires confirmed plan pricing policy (PRD shows
 // 約165/500/1650 - provisional, user confirm pending); fail closed until then.
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { eq } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { db } from "../db/index.js";
-import { studioBillingCheckoutIntents, studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalances } from "../db/node-billing-schema.js";
-import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CREDITS, BILLING_POLICY, stripeLookupKey, type PlanKey } from "./catalog.js";
-import { BillingError, billingErrorBody } from "./errors.js";
+import { studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalances } from "../db/node-billing-schema.js";
+import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CREDITS, BILLING_POLICY, stripeLookupKey } from "./catalog.js";
+import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
 import { findTestPriceId, getTestStripe, getTestWebhookSecret } from "./stripe.js";
+import { attachCheckoutSession, attachStripeCustomer, beginCheckoutIntent, failCheckoutIntent, processStripeEvent } from "./webhook.js";
 import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, listPurchases, purchaseWorkflow } from "./helpers.js";
-import { grantCredits, resetPlanLot } from "./ledger.js";
 
-// Backend injects moderation facts: status reflects admin unpublish; sellerSuspended reflects
-// the studio_user_suspensions table. Billing never reads the studio schema directly.
+// Backend injects moderation facts: status is the workflow moderation state and
+// sellerSuspended reflects the studio_user_suspensions table. Billing never reads the
+// studio schema directly. Canonical status domain agreed with backend/security
+// 2026-11-04: "active" | "suspended". status is REQUIRED: a lookup that cannot report
+// an explicit status fails closed (only "active" is purchasable).
 type WorkflowLookup = (workflowId: string) => Promise<{
   id: string; ownerId: string; priceCredits: number; visibility: string;
-  status?: string; sellerSuspended?: boolean;
+  status: "active" | "suspended"; sellerSuspended?: boolean;
 } | null>;
 export type NodeBillingDeps = { lookupWorkflow?: WorkflowLookup; isUserSuspended?: (userId: string) => Promise<boolean> };
 
@@ -91,23 +95,21 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const client = await getTestStripe();
       const priceId = await findTestPriceId(client, stripeLookupKey(itemKey));
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
-      // One transaction holds the user lock across the active-plan check, session create and
-      // intent insert, so two concurrent plan checkouts cannot both pass (no stacked subs).
-      // Stripe call inside the tx is a short test-mode staging call; correctness first.
-      const { users } = await import("../db/schema.js");
-      const session = await db.transaction(async (tx) => {
-        await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
-        const [customer] = await tx.select().from(studioBillingCustomers).where(eq(studioBillingCustomers.userId, user.id));
-        if (plan && customer?.stripeSubscriptionId && customer.planKey) {
-          // No plan-change path exists yet; fail closed instead of stacking a second subscription.
-          throw new BillingError("plan_already_active", "既にプランに加入しています。プラン変更は未対応です。まず現在のプランを解約してください。", 409);
-        }
-        let customerId = customer?.stripeTestCustomerId;
+      // Durable intent FIRST (lead review 2026-11-04): the intent row + pending-plan guard
+      // commit before any external call, the intent id is the Stripe idempotency key, and no
+      // external object can be orphaned by a DB rollback. See node-billing/webhook.ts.
+      const { intentId, stripeCustomerId } = await beginCheckoutIntent({
+        userId: user.id, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId,
+      });
+      try {
+        let customerId = stripeCustomerId;
         if (!customerId) {
-          const created = await client.customers.create({ metadata: { userId: user.id } });
+          const created = await client.customers.create(
+            { metadata: { userId: user.id } },
+            { idempotencyKey: `studio-cust:${user.id}` },
+          );
           customerId = created.id;
-          await tx.insert(studioBillingCustomers).values({ userId: user.id, stripeTestCustomerId: customerId })
-            .onConflictDoUpdate({ target: studioBillingCustomers.userId, set: { stripeTestCustomerId: customerId, updatedAt: new Date() } });
+          await attachStripeCustomer(intentId, user.id, customerId);
         }
         const createdSession = await client.checkout.sessions.create({
           mode: pack ? "payment" : "subscription",
@@ -117,17 +119,22 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
           cancel_url: `${webUrl}/billing?checkout=cancel`,
           metadata: { userId: user.id, itemKey },
           ...(plan ? { subscription_data: { metadata: { userId: user.id, itemKey } } } : {}),
-        });
-        await tx.insert(studioBillingCheckoutIntents).values({
-          sessionId: createdSession.id, userId: user.id, itemKey, kind: pack ? "pack" : "plan",
-        }).onConflictDoNothing({ target: studioBillingCheckoutIntents.sessionId });
-        return createdSession;
-      });
-      return { checkout: { id: session.id, url: session.url } };
+        }, { idempotencyKey: `studio-intent:${intentId}` });
+        await attachCheckoutSession(intentId, createdSession.id);
+        return { checkout: { id: createdSession.id, url: createdSession.url } };
+      } catch (e) {
+        await failCheckoutIntent(intentId);
+        throw e;
+      }
     } catch (e) { return handleError(reply, e); }
   });
 
   app.post("/api/studio/billing/webhook", { config: { rawBody: true } }, async (req: any, reply) => {
+    // Explicit enable gate (lead review 2026-11-04): even with a configured secret the
+    // endpoint stays CLOSED until the lead verifies authorized test-mode setup.
+    if (process.env.STUDIO_BILLING_WEBHOOK_ENABLED !== "true") {
+      return reply.code(503).send({ error: { code: "webhook_disabled", message: "Webhookはまだ有効化されていません" } });
+    }
     let client;
     let secret;
     try { client = await getTestStripe(); secret = await getTestWebhookSecret(); }
@@ -143,134 +150,34 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
     }
     if (event.livemode) return reply.code(400).send({ error: { code: "unexpected_livemode", message: "liveイベントは受け付けません" } });
     // Fast-path dedupe only. The real exactly-once guarantee is the idempotency key on each
-    // grant; the replay row is written AFTER successful processing so a handler failure
-    // leaves the event unprocessed and Stripe's retry can deliver it again.
+    // grant; the replay row is written AFTER processing (processed or permanently skipped) so
+    // a handler failure leaves the event unprocessed and Stripe's retry can deliver it again.
     const [seen] = await db.select({ eventId: studioBillingStripeEvents.eventId })
       .from(studioBillingStripeEvents).where(eq(studioBillingStripeEvents.eventId, event.id));
     if (seen) return { received: true, duplicate: true };
+    const logEvt = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) =>
+      (req.log[level] as any)({ ...obj, eventType: event.type }, msg);
     try {
-      if (event.type === "checkout.session.completed") {
-        const s = event.data.object as any;
-        // Owned-intent verification: grant only for sessions this server created.
-        const [intent] = await db.select().from(studioBillingCheckoutIntents)
-          .where(eq(studioBillingCheckoutIntents.sessionId, String(s.id)));
-        if (!intent || intent.userId !== s.metadata?.userId || intent.itemKey !== s.metadata?.itemKey) {
-          throw new BillingError("unknown_checkout_session", "不明なCheckoutセッションです。");
-        }
-        if (s.payment_status !== "paid") throw new BillingError("checkout_not_paid", "支払いが完了していません。");
-        if (String(s.currency) !== "jpy") throw new BillingError("currency_mismatch", "通貨が一致しません。");
-        const pack = (PACKS as Record<string, any>)[intent.itemKey];
-        const plan = (PLANS as Record<string, any>)[intent.itemKey];
-        const expected = pack?.priceJpy ?? plan?.priceJpy;
-        if (expected == null || Number(s.amount_total) !== expected) {
-          throw new BillingError("amount_mismatch", "金額がカタログと一致しません。");
-        }
-        if (pack) {
-          await grantCredits(intent.userId, {
-            lot: "pack", amount: pack.credits,
-            entryType: "purchase_pack", idempotencyKey: `stripe:${s.id}`,
-            refType: "stripe_event", refId: event.id, metadata: { itemKey: intent.itemKey },
-          });
-        }
-        if (plan && s.subscription) {
-          await db.insert(studioBillingCustomers).values({
-            userId: intent.userId, planKey: intent.itemKey, stripeSubscriptionId: String(s.subscription),
-          }).onConflictDoUpdate({
-            target: studioBillingCustomers.userId,
-            set: { planKey: intent.itemKey, stripeSubscriptionId: String(s.subscription), updatedAt: new Date() },
-          });
-          // Credits are granted on invoice.paid per billing cycle, not here.
-        }
-      } else if (event.type === "invoice.paid") {
-        const inv = event.data.object as any;
-        // Stripe Basil: subscription id moved to parent.subscription_details.subscription.
-        const subId = inv.parent?.subscription_details?.subscription ?? inv.subscription ?? null;
-        if (subId) {
-          // Retrieve the subscription so metadata/period are correct even when this
-          // invoice arrives before checkout.session.completed (ordering not guaranteed).
-          const sub = await client.subscriptions.retrieve(String(subId));
-          const userId = sub.metadata?.userId;
-          const planKey = sub.metadata?.itemKey as PlanKey | undefined;
-          if (userId && planKey && PLANS[planKey]) {
-            if (sub.status !== "active" && sub.status !== "trialing") {
-              throw new BillingError("subscription_not_active", "サブスクリプションが有効ではありません。");
-            }
-            if (String(inv.currency) !== "jpy") throw new BillingError("currency_mismatch", "通貨が一致しません。");
-            const paid = Number(inv.amount_paid ?? inv.amount_due ?? NaN);
-            if (!Number.isFinite(paid) || paid !== PLANS[planKey].priceJpy) {
-              throw new BillingError("amount_mismatch", "請求金額がプランと一致しません。");
-            }
-            // Stale/overlapping subscription guard BEFORE any state write: grant only for
-            // the customer's CURRENT subscription (checkout blocks stacking; defense in depth).
-            const [cur] = await db.select().from(studioBillingCustomers).where(eq(studioBillingCustomers.userId, userId));
-            if (cur?.stripeSubscriptionId && cur.stripeSubscriptionId !== String(subId)) {
-              req.log.warn({ userId, subId, current: cur.stripeSubscriptionId }, "invoice.paid for non-current subscription: no grant");
-              await db.insert(studioBillingStripeEvents).values({ eventId: event.id, type: event.type, livemode: false })
-                .onConflictDoNothing({ target: studioBillingStripeEvents.eventId });
-              return { received: true };
-            }
-            const periodStart = inv.lines?.data?.[0]?.period?.start ?? (sub as any).current_period_start ?? event.created;
-            const periodEnd = inv.lines?.data?.[0]?.period?.end ?? (sub as any).items?.data?.[0]?.current_period_end ?? (sub as any).current_period_end ?? event.created;
-            await db.insert(studioBillingCustomers).values({
-              userId, planKey, stripeSubscriptionId: String(subId),
-              planCurrentPeriodEnd: new Date(Number(periodEnd) * 1000),
-            }).onConflictDoUpdate({
-              target: studioBillingCustomers.userId,
-              set: { planKey, stripeSubscriptionId: String(subId), planCurrentPeriodEnd: new Date(Number(periodEnd) * 1000), cancelAtPeriodEnd: false, updatedAt: new Date() },
-            });
-            if (!BILLING_POLICY.planCreditsConfirmed || !BILLING_POLICY.planCreditGrantModeConfirmed) {
-              // Plan credit policy UNCONFIRMED: hold the grant, mark for reconcile after user decision.
-              await db.update(studioBillingCustomers).set({ planGrantPending: true, updatedAt: new Date() })
-                .where(eq(studioBillingCustomers.userId, userId));
-              req.log.warn({ userId, planKey }, "plan credit grant held: pricing/grant policy unconfirmed");
-            } else if (BILLING_POLICY.planCreditGrantMode === "reset") {
-              await resetPlanLot(userId, PLANS[planKey].creditsPerMonth, `stripe_sub:${subId}:${periodStart}`, event.id, { planKey, periodStart, mode: "reset" });
-            } else {
-              await grantCredits(userId, {
-                lot: "plan", amount: PLANS[planKey].creditsPerMonth, entryType: "grant_plan_monthly",
-                idempotencyKey: `stripe_sub:${subId}:${periodStart}`, refType: "plan_cycle", refId: event.id,
-                metadata: { planKey, periodStart, mode: "accumulate" },
-              });
-            }
-          }
-        }
-      } else if (event.type === "customer.subscription.updated") {
-        const sub = event.data.object as any;
-        const periodEnd = sub.items?.data?.[0]?.current_period_end ?? (sub as any).current_period_end ?? null;
-        const active = sub.status === "active" || sub.status === "trialing";
-        // past_due / unpaid / paused / canceled: deactivate plan benefits immediately,
-        // do not let a stored future period end keep storage/quota alive.
-        await db.update(studioBillingCustomers).set({
-          cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
-          ...(periodEnd && active ? { planCurrentPeriodEnd: new Date(Number(periodEnd) * 1000) } : {}),
-          ...(active ? {} : { planKey: null, planCurrentPeriodEnd: null, planGrantPending: false }),
-          updatedAt: new Date(),
-        }).where(eq(studioBillingCustomers.stripeSubscriptionId, String(sub.id)));
-      } else if (event.type === "customer.subscription.deleted") {
-        const sub = event.data.object as any;
-        await db.update(studioBillingCustomers).set({
-          planKey: null, stripeSubscriptionId: null, planCurrentPeriodEnd: null, cancelAtPeriodEnd: false, planGrantPending: false, updatedAt: new Date(),
-        }).where(eq(studioBillingCustomers.stripeSubscriptionId, String(sub.id)));
-      }
+      const result = await processStripeEvent(client, event, logEvt);
+      await db.insert(studioBillingStripeEvents)
+        .values({ eventId: event.id, type: event.type, livemode: false, outcome: result.outcome, detail: result.detail ?? null })
+        .onConflictDoNothing({ target: studioBillingStripeEvents.eventId });
+      return result.outcome === "skipped" ? { received: true, skipped: result.detail } : { received: true };
     } catch (e) {
-      // Permanent validation failures (tampered/mismatched amounts, currency): acknowledge,
-      // record, and skip - endless Stripe retries would never succeed and must not grant.
-      // Transient states (unknown session, not yet paid, subscription not yet active, DB/grant
-      // errors): 500 so Stripe retries; idempotency keys make reprocessing safe.
-      const permanent = e instanceof BillingError && (e.code === "amount_mismatch" || e.code === "currency_mismatch");
-      if (permanent) {
-        req.log.warn({ err: e, eventType: event.type }, "studio billing webhook event permanently rejected");
-        await db.insert(studioBillingStripeEvents).values({ eventId: event.id, type: event.type, livemode: false })
+      if (e instanceof WebhookPermanent) {
+        // Permanent (validation/binding/staleness): acknowledge + record for reconcile.
+        // Endless Stripe retries would never succeed and must not grant.
+        req.log.warn({ err: String(e), eventType: event.type }, "studio billing webhook event permanently rejected");
+        await db.insert(studioBillingStripeEvents)
+          .values({ eventId: event.id, type: event.type, livemode: false, outcome: "skipped", detail: e.code })
           .onConflictDoNothing({ target: studioBillingStripeEvents.eventId });
-        return { received: true, skipped: (e as BillingError).code };
+        return { received: true, skipped: e.code };
       }
+      // Transient (commit-ordering race within the retry window, internal/Stripe API
+      // errors): 500 so Stripe retries. Idempotency keys make reprocessing safe.
       req.log.error({ err: e, eventType: event.type }, "studio billing webhook handling failed");
       return reply.code(500).send({ error: { code: "webhook_failed", message: "Webhookの処理に失敗しました" } });
     }
-    await db.insert(studioBillingStripeEvents)
-      .values({ eventId: event.id, type: event.type, livemode: false })
-      .onConflictDoNothing({ target: studioBillingStripeEvents.eventId });
-    return { received: true };
   });
 
   app.get("/api/studio/billing/subscription", async (req: any, reply) => {
@@ -302,7 +209,9 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const workflowId = String(req.body?.workflowId ?? "");
       const wf = await deps.lookupWorkflow(workflowId);
       if (!wf || wf.visibility !== "public") throw new BillingError("workflow_not_found", "ワークフローが見つかりません。", 404);
-      if (wf.status === "unpublished" || wf.sellerSuspended) {
+      // Fail closed: only an explicit "active" status is purchasable; missing/undefined
+      // status or any other value (including "suspended") blocks, as does seller suspension.
+      if (wf.status !== "active" || wf.sellerSuspended) {
         throw new BillingError("workflow_unavailable", "このワークフローは現在購入できません。", 409);
       }
       if (!wf.priceCredits || wf.priceCredits <= 0) throw new BillingError("not_for_sale", "このワークフローは無料です。購入は不要です。", 409);

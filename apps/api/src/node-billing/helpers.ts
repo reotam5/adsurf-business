@@ -18,18 +18,22 @@ import {
 } from "./ledger.js";
 import { BillingError } from "./errors.js";
 
+// Binding fields are REQUIRED (security/backend 2026-11-04): the backend /quote derives
+// providerCredits from its own server catalog for this exact workflow/node/model/params
+// context, and /run must authorize with the same four values or every run fails closed.
 export type QuoteInput = {
-  userId: string; workflowId?: string; nodeId?: string; modelId?: string;
-  providerCredits: number; parametersHash?: string;
+  userId: string; workflowId: string; nodeId: string; modelId: string;
+  providerCredits: number; parametersHash: string;
 };
 export type QuoteResult = { quote: { id: string; credits: number; kieCredits: number; expiresAt: Date; modelId?: string } };
 
 // Backend /run MUST pass workflowId, nodeId, modelId, parametersHash from its own
-// server-side run context. authorizeGeneration enforces equality with the stored quote:
-// any mismatch (or omission when the quote carries a value) -> 409 quote_mismatch.
+// server-side run context (all four required). authorizeGeneration enforces strict
+// symmetric equality with the stored quote: any mismatch, including a quote that lacks
+// a value the run carries, -> 409 quote_mismatch. There is no omission bypass.
 export type AuthorizeInput = {
   userId: string; quoteId: string; idempotencyKey: string;
-  workflowId?: string; nodeId?: string; modelId?: string; parametersHash?: string;
+  workflowId: string; nodeId: string; modelId: string; parametersHash: string;
 };
 export type TicketStatus = "open" | "settled" | "refunded" | "pending_usage" | "cancelled";
 export type AuthorizeResult = { ticket: { id: string; quoteId: string; status: TicketStatus } };
@@ -51,12 +55,12 @@ export async function quoteGeneration(input: QuoteInput): Promise<QuoteResult> {
   const credits = kieToAppCredits(kie);
   const [quote] = await db.insert(studioBillingQuotes).values({
     userId: input.userId,
-    workflowId: input.workflowId ?? null,
-    nodeId: input.nodeId ?? null,
-    modelId: input.modelId ?? null,
+    workflowId: input.workflowId,
+    nodeId: input.nodeId,
+    modelId: input.modelId,
     kieCredits: kie,
     credits,
-    parametersHash: input.parametersHash ?? null,
+    parametersHash: input.parametersHash,
     expiresAt: new Date(Date.now() + QUOTE_TTL_MS),
   }).returning();
   return { quote: { id: quote.id, credits: quote.credits, kieCredits: quote.kieCredits, expiresAt: quote.expiresAt, modelId: quote.modelId ?? undefined } };
@@ -84,12 +88,13 @@ export async function authorizeGeneration(input: AuthorizeInput): Promise<Author
       .where(and(eq(studioBillingQuotes.id, input.quoteId), eq(studioBillingQuotes.userId, input.userId)));
     if (!quote) throw new BillingError("quote_not_found", "見積もりが見つかりません。", 404);
     if (quote.expiresAt < new Date()) throw new BillingError("quote_expired", "見積もりの有効期限が切れています。再度見積もりしてください。", 409);
-    // Quote binding: execution must match the quoted workflow/node/model/params exactly.
+    // Quote binding: execution must match the quoted workflow/node/model/params exactly,
+    // symmetric and fail-closed (a stored null never matches a provided value).
     const bindingMismatch =
-      (quote.workflowId != null && quote.workflowId !== input.workflowId) ||
-      (quote.nodeId != null && quote.nodeId !== input.nodeId) ||
-      (quote.modelId != null && quote.modelId !== input.modelId) ||
-      (quote.parametersHash != null && quote.parametersHash !== input.parametersHash);
+      (quote.workflowId ?? null) !== input.workflowId ||
+      (quote.nodeId ?? null) !== input.nodeId ||
+      (quote.modelId ?? null) !== input.modelId ||
+      (quote.parametersHash ?? null) !== input.parametersHash;
     if (bindingMismatch) throw new BillingError("quote_mismatch", "実行内容が見積もりと一致しません。再度見積もりしてください。", 409);
     const [ticket] = await tx.insert(studioBillingTickets).values({
       quoteId: quote.id, userId: input.userId, idempotencyKey: input.idempotencyKey,

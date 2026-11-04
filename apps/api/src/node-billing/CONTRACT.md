@@ -10,18 +10,19 @@ Semantics grounded in original user messages (phoneconv-01M602RBTSBBS730VCPCSKGP
 
 ## Helpers (import from node-billing/helpers.ts; backend consumes via DI)
 
-quoteGeneration({userId, workflowId?, nodeId?, modelId?, providerCredits, parametersHash?})
+quoteGeneration({userId, workflowId, nodeId, modelId, providerCredits, parametersHash})  // binding fields REQUIRED
   -> {quote:{id, credits, kieCredits, expiresAt, modelId?}}
   Estimate only. credits = ceil(providerCredits/5), min 1. No balance effect. Quote TTL 15 min.
 
-authorizeGeneration({userId, quoteId, idempotencyKey, workflowId?, nodeId?, modelId?, parametersHash?})
+authorizeGeneration({userId, quoteId, idempotencyKey, workflowId, nodeId, modelId, parametersHash})  // binding fields REQUIRED
   -> {ticket:{id, quoteId, status:'open'}}
   Replay FIRST: an existing ticket for idempotencyKey returns before expiry/balance checks
   (safe retry, not a new execution); key owned by another user/quote -> 409 idempotency_key_conflict.
   New authorizations: 402 balance_blocked when total balance < 0; 404 quote_not_found;
   409 quote_expired. HOLDS NO CREDITS.
-  QUOTE BINDING (enforced here): every quote field that is set (workflowId/nodeId/modelId/
-  parametersHash) must equal the authorize input exactly, else 409 quote_mismatch.
+  QUOTE BINDING (enforced here): strict SYMMETRIC equality - the stored quote's
+  workflowId/nodeId/modelId/parametersHash must equal the authorize input exactly
+  (a quote missing a value never matches a run carrying it), else 409 quote_mismatch.
   INTEGRATION REQUIREMENT (backend): /quote derives providerCredits from the server-side
   model catalog only (never request body), and /run passes workflowId/nodeId/modelId/
   parametersHash from its own server-side run context - never from the client.
@@ -54,11 +55,11 @@ ensureSignupBonus(userId) -> lazy one-time 4 credits once emailVerified; called 
 
 GET  /api/studio/billing/balance            -> {balance, plan}
 GET  /api/studio/billing/catalog            -> {creditYen, kieCreditsPerAppCredit, signupBonusCredits, packs, plans(creditsApproximate flag)}
-POST /api/studio/billing/checkout {item}    -> {checkout:{id,url}} (503 stripe_effects_not_enabled until STUDIO_BILLING_EFFECTS_ENABLED=true after authorized setup; 409 plan_pricing_unconfirmed for plans while plan credits unconfirmed; 409 plan_already_active, no plan-change path; 409 stripe_catalog_not_seeded until lead seeds)
-POST /api/studio/billing/webhook            -> Stripe webhook (rawBody required+verified, test secret, livemode rejected). Replay row written AFTER successful processing so Stripe retry is safe; grants are exactly-once by idempotency keys. Validates owned checkout intent, payment_status=paid, currency=jpy, amount vs catalog. invoice.paid: Basil format (parent.subscription_details.subscription) + legacy fallback, subscription retrieved for metadata (ordering-safe), sub must be active/trialing, stale/non-current subscription check BEFORE any state write, policy unconfirmed -> plan_grant_pending held for reconcile. customer.subscription.updated deactivates plan benefits on past_due/unpaid/paused/canceled (no stale future-period access); .deleted clears. Permanent validation failures (amount/currency mismatch) -> 200 skipped+logged, never grant; transient states (unknown session, unpaid, inactive sub, internal errors) -> 500 for Stripe retry.
+POST /api/studio/billing/checkout {item}    -> EFFECT route (gated OFF). Creates Stripe TEST checkout session. Durable intent row committed FIRST (pending, 30min TTL; intent id = Stripe idempotency key); plan guard: 409 plan_already_active when sub active, 409 plan_checkout_in_progress while a live pending plan intent exists (both checks + insert in one user-locked tx, so concurrent plan checkouts cannot stack); Stripe calls happen AFTER commit with idempotency keys (studio-cust:<userId>, studio-intent:<intentId>); failure marks intent failed (retry allowed). Plan checkout also gated on planCreditsConfirmed && planCreditGrantModeConfirmed.
+POST /api/studio/billing/webhook            -> Stripe webhook (rawBody required+verified, test secret, livemode rejected). GATE: STUDIO_BILLING_WEBHOOK_ENABLED=true required (default OFF; a configured secret alone does NOT open it). Processing in webhook.ts: no external Stripe call inside any DB transaction; every lifecycle write serialized per user under FOR NO KEY UPDATE lock with check+write in ONE transaction; canonical subscription state re-retrieved from Stripe for invoice.paid/subscription.updated/.deleted (event payload never trusted); events for a non-current subscription are recorded+skipped, never applied. invoice.paid binding: owned checkout-intent association + metadata userId/itemKey + customer match (sub+invoice vs stored) + catalog price id match on the actual line + exact amount_paid (NO amount_due fallback) + currency jpy + period ONLY from the verified line, bounded <=32d. Replay row (outcome processed|skipped + detail) written AFTER processing. Permanent validation/binding/staleness -> 200 skip + recorded for reconcile (checkout_not_paid, amount/currency/price_mismatch, unowned_subscription, subscription_binding_mismatch, stale_subscription(_event), unverifiable_period, missing_subscription, subscription_not_active). Unknown owned-intent/association -> 500 retry only while event < 1h old (commit-race window), then permanent skip. Transient/internal -> 500. No automatic grant, ever.
 GET  /api/studio/billing/subscription       -> {subscription}
 POST /api/studio/billing/subscription/cancel -> cancel at period end
-POST /api/studio/billing/purchases {workflowId} -> buy with credits (needs lookupWorkflow dep; 501 workflow_lookup_unwired until wired). Moderation: lookupWorkflow must return status + sellerSuspended (backend injects from studio schema; billing never reads it directly); unpublished workflow or suspended seller -> 409 workflow_unavailable. Optional isUserSuspended dep: suspended buyer -> 403 user_suspended (checked on purchases and checkout).
+POST /api/studio/billing/purchases {workflowId} -> buy with credits (needs lookupWorkflow dep; 501 workflow_lookup_unwired until wired). Moderation: lookupWorkflow must return status + sellerSuspended (backend injects from studio schema; billing never reads it directly); only explicit status 'active' is purchasable (canonical domain agreed with backend/security: active|suspended); missing/undefined/any other status or suspended seller -> 409 workflow_unavailable. Optional isUserSuspended dep: suspended buyer -> 403 user_suspended (checked on purchases and checkout).
 GET  /api/studio/billing/purchases          -> buyer's purchases
 GET  /api/studio/billing/creator/earnings   -> {creator:{balanceTenthsJpy, entries}}
 POST /api/studio/billing/creator/connect    -> Stripe Connect Express onboarding link (test)
@@ -85,7 +86,12 @@ POST /api/studio/billing/creator/payouts    -> 503 payouts_disabled_on_staging (
 - Concurrent settles of different users' tickets with the same providerRunId: exactly one wins, loser gets 409 provider_run_already_charged (unique index + pre-check + 23505 mapping; verified, no 500).
 - Ledger append-only; idempotency keys UNIQUE; user-row FOR UPDATE serialization (legacy convention).
 
-## Verification status (v3)
+### Lifecycle schema notes (v4)
+- studio_billing_checkout_intents: session_id now NULLABLE (row exists before the session), + status (pending|completed|expired|failed), stripe_customer_id, stripe_price_id, stripe_subscription_id (association persisted at checkout.session.completed; required by invoice.paid), expires_at, updated_at. migration.sql CREATE TABLEs edited in place - staging migrator has never run, so this is still a fresh apply, not an ALTER.
+- studio_billing_stripe_events: + outcome (processed|skipped), detail (skip reason for reconcile).
+- TZ CAVEAT for lead: all timestamp columns are timestamp-without-tz (legacy convention); JS Date roundtrips assume the API process runs with TZ=UTC. Either run staging API with TZ=UTC or switch columns to timestamptz (shared convention with studio schema - coordinate, not changed unilaterally).
+
+## Verification status (v4)
 
 - Full apps/api tsc --noEmit clean against base 4320fb6.
 - 43/43 transactional flow checks PASS against real local Postgres (embedded-postgres in the

@@ -4,6 +4,8 @@ services:
   dev-api:
     image: adsurf-dev-studio-api:${STUDIO_IMAGE_TAG:?STUDIO_IMAGE_TAG required}
     environment:
+      TZ: UTC
+      STUDIO_ASSET_WRITES_ENABLED: "0"
       STUDIO_STAGING: "1"
       STUDIO_TRUSTED_PROXIES: "172.19.0.4"
       STUDIO_RUNNER_ENABLED: "0"

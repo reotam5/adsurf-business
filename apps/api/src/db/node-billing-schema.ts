@@ -59,11 +59,14 @@ export const studioBillingLots = pgTable("studio_billing_lots", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("studio_billing_lots_user_lot_idx").on(t.userId, t.lot)]);
 
-// Stripe webhook replay guard.
+// Stripe webhook replay guard. outcome records processed vs skipped (permanent reject) with
+// the reason in detail, so skipped events stay visible for manual reconcile (never auto-grant).
 export const studioBillingStripeEvents = pgTable("studio_billing_stripe_events", {
   eventId: text("event_id").primaryKey(),
   type: text("type").notNull(),
   livemode: boolean("livemode").notNull().default(false),
+  outcome: text("outcome").notNull().default("processed"), // processed | skipped
+  detail: text("detail"),
   processedAt: timestamp("processed_at").notNull().defaultNow(),
 });
 
@@ -80,14 +83,23 @@ export const studioBillingCustomers = pgTable("studio_billing_customers", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-// Checkout sessions this server created. Webhook grants only against owned intents.
+// Checkout intents this server created, persisted BEFORE any external Stripe call so a DB
+// rollback can never orphan an unrecorded paid session. Webhook grants only against owned
+// intents; the plan subscription association (customer+price+subscription) is persisted here
+// at checkout.session.completed and required by invoice.paid before any benefit.
 export const studioBillingCheckoutIntents = pgTable("studio_billing_checkout_intents", {
   id: uuid("id").primaryKey().defaultRandom(),
-  sessionId: text("session_id").notNull().unique(),
+  sessionId: text("session_id").unique(), // null until the Stripe session exists
   userId: text("user_id").notNull().references(() => users.id),
   itemKey: text("item_key").notNull(),
   kind: text("kind").notNull(), // pack | plan
+  status: text("status").notNull().default("pending"), // pending | completed | expired | failed
+  stripeCustomerId: text("stripe_customer_id"),
+  stripePriceId: text("stripe_price_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  expiresAt: timestamp("expires_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("studio_checkout_intents_user_idx").on(t.userId)]);
 
 // Paid workflow entitlement + sale record. Owned by payments; backend reads via hasWorkflowPurchase.

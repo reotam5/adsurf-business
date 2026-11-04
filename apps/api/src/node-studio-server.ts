@@ -81,7 +81,7 @@ registerNodeBillingRoutes(app, {
   isUserSuspended: isSuspended,
   lookupWorkflow: async id => {
     const row = await loadWorkflow(id);
-    return row ? { id: row.id, ownerId: row.ownerId, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status, sellerSuspended: await isSuspended(row.ownerId) } : null;
+    return row ? { id: row.id, ownerId: row.ownerId, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status === "active" ? "active" : "suspended", sellerSuspended: await isSuspended(row.ownerId) } : null;
   },
 });
 registerNodeStudioRoutes(app, { billing });

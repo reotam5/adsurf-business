@@ -1,0 +1,324 @@
+// Stripe TEST-mode checkout lifecycle + webhook processing for the revamp billing module.
+//
+// Rules (lead review 2026-11-04, all enforced here):
+// - No external Stripe call ever happens inside a DB transaction. The durable checkout intent
+//   row is written FIRST (its id is the Stripe idempotency key), so a rollback can never
+//   orphan an unrecorded paid session, and a concurrent plan checkout sees the pending intent.
+// - Every subscription lifecycle write is serialized per user (FOR NO KEY UPDATE user lock)
+//   and the current-subscription check + state write happen in ONE transaction (no TOCTOU).
+// - Event payloads are never trusted for lifecycle state: subscription.updated/.deleted and
+//   invoice.paid re-retrieve the CANONICAL subscription from Stripe before applying anything.
+//   An event whose subscription id is not the customer's current subscription is stale:
+//   recorded and skipped, never applied (old events cannot overwrite a newer subscription).
+// - invoice.paid must bind: owned checkout intent association, metadata userId/itemKey,
+//   customer match (subscription + invoice vs stored customer), catalog price match on the
+//   actual line item, exact amount_paid (NO amount_due fallback), currency jpy, and a period
+//   taken ONLY from that verified matching line item (no event.created invention), bounded to
+//   a monthly span. Anything unverifiable -> permanent skip, never a grant.
+// - Permanent failures (validation/binding/staleness) are recorded + acknowledged (200), so
+//   Stripe stops retrying; they stay visible in studio_billing_stripe_events for reconcile.
+//   Genuinely transient states (owned intent not committed yet within the retry window,
+//   internal errors) return 500 so Stripe retries. NO automatic grant, ever.
+import { and, eq, sql } from "drizzle-orm";
+import type Stripe from "stripe";
+import { db } from "../db/index.js";
+import { users } from "../db/schema.js";
+import {
+  studioBillingCheckoutIntents, studioBillingCustomers,
+} from "../db/node-billing-schema.js";
+import { BILLING_POLICY, PACKS, PLANS, stripeLookupKey, type PlanKey } from "./catalog.js";
+import { grantCredits, resetPlanLot } from "./ledger.js";
+import { BillingError, WebhookPermanent, WebhookTransient } from "./errors.js";
+import { findTestPriceId } from "./stripe.js";
+
+// A pending plan checkout blocks a second one for this long. If the user abandoned the
+// session, a new checkout is allowed after expiry; if they pay the old session later, the
+// webhook still owns it via the intent row and the single-active-sub guard applies.
+export const PLAN_INTENT_TTL_MS = 30 * 60 * 1000;
+// An unknown owned-intent/association is only retried while the event is this young
+// (covers the commit-ordering race where the webhook arrives before our own commit).
+// Older unknown events are permanently skipped for manual reconcile - retrying forever
+// can never succeed.
+export const WEBHOOK_RETRY_WINDOW_MS = 60 * 60 * 1000;
+// Plans are monthly; a verified line-item period longer than this is not ours.
+const MAX_PLAN_PERIOD_MS = 32 * 24 * 60 * 60 * 1000;
+
+const isActive = (status: string) => status === "active" || status === "trialing";
+
+async function lockUser(tx: any, userId: string) {
+  const [u] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
+  if (!u) throw new WebhookPermanent("user_not_found", "unknown user on billing lifecycle event");
+}
+
+// Retry only while young; a permanently unknown reference is skipped + recorded.
+function unknownReference(eventCreatedSec: number, code: string, msg: string): never {
+  if (Date.now() - eventCreatedSec * 1000 < WEBHOOK_RETRY_WINDOW_MS) throw new WebhookTransient(code, msg);
+  throw new WebhookPermanent(code, msg);
+}
+
+// ---------- Checkout (finding 1: durable pending intent, external calls outside any tx) ----------
+
+// Tx A only: validation + durable intent row. Caller performs Stripe calls afterwards.
+export async function beginCheckoutIntent(input: {
+  userId: string; itemKey: string; kind: "pack" | "plan"; stripePriceId: string;
+}): Promise<{ intentId: string; stripeCustomerId: string | null }> {
+  return db.transaction(async (tx) => {
+    await lockUser(tx, input.userId);
+    // Expire only STALE pendings (past their TTL); live pendings stay and block below.
+    await tx.update(studioBillingCheckoutIntents)
+      .set({ status: "expired", updatedAt: new Date() })
+      .where(and(
+        eq(studioBillingCheckoutIntents.userId, input.userId),
+        eq(studioBillingCheckoutIntents.status, "pending"),
+        sql`${studioBillingCheckoutIntents.expiresAt} < now()`,
+      ));
+    const [customer] = await tx.select().from(studioBillingCustomers)
+      .where(eq(studioBillingCustomers.userId, input.userId));
+    if (input.kind === "plan") {
+      if (customer?.stripeSubscriptionId && customer.planKey) {
+        throw new BillingError("plan_already_active", "既にプランに加入しています。プラン変更は未対応です。まず現在のプランを解約してください。", 409);
+      }
+      // Durable pending guard: a live pending plan intent means a checkout session is already
+      // in flight (or abandoned < TTL). Refuse a second one so two paid plan sessions can
+      // never stack. The lock above makes this check atomic with the insert below.
+      const [pending] = await tx.select({ id: studioBillingCheckoutIntents.id })
+        .from(studioBillingCheckoutIntents)
+        .where(and(
+          eq(studioBillingCheckoutIntents.userId, input.userId),
+          eq(studioBillingCheckoutIntents.kind, "plan"),
+          eq(studioBillingCheckoutIntents.status, "pending"),
+        ));
+      if (pending) {
+        throw new BillingError("plan_checkout_in_progress", "プランの購入手続きが進行中です。完了するか、しばらく待ってから再度お試しください。", 409);
+      }
+    }
+    const [row] = await tx.insert(studioBillingCheckoutIntents).values({
+      userId: input.userId, itemKey: input.itemKey, kind: input.kind,
+      status: "pending", stripePriceId: input.stripePriceId,
+      stripeCustomerId: customer?.stripeTestCustomerId ?? null,
+      expiresAt: new Date(Date.now() + PLAN_INTENT_TTL_MS),
+    }).returning({ id: studioBillingCheckoutIntents.id });
+    return { intentId: row.id, stripeCustomerId: customer?.stripeTestCustomerId ?? null };
+  });
+}
+
+export async function attachStripeCustomer(intentId: string, userId: string, stripeCustomerId: string) {
+  await db.insert(studioBillingCustomers).values({ userId, stripeTestCustomerId: stripeCustomerId })
+    .onConflictDoUpdate({
+      target: studioBillingCustomers.userId,
+      set: { stripeTestCustomerId: stripeCustomerId, updatedAt: new Date() },
+    });
+  await db.update(studioBillingCheckoutIntents)
+    .set({ stripeCustomerId, updatedAt: new Date() })
+    .where(eq(studioBillingCheckoutIntents.id, intentId));
+}
+
+export async function attachCheckoutSession(intentId: string, sessionId: string) {
+  await db.update(studioBillingCheckoutIntents)
+    .set({ sessionId, updatedAt: new Date() })
+    .where(eq(studioBillingCheckoutIntents.id, intentId));
+}
+
+export async function failCheckoutIntent(intentId: string) {
+  await db.update(studioBillingCheckoutIntents)
+    .set({ status: "failed", updatedAt: new Date() })
+    .where(eq(studioBillingCheckoutIntents.id, intentId))
+    .catch(() => {});
+}
+
+// ---------- Webhook processing ----------
+
+export type WebhookOutcome = { outcome: "processed" | "skipped"; detail?: string };
+type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
+
+export async function processStripeEvent(client: Stripe, event: Stripe.Event, log: Log): Promise<WebhookOutcome> {
+  if (event.type === "checkout.session.completed") return onCheckoutCompleted(client, event, log);
+  if (event.type === "invoice.paid") return onInvoicePaid(client, event, log);
+  if (event.type === "customer.subscription.updated") return onSubscriptionLifecycle(client, event, log, false);
+  if (event.type === "customer.subscription.deleted") return onSubscriptionLifecycle(client, event, log, true);
+  return { outcome: "processed" };
+}
+
+async function onCheckoutCompleted(client: Stripe, event: Stripe.Event, log: Log): Promise<WebhookOutcome> {
+  const s = event.data.object as any;
+  // Owned-intent verification: grant only for sessions this server created.
+  const [intent] = await db.select().from(studioBillingCheckoutIntents)
+    .where(eq(studioBillingCheckoutIntents.sessionId, String(s.id)));
+  if (!intent || intent.userId !== s.metadata?.userId || intent.itemKey !== s.metadata?.itemKey) {
+    unknownReference(event.created, "unknown_checkout_session", "不明なCheckoutセッションです。");
+  }
+  if (s.payment_status !== "paid") throw new WebhookPermanent("checkout_not_paid", "支払いが完了していません。");
+  if (String(s.currency) !== "jpy") throw new WebhookPermanent("currency_mismatch", "通貨が一致しません。");
+  const pack = (PACKS as Record<string, any>)[intent!.itemKey];
+  const plan = (PLANS as Record<string, any>)[intent!.itemKey];
+  const expected = pack?.priceJpy ?? plan?.priceJpy;
+  if (expected == null || Number(s.amount_total) !== expected) {
+    throw new WebhookPermanent("amount_mismatch", "金額がカタログと一致しません。");
+  }
+  if (pack) {
+    await db.update(studioBillingCheckoutIntents)
+      .set({ status: "completed", updatedAt: new Date() })
+      .where(eq(studioBillingCheckoutIntents.id, intent!.id));
+    await grantCredits(intent!.userId, {
+      lot: "pack", amount: pack.credits,
+      entryType: "purchase_pack", idempotencyKey: `stripe:${s.id}`,
+      refType: "stripe_event", refId: event.id, metadata: { itemKey: intent!.itemKey },
+    });
+    return { outcome: "processed" };
+  }
+  // plan: associate the canonical subscription with the owned intent, atomically with the
+  // current-subscription guard so a STALE checkout.completed can never overwrite a newer sub.
+  const subId = s.subscription ? String(s.subscription) : null;
+  if (!subId) throw new WebhookPermanent("missing_subscription", "サブスクリプションが確認できません。");
+  const sub = await client.subscriptions.retrieve(subId);
+  if (!isActive(sub.status)) throw new WebhookPermanent("subscription_not_active", "サブスクリプションが有効ではありません。");
+  if (sub.metadata?.userId !== intent!.userId || sub.metadata?.itemKey !== intent!.itemKey) {
+    throw new WebhookPermanent("subscription_binding_mismatch", "サブスクリプションの紐付けが一致しません。");
+  }
+  const expectedPriceId = intent!.stripePriceId ?? (await findTestPriceId(client, stripeLookupKey(intent!.itemKey)));
+  const subPrice = (sub as any).items?.data?.[0]?.price?.id ?? null;
+  if (subPrice !== expectedPriceId) throw new WebhookPermanent("price_mismatch", "プランの価格IDが一致しません。");
+  try {
+    await db.transaction(async (tx) => {
+      await lockUser(tx, intent!.userId);
+      const [cur] = await tx.select().from(studioBillingCustomers)
+        .where(eq(studioBillingCustomers.userId, intent!.userId));
+      if (String(sub.customer) !== cur?.stripeTestCustomerId) {
+        throw new WebhookPermanent("subscription_binding_mismatch", "Stripeカスタマーが一致しません。");
+      }
+      if (cur?.stripeSubscriptionId && cur.planKey && cur.stripeSubscriptionId !== subId) {
+        throw new WebhookPermanent("stale_subscription", "新しいサブスクリプションが既に有効です。");
+      }
+      await tx.insert(studioBillingCustomers).values({
+        userId: intent!.userId, planKey: intent!.itemKey, stripeSubscriptionId: subId,
+      }).onConflictDoUpdate({
+        target: studioBillingCustomers.userId,
+        set: { planKey: intent!.itemKey, stripeSubscriptionId: subId, updatedAt: new Date() },
+      });
+      await tx.update(studioBillingCheckoutIntents)
+        .set({ status: "completed", stripeSubscriptionId: subId, updatedAt: new Date() })
+        .where(eq(studioBillingCheckoutIntents.id, intent!.id));
+    });
+  } catch (e) {
+    if (e instanceof WebhookPermanent) {
+      log("warn", { err: String(e), eventId: event.id }, "stale/mismatched checkout.session.completed skipped");
+      return { outcome: "skipped", detail: (e as WebhookPermanent).code };
+    }
+    throw e;
+  }
+  // Credits are granted on invoice.paid per billing cycle, not here.
+  return { outcome: "processed" };
+}
+
+async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log): Promise<WebhookOutcome> {
+  const inv = event.data.object as any;
+  // Stripe Basil: subscription id moved to parent.subscription_details.subscription.
+  const subId = inv.parent?.subscription_details?.subscription ?? inv.subscription ?? null;
+  if (!subId) return { outcome: "processed" }; // not a subscription invoice
+  const sub = await client.subscriptions.retrieve(String(subId));
+  const userId = sub.metadata?.userId;
+  const planKey = sub.metadata?.itemKey as PlanKey | undefined;
+  if (!userId || !planKey || !(PLANS as Record<string, any>)[planKey]) {
+    throw new WebhookPermanent("unowned_subscription", "管理外のサブスクリプションです。");
+  }
+  // Ownership binding: the subscription must be associated with an owned checkout intent
+  // (persisted at checkout.session.completed). Missing association may be a commit-ordering
+  // race -> bounded retry; otherwise permanent skip for reconcile.
+  const [intent] = await db.select().from(studioBillingCheckoutIntents)
+    .where(eq(studioBillingCheckoutIntents.stripeSubscriptionId, String(subId)));
+  if (!intent || intent.userId !== userId) {
+    unknownReference(event.created, "unknown_subscription_association", "管理外のサブスクリプション関連付けです。");
+  }
+  if (intent!.itemKey !== planKey) throw new WebhookPermanent("subscription_binding_mismatch", "プラン項目が一致しません。");
+  const [customer] = await db.select().from(studioBillingCustomers)
+    .where(eq(studioBillingCustomers.userId, userId));
+  if (!customer?.stripeTestCustomerId
+    || String(sub.customer) !== customer.stripeTestCustomerId
+    || String(inv.customer) !== customer.stripeTestCustomerId) {
+    throw new WebhookPermanent("subscription_binding_mismatch", "Stripeカスタマーが一致しません。");
+  }
+  if (!isActive(sub.status)) throw new WebhookPermanent("subscription_not_active", "サブスクリプションが有効ではありません。");
+  if (String(inv.currency) !== "jpy") throw new WebhookPermanent("currency_mismatch", "通貨が一致しません。");
+  // Exact amount: amount_paid only. NEVER fall back to amount_due (unpaid != paid).
+  if (inv.amount_paid == null || Number(inv.amount_paid) !== (PLANS as Record<string, any>)[planKey].priceJpy) {
+    throw new WebhookPermanent("amount_mismatch", "請求金額がプランと一致しません。");
+  }
+  // Verified matching line item: catalog price id, and the period comes ONLY from this line.
+  const expectedPriceId = intent!.stripePriceId ?? (await findTestPriceId(client, stripeLookupKey(planKey)));
+  const line = (inv.lines?.data ?? []).find((l: any) => l?.price?.id === expectedPriceId);
+  if (!line) throw new WebhookPermanent("price_mismatch", "請求明細の価格IDがカタログと一致しません。");
+  const periodStart = Number(line.period?.start);
+  const periodEnd = Number(line.period?.end);
+  if (!Number.isFinite(periodStart) || !Number.isFinite(periodEnd) || periodEnd <= periodStart
+    || (periodEnd - periodStart) * 1000 > MAX_PLAN_PERIOD_MS) {
+    throw new WebhookPermanent("unverifiable_period", "請求期間を検証できません。");
+  }
+  // Atomic: current-subscription guard + state write in ONE locked transaction.
+  await db.transaction(async (tx) => {
+    await lockUser(tx, userId);
+    const [cur] = await tx.select().from(studioBillingCustomers)
+      .where(eq(studioBillingCustomers.userId, userId));
+    if (cur?.stripeSubscriptionId && cur.planKey && cur.stripeSubscriptionId !== String(subId)) {
+      throw new WebhookPermanent("stale_subscription", "現在のサブスクリプションと一致しません。");
+    }
+    await tx.insert(studioBillingCustomers).values({
+      userId, planKey, stripeSubscriptionId: String(subId),
+      planCurrentPeriodEnd: new Date(periodEnd * 1000),
+    }).onConflictDoUpdate({
+      target: studioBillingCustomers.userId,
+      set: {
+        planKey, stripeSubscriptionId: String(subId),
+        planCurrentPeriodEnd: new Date(periodEnd * 1000), cancelAtPeriodEnd: false, updatedAt: new Date(),
+      },
+    });
+  });
+  // Grant AFTER the locked write; the ledger's own lock + idempotency keys make it exactly-once.
+  if (!BILLING_POLICY.planCreditsConfirmed || !BILLING_POLICY.planCreditGrantModeConfirmed) {
+    await db.update(studioBillingCustomers).set({ planGrantPending: true, updatedAt: new Date() })
+      .where(eq(studioBillingCustomers.userId, userId));
+    log("warn", { userId, planKey }, "plan credit grant held: pricing/grant policy unconfirmed");
+  } else if (BILLING_POLICY.planCreditGrantMode === "reset") {
+    await resetPlanLot(userId, (PLANS as Record<string, any>)[planKey].creditsPerMonth,
+      `stripe_sub:${subId}:${periodStart}`, event.id, { planKey, periodStart, mode: "reset" });
+  } else {
+    await grantCredits(userId, {
+      lot: "plan", amount: (PLANS as Record<string, any>)[planKey].creditsPerMonth, entryType: "grant_plan_monthly",
+      idempotencyKey: `stripe_sub:${subId}:${periodStart}`, refType: "plan_cycle", refId: event.id,
+      metadata: { planKey, periodStart, mode: "accumulate" },
+    });
+  }
+  return { outcome: "processed" };
+}
+
+async function onSubscriptionLifecycle(client: Stripe, event: Stripe.Event, log: Log, deleted: boolean): Promise<WebhookOutcome> {
+  const payloadSub = event.data.object as any;
+  const subId = String(payloadSub.id);
+  const userId = payloadSub.metadata?.userId;
+  if (!userId) return { outcome: "skipped", detail: "unowned_subscription" };
+  const [customer] = await db.select().from(studioBillingCustomers)
+    .where(eq(studioBillingCustomers.userId, userId));
+  // Stale lifecycle guard: an event for a subscription that is NOT the customer's current one
+  // must never touch current state (old .deleted/.updated vs new sub).
+  if (!customer?.stripeSubscriptionId || customer.stripeSubscriptionId !== subId) {
+    return { outcome: "skipped", detail: "stale_subscription_event" };
+  }
+  // Canonical state: retrieve the subscription fresh; event payload status/order is untrusted.
+  // For .deleted the retrieve may 404 (resource gone): then the payload's terminal state stands.
+  let canonical: any = payloadSub;
+  try { canonical = await client.subscriptions.retrieve(subId); } catch { /* deleted or transient; payload is terminal anyway */ }
+  const active = !deleted && isActive(String(canonical.status));
+  const periodEnd = (canonical as any).items?.data?.[0]?.current_period_end ?? (canonical as any).current_period_end ?? null;
+  await db.transaction(async (tx) => {
+    await lockUser(tx, userId);
+    const [cur] = await tx.select().from(studioBillingCustomers)
+      .where(eq(studioBillingCustomers.userId, userId));
+    if (cur?.stripeSubscriptionId !== subId) return; // replaced between read and lock: leave it
+    await tx.update(studioBillingCustomers).set({
+      cancelAtPeriodEnd: active ? Boolean(canonical.cancel_at_period_end) : false,
+      ...(active && periodEnd ? { planCurrentPeriodEnd: new Date(Number(periodEnd) * 1000) } : {}),
+      ...(active ? {} : { planKey: null, stripeSubscriptionId: null, planCurrentPeriodEnd: null, planGrantPending: false }),
+      updatedAt: new Date(),
+    }).where(eq(studioBillingCustomers.userId, userId));
+  });
+  return { outcome: "processed" };
+}

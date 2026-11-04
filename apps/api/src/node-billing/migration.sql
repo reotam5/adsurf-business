@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS studio_billing_stripe_events (
   event_id text PRIMARY KEY,
   type text NOT NULL,
   livemode boolean NOT NULL DEFAULT false,
+  outcome text NOT NULL DEFAULT 'processed', -- processed | skipped (permanent reject, needs reconcile)
+  detail text,
   processed_at timestamp NOT NULL DEFAULT now()
 );
 
@@ -72,14 +74,23 @@ CREATE TABLE IF NOT EXISTS studio_billing_customers (
   updated_at timestamp NOT NULL DEFAULT now()
 );
 
--- Checkout sessions this server created. Webhook grants only against owned intents.
+-- Checkout intents this server created, persisted BEFORE any external Stripe call so a DB
+-- rollback can never orphan an unrecorded paid session. Webhook grants only against owned
+-- intents; the plan customer+price+subscription association lands here at
+-- checkout.session.completed and is required by invoice.paid before any benefit.
 CREATE TABLE IF NOT EXISTS studio_billing_checkout_intents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  session_id text NOT NULL UNIQUE,
+  session_id text UNIQUE, -- null until the Stripe session exists
   user_id text NOT NULL REFERENCES "user"(id),
   item_key text NOT NULL,
   kind text NOT NULL, -- pack | plan
-  created_at timestamp NOT NULL DEFAULT now()
+  status text NOT NULL DEFAULT 'pending', -- pending | completed | expired | failed
+  stripe_customer_id text,
+  stripe_price_id text,
+  stripe_subscription_id text,
+  expires_at timestamp,
+  created_at timestamp NOT NULL DEFAULT now(),
+  updated_at timestamp NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS studio_checkout_intents_user_idx ON studio_billing_checkout_intents (user_id);
 
