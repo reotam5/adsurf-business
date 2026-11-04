@@ -513,11 +513,16 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   app.get("/api/studio/admin/reports", async (req: any, reply) => {
     try {
       requireAdmin(await requireUser(req));
-      const rows = await db.select({ report: studioReports, workflowName: studioWorkflows.name })
+      const rows = await db.select({ report: studioReports, workflowName: studioWorkflows.name,
+        ownerId: studioWorkflows.ownerId, workflowStatus: studioWorkflows.status,
+        suspendedOwnerId: studioUserSuspensions.userId })
         .from(studioReports).leftJoin(studioWorkflows, eq(studioReports.workflowId, studioWorkflows.id))
+        .leftJoin(studioUserSuspensions, eq(studioUserSuspensions.userId, studioWorkflows.ownerId))
         .orderBy(desc(studioReports.createdAt)).limit(100);
       return {
-        reports: rows.map(({ report, workflowName }) => ({
+        reports: rows.map(({ report, workflowName, ownerId, workflowStatus, suspendedOwnerId }) => ({
+          ownerId: ownerId ?? null, workflowStatus: workflowStatus ?? null,
+          ownerSuspended: ownerId ? Boolean(suspendedOwnerId) : null,
           id: report.id, workflowId: report.workflowId, workflowName: workflowName ?? null,
           reason: report.reason, status: report.status, reporterUserId: report.reporterUserId, createdAt: report.createdAt.toISOString(),
         })),

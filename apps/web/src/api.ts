@@ -219,7 +219,9 @@ export type AdminReport = {
   reason: string;
   status: string;
   createdAt: string;
-  ownerId?: string;
+  ownerId?: string | null;
+  workflowStatus?: string | null;
+  ownerSuspended?: boolean | null;
 };
 
 // ---- billing v2 (actual backend shapes; UI surfaces backend errors verbatim, no fallbacks) ----
