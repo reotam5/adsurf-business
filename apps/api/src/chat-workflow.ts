@@ -95,6 +95,10 @@ async function mockDoStream(options: any) {
   } else if (lastRole === "tool" && lastToolName === "generate_image") {
     chunks.push(meta, ...text("t5", "画像生成を依頼しました。完了までお待ちください。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
+  } else if (lastRole === "user" && lastUserText.includes("delegate-reference-test:")) {
+    const ids = lastUserText.match(/delegate-reference-test:([0-9a-fA-F,-]+)/)?.[1]?.split(",") ?? [];
+    chunks.push(meta, call("delegate-reference-1", "delegate", { task: "DISPLAY TEST ONLY. FACE: first reference. OUTFIT: second reference. Preserve ordered image inputs; no generation.", referenceImageIds: ids }),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
   } else if (lastRole === "user" && lastUserText.includes("loop-test")) {
     chunks.push(meta, call(`loop-${toolResults}`, "delegate", { task: "loop" }),
       { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
@@ -178,14 +182,25 @@ async function generateImageStep(input: any, { context, toolCallId }: any) {
 // delegate tool below. Inherits the chat's selected model; no tools of its own
 // yet. Under CHAT_MOCK_MODEL=1 resolveModel returns the scripted mock, so mock
 // runs exercise this same real dispatch path (mock-only, zero provider cost).
-async function delegateStep(input: { task: string }, { context, abortSignal }: any) {
+async function delegateStep(input: { task: string; referenceImageIds?: string[] }, { context, abortSignal }: any) {
   "use step";
   if (IS_MOCK()) console.log(`MOCK_DELEGATE model:${context?.modelId} childTools:none task:${String(input?.task ?? "").slice(0, 120)}`);
   const subagent = new ToolLoopAgent({
     model: await resolveModel(String(context?.modelId)),
     instructions: "あなたはAdSurfの動画広告ディレクターを支援する汎用サブエージェントです。委任されたタスクに集中して自律的に取り組み、最終回答として結果を簡潔にまとめてください。この最終回答がメインエージェントに返されます。",
   });
-  const res: any = await subagent.generate({ messages: [{ role: "user", content: input.task }] as any, abortSignal });
+  const content: any[] = [{ type: "text", text: input.task }];
+  const ids = input.referenceImageIds ?? [];
+  if (ids.length) {
+    const refs = await readProjectImages({ imageIds: ids }, context);
+    if (refs.status !== "ok" || !refs.images) return refs;
+    for (const [i, img] of refs.images.entries()) {
+      content.push({ type: "text", text: `Reference ${i + 1}: ${img.filename} (project image ID: ${img.id})` });
+      content.push({ type: "image", image: `data:${img.mediaType};base64,${img.data}` });
+    }
+  }
+  if (IS_MOCK()) console.log(`MOCK_DELEGATE_REFERENCES count:${ids.length} contentTypes:${content.map(p => p.type).join(",")}`);
+  const res: any = await subagent.generate({ messages: [{ role: "user", content }] as any, abortSignal });
   return { status: "ok", result: res?.text ?? "" };
 }
 
@@ -287,6 +302,12 @@ const SHARP_OPTS = { limitInputPixels: 100_000_000, animated: false } as const;
 
 async function viewImagesStep(input: { imageIds: string[] }, { context, toolCallId }: any) {
   "use step";
+  return readProjectImages(input, context);
+}
+
+// Shared owner-checked image transport. Used by view_images and delegate;
+// bytes stay inside the live model call, never in delegate's persisted result.
+async function readProjectImages(input: { imageIds: string[] }, context: any) {
   const { db } = await import("./db/index.js");
   const { chatFiles, projects } = await import("./db/schema.js");
   const { and, eq, inArray, isNull } = await import("drizzle-orm");
@@ -537,7 +558,7 @@ export async function chatTurn(payload: {
     },
   });
   const toolsContext: Record<string, any> = {
-    delegate: { modelId: payload.modelId },
+    delegate: { modelId: payload.modelId, projectId: payload.projectId, userId: payload.userId },
     generate_image: { projectId: payload.projectId, userId: payload.userId },
     list_project_images: { projectId: payload.projectId, userId: payload.userId },
     view_images: { projectId: payload.projectId, userId: payload.userId },
@@ -545,9 +566,12 @@ export async function chatTurn(payload: {
   };
   // Real subagent delegation (mock model drives this same tool under CHAT_MOCK_MODEL=1).
   tools.delegate = tool({
-    description: "焦点を絞ったタスクを汎用サブエージェントに委任する。サブエージェントは独立したコンテキストで自律的に作業し、結果の要約だけが返る。会話履歴は共有されないので、タスクには必要な前提をすべて含めて自己完結に書く。画像生成などこのチャットのツールはサブエージェントからは使えない。",
-    inputSchema: z.object({ task: z.string().min(1).describe("サブエージェントに委任する自己完結のタスク") }),
-    contextSchema: z.object({ modelId: z.string() }),
+    description: "焦点を絞ったタスクを汎用サブエージェントに委任する。サブエージェントは独立したコンテキストで自律的に作業し、結果の要約だけが返る。会話履歴は共有されないので、タスクには必要な前提をすべて含めて自己完結に書く。参照テキストはtaskに、参照画像はreferenceImageIdsに指定し、順番と役割をtaskに明記する。画像生成などこのチャットのツールはサブエージェントからは使えない。",
+    inputSchema: z.object({
+      task: z.string().min(1).describe("必要な前提と参照テキストを含む自己完結のタスク。参照画像の順番と役割を明記する"),
+      referenceImageIds: z.array(z.string().uuid()).max(4).optional().describe("このプロジェクトの参照画像ID。指定順で実際の画像をサブエージェントへ渡す（最大4枚）"),
+    }),
+    contextSchema: z.object({ modelId: z.string(), projectId: z.string(), userId: z.string() }),
     execute: delegateStep as any,
   });
   const agent = new WorkflowAgent({
