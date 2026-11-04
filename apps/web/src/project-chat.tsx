@@ -510,7 +510,12 @@ function StepView({ req, stepNo, toolNames }: { req: any; stepNo: number; toolNa
       {tools != null && (
         <details className="llm-block">
           <summary>ツール定義 {Array.isArray(tools) ? tools.length : 0}件</summary>
-          <pre>{pretty(tools)}</pre>
+          {Array.isArray(tools) ? tools.map((definition: any, i: number) => (
+            <details className="llm-block" key={i}>
+              <summary>{String(definition?.name ?? definition?.function?.name ?? `tool ${i + 1}`)}</summary>
+              <pre>{JSON.stringify(definition, null, 2)}</pre>
+            </details>
+          )) : <pre>{JSON.stringify(tools, null, 2)}</pre>}
         </details>
       )}
       {body && Object.keys(rest).length > 0 && (
@@ -523,7 +528,9 @@ function StepView({ req, stepNo, toolNames }: { req: any; stepNo: number; toolNa
       <ResponseView raw={req.rawResponse ?? ""} status={req.status} />
       <details className="llm-block">
         <summary>Raw (送信body / 応答bytes / headers)</summary>
-        <h5>Raw request body</h5><pre>{clip(req.rawBody ?? "(not stored)", 6000)}</pre>
+        <h5>Raw request body (全文)</h5>
+        {req.rawBody == null && <p>送信本文は保存されていません。4MBを超える本文は取得対象外です。</p>}
+        <pre>{req.rawBody ?? "(not stored)"}</pre>
         <h5>Raw response</h5><pre>{clip(req.rawResponse || "(empty)", 6000)}</pre>
         <h5>Headers (credentials hidden)</h5><pre>{pretty(req.headers)}</pre>
       </details>
