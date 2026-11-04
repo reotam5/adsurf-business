@@ -1460,7 +1460,19 @@ h5,h6{font-size:12px}
 .chat-send:hover:not(:disabled){background:#d54f30}
 .chat-status{width:min(760px,100%);margin:0 auto;color:#9a9892;font-size:13px}
 .chat-error{width:min(760px,100%);margin:0 auto}
-.chat-assets{flex:1}
+.chat-assets{flex:1;overflow:auto;padding:16px 20px;max-width:960px;width:100%;margin:0 auto}
+.assets-toolbar{display:flex;justify-content:flex-end;margin-bottom:12px}
+.assets-toolbar .secondary-button{display:inline-flex;align-items:center;gap:6px}
+.assets-empty{color:#8b8a85;font-size:14px;text-align:center;margin:48px 0}
+.assets-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.asset-card{border:1px solid #e7e5df;border-radius:12px;background:#fff;overflow:hidden;display:flex;flex-direction:column}
+.asset-thumb{aspect-ratio:1/1;background:#f6f5f3;display:grid;place-items:center;color:#8b8a85;overflow:hidden}
+.asset-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.asset-meta{padding:8px 10px 0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.asset-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.asset-kind{font-size:11px;color:#8b8a85}
+.asset-actions{display:flex;gap:6px;padding:8px 10px 10px;flex-wrap:wrap}
+.asset-actions a,.asset-actions button{font-size:12px;padding:6px 10px;display:inline-flex;align-items:center;gap:4px;text-decoration:none}
 @media(max-width:900px){.chat-page{padding:10px 14px 0}.page-content.chat-host{height:calc(100vh - 52px);height:calc(100dvh - 52px)}}
 .chat-title{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
 

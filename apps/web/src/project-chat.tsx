@@ -2,13 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { uiMessageChunkSchema, parseJsonEventStream, readUIMessageStream, type UIMessage } from "ai";
 import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
 import { useChat } from "@ai-sdk/react";
-import { ArrowLeft, Bug, ChevronLeft, ChevronRight, Paperclip, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Bug, ChevronLeft, ChevronRight, ExternalLink, FileText, Paperclip, Plus, RotateCcw, SendHorizontal, Sparkles, X } from "lucide-react";
 import { t } from "./i18n";
 
 type Project = { id: string; name: string };
 const ProjectIdContext = createContext("");
 type SiblingInfo = Record<string, { index: number; count: number; siblingIds: string[] }>;
 type PendingFile = { url: string; mediaType: string; filename: string };
+type AssetFile = { id: string; filename: string; mimeType: string; byteSize: number; createdAt: string; kind: "uploaded" | "generated"; url: string };
 
 const api = async (path: string, options: RequestInit = {}) => {
   const headers = new Headers(options.headers);
@@ -20,6 +21,54 @@ const api = async (path: string, options: RequestInit = {}) => {
   if (!r.ok) { const e: any = new Error(data.error ?? t("chat.error")); Object.assign(e, data); throw e; }
   return data;
 };
+
+function AssetsPanel({ projectId, onUse }: { projectId: string; onUse: (f: AssetFile) => void }) {
+  const [files, setFiles] = useState<AssetFile[] | null>(null);
+  const [error, setError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const load = useCallback(async () => {
+    try { setFiles((await api(`/projects/${projectId}/chat/files`)).files); setError(""); }
+    catch (e: any) { setError(e.message || t("assets.loadError")); }
+  }, [projectId]);
+  useEffect(() => { void load(); }, [load]);
+  const upload = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setUploading(true); setError("");
+    for (const f of Array.from(list)) {
+      const fd = new FormData(); fd.append("file", f);
+      try { await api(`/projects/${projectId}/chat/files`, { method: "POST", body: fd }); } catch (e: any) { setError(e.message); }
+    }
+    setUploading(false); await load();
+  };
+  return (
+    <div className="chat-assets">
+      <div className="assets-toolbar">
+        <button className="secondary-button" disabled={uploading} onClick={() => input.current?.click()}><Plus size={14} /> {t("assets.upload")}</button>
+        <input ref={input} type="file" hidden multiple onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+      </div>
+      {error && <div className="notice chat-error" role="alert">{error}</div>}
+      {files && files.length === 0 && <p className="assets-empty">{t("assets.empty")}</p>}
+      <div className="assets-grid">
+        {(files ?? []).map((f) => (
+          <div className="asset-card" key={f.id}>
+            <div className="asset-thumb">
+              {f.mimeType.startsWith("image/") ? <img src={f.url} alt={f.filename} loading="lazy" /> : <FileText size={32} />}
+            </div>
+            <div className="asset-meta">
+              <span className="asset-name" title={f.filename}>{f.filename}</span>
+              <span className="asset-kind">{f.kind === "generated" ? t("assets.generated") : t("assets.uploaded")}</span>
+            </div>
+            <div className="asset-actions">
+              <a className="secondary-button" href={f.url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> {t("assets.open")}</a>
+              <button className="primary-button" onClick={() => onUse(f)}>{t("assets.useInChat")}</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function ProjectChat({ projectId, project, onBack }: { projectId: string; project?: Project; onBack: () => void }) {
   const [tab, setTab] = useState<"chat" | "assets">("chat");
@@ -166,7 +215,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
         </select>
       </header>
       {tab === "assets" ? (
-        <div className="chat-assets" />
+        <AssetsPanel projectId={projectId} onUse={(f) => { setPendingFiles((cur) => cur.some((c) => c.url.split("?")[0] === f.url.split("?")[0]) ? cur : [...cur, { url: f.url, mediaType: f.mimeType, filename: f.filename }]); setTab("chat"); }} />
       ) : empty ? (
         <div className="chat-empty">
           <div className="chat-empty-inner">

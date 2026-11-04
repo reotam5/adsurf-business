@@ -503,6 +503,13 @@ export const ja = {
   "legal.privacy.section7.body": "ご自身の情報の開示、訂正、利用停止、削除などをご希望の場合は、下記の連絡先へご連絡ください。本人確認を行ったうえで、適用される法令に従って対応します。このポリシーを変更する場合は、本ページに掲載します。"
   ,"chat.tab.chat": "チャット",
   "chat.tab.assets": "素材",
+  "assets.upload": "ファイルを追加",
+  "assets.empty": "このプロジェクトの素材はまだありません。ファイルを追加するか、画像を生成するとここに並びます。",
+  "assets.uploaded": "アップロード",
+  "assets.generated": "生成",
+  "assets.open": "開く",
+  "assets.useInChat": "チャットで使う",
+  "assets.loadError": "素材を読み込めませんでした",
   "chat.back": "プロジェクト一覧に戻る",
   "chat.model": "モデル",
   "chat.input.placeholder": "動画のアイデアを教えてください",

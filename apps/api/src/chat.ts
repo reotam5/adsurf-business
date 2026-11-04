@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { PutObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
 // Side-effect import: registers the provider model classes in the workflow class registry
@@ -284,6 +284,23 @@ export async function registerChatRoutes(app: any, deps: Deps) {
       await db.insert(chatBranchSelections).values({ projectId: p.id, parentId, selectedChildId: childId });
     }
     return { ok: true };
+  });
+
+  // Project asset library: every file stored for this project (uploaded and generated),
+  // newest first, each with a fresh short-lived read URL. Owner-checked like the upload route.
+  app.get("/api/projects/:id/chat/files", async (req: any, reply: any) => {
+    const user = await signedInForProjectAccess(req, reply);
+    if (!user) return;
+    const [p] = await db.select().from(projects).where(and(eq(projects.id, req.params.id), eq(projects.userId, user.id))).limit(1);
+    if (!p) return reply.code(404).send({ error: "プロジェクトが見つかりません" });
+    if (!s3 || !bucket) return reply.code(503).send({ error: "ファイルストレージが未設定です" });
+    const rows = await db.select().from(chatFiles).where(eq(chatFiles.projectId, p.id)).orderBy(desc(chatFiles.createdAt));
+    const files = await Promise.all(rows.map(async (f) => ({
+      id: f.id, filename: f.filename, mimeType: f.mimeType, byteSize: f.byteSize, createdAt: f.createdAt,
+      kind: f.storagePath.startsWith(`chat/${p.id}/generated-`) ? "generated" : "uploaded",
+      url: await getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: f.storagePath }), { expiresIn: 3600 }),
+    })));
+    return { files };
   });
 
   app.post("/api/projects/:id/chat/files", async (req: any, reply: any) => {
