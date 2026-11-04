@@ -25,7 +25,7 @@ import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
 import { downstreamNodeIds, parametersHash, upstreamNodeIds } from "./graph.js";
-import { KieRejected, downloadProviderFile, kieChatCompletion, kieCreateTask, kieCreditsConsumed, kieOutputUrls, kieTaskInfo, kieTaskState, studioRunsEnabled } from "./kie.js";
+import { KieRejected, LLM_TOKEN_RATES, downloadProviderFile, kieChatCompletion, kieCreateTask, kieCreditsConsumed, kieOutputUrls, kieTaskInfo, kieTaskState, llmCreditsForUsage, studioRunsEnabled } from "./kie.js";
 import { deleteObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, type StudioGraph, type StudioNode } from "./types.js";
 import type { SessionUser, WorkflowRow } from "./access.js";
@@ -424,7 +424,8 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
       if (run.storageBlocked) await db.update(studioNodeRuns).set({ storageBlocked: false, errorMessage: null }).where(eq(studioNodeRuns.id, run.id));
       await db.update(studioNodeRuns).set({
         status: "succeeded", creditsCharged: settlement.creditsCharged,
-        kieCreditsConsumed: usage === null ? null : String(usage), usagePending,
+        kieCreditsConsumed: usage === null ? null : String(usage),
+        kieCreditsProvenance: usage === null ? null : "provider_rendered", usagePending,
         billingStatus: settlement.status, storageBlocked: false, errorMessage: null, updatedAt: new Date(),
       }).where(eq(studioNodeRuns.id, run.id));
       await markDownstreamStale(run);
@@ -436,8 +437,11 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
 
 // Sync LLM runs execute here (no provider task id). PAID dispatch: gated by
 // STUDIO_RUNS_ENABLED, same as the HTTP start path - a disabled gate means no
-// queue consumption at all. Token usage has no verified KIE credit mapping, so
-// settlement goes pending_usage (never a guessed bill).
+// queue consumption at all. Billing is exact per-token when the provider returns
+// a usage object AND the model has qualified owner rates (LLM_TOKEN_RATES, e.g.
+// deepseek-v4-1-flash 24/0.5/95 credits per 1M tokens, kie.ai product page
+// 2026-11-04). Missing usage or unqualified model -> pending_usage (never a
+// guessed bill).
 async function runLlmQueue(deps: { billing: BillingService }): Promise<void> {
   if (!studioRunsEnabled()) return; // fail closed: no paid dispatch while disabled
   const queued = await db.select().from(studioNodeRuns)
@@ -450,11 +454,16 @@ async function runLlmQueue(deps: { billing: BillingService }): Promise<void> {
     try {
       const snapshot = run.requestSnapshot as { endpoint?: string; providerId?: string; prompt?: string } | null;
       if (!snapshot?.endpoint || !snapshot.providerId || !snapshot.prompt) throw new StudioError(400, "invalid_request", "LLM実行の内容を復元できませんでした。");
-      const text = await kieChatCompletion(snapshot.endpoint, snapshot.providerId, snapshot.prompt);
+      const { text, usage } = await kieChatCompletion(snapshot.endpoint, snapshot.providerId, snapshot.prompt);
+      // Exact per-token charge when both usage and qualified rates exist; else pending_usage.
+      const actualKieCredits = usage ? llmCreditsForUsage(snapshot.providerId, usage) : null;
       try {
-        const { settlement } = await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: undefined, providerRunId: run.id });
+        const { settlement } = await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: actualKieCredits ?? undefined, providerRunId: run.id });
         await db.update(studioNodeRuns).set({
-          status: "succeeded", output: { text }, creditsCharged: settlement.creditsCharged,
+          status: "succeeded", output: { text, tokenUsage: usage ?? undefined, kieCreditRateSource: LLM_TOKEN_RATES[snapshot.providerId]?.source },
+          creditsCharged: settlement.creditsCharged,
+          kieCreditsConsumed: actualKieCredits === null ? null : String(actualKieCredits),
+          kieCreditsProvenance: actualKieCredits === null ? null : "derived_token_rates",
           usagePending: settlement.status === "pending_usage", billingStatus: settlement.status, updatedAt: new Date(),
         }).where(eq(studioNodeRuns.id, run.id));
         await markDownstreamStale({ ...run, status: "succeeded" });
@@ -575,7 +584,7 @@ async function reconcileBilling(deps: { billing: BillingService }): Promise<void
       const { settlement } = await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: usage, providerRunId: run.kieTaskId! });
       await db.update(studioNodeRuns).set({
         billingStatus: settlement.status, creditsCharged: settlement.creditsCharged,
-        kieCreditsConsumed: String(usage), usagePending: settlement.status === "pending_usage", updatedAt: new Date(),
+        kieCreditsConsumed: String(usage), kieCreditsProvenance: "provider_rendered", usagePending: settlement.status === "pending_usage", updatedAt: new Date(),
       }).where(eq(studioNodeRuns.id, run.id));
     } catch (e) {
       console.error("studio pending-usage reconcile retry pending", run.id, e);

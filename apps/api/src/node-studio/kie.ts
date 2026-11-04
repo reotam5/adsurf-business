@@ -66,9 +66,58 @@ export function kieOutputUrls(data: any): string[] {
 
 function safeParse(text: string): any { try { return JSON.parse(text); } catch { return {}; } }
 
+// Exact owner-published per-token KIE credit rates (observed via browser 2026-11-04).
+// Only models with an exact product-page rate table appear here; anything else
+// settles pending_usage (never a guessed bill).
+export const LLM_TOKEN_RATES: Record<string, { inputPer1M: number; cachedInputPer1M: number; outputPer1M: number; source: string }> = {
+  // https://kie.ai/deepseek-v4-1-Flash: "Input 24 credits / 1M tokens, Cached Input 0.5 credits / 1M tokens,
+  // Output 95 credits / 1M tokens." max_output_tokens is NOT supported by this provider model.
+  "deepseek-v4-1-flash": { inputPer1M: 24, cachedInputPer1M: 0.5, outputPer1M: 95, source: "https://kie.ai/deepseek-v4-1-Flash" },
+};
+
+export type LlmUsage = { inputTokens: number; outputTokens: number; cachedInputTokens: number };
+
+// KIE credits owed for a call with known token usage, per the owner rate table.
+// DERIVED amount (published rates x self-reported usage), NOT a provider-rendered
+// credit total - KIE's chat response carries no creditsConsumed field. Null when
+// the model has no qualified rates. Exact integer arithmetic: rates are scaled
+// to integers (x2 for the 0.5 cached rate) over 2,000,000 so no precision is lost
+// to arbitrary rounding (1 cached token = 0.0000005 credits exactly).
+export function llmCreditsForUsage(providerId: string, usage: LlmUsage): number | null {
+  const r = LLM_TOKEN_RATES[providerId];
+  if (!r) return null;
+  const uncached = usage.inputTokens - usage.cachedInputTokens; // validated >="" in parseLlmUsage
+  const numerator = uncached * (r.inputPer1M * 2) + usage.cachedInputTokens * (r.cachedInputPer1M * 2) + usage.outputTokens * (r.outputPer1M * 2);
+  return numerator / 2_000_000;
+}
+
+// Strict usage extraction (lead API8 review): every field must be a non-negative
+// integer, cached must be <= input, and anything absent or malformed (including
+// null, which Number() would coerce to 0) makes the WHOLE usage unknown - the
+// caller settles pending_usage rather than guessing zeros into a bill.
+export function parseLlmUsage(u: any): LlmUsage | null {
+  if (!u || typeof u !== "object") return null;
+  const rawInput = u.prompt_tokens ?? u.input_tokens;
+  const rawOutput = u.completion_tokens ?? u.output_tokens;
+  // Cached count must be EXPLICITLY present (security review 2026-11-04): this model has a
+  // separate cached rate, so an absent field is unknown usage - never an assumed 0, which
+  // would overcharge cached tokens at the full input rate.
+  const rawCached = u.prompt_tokens_details?.cached_tokens ?? u.input_tokens_details?.cached_tokens;
+  const fields = [rawInput, rawOutput, rawCached];
+  // Safe non-negative integers only: no coercion (Number(null)===0 accepts garbage),
+  // no floats, nothing beyond 2^53-1 (a 1e9 cached claim vs 10 input is an attack, not usage).
+  if (!fields.every((v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0)) return null;
+  const [inputTokens, outputTokens, cachedInputTokens] = fields as number[];
+  if (cachedInputTokens > inputTokens) return null; // internally inconsistent: unknown, not Math.max(0)
+  return { inputTokens, outputTokens, cachedInputTokens };
+}
+
 // Synchronous LLM call over Kie's OpenAI-compatible endpoint (chat-models.ts).
-// Usage is token-based, not KIE credits: callers settle with unknown usage.
-export async function kieChatCompletion(endpoint: string, providerId: string, prompt: string): Promise<string> {
+// Billing is token-based: the OpenAI-compatible response carries a usage object
+// (chat/completions: prompt_tokens/completion_tokens + prompt_tokens_details.cached_tokens;
+// responses-style: input_tokens/output_tokens + input_tokens_details.cached_tokens).
+// Usage missing from the response -> null -> caller settles pending_usage.
+export async function kieChatCompletion(endpoint: string, providerId: string, prompt: string): Promise<{ text: string; usage: LlmUsage | null }> {
   const response = await fetch(`${endpoint}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await kieKey()}`, "Content-Type": "application/json" },
@@ -79,7 +128,8 @@ export async function kieChatCompletion(endpoint: string, providerId: string, pr
   if (!response.ok) throw new KieRejected(`LLM呼び出しに失敗しました: ${String(data?.error?.message ?? response.statusText).slice(0, 200)}`);
   const text = String(data?.choices?.[0]?.message?.content ?? "");
   if (!text) throw new Error("LLMの応答が空でした");
-  return text;
+  const usage = parseLlmUsage(data?.usage); // null = unknown -> caller settles pending_usage
+  return { text, usage };
 }
 
 // ---- Provider output download with SSRF/DoS guards (v2 security review) ----

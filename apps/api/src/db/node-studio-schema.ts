@@ -37,6 +37,9 @@ export const studioNodeRuns = pgTable("studio_node_runs", {
   status: text("status").notNull().default("queued"), // queued | running | succeeded | failed
   kieTaskId: text("kie_task_id"),
   kieCreditsConsumed: text("kie_credits_consumed"), // provider credits as reported (may be fractional); text preserves precision
+  // Where kieCreditsConsumed came from: "provider_rendered" (recordInfo creditsConsumed readback)
+  // or "derived_token_rates" (LLM: published per-token rates x response usage; NOT provider-rendered).
+  kieCreditsProvenance: text("kie_credits_provenance"),
   creditsCharged: integer("credits_charged").notNull().default(0), // app credits actually charged by settlement
   inputHash: text("input_hash"),
   requestSnapshot: jsonb("request_snapshot"), // provider request with URLs redacted (debug/replay for queued LLM runs)

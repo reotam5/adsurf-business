@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS studio_node_runs (
   status text NOT NULL DEFAULT 'queued',
   kie_task_id text,
   kie_credits_consumed text,
+  kie_credits_provenance text,
   credits_charged integer NOT NULL DEFAULT 0,
   input_hash text,
   request_snapshot jsonb,
@@ -92,3 +93,5 @@ ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS billing_status text NOT NU
 CREATE INDEX IF NOT EXISTS studio_node_runs_billing_idx ON studio_node_runs(billing_status);
 ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS creator_display_name text;
 ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS storage_blocked boolean NOT NULL DEFAULT false;
+-- Existing staging databases need the provenance field too, not just fresh CREATEs.
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS kie_credits_provenance text;

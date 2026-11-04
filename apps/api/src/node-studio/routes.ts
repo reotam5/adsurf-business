@@ -94,7 +94,7 @@ async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> 
   return {
     id: run.id, workflowId: run.workflowId, nodeId: run.nodeId, status: run.status as RunDto["status"],
     output, error: run.errorMessage ?? undefined, creditsCharged: run.creditsCharged,
-    createdAt: run.createdAt.toISOString(), modelId: run.modelId, usagePending: run.usagePending,
+    createdAt: run.createdAt.toISOString(), modelId: run.modelId, usagePending: run.usagePending, kieCreditsProvenance: run.kieCreditsProvenance ?? null,
     billingStatus: run.billingStatus, storageBlocked: run.storageBlocked,
   };
 }
@@ -235,13 +235,24 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const priceCredits = Number(body.priceCredits ?? 0);
       if (!Number.isInteger(priceCredits) || priceCredits < 0 || priceCredits > 1_000_000) throw new StudioError(400, "invalid_request", "価格は0以上の整数クレジットです。");
       // Public creator label is an explicit publish-time choice; the account's
-      // real name (users.name) is never serialized publicly.
-      const hasDisplayName = Object.prototype.hasOwnProperty.call(body, "displayName");
-      if (hasDisplayName && body.displayName !== null && typeof body.displayName !== "string") throw new StudioError(400, "invalid_request", "公開名は文字列です。");
-      const displayName = typeof body.displayName === "string" ? body.displayName.trim().slice(0, 100) : "";
+      // real name (users.name) is never serialized publicly and never used as a fallback.
+      // displayName semantics (UI contract, 2026-11-04):
+      //   field omitted          -> keep the current label unchanged
+      //   null / "" / whitespace -> intentional clear: blank means private (creatorDisplayName = null)
+      //   non-empty string       -> set the label (control chars stripped, trimmed, max 100 chars)
+      const rawDisplayName = (body as { displayName?: unknown }).displayName;
+      if (rawDisplayName !== undefined && rawDisplayName !== null && typeof rawDisplayName !== "string") {
+        throw new StudioError(400, "invalid_request", "displayName は文字列または null です。");
+      }
+      const sanitizedDisplayName = typeof rawDisplayName === "string"
+        ? rawDisplayName.replace(/[\u0000-\u001F\u007F-\u009F]/g, "").trim().slice(0, 100)
+        : "";
+      const displayNameUpdate = rawDisplayName === undefined
+        ? {}
+        : { creatorDisplayName: sanitizedDisplayName ? sanitizedDisplayName : null };
       const [row] = await db.update(studioWorkflows).set({
         visibility, priceCredits: visibility === "public" ? priceCredits : 0,
-        ...(hasDisplayName ? { creatorDisplayName: displayName || null } : {}),
+        ...(visibility === "public" ? displayNameUpdate : {}),
         publishedAt: visibility === "public" ? (workflow.publishedAt ?? new Date()) : workflow.publishedAt,
         version: workflow.version + 1, updatedAt: new Date(),
       }).where(eq(studioWorkflows.id, workflow.id)).returning();
@@ -315,7 +326,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode),
       });
       // exact=false => 見積もり (UI shows 約Nクレジット; settle charges ACTUAL usage)
-      return { quote, estimate: { providerCredits: estimate.providerCredits, exact: estimate.exact, source: estimate.source } };
+      return { quote, estimate: { providerCredits: estimate.providerCredits, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };
     } catch (e) { return handleError(reply, e); }
   });
 

@@ -30,6 +30,7 @@ export type RunDto = {
   id: string; workflowId: string; nodeId: string; status: RunStatus;
   output?: unknown; error?: string; creditsCharged: number; createdAt: string;
   modelId?: string | null; usagePending?: boolean; storageBlocked?: boolean;
+  kieCreditsProvenance?: string | null; // provider_rendered | derived_token_rates - UI must not show derived as provider-billed
   billingStatus?: string; // none | authorized | settled | refunded | pending_usage | reconcile - UI labels real money state, no faux refunds
 };
 

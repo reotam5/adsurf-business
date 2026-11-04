@@ -28,7 +28,7 @@ export type StudioModel = {
   disabledReason?: string;
   execution: ExecutionMode;
   parameters: Record<string, unknown>;
-  estimateProviderCredits?: (parameters: Record<string, unknown>, prompt: string) => { providerCredits: number; exact: boolean; source: string } | null;
+  estimateProviderCredits?: (parameters: Record<string, unknown>, prompt: string) => { providerCredits: number; exact: boolean; source: string; basis?: string } | null;
 };
 
 const SEEDANCE_RATES: Record<string, number> = { "480p": 28, "720p": 63, "1080p": 158 }; // provider credits / second (existing server config)
@@ -106,7 +106,21 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       text: { maxChars: 5000 },
       voice: { type: "string", required: true, doc: "https://docs.kie.ai/market/elevenlabs/text-to-speech-turbo-2-5" },
     },
-    estimateProviderCredits: () => null, // kie.ai/pricing shows only a family-level "Elevenlabs Text to Speech from 6 credits/1k chars" (2 unspecified price rows); the turbo-2-5 model page publishes no price. Not model-qualified: fail closed (main 2026-11-04)
+    // QUALIFIED 2026-11-04, owner product page https://kie.ai/elevenlabs-tts, Turbo tab:
+    // "ElevenLabs TTS Turbo V2.5: 6 credits per 1,000 characters (~$0.03)." The node's text is
+    // the prompt (execution.ts voice branch), so the character count is known pre-run.
+    // Conservative block estimate (main 2026-11-04): owner per-1k billing granularity is NOT
+    // documented, so pro-rata could underquote; ceil to whole 1k blocks can only overquote.
+    // This is a conservative basis, NOT a proven upper bound. Settle uses actual creditsConsumed.
+    estimateProviderCredits: (_p: Record<string, unknown>, prompt: string) => {
+      const chars = (prompt ?? "").length;
+      if (chars <= 0) return null;
+      return {
+        providerCredits: Math.ceil(chars / 1000) * 6, exact: false,
+        source: "https://kie.ai/elevenlabs-tts (Turbo 2.5 tab: 6 credits per 1,000 characters)",
+        basis: "conservative_block_estimate: ceil(chars/1000) x 6 credits; actual billing granularity unverified, billed on actual usage",
+      };
+    },
   },
   {
     id: "elevenlabs/sound-effect-v2",
@@ -121,7 +135,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       promptInfluence: { min: 0, max: 1, step: 0.01, default: 0.3 },
       outputFormat: { values: ["mp3_22050_32","mp3_44100_32","mp3_44100_64","mp3_44100_96","mp3_44100_128","mp3_44100_192","pcm_8000","pcm_16000","pcm_22050","pcm_24000","pcm_44100","pcm_48000","ulaw_8000","alaw_8000","opus_48000_32","opus_48000_64","opus_48000_96","opus_48000_128","opus_48000_192"], default: "mp3_44100_128" },
     },
-    estimateProviderCredits: () => null, // no published sfx price found on kie.ai/pricing (2026-11-04): fail closed
+    estimateProviderCredits: () => null, // SFX price unqualified (2026-11-04): no pricing-page row, and kie.ai/market/elevenlabs listed only text-to-dialogue-v3 and TTS. That is absence of evidence, not proof of removal: model availability stays UNCONFIRMED. Fail closed until an owner price or owner clarification lands.
   },
   {
     id: "ai-music-api/generate",
@@ -138,7 +152,11 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       duration: { min: 10, max: 360, doc: "seconds; omitted = model chooses" },
       negativeTags: { maxChars: 1000 },
     },
-    estimateProviderCredits: () => null, // kie.ai/pricing lists only a Suno family "from 0.4 credits/request" lower bound across 20 model rows - not an actionable per-model price: fail closed until exact model pricing is qualified
+    // QUALIFIED 2026-11-04, owner product page https://kie.ai/suno-api (Generate action playground):
+    // "Generate Music costs 12 credits per request (~$0.06)." Verified flat across all three
+    // selectable models (V6, V6_MINI, V6_WILD) - the displayed price did not change with the
+    // model or any parameter. One createTask call per run; settle uses actual creditsConsumed.
+    estimateProviderCredits: () => ({ providerCredits: 12, exact: true, source: "https://kie.ai/suno-api (Generate Music: 12 credits per request, flat across V6/V6_MINI/V6_WILD)" }),
   },
   ...CHAT_MODELS.map((m) => ({
     id: m.id,
@@ -148,7 +166,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     disabledReason: m.endpoint.includes("/openai/") ? undefined : "このエンドポイント形式は未検証のため無効です",
     execution: "kie-chat" as const,
     parameters: { prompt: { maxChars: 20000 } },
-    estimateProviderCredits: () => null as null, // kie.ai/pricing publishes per-M-token rates (e.g. DeepSeek V4.1 Flash from 0.5), but pre-run token usage is unknowable: no honest estimate, settle stays pending_usage
+    estimateProviderCredits: () => null as null, // exact per-token owner rates now qualified for deepseek-v4-1-flash (24 input / 0.5 cached-input / 95 output credits per 1M tokens, https://kie.ai/deepseek-v4-1-Flash, 2026-11-04) and settle bills exact usage from the response usage object (see kie.ts LLM_TOKEN_RATES). A PRE-RUN estimate stays unavailable: output length is unknowable beforehand and this provider model does not support max_output_tokens (same page), so any number would be an invented guess. Other LLM models (codex endpoint) are disabled + unrated.
   })),
 ];
 
