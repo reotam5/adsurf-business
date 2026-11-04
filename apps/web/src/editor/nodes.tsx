@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
 import { MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
+import { VideoPlayer } from "./video-player";
 import { AudioPlayer, usePeaks, formatClock } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
 import { roleLabel } from "./model-ports";
@@ -264,7 +265,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         ) : media === "image" || media === "video" ? (
           <div className="anode-preview">
             {data.outputUrl ? (
-              media === "image" ? <img src={data.outputUrl} alt="" /> : <video src={data.outputUrl} controls />
+              media === "image" ? <img src={data.outputUrl} alt="" /> : <VideoPlayer url={data.outputUrl}/>
             ) : (
               <span className="generation-placeholder"><Icon size={17}/><span>生成結果がここに表示されます</span></span>
             )}
@@ -512,15 +513,7 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
     <div className="comp">
       {stage ? (
         stage.media === "video" ? (
-          own ? (
-            <video src={stage.url ?? undefined} controls
-              onTimeUpdate={(e) => setStagePos({ t: e.currentTarget.currentTime, d: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })}
-              onLoadedMetadata={(e) => setStagePos({ t: e.currentTarget.currentTime, d: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} />
-          ) : (
-            <video key={`stage:${stage.id}:${volumes[stage.id] ?? 1}:${muted[stage.id] ? 1 : 0}`} ref={(el) => { if (el) { el.volume = Math.max(0, Math.min(1, volumes[stage.id] ?? 1)); el.muted = !!muted[stage.id]; } }} src={stage.url ?? undefined} controls
-              onTimeUpdate={(e) => setStagePos({ t: e.currentTarget.currentTime, d: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })}
-              onLoadedMetadata={(e) => setStagePos({ t: e.currentTarget.currentTime, d: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} />
-          )
+          <VideoPlayer key={`stage:${stage.id}`} url={stage.url??""} volume={own?1:Math.max(0,Math.min(1,volumes[stage.id]??1))} muted={own?false:!!muted[stage.id]} onPosition={setStagePos}/>
         ) : <img src={stage.url ?? undefined} alt="" />
       ) : (
         <span className="muted" style={{ padding: "12px 0", display: "block" }}>
@@ -561,7 +554,7 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
           </div>
         );
       })()}
-      <div className="comp-def-row nodrag">
+      <details className="comp-options nodrag"><summary>合成の設定</summary><div className="comp-def-row nodrag">
         <label title="画像クリップ1枚あたりの表示時間（全体設定）">画像
           <input type="number" min={0.5} max={60} step={0.5} value={imageSec} onChange={(e) => setSeconds("imageDurationSeconds", Number(e.target.value))} />秒
         </label>
@@ -577,7 +570,7 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
         <button className="comp-reload nodrag" title="各クリップの実際の長さを読み直します" onClick={() => { setMediaDur({}); probedUrl.current = {}; setProbeNonce((n) => n + 1); }}>
           <RefreshCw size={11} /> 再読み込み
         </button>
-      </div>
+      </div></details>
       <div className="comp-tracks">
         {tracks.map((t) => (
           <div key={t.label} className="comp-track">
@@ -586,7 +579,9 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
               {t.items.map((u) => {
                 const excluded = u.kind === "preview" || (u.kind === "upload" && !u.url);
                 return (
-                <span key={u.id} className={`comp-chip${u.stale ? " stale" : ""}${u.media === "audio" ? " audio" : ""}`} title={`${u.label}${u.stale ? "（要再生成）" : ""}${excluded ? "（合成に含まれません）" : ""}`}>
+                <details key={u.id} aria-label={`${nodeIdentity(u.id,u.label)} クリップ設定`} className={`comp-chip${u.stale ? " stale" : ""}${u.media === "audio" ? " audio" : ""}`} title={`${u.label}${u.stale ? "（要再生成）" : ""}${excluded ? "（合成に含まれません）" : ""}`}>
+                  <summary className="comp-clip-summary"><span className="comp-clip-color"/><span>{nodeIdentity(u.id,u.label)}{u.stale?"・要再生成":""}{excluded?"・対象外":""}</span><small>{u.media==="audio"?(mediaDur[u.id]!==undefined?`${Math.round(mediaDur[u.id]*10)/10}秒`:probeState[u.id]==="unavailable"?"長さ不明":"確認中"):(visualDur(u)!==undefined?`${Math.round(visualDur(u)!*10)/10}秒`:"長さ不明")}</small></summary>
+                  <div className="comp-clip-controls">
                   {u.media === "audio" ? (
                     <>
                       <span className="chip-row">
@@ -622,7 +617,8 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
                       <button className="comp-move nodrag" aria-label="後ろへ" disabled={ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
                     </>
                   )}
-                </span>
+                  </div>
+                </details>
                 );
               })}
             </div>
