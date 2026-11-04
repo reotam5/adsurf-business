@@ -110,6 +110,7 @@ const zoomBus = {
     fitView: (o?: { padding?: number }) => Promise<boolean>;
     getViewport: () => { x: number; y: number; zoom: number };
     setViewport: (v: { x: number; y: number; zoom: number }) => Promise<boolean>;
+    getNodes: () => Node[];
   } | null,
   zoom: 1,
   subs: new Set<() => void>(),
@@ -133,15 +134,33 @@ function ZoomSync() {
   }, [zoom]);
   return null;
 }
-// fitView centers the graph in the raw canvas, but the editor/share chrome floats
-// over the top ~64px, covering top-row labels. Fit, then nudge the content down so
-// the initial framing clears the chrome. This shifts the viewport once; panning
-// stays completely free afterwards.
+const FIT_INSET_TOP = 76;
+const FIT_INSET_BOTTOM = 128;
 function fitClearingChrome(rf: NonNullable<typeof zoomBus.rf>) {
-  rf.fitView({ padding: 0.14 }).then(() => {
-    const vp = rf.getViewport();
-    rf.setViewport({ x: vp.x, y: vp.y + 64, zoom: vp.zoom });
+  // Fit the ACTUAL rendered graph (labels above cards, detached strips below) into
+  // the inset rectangle left by the floating chrome. RF's own bounds helpers only
+  // see node boxes, so measure the DOM: union of node element rects, then solve the
+  // viewport that fits that box into the inset. One-shot per call; pan stays free.
+  const pane = document.querySelector(".editor-root .react-flow__pane") as HTMLElement | null;
+  const els = document.querySelectorAll(".editor-root .react-flow__node");
+  if (!pane || els.length === 0) return;
+  const prect = pane.getBoundingClientRect();
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  els.forEach((el) => {
+    const b = el.getBoundingClientRect();
+    minX = Math.min(minX, b.left); minY = Math.min(minY, b.top);
+    maxX = Math.max(maxX, b.right); maxY = Math.max(maxY, b.bottom);
   });
+  const cw = maxX - minX, ch = maxY - minY;
+  if (cw <= 0 || ch <= 0) return;
+  const vp0 = rf.getViewport();
+  const availW = prect.width * 0.92, availH = Math.max(prect.height - FIT_INSET_TOP - FIT_INSET_BOTTOM, 200);
+  const z = Math.min(Math.max(Math.min(availW / cw, availH / ch), 0.1), 1.5);
+  // world coords of the content center, then the viewport that places it at the inset center
+  const wcx = (minX + maxX) / 2 - prect.left, wcy = (minY + maxY) / 2 - prect.top;
+  const wx = (wcx - vp0.x) / vp0.zoom, wy = (wcy - vp0.y) / vp0.zoom;
+  const tx = prect.width / 2 - wx * z, ty = FIT_INSET_TOP + availH / 2 - wy * z;
+  rf.setViewport({ x: tx, y: ty, zoom: z });
 }
 function ZoomMenu() {
   const bus = useZoomBus();
@@ -174,24 +193,34 @@ function Canvas() {
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogErr, setCatalogErr] = useState("");
+  useEffect(() => { (window as any).__cat = catalog; }, [catalog]);
   const [nodes, setNodes] = useState<Node[]>([]);
   // Initial framing: once the loaded graph is in place, fit while clearing the
   // floating header chrome (see fitClearingChrome). One-shot per mount.
   const fitOnce = useRef(false);
   useEffect(() => {
-    if (!fitOnce.current && nodes.length > 0) {
-      // Defer until React Flow has measured the fresh nodes; fitting against
-      // unmeasured bounds frames the wrong box and slides labels under the chrome.
-      // Guard inside the callback: StrictMode's mount cleanup clears this timer,
-      // so a flag set here would silently suppress the retrying second schedule.
+    if (!fitOnce.current && nodes.length > 0 && catalog) {
+      // Defer until the catalog is in AND React Flow has measured the settled
+      // layout (settings strips only render once models are known); fitting
+      // earlier frames pre-catalog bounds and clips the graph. Guard inside the
+      // callback: StrictMode's mount cleanup clears the first schedule.
       const t = setTimeout(() => {
         if (fitOnce.current) return;
         fitOnce.current = true;
         fitClearingChrome(rf);
-      }, 150);
+      }, 300);
       return () => clearTimeout(t);
     }
-  }, [nodes.length, rf]);
+  }, [nodes.length, catalog, rf]);
+
+  // Viewport resizes (device rotation, window drag) leave the fitted graph off-frame.
+  // Refit on resize until the user's first manual pan/zoom takes over the camera.
+  const userMoved = useRef(false);
+  useEffect(() => {
+    const onResize = () => { if (!userMoved.current) fitClearingChrome(rf); };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [rf]);
 
   const [edges, setEdges] = useState<Edge[]>([]);
   const [name, setName] = useState("");
@@ -650,6 +679,7 @@ function Canvas() {
       }
       return applyTerminal(nodeId, current);
     } catch (e: any) {
+      if (pinComposeNotice(nodeId, e?.code)) return false;
       toast(e.message ?? "実行を開始できませんでした", true);
       return false;
     } finally {
@@ -677,6 +707,21 @@ function Canvas() {
     });
     return topoOrder(runnable, edgesRef.current);
   }, [isRunnable]);
+
+  // API v23: compose_recovering (admission stale-blocked, busy) and compose_unavailable
+  // (runtime/gated) can come back from quote OR run. Pin the honest notice on the failing
+  // preview node so Run disables and the separate 再確認 path becomes reachable; never
+  // present quote/run as available. Returns true when the error was a compose state.
+  const pinComposeNotice = useCallback((nodeId: string, code: unknown): boolean => {
+    if (code !== "compose_recovering" && code !== "compose_unavailable") return false;
+    const n = nodesRef.current.find((x) => x.id === nodeId);
+    if (!n || (n.data as FlowNodeData).kind !== "preview") return false;
+    const notice = code === "compose_recovering"
+      ? "合成は現在込み合っています。しばらくしてから再度お試しください。"
+      : "合成機能は現在利用できません。";
+    setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: notice } } : x));
+    return true;
+  }, []);
 
   const requestRun = useCallback(async (nodeId: string, scope: "one" | "from" | "till") => {
     const node = nodesRef.current.find((n) => n.id === nodeId);
@@ -712,12 +757,13 @@ function Canvas() {
         items.push({ id, quoteId: quote ? quote.id : null, credits: quote ? quote.credits : (estimate?.providerCredits ?? 0), label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true, basis: estimate?.basis ?? null });
         total += quote ? quote.credits : 0;
       } catch (e: any) {
+        if (pinComposeNotice(id, e?.code)) return;
         toast(e.message ?? "クレジット見積もりを取得できませんでした", true);
         return;
       }
     }
     setConfirm({ nodeId, scope, items, total });
-  }, [workflowId, flushNow, scopeTargets, catalog]);
+  }, [workflowId, flushNow, scopeTargets, catalog, pinComposeNotice]);
 
   const executeConfirmed = useCallback(async () => {
     const c = confirm;
@@ -734,14 +780,17 @@ function Canvas() {
 
   // quotes for hover/menu display (cached; execution always re-quotes fresh above)
   const quoteCache = useRef<Map<string, { credits: number; at: number }>>(new Map());
-  const fetchQuote = useCallback(async (nodeId: string): Promise<number | null> => {
+  const fetchQuote = useCallback(async (nodeId: string, opts?: { fresh?: boolean }): Promise<number | null> => {
     const node = nodesRef.current.find((n) => n.id === nodeId);
     if (!node) return null;
     const d = node.data as FlowNodeData;
     if (!isRunnable(d.kind)) return null;
     const key = `${nodeId}:${d.modelId ?? ""}:${d.prompt ?? ""}:${JSON.stringify(d.parameters ?? {})}`;
     const hit = quoteCache.current.get(key);
-    if (hit && Date.now() - hit.at < 30_000) return hit.credits;
+    // The 30s entry is a hover-display cache only. A recovery recheck must reach the
+    // network: a cached hit could otherwise suppress the fresh quote that clears the
+    // pinned recovering state.
+    if (!opts?.fresh && hit && Date.now() - hit.at < 30_000) return hit.credits;
     try {
       const { quote } = await studio.quoteNode(workflowId, nodeId);
       if (d.kind === "preview" && (node.data as any).composeNotice) {
@@ -754,6 +803,9 @@ function Canvas() {
       // API v23: compose_recovering = admission stale-blocked (busy, retry later); compose_unavailable =
       // runtime/gated. Neither may present quote/run as available: pin an honest notice on the node.
       if (d.kind === "preview" && (e?.code === "compose_recovering" || e?.code === "compose_unavailable")) {
+        // A busy/unavailable answer invalidates any cached quote for this exact config:
+        // the next read must re-ask the server, not replay a pre-outage number.
+        quoteCache.current.delete(key);
         const notice = e.code === "compose_recovering"
           ? "合成は現在込み合っています。しばらくしてから再度お試しください。"
           : "合成機能は現在利用できません。";
@@ -761,7 +813,7 @@ function Canvas() {
       }
       return null;
     }
-  }, [workflowId]);
+  }, [workflowId, isRunnable]);
 
   nodeCallbacks.quoteNode = fetchQuote;
   nodeCallbacks.quoteScope = useCallback(async (nodeId: string, scope: "from" | "till") => {
@@ -937,6 +989,7 @@ function Canvas() {
           onConnect={onConnect}
           onConnectStart={onConnectStart}
           onConnectEnd={onConnectEnd}
+          onMoveStart={() => { userMoved.current = true; }}
           onPaneContextMenu={onPaneContextMenu}
           onPaneClick={() => setCtx(null)}
           panOnDrag={mode === "pan" ? true : [1, 2]}

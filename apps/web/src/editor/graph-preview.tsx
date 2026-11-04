@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ReactFlow, Background, BackgroundVariant, applyNodeChanges, useUpdateNodeInternals, type Edge, type Node, type NodeChange } from "@xyflow/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactFlow, Background, BackgroundVariant, applyNodeChanges, useUpdateNodeInternals, useReactFlow, type Edge, type Node, type NodeChange } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { Graph } from "../api";
 import { nodeTypes } from "./nodes";
@@ -11,7 +11,39 @@ import { nodeTypes } from "./nodes";
 // updateNodeInternals measures the DOM handles directly for every node we hand over.
 function InternalsUpdater({ ids }: { ids: string[] }) {
   const update = useUpdateNodeInternals();
+  const rf = useReactFlow();
   useEffect(() => { ids.forEach((id) => update(id)); }, [ids, update]);
+  // Chrome-aware initial fit: measure the ACTUAL rendered node elements (labels +
+  // cards; strips hidden here) and fit them into the inset rect below the floating
+  // share header. Deferred until internals are measured; one-shot; pan stays free.
+  const fitOnce = useRef(false);
+  useEffect(() => {
+    if (fitOnce.current || ids.length === 0) return;
+    const t = setTimeout(() => {
+      if (fitOnce.current) return;
+      fitOnce.current = true;
+      const pane = document.querySelector(".graph-preview-root .react-flow__pane") as HTMLElement | null;
+      const els = document.querySelectorAll(".graph-preview-root .react-flow__node");
+      if (!pane || els.length === 0) return;
+      const prect = pane.getBoundingClientRect();
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      els.forEach((el) => {
+        const b = el.getBoundingClientRect();
+        minX = Math.min(minX, b.left); minY = Math.min(minY, b.top);
+        maxX = Math.max(maxX, b.right); maxY = Math.max(maxY, b.bottom);
+      });
+      const cw = maxX - minX, ch = maxY - minY;
+      if (cw <= 0 || ch <= 0) return;
+      const top = 64, bottom = 32;
+      const vp0 = rf.getViewport();
+      const availW = prect.width * 0.92, availH = Math.max(prect.height - top - bottom, 200);
+      const z = Math.min(Math.max(Math.min(availW / cw, availH / ch), 0.1), 1.5);
+      const wcx = (minX + maxX) / 2 - prect.left, wcy = (minY + maxY) / 2 - prect.top;
+      const wx = (wcx - vp0.x) / vp0.zoom, wy = (wcy - vp0.y) / vp0.zoom;
+      rf.setViewport({ x: prect.width / 2 - wx * z, y: top + availH / 2 - wy * z, zoom: z });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [ids, rf]);
   return null;
 }
 
@@ -64,14 +96,6 @@ export function GraphPreview({ graph, placeholder }: { graph?: Graph; placeholde
         edges={rfEdges}
         onNodesChange={onNodesChange}
         nodeTypes={nodeTypes}
-        onInit={(rfi) => {
-          // The share/explore header bars float over the top of the canvas: fit,
-          // then nudge down so top-row labels clear the chrome. Pan stays free.
-          rfi.fitView({ padding: 0.14 }).then(() => {
-            const vp = rfi.getViewport();
-            rfi.setViewport({ x: vp.x, y: vp.y + 56, zoom: vp.zoom });
-          });
-        }}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}

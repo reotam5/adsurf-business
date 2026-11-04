@@ -26,7 +26,7 @@ export type NodeCallbacks = {
   onParamChange: (id: string, key: string, value: unknown) => void;
   onDelete: (id: string) => void;
   onRun: (id: string, scope: "one" | "from" | "till") => void;
-  quoteNode: (id: string) => Promise<number | null>;
+  quoteNode: (id: string, opts?: { fresh?: boolean }) => Promise<number | null>;
   quoteScope: (id: string, scope: "from" | "till") => Promise<ScopeInfo>;
   isExecutable: (kind: string) => boolean;
   models: ModelInfo[];
@@ -179,18 +179,21 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
 
   return (
     <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide" : ""}`}>
-      {data.stale && <span className="stale-tag">要再生成</span>}
-      {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={data.runReadError}>状態不明・要確認</span>}
-      {modelNeedsReference(model) && !nodeCallbacks.hasInput(id) && <span className="stale-tag">参照入力が必要です（上流の画像を接続）</span>}
       <div className="anode-label">
         <Icon size={12} />
         <span>{kindLabel(data.kind)}</span>
         <span className="model">{model?.label ?? ""}</span>
         {status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
-      <div className="anode-card">
+      <div className="anode-media">
+        <div className="anode-badges">
+          {data.stale && <span className="stale-tag">要再生成</span>}
+          {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={data.runReadError}>状態不明・要確認</span>}
+          {modelNeedsReference(model) && !nodeCallbacks.hasInput(id) && <span className="stale-tag">参照入力が必要です（上流の画像を接続）</span>}
+        </div>
         <Handle type="target" position={Position.Left} className={`port t-${acceptsClass(data.kind)}`}><Icon size={12} /></Handle>
         <Handle type="source" position={Position.Right} className={`port t-${media}`}><Icon size={12} /></Handle>
+        <div className="anode-card">
         {data.kind === "preview" ? (
           <div className="anode-preview">
             <CompositionPreview id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} />
@@ -228,26 +231,30 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
               {(data as any).composeNotice && (
                 // separate ENABLED recheck next to the disabled Run: retries a FRESH quote;
                 // a successful quote clears the notice and Run returns without reload. No ETA promises.
-                <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id)}>再確認</button>
+                <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
               )}
               <button className="run-btn" disabled={busy || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
                 title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined)}>
                 {busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
               </button>
               <button className="run-caret" onClick={openMenu}><ChevronDown size={12} /></button>
-              {menuOpen && (
-                <>
-                  <button style={{ position: "fixed", inset: 0, zIndex: 29, background: "none", border: "none", cursor: "default" }} onClick={() => setMenuOpen(false)} aria-hidden />
-                  <div className="run-menu">
-                    <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "one"); }}>このノードだけ実行<small>{hoverCost !== null ? `${hoverCost} クレジット` : "このノードのみ再生成します"}</small></button>
-                    <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "from"); }}>ここから実行<small>{scopeInfo.from ? `${scopeInfo.from.credits} クレジット・${scopeInfo.from.count} ノード` : "このノードと下流をまとめて実行"}</small></button>
-                    <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "till"); }}>ここまで実行<small>{scopeInfo.till ? `${scopeInfo.till.credits} クレジット・${scopeInfo.till.count} ノード` : "上流とこのノードをまとめて実行"}</small></button>
-                  </div>
-                </>
-              )}
             </div>
           )}
         </div>
+        {menuOpen && (
+          // Overlay lives OUTSIDE .anode-card: the card clips overflow, and a menu
+          // rendered inside it truncates on compact (audio/text) bodies. Anchored
+          // to the non-clipping media wrapper instead.
+          <>
+            <button style={{ position: "fixed", inset: 0, zIndex: 29, background: "none", border: "none", cursor: "default" }} onClick={() => setMenuOpen(false)} aria-hidden />
+            <div className="run-menu">
+              <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "one"); }}>このノードだけ実行<small>{hoverCost !== null ? `${hoverCost} クレジット` : "このノードのみ再生成します"}</small></button>
+              <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "from"); }}>ここから実行<small>{scopeInfo.from ? `${scopeInfo.from.credits} クレジット・${scopeInfo.from.count} ノード` : "このノードと下流をまとめて実行"}</small></button>
+              <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "till"); }}>ここまで実行<small>{scopeInfo.till ? `${scopeInfo.till.credits} クレジット・${scopeInfo.till.count} ノード` : "上流とこのノードをまとめて実行"}</small></button>
+            </div>
+          </>
+        )}
+      </div>
       </div>
       <div className="anode-strip nodrag">
         {models.length > 0 && (
