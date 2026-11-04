@@ -4,6 +4,7 @@ import { emailOTP } from "better-auth/plugins";
 import { db } from "./db/index.js";
 import * as schema from "./db/schema.js";
 import { Resend } from "resend";
+import { checkStudioSignup } from "./studio-signup.js";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -18,6 +19,9 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
   trustedOrigins,
   database: drizzleAdapter(db, { provider: "pg", schema: { ...schema, user: schema.users, session: schema.sessions, account: schema.accounts, verification: schema.verifications } }),
+  databaseHooks: { user: { create: { before: async (user, context) => {
+    await checkStudioSignup(user, context?.headers ?? context?.request?.headers);
+  } } } },
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,

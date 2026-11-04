@@ -4,10 +4,11 @@ import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import rawBody from 'fastify-raw-body';
 import { auth } from './auth.js';
+import { signupClientIp } from './studio-signup.js';
 
 // The revamp has its own HTTP entrypoint. Legacy routes remain in source, but
 // cannot be reached through this server. No account or old data is reset.
-export const app = Fastify({ logger: true, bodyLimit: 12 * 1024 * 1024 });
+export const app = Fastify({ logger: true, bodyLimit: 12 * 1024 * 1024, trustProxy: (process.env.STUDIO_TRUSTED_PROXIES ?? "").split(",").filter(Boolean) });
 const webOrigin = process.env.WEB_URL ?? 'http://localhost:5173';
 const trustedOrigins = new Set([webOrigin, process.env.PUBLIC_URL, 'http://localhost:5173', 'http://127.0.0.1:5173'].filter(Boolean));
 await app.register(cors, { origin: [...trustedOrigins] as string[], credentials: true });
@@ -24,10 +25,18 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 app.all('/api/auth/*', async (request, reply) => {
-  const url = new URL(request.url, `http://${request.headers.host}`);
+  const url = new URL(request.url, webOrigin);
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(request.headers)) {
+    if (Array.isArray(value)) value.forEach(v => headers.append(key, v));
+    else if (value !== undefined) headers.set(key, value);
+  }
+  headers.delete('x-studio-client-ip');
+  const clientIp = signupClientIp(request);
+  if (clientIp) headers.set('x-studio-client-ip', clientIp);
   const response = await auth.handler(new Request(url, {
     method: request.method,
-    headers: new Headers(request.headers as Record<string, string>),
+    headers,
     body: ['GET', 'HEAD'].includes(request.method) ? undefined : JSON.stringify(request.body),
   }));
   reply.status(response.status);

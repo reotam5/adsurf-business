@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { disposableEmail, signupClientIp, checkStudioSignup } from '../apps/api/src/studio-signup.js';
+assert.equal(disposableEmail('person@mailinator.com'), true);
+assert.equal(disposableEmail('person@child.mailinator.com'), true);
+assert.equal(disposableEmail('person@gmail.com'), false);
+assert.equal(signupClientIp({ip:'1.1.1.1',headers:{'cf-connecting-ip':'8.8.8.8'}}), '1.1.1.1');
+assert.equal(signupClientIp({ip:'104.16.0.1',headers:{'cf-connecting-ip':'8.8.8.8'}}), '8.8.8.8');
+assert.equal(signupClientIp({ip:'::ffff:104.16.0.1',headers:{'cf-connecting-ip':'invalid'}}), '104.16.0.1');
+assert.equal(signupClientIp({ip:'invalid',headers:{'cf-connecting-ip':'8.8.8.8'}}), null);
+process.env.STUDIO_STAGING='1';
+await assert.rejects(checkStudioSignup({email:'person@mailinator.com'}, new Headers()), /使い捨て/);
+await assert.rejects(checkStudioSignup({email:'person@gmail.com'}, new Headers()), /登録元/);
+process.env.STUDIO_STAGING='0';
+await checkStudioSignup({email:'person@mailinator.com'});
+console.log('SIGNUP_PURE_GUARD_10_CHECKS_PASS (no DB/network requests; quota integration not tested)');

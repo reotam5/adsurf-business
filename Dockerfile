@@ -24,6 +24,7 @@ COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY package.json ./package.json
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/api/skills ./apps/api/skills
+COPY apps/api/data ./apps/api/data
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/api/.output ./apps/api/.output
 ENV NODE_ENV=production
@@ -47,3 +48,7 @@ FROM api AS db-migrate
 WORKDIR /app
 COPY scripts ./scripts
 CMD ["node", "scripts/ensure-schema.mjs"]
+
+FROM api AS studio-api
+ENV PORT=3000
+CMD ["node", "dist/node-studio-server.js"]

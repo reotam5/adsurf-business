@@ -12,7 +12,7 @@ const connection = postgres(url, { max: 1 });
 try {
   await connection.begin(async sql => {
     await sql`SELECT pg_advisory_xact_lock(72762401)`;
-    for (const path of ['apps/api/src/node-billing/migration.sql', 'apps/api/src/node-studio/migration.sql']) {
+    for (const path of ['scripts/studio-signup-schema.sql', 'apps/api/src/node-billing/migration.sql', 'apps/api/src/node-studio/migration.sql']) {
       const migration = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
       if (/(?:^|;)\s*(?:DROP|TRUNCATE|DELETE|UPDATE)\b/i.test(migration.replace(/--[^\n]*/g, ''))) {
         throw new Error(`Destructive or data-changing statement refused in ${path}`);
