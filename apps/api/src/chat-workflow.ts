@@ -68,6 +68,15 @@ async function mockDoStream(options: any) {
     console.log("MOCK_TOOL_RESULT_SHAPE " + redacted.slice(0, 4000));
     chunks.push(meta, ...text("t7", "ツール結果を確認しました。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
+  } else if (!toolChoiceNone && lastRole === "user" && lastUserText.includes("skill-test:")) {
+    // mock-only: drives the real loadSkill dispatch (actual filesystem read of
+    // the shipped SKILL.md, zero model/provider cost).
+    const m = lastUserText.match(/skill-test:([A-Za-z0-9_-]+)/);
+    chunks.push(meta, call("skill-call-1", "loadSkill", { name: m?.[1] ?? "?" }),
+      { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage });
+  } else if (lastRole === "tool" && lastToolName === "loadSkill") {
+    chunks.push(meta, ...text("t6", "スキルを読み込みました。この手順に沿って進めます。"),
+      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
   } else if (toolChoiceNone) {
     chunks.push(meta, ...text("t9", "ループ制限に達したためツール呼び出しを停止しました。"),
       { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
@@ -155,6 +164,23 @@ async function consultFixtureStep(input: { question: string }) {
   const advisor = new ToolLoopAgent({ model: await resolveModel("fixture"), instructions: "短く答えてください。" });
   const res: any = await advisor.generate({ messages: [{ role: "user", content: input.question }] as any });
   return { advice: res?.text ?? "" };
+}
+
+// Loads one skill body on demand. The catalog (name/description) lives in
+// the turn instructions; only this step reads the file, keeping workflow scope
+// free of Node-module imports.
+async function loadSkillStep(input: { name: string }, { context }: any) {
+  "use step";
+  const { readSkillBody } = await import("./skills.js");
+  const skills = (context?.skills ?? []) as { name: string; description: string; path: string }[];
+  const wanted = String(input?.name ?? "").toLowerCase();
+  const skill = skills.find((s) => s.name.toLowerCase() === wanted);
+  if (!skill) return { status: "error", error: `Skill '${String(input?.name ?? "")}' not found`, available: skills.map((s) => s.name) };
+  try {
+    return { status: "ok", name: skill.name, skillDirectory: skill.path, content: await readSkillBody(skill.path) };
+  } catch (e: any) {
+    return { status: "error", error: `Skill '${skill.name}' を読み込めませんでした: ${String(e?.message ?? e)}` };
+  }
 }
 
 // Project image tools: full-library discovery (list) and actual viewing (view).
@@ -320,11 +346,16 @@ async function viewImagesStep(input: { imageIds: string[] }, { context, toolCall
   return { status: "ok", images, note: "画像はこの呼び出し内でのみ表示されます。履歴には画像データを保存しません。後で必要なら view_images を再度呼んでください。画像が実際に見えていない場合は、内容を推測せず「見えていない」と正直に伝えてください。" };
 }
 
-async function persistAssistantStep(input: { projectId: string; parentId: string | null; updateNodeId: string | null; modelId: string; parts: any[]; toolResults: { toolCallId: string; toolName: string; output: any }[] }) {
+async function persistAssistantStep(input: { projectId: string; parentId: string | null; updateNodeId: string | null; modelId: string; parts: any[]; toolResults: { toolCallId: string; toolName: string; output: any }[]; loadedSkills?: string[] }) {
   "use step";
   const { db } = await import("./db/index.js");
-  const { chatNodes, chatBranchSelections } = await import("./db/schema.js");
+  const { chatNodes, chatBranchSelections, chatRuns } = await import("./db/schema.js");
   const { and, eq, isNull } = await import("drizzle-orm");
+  // Record which skills this run actually loaded, for the DEV debug overlay.
+  if (input.loadedSkills?.length) {
+    const runId = currentWorkflowRunId();
+    if (runId) await db.update(chatRuns).set({ loadedSkills: input.loadedSkills }).where(eq(chatRuns.runId, runId));
+  }
   if (input.updateNodeId) {
     const [existing] = await db.select({ parts: chatNodes.parts }).from(chatNodes).where(eq(chatNodes.id, input.updateNodeId)).limit(1);
     const prior: any[] = (existing?.parts as any[]) ?? [];
@@ -411,6 +442,7 @@ function relocateViewImages(messages: any[]): { messages: any[]; changed: boolea
 export async function chatTurn(payload: {
   messages: UIMessage[]; modelId: string; projectId: string; userId: string; instructions: string;
   parentId: string | null; updateNodeId: string | null;
+  skills?: { name: string; description: string; path: string }[];
 }) {
   "use workflow";
   // The memory tool was removed: drop its obsolete calls/outputs from the outbound model history only.
@@ -439,6 +471,17 @@ export async function chatTurn(payload: {
       execute: generateImageStep as any,
     }),
   };
+  // Agent skills (official pattern): the catalog rides the instructions, the
+  // full body loads on demand through this tool - never everything up front.
+  const skillList = payload.skills ?? [];
+  if (skillList.length) {
+    tools.loadSkill = tool({
+      description: "スキル（専門の手順書）を名前で読み込む。使えるのはシステムプロンプトの「スキル」一覧にある名前だけ。依頼がスキルの説明に合うときだけ呼ぶ。",
+      inputSchema: z.object({ name: z.string().describe("読み込むスキルの名前") }),
+      contextSchema: z.object({ skills: z.array(z.object({ name: z.string(), description: z.string(), path: z.string() })) }),
+      execute: loadSkillStep as any,
+    });
+  }
   tools.list_project_images = tool({
     description: "プロジェクト内の全画像を新しい順にページングして一覧する。各項目は id / filename / source(uploaded|generated) / addedAt(ISO8601 UTC)。画像IDを探すときに最初に呼ぶ。nextCursor が null でない限り続きがある。",
     inputSchema: z.object({
@@ -474,6 +517,7 @@ export async function chatTurn(payload: {
     generate_image: { projectId: payload.projectId, userId: payload.userId },
     list_project_images: { projectId: payload.projectId, userId: payload.userId },
     view_images: { projectId: payload.projectId, userId: payload.userId },
+    ...(skillList.length ? { loadSkill: { skills: skillList } } : {}),
   };
   if (IS_MOCK()) {
     tools.fixtureConsult = tool({
@@ -511,6 +555,12 @@ export async function chatTurn(payload: {
   // converted by toModelOutput (content arrays), not as the execute JSON.
   // Strip image payloads/URLs from BOTH shapes - history keeps ids+filenames only.
   const slimToolOutput = (name: string, out: any) => {
+    // Skill bodies ride the live call only; history keeps identity, not the
+    // content (same rule as view_images: re-load on demand, never persist bulk).
+    if (name === "loadSkill" && out) {
+      if (out.status === "ok") return { status: "ok", name: out.name, skillDirectory: out.skillDirectory, note: "スキル本文はこの呼び出し内でのみ有効。履歴には保存しない。必要なときは再度 loadSkill で読み込む。" };
+      return out;
+    }
     if (name !== "view_images" || !out) return out;
     if (out.status === "ok") return { status: "ok", images: (out.images ?? []).map((i: any) => ({ id: i.id, filename: i.filename })), note: String(out.note ?? "") };
     if (Array.isArray(out)) {
@@ -556,9 +606,12 @@ export async function chatTurn(payload: {
       };
     })
     .filter((r: any) => r.toolCallId);
+  const loadedSkills = [...new Set(toolResults
+    .filter((t) => t.toolName === "loadSkill" && t.output?.status === "ok" && t.output?.name)
+    .map((t) => String(t.output.name)))];
   await persistAssistantStep({
     projectId: payload.projectId, parentId: payload.parentId, updateNodeId: payload.updateNodeId,
-    modelId: payload.modelId, parts, toolResults,
+    modelId: payload.modelId, parts, toolResults, loadedSkills,
   });
   return { done: true };
 }

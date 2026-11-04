@@ -263,7 +263,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
       {debug.enabled && (
         <>
           <button className="llm-debug-toggle" onClick={() => setDebugOpen((v) => !v)} aria-label="LLM debug"><Bug size={16} />{debug.requests.length}</button>
-          {debugOpen && <LlmDebugPanel requests={debug.requests} imageGenerations={debug.imageGenerations ?? []} pendingDeletions={(debug as any).pendingDeletions ?? []} onClose={() => setDebugOpen(false)} />}
+          {debugOpen && <LlmDebugPanel requests={debug.requests} imageGenerations={debug.imageGenerations ?? []} pendingDeletions={(debug as any).pendingDeletions ?? []} skillLoads={(debug as any).skillLoads ?? []} onClose={() => setDebugOpen(false)} />}
         </>
       )}
     </div>
@@ -271,7 +271,7 @@ export default function ProjectChat({ projectId, project, onBack }: { projectId:
   );
 }
 
-function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, onClose }: { requests: any[]; imageGenerations: any[]; pendingDeletions: any[]; onClose: () => void }) {
+function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, skillLoads, onClose }: { requests: any[]; imageGenerations: any[]; pendingDeletions: any[]; skillLoads: any[]; onClose: () => void }) {
   const json = (v: unknown) => JSON.stringify(v, null, 2);
   // Turn = one workflow run (one user message). Steps are the provider calls
   // inside it, oldest first; turns newest first.
@@ -303,6 +303,12 @@ function LlmDebugPanel({ requests, imageGenerations, pendingDeletions, onClose }
         <details className="llm-block">
           <summary>削除待ちファイル {pendingDeletions.length}件</summary>
           <pre>{json(pendingDeletions)}</pre>
+        </details>
+      )}
+      {skillLoads.length > 0 && (
+        <details className="llm-block" open>
+          <summary>読み込まれたスキル {skillLoads.length}件 (run別)</summary>
+          <pre>{json(skillLoads)}</pre>
         </details>
       )}
       {turns.length === 0 ? <p>まだ送信されたリクエストはありません。</p> : turns.map((steps, i) => (

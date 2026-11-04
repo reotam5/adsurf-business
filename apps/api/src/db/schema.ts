@@ -364,4 +364,5 @@ export const chatRuns = pgTable("chat_runs", {
   runId: text("run_id").primaryKey(),
   projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  loadedSkills: jsonb("loaded_skills").$type<string[]>().notNull().default([]),
 });

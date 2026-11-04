@@ -10,6 +10,7 @@ try {
     project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     created_at timestamp NOT NULL DEFAULT now()
   )`);
+  await sql.unsafe(`ALTER TABLE IF EXISTS chat_runs ADD COLUMN IF NOT EXISTS loaded_skills jsonb NOT NULL DEFAULT '[]'::jsonb`);
   // Additive, idempotent fields for persisted production chat context.
   // IF EXISTS keeps a fresh database bootstrap safe; the normal initial schema
   // setup still creates the tables before the app is used.

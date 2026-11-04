@@ -23,6 +23,7 @@ WORKDIR /app
 COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY package.json ./package.json
 COPY apps/api/package.json ./apps/api/package.json
+COPY apps/api/skills ./apps/api/skills
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/api/.output ./apps/api/.output
 ENV NODE_ENV=production
