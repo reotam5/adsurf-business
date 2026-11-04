@@ -389,7 +389,11 @@ function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number
     return { historyItems, currentItems };
   }, [flow, steps]);
   const preview = firstUserText(steps[0]?.body);
-  const last = steps[steps.length - 1];
+  // Turn status and the final-answer section come from the last MODEL call
+  // (Responses API, array input) - never from an auxiliary capture such as an
+  // image-gen createTask that may have completed after the model's answer.
+  const lastModel = [...steps].reverse().find((s) => Array.isArray(s?.body?.input));
+  const last = lastModel ?? steps[steps.length - 1];
   const state = last?.error ? "error" : last?.status == null ? "送信中" : `HTTP ${last.status}`;
   return (
     <details className="llm-turn" open={defaultOpen}>
@@ -415,7 +419,7 @@ function TurnView({ steps, turnNo, defaultOpen }: { steps: any[]; turnNo: number
       {extraCalls.map((req, i) => (
         <section className="llm-step" key={req.id ?? i}>
           <div className="llm-msg llm-call">
-            <span className="llm-chip call">Kieリクエスト {(() => { try { return new URL(req.url).pathname; } catch { return String(req.url); } })()}{req.status != null ? ` · HTTP ${req.status}` : ""}{req.error ? ` · error: ${req.error}` : ""}</span>
+            <span className="llm-chip call">Kieリクエスト {(() => { try { return new URL(req.url).pathname; } catch { return String(req.url); } })()}{req.status != null ? ` · HTTP ${req.status}` : ""}{req.responseState ? ` · ${req.responseState}` : ""}{req.error ? ` · error: ${req.error}` : ""}</span>
             <pre>{pretty(req.body)}</pre>
           </div>
         </section>
