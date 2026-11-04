@@ -52,8 +52,8 @@ app.all('/api/auth/*', async (request, reply) => {
   return reply.send(response.body ? await response.text() : null);
 });
 app.addHook('preHandler', async (request, reply) => {
-  // Initial candidate storage remains disabled until asset ACL and quota review passes.
-  if (request.method === 'POST' && (request.url.split('?')[0] === '/api/studio/uploads' || /^\/api\/studio\/workflows\/[^/]+\/copy$/.test(request.url.split('?')[0])) && process.env.STUDIO_ASSET_WRITES_ENABLED !== '1') {
+  // Upload storage remains disabled. Copy checks actual graph references after ACL in its route.
+  if (request.method === 'POST' && request.url.split('?')[0] === '/api/studio/uploads' && process.env.STUDIO_ASSET_WRITES_ENABLED !== '1') {
     return reply.code(503).send({ error: { code: 'asset_writes_disabled', message: '素材の保存・コピーは現在確認中です。' } });
   }
   if (request.url.split('?')[0] === '/api/studio/billing/webhook' && process.env.STUDIO_BILLING_WEBHOOK_ENABLED !== 'true') {
