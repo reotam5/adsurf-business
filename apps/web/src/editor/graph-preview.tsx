@@ -37,7 +37,7 @@ function InternalsUpdater({ ids }: { ids: string[] }) {
       const top = 64, bottom = 32;
       const vp0 = rf.getViewport();
       const availW = prect.width * 0.92, availH = Math.max(prect.height - top - bottom, 200);
-      const z = Math.min(Math.max(Math.min(availW / cw, availH / ch), 0.1), 1.5);
+      const z = Math.min(Math.max(vp0.zoom * Math.min(availW / cw, availH / ch), 0.1), 1.5);
       const wcx = (minX + maxX) / 2 - prect.left, wcy = (minY + maxY) / 2 - prect.top;
       const wx = (wcx - vp0.x) / vp0.zoom, wy = (wcy - vp0.y) / vp0.zoom;
       rf.setViewport({ x: prect.width / 2 - wx * z, y: top + availH / 2 - wy * z, zoom: z });

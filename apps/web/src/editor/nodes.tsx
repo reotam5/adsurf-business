@@ -241,6 +241,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             </div>
           )}
         </div>
+      </div>
         {menuOpen && (
           // Overlay lives OUTSIDE .anode-card: the card clips overflow, and a menu
           // rendered inside it truncates on compact (audio/text) bodies. Anchored
@@ -254,7 +255,6 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             </div>
           </>
         )}
-      </div>
       </div>
       <div className="anode-strip nodrag">
         {models.length > 0 && (
