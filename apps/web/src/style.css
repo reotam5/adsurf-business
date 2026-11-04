@@ -1466,8 +1466,8 @@ h5,h6{font-size:12px}
 .assets-empty{color:#8b8a85;font-size:14px;text-align:center;margin:48px 0}
 .assets-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
 .asset-card{border:1px solid #e7e5df;border-radius:12px;background:#fff;overflow:hidden;display:flex;flex-direction:column}
-.asset-thumb{aspect-ratio:1/1;background:#f6f5f3;display:grid;place-items:center;color:#8b8a85;overflow:hidden}
-.asset-thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.asset-thumb{position:relative;aspect-ratio:1/1;background:#f6f5f3;display:grid;place-items:center;color:#8b8a85;overflow:hidden}
+.asset-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .asset-meta{padding:8px 10px 0;display:flex;flex-direction:column;gap:2px;min-width:0}
 .asset-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .asset-kind{font-size:11px;color:#8b8a85}
