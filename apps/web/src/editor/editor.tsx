@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
+import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, applyNodeChanges, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand , ChevronDown } from "lucide-react";
@@ -833,12 +833,7 @@ function Canvas() {
     if (!authReadyRef.current) changes = changes.filter((c) => c.type === "select"); // selection only before auth settles
     if (publishOpenRef.current && changes.some((c) => c.type === "remove")) return; // Delete/Backspace during publish
     setNodes((ns) => {
-      let next = ns;
-      for (const c of changes) {
-        if (c.type === "position" && c.position) next = next.map((n) => n.id === c.id ? { ...n, position: c.position } : n);
-        if (c.type === "select") next = next.map((n) => n.id === c.id ? { ...n, selected: c.selected } : n);
-        if (c.type === "remove") next = next.filter((n) => n.id !== c.id);
-      }
+      const next = applyNodeChanges(changes, ns);
       if (changes.some((c) => c.type === "position" && c.dragging === false)) { pushHistory(next, edgesRef.current); scheduleSave(next, edgesRef.current); }
       if (changes.some((c) => c.type === "remove")) {
         const es = edgesRef.current.filter((e) => next.some((n) => n.id === e.source) && next.some((n) => n.id === e.target));
