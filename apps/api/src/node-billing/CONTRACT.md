@@ -34,6 +34,11 @@ settleGeneration({ticketId, outcome:'succeeded'|'failed', actualKieCredits?, pro
   succeeded: providerRunId REQUIRED (400 missing_provider_run_id) and UNIQUE across tickets
     (409 provider_run_already_charged); requires server-derived actualKieCredits (KIE per-task
     usage output); usage unknown -> status 'pending_usage', NO charge (never a guessed bill).
+    FRACTIONAL actualKieCredits ACCEPTED (API v8 LLM token rates, e.g. 0.012): charge =
+    ceil(actual/5) min 1 - the SAME conversion as quotes (ceil(ceil(x)/5)==ceil(x/5), no
+    double-rounding drift); exact fractional value preserved in ledger entry metadata.
+    POLICY EDGE flagged, not decided: min-1 floor applies to actuals, so micro-usage and even
+    zero-usage successes charge 1 credit; negative/NaN usage -> pending_usage, never a bill.
     Charge = ceil(actual/5) min 1, idempotency base gen:<providerRunId>, may go negative.
   failed: full refund of anything debited (both candidate base keys), exactly once.
   Transitions: open -> settled|refunded|pending_usage; pending_usage -> settled|refunded;
@@ -54,7 +59,7 @@ ensureSignupBonus(userId) -> lazy one-time 4 credits once emailVerified; called 
 ## Routes (registerNodeBillingRoutes(app, {lookupWorkflow}))
 
 GET  /api/studio/billing/balance            -> {balance, plan}
-GET  /api/studio/billing/catalog            -> {creditYen, kieCreditsPerAppCredit, signupBonusCredits, packs, plans(creditsApproximate flag)}
+GET /api/studio/billing/catalog           -> packs/plans + capability DTO (UI v10): purchasesEnabled = effects gate truth (checkout route gated on the SAME flag); top-level purchaseNote when disabled; per-item available + optional purchaseNote (plans also require planCreditsConfirmed && planCreditGrantModeConfirmed; creditsApproximate when unconfirmed). Server-computed only, no client-invented flags.
 POST /api/studio/billing/checkout {item}    -> EFFECT route (gated OFF). resolveCheckoutSession (webhook.ts): durable intent row committed FIRST (no external call in any tx; intent id = Stripe idempotency key). A live pending intent is REUSED, never locally expired on a timer: same item -> continue the SAME open session (no duplicate charge path); different item -> old open session is EXPIRED on Stripe before a fresh intent is created; old session expired/complete verified via retrieve (plan + complete -> 409 plan_checkout_in_progress until webhook/reconcile settles). sessions.create timeout/5xx keeps the intent pending and retries with the SAME idempotency key (Stripe replays the original session); only StripeInvalidRequestError marks it failed. Active sub -> 409 plan_already_active. Plan checkout also gated on planCreditsConfirmed && planCreditGrantModeConfirmed. NOTE: a plan session somehow paid twice is recorded as skipped stale_subscription for reconcile; refunds are NOT implemented (no refund code anywhere, effects OFF - surface to user/lead if it ever occurs).
 POST /api/studio/billing/webhook            -> Stripe webhook (rawBody required+verified, test secret, livemode rejected). GATE: STUDIO_BILLING_WEBHOOK_ENABLED=true required (default OFF; a configured secret alone does NOT open it). Processing in webhook.ts: no external Stripe call inside any DB transaction; every lifecycle write serialized per user under FOR NO KEY UPDATE lock with check+write in ONE transaction; canonical subscription state re-retrieved from Stripe for invoice.paid/subscription.updated/.deleted (event payload never trusted); events for a non-current subscription are recorded+skipped, never applied. invoice.paid binding: owned checkout-intent association + metadata userId/itemKey + customer match (sub+invoice vs stored) + catalog price id match on the actual line + exact amount_paid (NO amount_due fallback) + currency jpy + period ONLY from the verified line, bounded <=32d. Replay row (outcome processed|skipped + detail) written AFTER processing. Permanent validation/binding/staleness -> 200 skip + recorded for reconcile (checkout_not_paid, amount/currency/price_mismatch, unowned_subscription, subscription_binding_mismatch, stale_subscription(_event), unverifiable_period, missing_subscription, subscription_not_active). Unknown owned-intent/association -> 500 retry only while event < 1h old (commit-race window), then permanent skip. Transient/internal -> 500. No automatic grant, ever.
 GET  /api/studio/billing/subscription       -> {subscription}
@@ -91,7 +96,7 @@ POST /api/studio/billing/creator/payouts    -> 503 payouts_disabled_on_staging (
 - studio_billing_stripe_events: + outcome (processed|skipped), detail (skip reason for reconcile).
 - TZ CAVEAT for lead: all timestamp columns are timestamp-without-tz (legacy convention); JS Date roundtrips assume the API process runs with TZ=UTC. Either run staging API with TZ=UTC or switch columns to timestamptz (shared convention with studio schema - coordinate, not changed unilaterally).
 
-## Verification status (v5)
+## Verification status (v6)
 
 - Full apps/api tsc --noEmit clean against base 4320fb6.
 - 43/43 transactional flow checks PASS against real local Postgres (embedded-postgres in the

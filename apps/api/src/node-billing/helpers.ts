@@ -164,17 +164,24 @@ export async function settleGeneration(input: SettleInput): Promise<SettleResult
     if (!providerRunId) {
       throw new BillingError("missing_provider_run_id", "プロバイダ実行IDが必要です。", 400);
     }
-    const kie = input.actualKieCredits == null ? NaN : Math.ceil(Number(input.actualKieCredits));
-    if (!Number.isFinite(kie) || kie < 0) {
+    // Fractional actual usage is ACCEPTED (API v8 LLM token rates produce e.g. 0.012 KIE
+    // credits). Conversion is the SAME documented rule as quotes (PRD 6.1): ceil(kie/5),
+    // min 1 app credit. ceil(ceil(x)/5) == ceil(x/5), so no double-rounding drift.
+    // POLICY EDGE (flagged, not silently decided): the min-1 floor applies to actuals too -
+    // a micro-usage success (0.012 KIE) and even an exact zero-usage success charge 1 credit.
+    // The exact fractional provider number is preserved in the ledger entry metadata for audit.
+    const rawKie = input.actualKieCredits == null ? NaN : Number(input.actualKieCredits);
+    if (!Number.isFinite(rawKie) || rawKie < 0) {
       await tx.update(studioBillingTickets).set({ status: "pending_usage" }).where(eq(studioBillingTickets.id, ticket.id));
       const lots = await getLotBalances(tx, ticket.userId);
       return { settlement: { ticketId: ticket.id, status: "pending_usage", creditsCharged: 0, balance: totalBalance(lots) } };
     }
-    const credits = kieToAppCredits(kie);
+    const credits = kieToAppCredits(rawKie);
     const baseKey = `gen:${providerRunId}`;
     const { charged } = await debitCredits(tx, ticket.userId, {
       amount: credits, entryType: "debit_generation", idempotencyKey: baseKey,
       lotOrder: GENERATION_LOT_ORDER, allowNegative: true, refType: "generation", refId: baseKey,
+      metadata: { actualKieCredits: rawKie },
     });
     await tx.update(studioBillingTickets).set({ status: "settled", creditsCharged: charged, settledAt: new Date() }).where(eq(studioBillingTickets.id, ticket.id));
     const lots = await getLotBalances(tx, ticket.userId);

@@ -75,13 +75,30 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
 
   app.get("/api/studio/billing/catalog", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
+    // Capability DTO (UI v10 contract): purchasesEnabled is the SERVER truth - it is exactly
+    // the flag gating the checkout effect route, never a client-invented or "later" value.
+    // Per-item available/purchaseNote reflect the actual policy gates; absent flag on the
+    // client renders unavailable (fail-closed for money).
+    const effects = effectsEnabled();
+    const planGate = BILLING_POLICY.planCreditsConfirmed && BILLING_POLICY.planCreditGrantModeConfirmed;
+    const effectsNote = "決済機能はまだ有効化されていません。";
+    const planNote = "月額プランのクレジット条件が未確定のため、プラン購入はまだ有効化されていません。";
     return {
       creditYen: CREDIT_YEN,
       kieCreditsPerAppCredit: KIE_CREDITS_PER_APP_CREDIT,
       signupBonusCredits: SIGNUP_BONUS_CREDITS,
-      packs: Object.values(PACKS),
-      plans: Object.values(PLANS).map((p) => ({ ...p, creditsApproximate: !BILLING_POLICY.planCreditsConfirmed })),
-      effectsEnabled: effectsEnabled(),
+      purchasesEnabled: effects,
+      ...(effects ? {} : { purchaseNote: effectsNote }),
+      packs: Object.values(PACKS).map((p) => ({
+        ...p, available: effects, ...(effects ? {} : { purchaseNote: effectsNote }),
+      })),
+      plans: Object.values(PLANS).map((p) => ({
+        ...p,
+        creditsApproximate: !BILLING_POLICY.planCreditsConfirmed,
+        available: effects && planGate,
+        ...(effects && planGate ? {} : { purchaseNote: effects ? planNote : effectsNote }),
+      })),
+      effectsEnabled: effects,
     };
   });
 
