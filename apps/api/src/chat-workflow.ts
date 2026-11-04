@@ -234,7 +234,6 @@ async function viewImagesStep(input: { imageIds: string[] }, { context, toolCall
   const { chatFiles, projects } = await import("./db/schema.js");
   const { and, eq, inArray, isNull } = await import("drizzle-orm");
   const { GetObjectCommand } = await import("@aws-sdk/client-s3");
-  const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
   const { storageFor } = await import("./image-generation.js");
   const projectId = String(context?.projectId), userId = String(context?.userId);
   const [owner] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.userId, userId))).limit(1);
@@ -293,14 +292,20 @@ async function viewImagesStep(input: { imageIds: string[] }, { context, toolCall
       }
       continue;
     }
-    const url = await getSignedUrl(st.s3, new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }), { expiresIn: 3600 });
-    images.push({ id: f.id, filename: f.filename, mediaType: f.mimeType, url });
+    // Always inline bytes. A signed-URL handoff proved unreliable in practice:
+    // R2 signs GET only, so a provider that probes with HEAD gets 403 and the
+    // model receives "[image omitted]" - then bluffs a visual critique.
+    if (!fullBuf) {
+      const full = await st.s3.send(new GetObjectCommand({ Bucket: st.bucket, Key: f.storagePath }));
+      fullBuf = full.Body ? Buffer.from(await full.Body.transformToByteArray()) : Buffer.alloc(0);
+    }
+    images.push({ id: f.id, filename: f.filename, mediaType: f.mimeType, data: fullBuf.toString("base64") });
   }
   // No silent partial success: an unknown ID or unreadably large file fails the call.
   if (bad.length) return { status: "error", message: `このプロジェクトに存在しない画像IDです: ${bad.join(", ")}` };
   if (tooBig.length) return { status: "error", message: `画像が大きすぎて表示できません（25MB超）: ${tooBig.join(", ")}` };
   if (unreadable.length) return { status: "error", message: `画像データを読み取れません（破損または上限100MP超）: ${unreadable.join(", ")}` };
-  return { status: "ok", images, note: "画像はこの呼び出し内でのみ表示されます。履歴には画像データを保存しません。後で必要なら view_images を再度呼んでください。" };
+  return { status: "ok", images, note: "画像はこの呼び出し内でのみ表示されます。履歴には画像データを保存しません。後で必要なら view_images を再度呼んでください。画像が実際に見えていない場合は、内容を推測せず「見えていない」と正直に伝えてください。" };
 }
 
 async function persistAssistantStep(input: { projectId: string; parentId: string | null; updateNodeId: string | null; modelId: string; parts: any[]; toolResults: { toolCallId: string; toolName: string; output: any }[] }) {
