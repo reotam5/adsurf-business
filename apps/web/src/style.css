@@ -275,3 +275,17 @@ a{color:var(--accent);text-decoration:none}
 .comp-chip{max-width:196px}
 .comp-chip .comp-chip-label{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .comp-chip.audio .comp-chip-label{max-width:none}
+/* Model-role handles: labels live inside the card edge, with separate hit targets. */
+.role-port .port-role-label{position:absolute;left:calc(100% + 5px);color:var(--ink-2);background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:2px 4px;font-size:9px;font-weight:500;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-sm)}
+.role-port{z-index:12!important}
+.port-validation{font-size:10px;margin:0;line-height:1.5}
+
+.port-input-panel{position:absolute;top:0;left:0;right:0;border:1px solid var(--line);border-radius:10px;background:var(--paper);pointer-events:none}
+.role-port .port-role-label{border:none;box-shadow:none;background:none;font-size:10px;left:calc(100% + 8px)}
+.role-port:not(.connectable){opacity:.55}
+
+.invalid-port{background:var(--red)!important;border-color:var(--paper)!important;opacity:.8}
+
+.port-mode-note{position:absolute;left:14px;font-size:9px;color:var(--muted);pointer-events:none}
+
+.port-unavailable-toggle{position:absolute;left:14px;border:none;background:none;color:var(--muted);font-size:9px;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}

@@ -15,6 +15,7 @@ export const studioWorkflows = pgTable("studio_workflows", {
   priceCredits: integer("price_credits").notNull().default(0), // 0 = free
   status: text("status").notNull().default("active"), // active | suspended (operator takedown)
   version: integer("version").notNull().default(1), // optimistic concurrency (expectedVersion on PUT)
+  outputEpoch: integer("output_epoch").notNull().default(0), // advances atomically on output publication
   copiedFromId: uuid("copied_from_id").references((): AnyPgColumn => studioWorkflows.id, { onDelete: "set null" }),
   creatorDisplayName: text("creator_display_name"), // public label chosen at publish; users.name (account real name) is NEVER serialized publicly
   publishedAt: timestamp("published_at"),
@@ -42,6 +43,12 @@ export const studioNodeRuns = pgTable("studio_node_runs", {
   kieCreditsProvenance: text("kie_credits_provenance"),
   creditsCharged: integer("credits_charged").notNull().default(0), // app credits actually charged by settlement
   inputHash: text("input_hash"),
+  // Semantic identity of the node at run creation (graph.ts nodeSemanticHash).
+  // Output currency: a run's output is usable only while the node's persisted
+  // kind/model/prompt/parameters/assetId/incoming bindings still hash to this
+  // value. NULL on runs created before the column existed.
+  nodeSigHash: text("node_sig_hash"),
+  outputInvalidated: boolean("output_invalidated").notNull().default(false),
   requestSnapshot: jsonb("request_snapshot"), // provider request with URLs redacted (debug/replay for queued LLM runs)
   usagePending: boolean("usage_pending").notNull().default(false), // provider usage unknown: reconcile, never guess
   sweepAttemptedAt: timestamp("sweep_attempted_at"), // internal: last reconciliation attempt (fair NULLS-first ordering)

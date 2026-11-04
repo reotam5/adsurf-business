@@ -105,3 +105,12 @@ ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS storage_blocked boolean NO
 
 -- Idempotent column adds for databases migrated before a column existed (staging already applied earlier versions).
 ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS kie_credits_provenance text;
+
+-- Durable output currency (2026-11-04, lead stale-reload finding): run rows
+-- record the node's semantic identity at creation so save-time invalidation,
+-- resolver filtering and completion-time checks share one authoritative rule.
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS node_sig_hash text;
+
+ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS output_invalidated boolean NOT NULL DEFAULT false;
+
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS output_epoch integer NOT NULL DEFAULT 0;

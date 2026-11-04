@@ -122,3 +122,4 @@ html[data-theme="dark"] .route-loading { background: rgb(21 20 19 / 86%); }
 html[data-theme="dark"] .theme-choice:hover { background: #302b27; color: var(--theme-text); }
 
 html[data-theme="dark"] .badge-paid{background:var(--theme-info-surface);color:var(--theme-info-text)}
+html[data-theme="dark"] .au-wave .au-bar{background:var(--theme-surface)}

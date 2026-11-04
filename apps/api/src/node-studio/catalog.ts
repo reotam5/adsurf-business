@@ -16,6 +16,7 @@
 // estimate_unavailable rather than inventing a number (PRD requires pre-run cost display).
 import { IMAGE_MODELS, imageEstimate } from "../image-models.js";
 import { CHAT_MODELS } from "../chat-models.js";
+import { CAPABILITY_CONTRACT_VERSION, MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, type ModelCapabilities } from "./capabilities.js";
 
 export type NodeKind = "image" | "video" | "voice" | "sfx" | "bgm" | "text" | "llm" | "upload" | "preview";
 export type ExecutionMode = "kie-task" | "kie-chat" | "none" | "local-compose";
@@ -28,6 +29,7 @@ export type StudioModel = {
   disabledReason?: string;
   execution: ExecutionMode;
   parameters: Record<string, unknown>;
+  capabilities: ModelCapabilities; // contractVersion in studioCatalog()
   estimateProviderCredits?: (parameters: Record<string, unknown>, prompt: string) => { providerCredits: number; exact: boolean; source: string; basis?: string } | null;
 };
 
@@ -58,6 +60,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     kind: "preview",
     executable: true,
     execution: "local-compose",
+    capabilities: MODEL_CAPABILITIES["local/ffmpeg-compose"],
     parameters: {
       clipOrder: { type: "nodeId[]", doc: "Connected input node ids in composition order; unranked inputs follow the stable incoming edge connection order (never spatial position)." },
       clipVolume: { type: "Record<nodeId, number>", doc: "Per-input volume 0..1 (default 1)." },
@@ -79,6 +82,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     kind: "image" as const,
     executable: true,
     execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES[m.id],
     parameters: imageParameters(m.id),
     estimateProviderCredits:
       m.id === "gpt-4o-image"
@@ -99,12 +103,16 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     kind: "video" as const,
     executable: true,
     execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["bytedance/seedance-2-5"],
     parameters: {
       prompt: { maxChars: 20480 },
       resolution: { values: ["480p", "720p", "1080p"], default: "720p" },
       aspectRatio: { values: ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "adaptive"], default: "adaptive" },
       duration: { min: 4, max: 30, auto: -1, default: 5 },
       generateAudio: { default: true },
+      outputFormat: { values: ["mp4", "mov"], default: "mp4", doc: "Video output format (docs 2026-11-04)" },
+      webSearch: { type: "boolean", default: false, doc: "Enable online search (docs 2026-11-04)" },
+      draft: { type: "boolean", default: false, doc: "Draft mode: 480p only, draft task valid 7 days (docs 2026-11-04)" },
       referenceImages: { required: false, max: 30 },
     },
     estimateProviderCredits: (p: Record<string, unknown>) => {
@@ -129,6 +137,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     kind: "voice" as const,
     executable: true,
     execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["elevenlabs/text-to-speech-turbo-2-5"],
     parameters: {
       text: { maxChars: 5000 },
       voice: { type: "string", required: true, doc: "https://docs.kie.ai/market/elevenlabs/text-to-speech-turbo-2-5" },
@@ -155,6 +164,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     kind: "sfx" as const,
     executable: true,
     execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["elevenlabs/sound-effect-v2"],
     parameters: {
       text: { maxChars: 5000 },
       loop: { type: "boolean", default: false },
@@ -170,6 +180,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     kind: "bgm" as const,
     executable: true,
     execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["ai-music-api/generate"],
     parameters: {
       sunoModel: { values: ["V6", "V6_MINI", "V6_WILD"], default: "V6", doc: "V4/V5 discontinued per current KIE docs" },
       instrumental: { type: "boolean", default: true },
@@ -192,6 +203,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     executable: m.endpoint.includes("/openai/"), // codex endpoint shape unverified without AI SDK: fail closed
     disabledReason: m.endpoint.includes("/openai/") ? undefined : "このエンドポイント形式は未検証のため無効です",
     execution: "kie-chat" as const,
+    capabilities: LLM_MODEL_CAPABILITIES,
     parameters: { prompt: { maxChars: 20000 } },
     estimateProviderCredits: () => null as null, // exact per-token owner rates now qualified for deepseek-v4-1-flash (24 input / 0.5 cached-input / 95 output credits per 1M tokens, https://kie.ai/deepseek-v4-1-Flash, 2026-11-04) and settle bills exact usage from the response usage object (see kie.ts LLM_TOKEN_RATES). A PRE-RUN estimate stays unavailable: output length is unknowable beforehand and this provider model does not support max_output_tokens (same page), so any number would be an invented guess. Other LLM models (codex endpoint) are disabled + unrated.
   })),
@@ -214,10 +226,12 @@ export function nodeTypeDef(kind: string) { return NODE_TYPES.find((t) => t.kind
 
 export function studioCatalog() {
   return {
+    capabilityContractVersion: CAPABILITY_CONTRACT_VERSION,
     models: STUDIO_MODELS.map((m) => ({
       id: m.id, label: m.label, kind: m.kind, executable: m.executable,
       ...(m.disabledReason ? { disabledReason: m.disabledReason } : {}),
       parameters: m.parameters,
+      capabilities: m.capabilities, // exact path: model.capabilities.{inputs,output,exclusiveGroups,unsupportedModes}
     })),
     nodeTypes: NODE_TYPES,
   };

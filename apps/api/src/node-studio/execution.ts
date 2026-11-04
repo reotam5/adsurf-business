@@ -24,7 +24,8 @@ import { buildImageTask, validateImageRequest } from "../image-models.js";
 import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
-import { downstreamNodeIds, parametersHash, upstreamNodeIds } from "./graph.js";
+import { downstreamNodeIds, nodeSemanticHash, parametersHash, upstreamNodeIds } from "./graph.js";
+import { MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, legacyRoleFor, buildSeedanceInput, type WireType, type ModelCapabilities } from "./capabilities.js";
 import { KieRejected, LLM_TOKEN_RATES, downloadProviderFile, kieChatCompletion, kieCreateTask, kieCreditsConsumed, kieOutputUrls, kieTaskInfo, kieTaskState, llmCreditsForUsage, studioRunsEnabled } from "./kie.js";
 import { hostname } from "node:os";
 import postgres from "postgres";
@@ -35,6 +36,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile, stat, statfs, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionUser, WorkflowRow } from "./access.js";
+
+import { admissionSnapshotCurrent, runCurrentForNode } from "./output-currency.js";
+export { runCurrentForNode } from "./output-currency.js";
 
 type RunRow = typeof studioNodeRuns.$inferSelect;
 type AssetRow = typeof studioAssets.$inferSelect;
@@ -55,6 +59,28 @@ export function quoteBindingHash(workflow: WorkflowRow, node: StudioNode): strin
     nodeId: node.id, modelId: node.data.modelId ?? null,
     prompt: node.data.prompt ?? "", parameters: node.data.parameters ?? {},
   });
+}
+
+// Lock order shared with workflow PUT: workflow first, then run. Hold through
+// asset insertion, after all remote download/upload waits have completed.
+export async function lockWorkflowForOutput(tx: any, workflowId: string): Promise<StudioGraph | null> {
+  const res: any = await tx.execute(sql`SELECT graph FROM studio_workflows WHERE id = ${workflowId} FOR UPDATE`);
+  const row = Array.isArray(res) ? res[0] : res?.rows?.[0];
+  return row?.graph as StudioGraph ?? null;
+}
+
+export async function outputStaleInTransaction(tx: any, workflowId: string, runId: string, graph: StudioGraph | null): Promise<boolean> {
+  const [run] = await tx.select().from(studioNodeRuns).where(eq(studioNodeRuns.id, runId)).limit(1);
+  return !run || !graph || !runCurrentForNode(graph, graph.nodes.find((n) => n.id === run.nodeId), run);
+}
+
+// Admission after any async input/billing work must not race a save (including
+// edit/revert). An unused authorized ticket has no hold/charge; no provider is
+// dispatched if the saved version changed. User retries from current state.
+async function assertRunWorkflowVersion(tx: any, workflow: WorkflowRow): Promise<void> {
+  const res: any = await tx.execute(sql`SELECT version, output_epoch FROM studio_workflows WHERE id = ${workflow.id} FOR UPDATE`);
+  const row = Array.isArray(res) ? res[0] : res?.rows?.[0];
+  if (!admissionSnapshotCurrent(workflow, row)) throw new StudioError(409, "workflow_changed", "ワークフローが更新されました。再読み込みしてから実行してください。");
 }
 
 // Inputs for one node execution. v2 fixes:
@@ -83,6 +109,10 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
       .orderBy(desc(studioNodeRuns.createdAt));
     const latestByNode = new Map<string, RunRow>();
     for (const run of runs) if (!latestByNode.has(run.nodeId)) latestByNode.set(run.nodeId, run);
+    // Currency filter: a run whose node was edited (kind/model/prompt/params/
+    // bindings) after the run was created is not the node's current output,
+    // for assets AND for propagated LLM text alike.
+    for (const [nodeId, run] of latestByNode) if (!runCurrentForNode(graph, byId.get(nodeId), run)) latestByNode.delete(nodeId);
     const runIds = [...latestByNode.values()].map((r) => r.id);
     if (runIds.length) {
       const rows = await db.select().from(studioAssets).where(and(inArray(studioAssets.runId, runIds), eq(studioAssets.stale, false)));
@@ -120,9 +150,169 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
   return { assets, texts };
 }
 
+// Provider media constraints from the official Seedance schema
+// (docs.kie.ai/market/bytedance/seedance-2-5, fetched 2026-11-04). The docs
+// say "MB"; we use the CONSERVATIVE decimal reading (1 MB = 1,000,000 bytes,
+// the smaller bound) rather than silently promising a MiB conversion.
+// Validated against recorded asset metadata (contentType/sizeBytes NOT NULL).
+// Per-TARGET-MODEL rules; never shared across models. Sources:
+// - Seedance: docs.kie.ai/market/bytedance/seedance-2-5 (fetched 2026-11-04).
+// - Grok: docs.kie.ai/market/grok-imagine/image-to-image - image_urls
+//   jpeg/png/webp, max 10MB per image (fetched 2026-11-04).
+// - gpt-4o: docs.kie.ai/4o-image-api/generate-4-o-image - files_url
+//   jfif/pjpeg/jpeg/pjp/jpg/png/webp, NO documented size limit: format check
+//   only, no invented byte bound (fetched 2026-11-04).
+const MEDIA_RULES: Record<string, Record<string, { types: string[]; maxBytes: number | null; label: string }>> = {
+  "bytedance/seedance-2-5": {
+    first_frame: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30_000_000, label: "フレーム画像" },
+    last_frame: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30_000_000, label: "フレーム画像" },
+    reference_images: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30_000_000, label: "参照画像" },
+    reference_videos: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200_000_000, label: "参照動画" },
+    reference_audios: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15_000_000, label: "参照音声" },
+  },
+  "grok-imagine-image-to-image": {
+    reference_images: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10_000_000, label: "参照画像" },
+  },
+  "gpt-4o-image": {
+    reference_images: { types: ["image/jpeg", "image/pjpeg", "image/jfif", "image/png", "image/webp"], maxBytes: null, label: "参照画像" },
+  },
+};
+
+function modelCapabilitiesFor(node: StudioNode): ModelCapabilities | null {
+  if (node.data.kind === "llm") return LLM_MODEL_CAPABILITIES;
+  const modelId = node.data.modelId ?? "";
+  return MODEL_CAPABILITIES[modelId] ?? null;
+}
+
+// Role-keyed input resolution (capabilities contract v1) for DIRECT incoming
+// edges, shared by every model branch. Rules:
+// - A DECLARED targetHandle must name a real role on the target model;
+//   a declared-but-unknown role is rejected, never legacy-fallback.
+// - A declared sourceHandle must match the ACTUAL resolved asset kind.
+// - Wire type is the ACTUAL asset kind, not the source node category.
+// - A role marked enabled:false is rejected at run (gated, not submitted).
+// - Handleless edges use the deterministic legacy rule; null = previously
+//   unsupported input, fails closed with a reconnect message.
+// - Text/llm sources only ever bind prompt_context.
+// Returns role -> resolved assets. Throws StudioError on any violation.
+async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, node: StudioNode, graph: StudioGraph): Promise<Record<string, AssetRow[]>> {
+  const modelId = node.data.modelId ?? "";
+  const caps = modelCapabilitiesFor(node);
+  if (!caps) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const directEdges = graph.edges.filter((e) => e.target === node.id);
+  const graphUploadRefs = new Set(
+    graph.nodes.filter((n) => n.data?.kind === "upload" && typeof n.data?.assetId === "string").map((n) => n.data.assetId as string),
+  );
+  const mediaEdges = directEdges
+    .map((e) => ({ edge: e, src: byId.get(e.source) }))
+    .filter((x) => x.src && !["text", "llm"].includes(x.src!.data.kind));
+  const textEdges = directEdges
+    .map((e) => ({ edge: e, src: byId.get(e.source) }))
+    .filter((x) => x.src && ["text", "llm"].includes(x.src!.data.kind));
+  // Text/llm edges: prompt_context only, whether declared or legacy.
+  for (const { edge } of textEdges) {
+    if (edge.targetHandle && edge.targetHandle !== "prompt_context")
+      throw new StudioError(400, "unsupported_connection", `テキスト出力は '${edge.targetHandle}' ソケットに接続できません。`);
+    if (edge.sourceHandle && edge.sourceHandle !== "text")
+      throw new StudioError(400, "unsupported_connection", "sourceHandleが実際の出力種別と一致しません。");
+  }
+  const genIds = mediaEdges.map((x) => x.src!.id);
+  const runs = genIds.length
+    ? await db.select().from(studioNodeRuns)
+        .where(and(eq(studioNodeRuns.userId, user.id), eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.status, "succeeded"), inArray(studioNodeRuns.nodeId, genIds)))
+        .orderBy(desc(studioNodeRuns.updatedAt))
+    : [];
+  const latestByNode = new Map<string, RunRow>();
+  for (const r of runs) if (!latestByNode.has(r.nodeId)) latestByNode.set(r.nodeId, r);
+  // Currency filter (same rule as resolveInputs): an edited source node's old
+  // run is not a usable bound output - the explicit-unresolved fail-closed
+  // path below then applies.
+  for (const [nodeId, run] of latestByNode) if (!runCurrentForNode(graph, byId.get(nodeId), run)) latestByNode.delete(nodeId);
+  const runIds = [...latestByNode.values()].map((r) => r.id);
+  const assetRows = runIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds)) : [];
+  const assetByRunId = new Map(assetRows.map((a) => [a.runId, a]));
+
+  const pending: { handle?: string; sourceHandle?: string; asset: AssetRow | null }[] = [];
+  for (const { edge, src } of mediaEdges) {
+    const s = src!;
+    let asset: AssetRow | null = null;
+    if (s.data.kind === "upload") {
+      if (typeof s.data.assetId === "string" && s.data.assetId) {
+        const [a] = await db.select().from(studioAssets).where(eq(studioAssets.id, s.data.assetId)).limit(1);
+        if (a && !a.stale && (a.userId === user.id || (a.userId === workflow.ownerId && graphUploadRefs.has(a.id)))) asset = a;
+      }
+    } else {
+      const r = latestByNode.get(s.id);
+      const a = r ? assetByRunId.get(r.id) : undefined;
+      if (a && !a.stale && a.userId === user.id) asset = a;
+    }
+    pending.push({ handle: edge.targetHandle, sourceHandle: edge.sourceHandle, asset });
+  }
+  // Legacy Seedance image mode key: the pre-contract adapter chose
+  // first_frame vs reference_image_urls by the RESOLVED image count
+  // (imageUrls.length), not edge count.
+  const legacyImageAssetCount = pending.filter((p) => !p.handle && p.asset?.kind === "image").length;
+  const roleAssets: Record<string, AssetRow[]> = {};
+  for (const p of pending) {
+    // Declared-handle validation comes FIRST (lead v4): an explicit binding
+    // to an unknown or gated role is invalid intent even while its source has
+    // no resolved asset yet - never silently ignored into a text-only task.
+    let roleDef = p.handle !== undefined ? caps.inputs.find((r) => r.role === p.handle) : undefined;
+    if (p.handle !== undefined) {
+      if (!roleDef) throw new StudioError(400, "unsupported_connection", `このモデルに入力ソケット '${p.handle}' はありません。`);
+      if (roleDef.enabled === false) throw new StudioError(400, "capability_unavailable",
+        roleDef.disabledReason ?? "この入力は現在利用できません。");
+    }
+    if (!p.asset) {
+      // EXPLICIT intent cannot be silently omitted (lead v5): a declared
+      // media binding whose source has no usable asset fails closed - e.g.
+      // first_frame+last_frame both unresolved must NOT degrade to a
+      // text-only submit, and resolved-first+unresolved-last must NOT
+      // degrade to first-only. Legacy handleless edges keep the pre-contract
+      // "contributes nothing" behavior.
+      if (p.handle !== undefined) throw new StudioError(400, "upstream_output_unavailable",
+        "接続元の出力がまだありません。先に接続元ノードを実行してください。");
+      continue;
+    }
+    const wire = p.asset.kind; // ACTUAL asset kind, never the node category
+    if (!["image", "video", "audio"].includes(wire)) continue; // text/file assets are not media inputs
+    if (p.sourceHandle && p.sourceHandle !== wire)
+      throw new StudioError(400, "unsupported_connection", "sourceHandleが実際のアセット種別と一致しません。");
+    let role: string | null;
+    if (roleDef) {
+      role = roleDef.role;
+    } else {
+      role = legacyRoleFor(modelId, wire as WireType, legacyImageAssetCount);
+      if (!role) throw new StudioError(400, "unsupported_connection",
+        "この接続は以前のバージョンでは送信されていなかった入力です。明示的なソケットで接続し直してください。");
+      roleDef = caps.inputs.find((r) => r.role === role)!;
+      if (roleDef.enabled === false) throw new StudioError(400, "capability_unavailable",
+        roleDef.disabledReason ?? "この入力は現在利用できません。");
+    }
+    if (!roleDef.accepts.includes(wire as WireType)) throw new StudioError(400, "unsupported_connection",
+      `${role} は ${wire} 入力を受け付けません。`);
+    const rule = MEDIA_RULES[modelId]?.[role];
+    if (rule) {
+      if (!rule.types.includes(p.asset.contentType)) throw new StudioError(400, "unsupported_media",
+        `${rule.label}の形式が対象外です（${p.asset.contentType}）。`);
+      if (rule.maxBytes !== null && p.asset.sizeBytes > rule.maxBytes) throw new StudioError(400, "unsupported_media",
+        `${rule.label}のサイズが上限を超えています。`);
+    }
+    (roleAssets[role] ??= []).push(p.asset);
+  }
+  // Role caps enforced here too (the pure builders re-check for Seedance).
+  for (const roleDef of caps.inputs) {
+    const n = roleAssets[roleDef.role]?.length ?? 0;
+    if (roleDef.max !== null && n > roleDef.max) throw new StudioError(400, "invalid_parameters",
+      `${roleDef.role} は最大 ${roleDef.max} 件までです（${n} 件）。`);
+  }
+  return roleAssets;
+}
+
 type ProviderTask = { mode: "kie-task"; model: string; input: Record<string, unknown> } | { mode: "kie-chat"; endpoint: string; providerId: string; prompt: string };
 
-async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: string[]): Promise<ProviderTask> {
+async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: string[], ctx?: { user: SessionUser; workflow: WorkflowRow; graph: StudioGraph; bound?: Record<string, AssetRow[]> }): Promise<ProviderTask> {
   const kind = node.data.kind;
   const modelId = node.data.modelId ?? "";
   const model = studioModel(modelId);
@@ -134,30 +324,47 @@ async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: st
   const parameters = node.data.parameters ?? {};
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : undefined; };
-  const imageUrls = await Promise.all(assets.filter((a) => a.kind === "image").map((a) => signedGetUrl(a.objectKey, 3600)));
-
   if (kind === "image") {
-    const req = { model: modelId, prompt, referenceCount: imageUrls.length, aspectRatio: str(parameters.aspectRatio), resolution: str(parameters.resolution), outputFormat: str(parameters.outputFormat) };
+    // Role-bound references only (contract v1): explicit handles honored,
+    // legacy image edges resolve to reference_images (unchanged set).
+    if (!ctx) throw new StudioError(500, "internal", "内部コンテキストが不足しています。");
+    const bound = ctx.bound ?? await resolveRoleBoundAssets(ctx.user, ctx.workflow, node, ctx.graph);
+    const refAssets = bound["reference_images"] ?? [];
+    const refUrls = await Promise.all(refAssets.map((a) => signedGetUrl(a.objectKey, 3600)));
+    const req = { model: modelId, prompt, referenceCount: refUrls.length, aspectRatio: str(parameters.aspectRatio), resolution: str(parameters.resolution), outputFormat: str(parameters.outputFormat) };
     const valid = validateImageRequest(req);
     if (!valid.ok) throw new StudioError(400, "invalid_parameters", valid.error);
-    return { mode: "kie-task", ...buildImageTask(req, imageUrls) };
+    return { mode: "kie-task", ...buildImageTask(req, refUrls) };
   }
   if (kind === "video") {
-    if (!prompt) throw new StudioError(400, "invalid_parameters", "プロンプトが空です。");
-    const input: Record<string, unknown> = { prompt };
-    const resolution = str(parameters.resolution);
-    if (resolution) input.resolution = resolution;
-    const aspect = str(parameters.aspectRatio);
-    if (aspect) input.aspect_ratio = aspect;
-    if (parameters.duration !== undefined) {
-      const duration = Number(parameters.duration);
-      if (!Number.isInteger(duration) || (duration !== -1 && (duration < 4 || duration > 30))) throw new StudioError(400, "invalid_parameters", "動画の尺は4〜30秒、または自動(-1)です。");
-      input.duration = duration;
-    }
-    if (typeof parameters.generateAudio === "boolean") input.generate_audio = parameters.generateAudio;
-    if (imageUrls.length === 1) input.first_frame_url = imageUrls[0];
-    else if (imageUrls.length > 1) input.reference_image_urls = imageUrls;
-    return { mode: "kie-task", model: modelId, input };
+    // Seedance 2.5: role-keyed contract path (capabilities v1). All mode,
+    // count, requiredness and media constraints are validated BEFORE the
+    // provider call; buildSeedanceInput is the same pure validator the
+    // offline evidence covers.
+    if (!ctx) throw new StudioError(500, "internal", "内部コンテキストが不足しています。");
+    const bound = ctx.bound ?? await resolveRoleBoundAssets(ctx.user, ctx.workflow, node, ctx.graph);
+    const roleAssets: Record<string, string[]> = {};
+    for (const [role, rows] of Object.entries(bound))
+      roleAssets[role] = await Promise.all(rows.map((a) => signedGetUrl(a.objectKey, 3600)));
+    const built = buildSeedanceInput({
+      prompt,
+      roleAssets,
+      resolution: str(parameters.resolution),
+      aspectRatio: str(parameters.aspectRatio),
+      duration: parameters.duration !== undefined ? Number(parameters.duration) : undefined,
+      generateAudio: typeof parameters.generateAudio === "boolean" ? parameters.generateAudio : undefined,
+      outputFormat: str(parameters.outputFormat),
+      webSearch: typeof parameters.webSearch === "boolean" ? parameters.webSearch : undefined,
+      draft: typeof parameters.draft === "boolean" ? parameters.draft : undefined,
+    });
+    if (!built.ok) throw new StudioError(400, "invalid_parameters", built.message);
+    return { mode: "kie-task", model: modelId, input: built.input };
+  }
+  if (["voice", "sfx", "bgm"].includes(kind) || model.execution === "kie-chat") {
+    // Single execution contract: these models accept prompt_context only;
+    // any media edge (declared or legacy) fails closed here.
+    if (!ctx) throw new StudioError(500, "internal", "内部コンテキストが不足しています。");
+    if (!ctx.bound) await resolveRoleBoundAssets(ctx.user, ctx.workflow, node, ctx.graph);
   }
   if (kind === "voice") {
     if (!prompt) throw new StudioError(400, "invalid_parameters", "読み上げるテキストが空です。");
@@ -320,6 +527,8 @@ async function resolvePreviewClips(user: SessionUser, workflow: WorkflowRow, nod
     : [];
   const latestByNode = new Map<string, RunRow>();
   for (const r of runs) if (!latestByNode.has(r.nodeId)) latestByNode.set(r.nodeId, r);
+  // Currency filter (same rule as resolveInputs).
+  for (const [nodeId, run] of latestByNode) if (!runCurrentForNode(graph, byId.get(nodeId), run)) latestByNode.delete(nodeId);
   const runIds = [...latestByNode.values()].map((r) => r.id);
   const assetRows = runIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds)) : [];
   const assetByRunId = new Map(assetRows.map((a) => [a.runId, a]));
@@ -391,6 +600,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   let inputHash: string;
   let previewSnapshot: { mode: "local-compose"; audioMode: "simultaneous" | "sequential"; clips: PreviewClipSnapshot[] } | null = null;
   let paidInputs: { assets: AssetRow[]; texts: string[] } | null = null;
+  let roleBound: Record<string, AssetRow[]> | null = null;
   if (isPreview) {
     if (!composeEnabled()) throw new StudioError(503, "runs_disabled", "合成機能は現在メンテナンス中です。もうしばらくお待ちください。");
     if (!(await composeRuntimeAvailable())) throw new StudioError(503, "compose_unavailable", "合成機能は現在利用できません。しばらくしてから再度お試しください。");
@@ -403,7 +613,21 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   } else {
     if (!quoteId) throw new StudioError(400, "invalid_request", "quoteId が必要です。"); // non-preview runs always bind a stored quote
     paidInputs = await resolveInputs(user, workflow, normNode, graph);
-    inputHash = parametersHash({ nodeId: normNode.id, modelId: normNode.data.modelId ?? null, prompt: normNode.data.prompt ?? "", parameters: normNode.data.parameters ?? {}, inputs: paidInputs.assets.map((a) => a.id).sort() });
+    // Role validation + binding snapshot BEFORE the idempotent replay below
+    // (lead v4): a changed or invalid role binding must never be masked by a
+    // replayed run, and the semantic hash must cover effective bindings and
+    // source text, not only the old flat asset-id set. This intentionally
+    // changes inputHash for pre-contract keys: those now conflict (409)
+    // instead of silently replaying under the old semantics.
+    roleBound = await resolveRoleBoundAssets(user, workflow, normNode, graph);
+    const bound = roleBound;
+    // Exact PAYLOAD order per role (edge order) - the provider receives an
+    // ordered array, so a reorder is a different semantic input and must hash
+    // differently (lead v5). Role NAMES are sorted for stability only.
+    const roleBindings = Object.entries(bound)
+      .map(([role, rows]) => `${role}:${rows.map((a) => a.id).join(",")}`)
+      .sort();
+    inputHash = parametersHash({ nodeId: normNode.id, modelId: normNode.data.modelId ?? null, prompt: normNode.data.prompt ?? "", parameters: normNode.data.parameters ?? {}, inputs: paidInputs.assets.map((a) => a.id).sort(), roleBindings, texts: paidInputs.texts });
   }
 
   // Idempotent replay: FULL binding - user/workflow/node/quote AND the current
@@ -425,6 +649,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
     // Atomic per-user admission (lead API13): the advisory xact lock serializes
     // the inflight check + insert per user, closing the check-then-insert race.
     const inserted = await db.transaction(async (tx) => {
+      await assertRunWorkflowVersion(tx, workflow);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${user.id + ":studio-compose-inflight"}))`);
       const inflight = await tx.select({ id: studioNodeRuns.id }).from(studioNodeRuns)
         .where(and(eq(studioNodeRuns.userId, user.id), eq(studioNodeRuns.nodeType, "preview"), inArray(studioNodeRuns.status, ["queued", "running"])))
@@ -433,7 +658,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
       return tx.insert(studioNodeRuns).values({
         workflowId: workflow.id, nodeId: node.id, userId: user.id, nodeType: node.data.kind,
         modelId: "local/ffmpeg-compose", quoteId: null, ticketId: null, status: "queued",
-        billingStatus: "none", inputHash, requestSnapshot: previewSnapshot, idempotencyKey,
+        billingStatus: "none", inputHash, nodeSigHash: nodeSemanticHash(graph, normNode), requestSnapshot: previewSnapshot, idempotencyKey,
       }).onConflictDoNothing({ target: studioNodeRuns.idempotencyKey }).returning();
     });
     if (!inserted.length) {
@@ -454,18 +679,21 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
     workflowId: workflow.id, nodeId: normNode.id,
     modelId: normNode.data.modelId ?? "", parametersHash: quoteBindingHash(workflow, normNode),
   });
-  const task = await buildProviderTask(normNode, assets, texts);
+  const task = await buildProviderTask(normNode, assets, texts, { user, workflow, graph, bound: roleBound! });
   const snapshot = redactedSnapshot(task);
 
   // Atomic claim: onConflictDoNothing means exactly ONE requester inserts the
   // row. Only that winner may dispatch to the provider; a concurrent loser
   // re-reads and returns the winner's run - never a second paid task.
-  const inserted = await db.insert(studioNodeRuns).values({
+  const inserted = await db.transaction(async (tx) => {
+    await assertRunWorkflowVersion(tx, workflow);
+    return tx.insert(studioNodeRuns).values({
     workflowId: workflow.id, nodeId: node.id, userId: user.id, nodeType: node.data.kind,
     modelId: node.data.modelId ?? null, quoteId, ticketId: ticket.id, status: "queued",
     billingStatus: "authorized",
-    inputHash, requestSnapshot: snapshot, idempotencyKey,
+    inputHash, nodeSigHash: nodeSemanticHash(graph, normNode), requestSnapshot: snapshot, idempotencyKey,
   }).onConflictDoNothing({ target: studioNodeRuns.idempotencyKey }).returning();
+  });
   if (!inserted.length) {
     const [dup] = await db.select().from(studioNodeRuns).where(eq(studioNodeRuns.idempotencyKey, idempotencyKey)).limit(1);
     if (dup && dup.userId === user.id && dup.workflowId === workflow.id && dup.nodeId === node.id && dup.quoteId === quoteId && dup.inputHash === inputHash) return dup; // lost the race: no dispatch
@@ -508,18 +736,24 @@ function failureMessage(failMsg: unknown): string {
 
 let billingRef: BillingService; // set by startStudioRunner/pollStudioRuns entry
 async function storeOutputAsset(run: RunRow, url: string, index: number, expiresAt: Date | null): Promise<void> {
+  // Saved-while-running guard: if the node's semantics changed after this run
+  // was created, the output is kept (never destructive) but arrives stale so
+  // it cannot be restored or fed downstream as the node's current output.
   const { bytes, contentType } = await downloadProviderFile(url); // SSRF/DoS guarded
   const ext = contentType.includes("jpeg") ? "jpg" : contentType.includes("webp") ? "webp" : contentType.includes("mp4") ? "mp4" : contentType.includes("mpeg") ? "mp3" : contentType.includes("wav") ? "wav" : contentType.includes("png") ? "png" : "bin";
   const objectKey = `studio/${run.workflowId}/${run.id}/${index}.${ext}`;
   await putBytes(objectKey, bytes, contentType);
   try {
-    await withStorageQuota(billingRef, run.userId, bytes.length, (tx) =>
-      tx.insert(studioAssets).values({
+    await withStorageQuota(billingRef, run.userId, bytes.length, async (tx) => {
+      const graph = await lockWorkflowForOutput(tx, run.workflowId);
+      const staleOnArrival = await outputStaleInTransaction(tx, run.workflowId, run.id, graph);
+      return tx.insert(studioAssets).values({
         workflowId: run.workflowId, runId: run.id, userId: run.userId,
-        kind: assetKindFor(run.nodeType), source: "generated",
+        kind: assetKindFor(run.nodeType), source: "generated", stale: staleOnArrival,
         objectKey, fileName: `run-${run.id.slice(0, 8)}-${index}.${ext}`, contentType, sizeBytes: bytes.length,
         expiresAt,
-      }).onConflictDoNothing());
+      }).onConflictDoNothing();
+    });
   } catch (e) {
     await deleteObject(objectKey).catch(() => {});
     throw e;
@@ -527,17 +761,44 @@ async function storeOutputAsset(run: RunRow, url: string, index: number, expires
 }
 
 // Re-running a node marks ONLY downstream outputs stale (non-destructive, PRD 5.1).
-async function markDownstreamStale(run: RunRow): Promise<void> {
-  const [workflow] = await db.select({ graph: studioWorkflows.graph }).from(studioWorkflows).where(eq(studioWorkflows.id, run.workflowId)).limit(1);
-  const graph = workflow?.graph as StudioGraph | undefined;
-  if (!graph?.edges) return;
+// Publication and dependency invalidation are atomic under the workflow row
+// lock. The epoch gates admission that captured outputs before async work.
+// Do not call after publishing status in a separate transaction.
+export async function publishOutputInTransaction(tx: any, run: RunRow, graph: StudioGraph): Promise<void> {
   const downstream = downstreamNodeIds(graph, run.nodeId);
-  if (!downstream.length) return;
-  await db.execute(sql`
-    UPDATE studio_assets SET stale = true
-    WHERE workflow_id = ${run.workflowId} AND stale = false AND created_at < ${run.createdAt}
-      AND run_id IN (SELECT id FROM studio_node_runs WHERE workflow_id = ${run.workflowId} AND node_id = ANY(${downstream}::text[]))
-  `);
+  if (downstream.length) {
+    await tx.execute(sql`
+      UPDATE studio_node_runs SET output_invalidated = true
+      WHERE workflow_id = ${run.workflowId} AND ${inArray(studioNodeRuns.nodeId, downstream)}
+    `);
+    await tx.execute(sql`
+      UPDATE studio_assets SET stale = true
+      WHERE workflow_id = ${run.workflowId} AND stale = false
+        AND run_id IN (SELECT id FROM studio_node_runs WHERE workflow_id = ${run.workflowId} AND output_invalidated = true)
+    `);
+  }
+  await tx.execute(sql`UPDATE studio_workflows SET output_epoch = output_epoch + 1 WHERE id = ${run.workflowId}`);
+}
+
+export async function publishSucceededRun(run: RunRow, values: Partial<RunRow>): Promise<void> {
+  await db.transaction(async (tx) => {
+    const graph = await lockWorkflowForOutput(tx, run.workflowId);
+    if (!graph) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
+    const [locked] = await tx.select().from(studioNodeRuns).where(eq(studioNodeRuns.id, run.id)).for("update").limit(1);
+    if (!locked || !["running", "succeeded"].includes(locked.status)) return;
+    // A retried publication may only refresh settled billing metadata after
+    // success. It must not overwrite the published output or advance epoch.
+    if (locked.status === "succeeded") {
+      const billingKeys = ["billingStatus", "creditsCharged", "kieCreditsConsumed", "kieCreditsProvenance", "usagePending", "updatedAt"] as const;
+      const billingValues: Record<string, unknown> = {};
+      for (const key of billingKeys) if (values[key] !== undefined) billingValues[key] = values[key];
+      if (Object.keys(billingValues).length) await tx.update(studioNodeRuns).set(billingValues).where(eq(studioNodeRuns.id, run.id));
+      return;
+    }
+    const rows = await tx.update(studioNodeRuns).set(values)
+      .where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running"))).returning();
+    if (rows.length) await publishOutputInTransaction(tx, rows[0], graph);
+  });
 }
 
 async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
@@ -595,13 +856,12 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
         throw storeErr;
       }
       if (run.storageBlocked) await db.update(studioNodeRuns).set({ storageBlocked: false, errorMessage: null }).where(eq(studioNodeRuns.id, run.id));
-      await db.update(studioNodeRuns).set({
+      await publishSucceededRun(run, {
         status: "succeeded", creditsCharged: settlement.creditsCharged,
         kieCreditsConsumed: usage === null ? null : String(usage),
         kieCreditsProvenance: usage === null ? null : "provider_rendered", usagePending,
         billingStatus: settlement.status, storageBlocked: false, errorMessage: null, updatedAt: new Date(),
-      }).where(eq(studioNodeRuns.id, run.id));
-      await markDownstreamStale(run);
+      });
     } catch (e) {
       console.error("studio run poll failed (will retry)", run.id, e);
     }
@@ -632,14 +892,13 @@ async function runLlmQueue(deps: { billing: BillingService }): Promise<void> {
       const actualKieCredits = usage ? llmCreditsForUsage(snapshot.providerId, usage) : null;
       try {
         const { settlement } = await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: actualKieCredits ?? undefined, providerRunId: run.id });
-        await db.update(studioNodeRuns).set({
+        await publishSucceededRun(run, {
           status: "succeeded", output: { text, tokenUsage: usage ?? undefined, kieCreditRateSource: LLM_TOKEN_RATES[snapshot.providerId]?.source },
           creditsCharged: settlement.creditsCharged,
           kieCreditsConsumed: actualKieCredits === null ? null : String(actualKieCredits),
           kieCreditsProvenance: actualKieCredits === null ? null : "derived_token_rates",
           usagePending: settlement.status === "pending_usage", billingStatus: settlement.status, updatedAt: new Date(),
-        }).where(eq(studioNodeRuns.id, run.id));
-        await markDownstreamStale({ ...run, status: "succeeded" });
+        });
       } catch (settleErr) {
         console.error("STUDIO SETTLE FAILED - reconcile pending", { runId: run.id, err: String((settleErr as any)?.message ?? settleErr) });
         await db.update(studioNodeRuns).set({ output: { text }, billingStatus: "reconcile", updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id));
@@ -734,12 +993,17 @@ async function reconcileBilling(deps: { billing: BillingService }): Promise<void
           ticketId: run.ticketId!, outcome: succeeded ? "succeeded" : "failed",
           actualKieCredits: undefined, providerRunId: run.id,
         });
-        await db.update(studioNodeRuns).set({
+        const billingValues = {
           billingStatus: settlement.status, creditsCharged: settlement.creditsCharged,
-          usagePending: settlement.status === "pending_usage",
-          ...(succeeded ? { status: "succeeded" } : { status: "failed", errorMessage: run.errorMessage ?? failureMessage("") }),
-          updatedAt: new Date(),
-        }).where(eq(studioNodeRuns.id, run.id));
+          usagePending: settlement.status === "pending_usage", updatedAt: new Date(),
+        };
+        if (succeeded) {
+          await publishSucceededRun(run, { ...billingValues, status: "succeeded" });
+        } else {
+          await db.update(studioNodeRuns).set({ ...billingValues,
+            status: "failed", errorMessage: run.errorMessage ?? failureMessage("")
+          }).where(eq(studioNodeRuns.id, run.id));
+        }
       }
     } catch (e) {
       console.error("studio billing reconcile retry pending", run.id, e);
@@ -933,6 +1197,49 @@ export async function sweepFailedComposeObjects(): Promise<void> {
   }
 }
 
+// Minimal extraction of API27 inline fenced commit for currency checks: the
+// REAL fenced commit used by runComposeQueue - run row FOR UPDATE on our
+// lease, asset insert, terminal success update, all inside withStorageQuota.
+// Exported so the fault harness exercises THIS function, never a copied
+// callback: COMMIT-response loss, a late fenced UPDATE and a retry after an
+// ambiguous commit all act on the actual code path. Semantics preserved:
+// ComposeLeaseLost on a fencing mismatch; any other throw leaves an AMBIGUOUS
+// outcome - the caller PRESERVES the object for the aged terminal-state sweep.
+export async function finalizeComposeRun(
+  deps: { billing: BillingService },
+  input: {
+    runId: string; workflowId: string; userId: string; lease: string;
+    objectKey: string; ext: string; contentType: string; bytes: number;
+    audioOnly: boolean; clipCount: number; totalSeconds: number; expiresAt: Date | null;
+  },
+): Promise<AssetRow | undefined> {
+  let asset: AssetRow | undefined;
+  await withStorageQuota(deps.billing, input.userId, input.bytes, async (tx) => {
+    const graph = await lockWorkflowForOutput(tx, input.workflowId);
+    const lockRes: any = await tx.execute(sql`SELECT id FROM studio_node_runs WHERE id = ${input.runId} AND status = 'running' AND kie_task_id = ${input.lease} FOR UPDATE`);
+    const locked = Array.isArray(lockRes) ? lockRes[0] : lockRes?.rows?.[0];
+    if (!locked) throw new ComposeLeaseLost();
+    const staleOnArrival = await outputStaleInTransaction(tx, input.workflowId, input.runId, graph);
+    const rows = await tx.insert(studioAssets).values({
+      workflowId: input.workflowId, runId: input.runId, userId: input.userId,
+      kind: input.audioOnly ? "audio" : "video", source: "generated", stale: staleOnArrival,
+      objectKey: input.objectKey, fileName: `preview-${input.runId.slice(0, 8)}${input.ext}`, contentType: input.contentType, sizeBytes: input.bytes,
+      expiresAt: input.expiresAt,
+    }).onConflictDoNothing().returning();
+    asset = rows[0];
+    await tx.update(studioNodeRuns).set({
+      status: "succeeded", billingStatus: "none", creditsCharged: 0,
+      output: { composed: true, clipCount: input.clipCount, totalSeconds: Math.round(input.totalSeconds * 100) / 100 },
+      updatedAt: new Date(),
+    }).where(eq(studioNodeRuns.id, input.runId)); // row lock held: state cannot change underfoot
+    if (graph) {
+      const [published] = await tx.select().from(studioNodeRuns).where(eq(studioNodeRuns.id, input.runId)).limit(1);
+      if (published) await publishOutputInTransaction(tx, published, graph);
+    }
+  });
+  return asset;
+}
+
 async function runComposeQueue(deps: { billing: BillingService }): Promise<void> {
   if (!composeEnabled()) return; // separate from the paid-dispatch gate
   if (!(await composeRuntimeAvailable())) return; // runs stay queued until the image ships ffmpeg/ffprobe
@@ -1111,22 +1418,10 @@ async function runComposeQueue(deps: { billing: BillingService }): Promise<void>
       // terminal-state sweep - never deleted immediately on uncertain outcome.
       let asset: AssetRow | undefined;
       try {
-        await withStorageQuota(deps.billing, run.userId, body.length, async (tx) => {
-          const lockRes: any = await tx.execute(sql`SELECT id FROM studio_node_runs WHERE id = ${run.id} AND status = 'running' AND kie_task_id = ${lease} FOR UPDATE`);
-          const locked = Array.isArray(lockRes) ? lockRes[0] : lockRes?.rows?.[0];
-          if (!locked) throw new ComposeLeaseLost();
-          const rows = await tx.insert(studioAssets).values({
-            workflowId: run.workflowId, runId: run.id, userId: run.userId,
-            kind: audioOnly ? "audio" : "video", source: "generated",
-            objectKey, fileName: `preview-${run.id.slice(0, 8)}${ext}`, contentType, sizeBytes: body.length,
-            expiresAt,
-          }).onConflictDoNothing().returning();
-          asset = rows[0];
-          await tx.update(studioNodeRuns).set({
-            status: "succeeded", billingStatus: "none", creditsCharged: 0,
-            output: { composed: true, clipCount: plan.clips.length, totalSeconds: Math.round(totalSeconds * 100) / 100 },
-            updatedAt: new Date(),
-          }).where(eq(studioNodeRuns.id, run.id)); // row lock held: state cannot change underfoot
+        asset = await finalizeComposeRun(deps, {
+          runId: run.id, workflowId: run.workflowId, userId: run.userId, lease,
+          objectKey, ext, contentType, bytes: body.length,
+          audioOnly, clipCount: plan.clips.length, totalSeconds, expiresAt,
         });
       } catch (err) {
         // Ambiguous outcome: PUT and/or tx may have COMMITTED despite the
@@ -1134,7 +1429,6 @@ async function runComposeQueue(deps: { billing: BillingService }): Promise<void>
         // deletes, after confirmed absence + safe age.
         throw err;
       }
-      await markDownstreamStale(run);
     } catch (e: any) {
       if (e instanceof ComposeLeaseLost) {
         // Another owner fenced us out (janitor/new lease): leave the row to them.

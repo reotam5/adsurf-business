@@ -36,17 +36,57 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 // ---- contract types ----
+export type WireType = "image" | "video" | "audio" | "text";
+
+// A named input role on a model. Persisted as StudioEdge.targetHandle.
+export type ModelInputRole = {
+  role: string;
+  enabled?: boolean;
+  disabledReason?: string;
+  accepts: WireType[];
+  min: number;            // 0 = optional
+  max: number | null;     // assets bound to the role; null = unbounded
+  required: boolean;      // run-time badge + pre-run validation
+  ordered?: boolean;      // order is semantic (composition clipOrder)
+  // Machine-readable execution mapping: the provider/execution field(s) this
+  // role feeds, by binding count where the mode depends on it.
+  mapping:
+    | { kind: "field"; field: string }                                  // role assets -> one array/scalar field
+    | { kind: "byCount"; one: { field: string }; many: { field: string } } // count-dependent field choice
+    | { kind: "promptContext" }                                         // concatenated upstream text -> prompt/text
+    | { kind: "composeClips" };                                         // ordered composition tracks
+  doc: string;
+};
+
+// A node has exactly ONE output. "media" kinds resolve per node state:
+// upload resolves from the chosen asset's kind; preview resolves from its
+// latest run's asset kind. Until resolved the UI must show the output as
+// unknown/non-connectable - never assume video.
+export type ModelOutput =
+  | { type: WireType; doc: string }
+  | { type: "resolvable", resolvesFrom: "assetId" | "latestRunAsset", candidates: WireType[]; doc: string };
+
+export type ModelCapabilities = {
+  inputs: ModelInputRole[];
+  output: ModelOutput;
+  // Mutually exclusive role GROUPS: at most one group may be bound per run
+  // (e.g. Seedance first/last-frame scenario vs each reference scenario).
+  exclusiveGroups?: string[][];
+  unsupportedModes?: string[]; // documented provider modes this adapter does NOT implement
+};
+
 export type ModelInfo = {
   id: string;
   label: string;
   kind: string;             // canonical: image | video | voice | sfx | bgm | text | llm | upload | preview
   parameters?: Record<string, unknown>; // nested server-defined parameter schema
+  capabilities?: ModelCapabilities;
   executable?: boolean;   // false = fail-closed server-side (e.g. unverified endpoint format)
   disabledReason?: string;
 };
 // Server nodeTypes carry no mediaType; the UI derives media from kind via its own registry.
 export type NodeTypeInfo = { kind: string; label?: string; models?: string[] } & Record<string, unknown>;
-export type Catalog = { models: ModelInfo[]; nodeTypes: NodeTypeInfo[] };
+export type Catalog = { capabilityContractVersion?: number; models: ModelInfo[]; nodeTypes: NodeTypeInfo[] };
 
 export type MediaType = "image" | "video" | "audio" | "text" | "any";
 
@@ -60,6 +100,7 @@ export type FlowNodeData = {
   // runtime-only fields (never persisted; stripRuntime whitelists the persisted keys)
   run?: Run | null;
   runReadError?: string | null;
+  outputKind?: WireType | null;
   outputUrl?: string | null;
   outputText?: string | null;
   stale?: boolean;
@@ -102,6 +143,7 @@ export type Quote = { id: string; credits: number; kieCredits: number; expiresAt
 export type QuoteEstimate = { providerCredits: number; exact: boolean; source: string; basis?: string | null };
 export type RunAsset = { id: string; url: string; kind: string; mimeType: string; sizeBytes: number; stale?: boolean; expiresAt?: string | null };
 export type Run = {
+  stale?: boolean;
   id: string;
   workflowId: string;
   nodeId: string;
@@ -122,6 +164,7 @@ export type Run = {
 export type SharedAccess = "anonymous" | "purchase_required" | "granted";
 export type SharedResponse = { workflow: Partial<Workflow> & Pick<Workflow, "id" | "name">; access: SharedAccess; canCopy: boolean };
 
+export type UploadAssetMetadata = { id: string; kind: string; name: string; mimeType: string; sizeBytes: number; url?: string };
 export type Asset = { id: string; name: string; mimeType: string; sizeBytes: number; url: string; expiresAt?: string | null };
 
 // ---- endpoints ----
@@ -132,7 +175,7 @@ export const studio = {
   listWorkflows: () => api<{ workflows: Workflow[] }>("/api/studio/workflows"),
   createWorkflow: (name: string, graph?: Graph) =>
     api<{ workflow: Workflow }>("/api/studio/workflows", { method: "POST", body: JSON.stringify({ name, ...(graph ? { graph } : {}) }) }),
-  getWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`),
+  getWorkflow: (id: string) => api<{ workflow: Workflow; uploadAssets?: Record<string, UploadAssetMetadata> }>(`/api/studio/workflows/${id}`),
   saveWorkflow: (id: string, fields: { name?: string; graph?: Graph; expectedVersion: number }, opts?: { keepalive?: boolean }) =>
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PUT", body: JSON.stringify(fields), ...(opts?.keepalive ? { keepalive: true } : {}) }),
   copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),

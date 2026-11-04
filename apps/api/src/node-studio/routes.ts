@@ -12,9 +12,9 @@ import { users } from "../db/schema.js";
 import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
-import { composeAdmissionBlocked, quoteBindingHash, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { composeAdmissionBlocked, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
 import { composeEnabled, composeRuntimeAvailable } from "./compose.js";
-import { validateGraph } from "./graph.js";
+import { changedNodeIds, validateGraph } from "./graph.js";
 import { copyObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
 
@@ -83,6 +83,13 @@ const UPLOAD_TYPES: Record<string, string> = {
 };
 
 async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> {
+  // Poll/start may hold a pre-save row; re-read durable invalidation so a
+  // concurrent edit/revert cannot mask the monotonic invalidated flag.
+  const [persisted] = await db.select().from(studioNodeRuns).where(eq(studioNodeRuns.id, run.id)).limit(1);
+  if (persisted) run = persisted;
+  const workflow = await loadWorkflow(run.workflowId);
+  const graph = workflow?.graph as StudioGraph | undefined;
+  const current = !!graph && runCurrentForNode(graph, graph.nodes.find((n) => n.id === run.nodeId), run);
   let output: unknown = run.output ?? undefined;
   if (output && typeof output === "object") { // internal reconciliation markers never leak to the client
     const { composeSweepDone, composeSweepCheckedAt, composeHost, composePid, composeWorkDir, ...rest } = output as Record<string, unknown>;
@@ -92,13 +99,13 @@ async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> 
   if (rows.length) {
     const assets = [];
     for (const a of rows) {
-      assets.push({ id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes, stale: a.stale, url: await signedGetUrl(a.objectKey, 3600), expiresAt: a.expiresAt?.toISOString() ?? null });
+      assets.push({ id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes, stale: a.stale || !current, url: await signedGetUrl(a.objectKey, 3600), expiresAt: a.expiresAt?.toISOString() ?? null });
     }
     output = { ...(typeof output === "object" && output ? output as object : {}), assets };
   }
   return {
     id: run.id, workflowId: run.workflowId, nodeId: run.nodeId, status: run.status as RunDto["status"],
-    output, error: run.errorMessage ?? undefined, creditsCharged: run.creditsCharged,
+    stale: !current, output, error: run.errorMessage ?? undefined, creditsCharged: run.creditsCharged,
     createdAt: run.createdAt.toISOString(), modelId: run.modelId, usagePending: run.usagePending, kieCreditsProvenance: run.kieCreditsProvenance ?? null,
     billingStatus: run.billingStatus, storageBlocked: run.storageBlocked,
   };
@@ -145,7 +152,30 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       const access = await accessFor(user, workflow, billing);
       if (!canView(access)) throw accessError(access); // owner_suspended may view, not run/copy
-      return { workflow: toWorkflowFull(workflow) };
+      // Upload-node asset metadata (capability contract v1): upload nodes
+      // have no run, so the UI cannot resolve their output kind/url from run
+      // DTOs after a reload. Server-side, ACL-scoped resolution only - the
+      // SAME rule execution uses (caller's own asset, or the workflow
+      // owner's graph-referenced asset), never a client-supplied kind, never
+      // a broad asset listing. Signed url only for run-capable viewers:
+      // graph-level viewers get kind/mime/size but not the content.
+      const graphNodes = ((workflow.graph as StudioGraph).nodes ?? []);
+      const graphUploadRefs = new Set<string>(
+        graphNodes.filter((n) => n.data?.kind === "upload" && typeof n.data?.assetId === "string").map((n) => n.data.assetId as string),
+      );
+      const uploadAssets: Record<string, { id: string; kind: string; name: string; mimeType: string; sizeBytes: number; url?: string }> = {};
+      if (graphUploadRefs.size) {
+        const rows = await db.select().from(studioAssets).where(inArray(studioAssets.id, [...graphUploadRefs]));
+        for (const a of rows) {
+          if (a.stale) continue;
+          if (a.userId !== user.id && !(a.userId === workflow.ownerId && graphUploadRefs.has(a.id))) continue;
+          uploadAssets[a.id] = {
+            id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes,
+            ...(canRun(access) ? { url: await signedGetUrl(a.objectKey, 3600) } : {}),
+          };
+        }
+      }
+      return { workflow: toWorkflowFull(workflow), uploadAssets };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -162,12 +192,36 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const name = body.name !== undefined ? String(body.name).trim().slice(0, 200) || workflow.name : workflow.name;
       const graph = body.graph !== undefined ? validateGraph(body.graph) : (workflow.graph as StudioGraph);
       await validateGraphAssetRefs(user.id, graph);
+      // Durable output invalidation (lead stale-reload finding 2026-11-04):
+      // nodes whose semantic identity changed (kind/model/prompt/parameters/
+      // upload assetId/incoming bindings incl. order) plus their downstream
+      // dependents have their previous outputs marked stale IN THE SAME
+      // transaction as the save. Outputs are kept (non-destructive, PRD 5.1)
+      // and stay readable on their run; they just stop being the node's
+      // current usable output after a reload. Unchanged subtrees - including
+      // position-only edits - keep their outputs usable.
       // Atomic optimistic concurrency: the version guard is inside the UPDATE.
-      const updated = await db.update(studioWorkflows)
-        .set({ name, graph, version: workflow.version + 1, updatedAt: new Date() })
-        .where(and(eq(studioWorkflows.id, workflow.id), eq(studioWorkflows.version, Number(body.expectedVersion))))
-        .returning();
-      if (!updated.length) throw new StudioError(409, "version_conflict", "他の変更と競合しました。最新の内容を読み込み直してください。");
+      const updated = await db.transaction(async (tx) => {
+        const oldGraph = await lockWorkflowForOutput(tx, workflow.id);
+        const invalidatedNodeIds = body.graph !== undefined && oldGraph ? changedNodeIds(oldGraph, graph) : [];
+        const rows = await tx.update(studioWorkflows)
+          .set({ name, graph, version: workflow.version + 1, updatedAt: new Date() })
+          .where(and(eq(studioWorkflows.id, workflow.id), eq(studioWorkflows.version, Number(body.expectedVersion))))
+          .returning();
+        if (!rows.length) throw new StudioError(409, "version_conflict", "他の変更と競合しました。最新の内容を読み込み直してください。");
+        if (invalidatedNodeIds.length) {
+          await tx.execute(sql`
+            UPDATE studio_node_runs SET output_invalidated = true
+            WHERE workflow_id = ${workflow.id} AND ${inArray(studioNodeRuns.nodeId, invalidatedNodeIds)}
+          `);
+          await tx.execute(sql`
+            UPDATE studio_assets SET stale = true
+            WHERE workflow_id = ${workflow.id} AND stale = false
+              AND run_id IN (SELECT id FROM studio_node_runs WHERE workflow_id = ${workflow.id} AND ${inArray(studioNodeRuns.nodeId, invalidatedNodeIds)})
+          `);
+        }
+        return rows;
+      });
       return { workflow: toWorkflowFull(updated[0]) };
     } catch (e) { return handleError(reply, e); }
   });
@@ -383,10 +437,22 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const rows = await db.select().from(studioNodeRuns)
         .where(scoped ? eq(studioNodeRuns.workflowId, workflow.id) : and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.userId, user.id)))
         .orderBy(desc(studioNodeRuns.createdAt)).limit(500);
+      // Canvas-restore currency (same rule as execution resolvers): only the
+      // latest run whose node still exists with the SAME kind and SAME
+      // semantic identity (kind/model/prompt/parameters/assetId/bindings) it
+      // was created from is returned. An obsolete run - e.g. a generation run
+      // on a node id since reused for an upload node, or a pre-edit run after
+      // a save - is never offered for restore, so it cannot override the
+      // authoritative uploadAssets metadata or resurrect stale outputs.
+      const graph = workflow.graph as StudioGraph;
+      const nodesById = new Map((graph.nodes ?? []).map((n) => [n.id, n]));
       const latestByNode = new Map<string, typeof rows[number]>();
       for (const run of rows) if (!latestByNode.has(run.nodeId)) latestByNode.set(run.nodeId, run);
       const runs = [];
-      for (const run of latestByNode.values()) runs.push(await runDto(run));
+      for (const run of latestByNode.values()) {
+        if (!runCurrentForNode(graph, nodesById.get(run.nodeId), run)) continue;
+        runs.push(await runDto(run));
+      }
       return { runs };
     } catch (e) { return handleError(reply, e); }
   });

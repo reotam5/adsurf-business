@@ -7,7 +7,8 @@ import {
   studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
 } from "../api";
 import { nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
-import { KIND_META, PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
+import { capabilities, outputType, checkEdges, nodePortErrors } from "./model-ports";
+import { PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
 import { authClient } from "../auth";
 
@@ -454,18 +455,30 @@ function Canvas() {
       }
       const ns = w.workflow.graph.nodes.map((n) => {
         const run = latest.get(n.id);
-        const extra: Record<string, unknown> = {};
-        if (run) {
+        // The run list is authoritative for current output currency. Always
+        // clear prior runtime state before overlaying only the returned run.
+        const extra: Record<string, unknown> = {run:null,outputUrl:null,outputKind:null,outputText:null,stale:false,runReadError:null,uploadResolved:false};
+        if (n.data.kind === "upload") {
+          extra.outputKind=null; extra.outputUrl=null; extra.uploadResolved=false;
+          const asset=n.data.assetId ? w.uploadAssets?.[n.data.assetId] : undefined;
+          if(asset && asset.id===n.data.assetId && ["image","video","audio"].includes(asset.kind)) {
+            extra.outputKind=asset.kind;
+            extra.outputUrl=asset.url??null;
+            extra.uploadResolved=true;
+          }
+        }
+        if (run && n.data.kind !== "upload" && n.data.kind !== "text") {
           extra.run = run;
+          extra.stale=run.stale===true;
           if (run.status === "succeeded") {
             const asset = run.output?.assets?.[0];
-            if (asset) { extra.outputUrl = asset.url; if (asset.stale) extra.stale = true; }
+            if (asset) { extra.outputUrl = asset.url; extra.outputKind = asset.kind; if (asset.stale) extra.stale = true; }
             if (run.output?.text) extra.outputText = run.output.text;
           }
         }
         return { ...n, type: "studio", data: { ...n.data, ...extra } };
       });
-      const es = w.workflow.graph.edges.map((e) => ({ ...e }));
+      const es = w.workflow.graph.edges.map(e=>({...e}));
       setNodes(ns); setEdges(es);
       history.current = [{ nodes: ns, edges: es }];
       historyIdx.current = 0;
@@ -567,7 +580,7 @@ function Canvas() {
 
   const markDownstreamStale = useCallback((id: string, ns: Node[], es: Edge[]) => {
     const down = new Set(related(id, es, "down"));
-    return ns.map((n) => down.has(n.id) && (n.data as any).outputUrl ? { ...n, data: { ...n.data, stale: true } } : n);
+    return ns.map((n) => down.has(n.id) && ((n.data as any).outputUrl || (n.data as any).outputText) ? { ...n, data: { ...n.data, stale: true } } : n);
   }, []);
 
   // edits invalidate the node's own result too (it no longer reflects its inputs), not only downstream
@@ -627,17 +640,19 @@ function Canvas() {
     setBusyNodes((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
   }, []);
 
-  const applyTerminal = useCallback((nodeId: string, run: Run): boolean => {
+  const applyTerminal = useCallback((nodeId: string, run: Run): boolean | "historical" => {
     if (run.status === "succeeded") {
       const asset = run.output?.assets?.[0];
       setNodeRun(nodeId, {
-        run, runReadError: null, stale: !!asset?.stale,
+        run, runReadError: null, stale: run.stale===true || !!asset?.stale,
         outputUrl: asset?.url ?? null,
+        outputKind: asset?.kind ?? null,
         outputText: run.output?.text ?? null,
       });
       if (run.storageBlocked) toast("保存容量を超過したため、結果を保存できませんでした。課金は実使用量のみです。プランを確認してください。", true);
       // new upstream output invalidates downstream results (non-destructive: flag only)
       setNodes((ns) => markDownstreamStale(nodeId, ns, edgesRef.current));
+      if(run.stale || asset?.stale) { toast("入力の更新が必要なため、この結果は履歴として保存されました。再生成してください。",true); return "historical"; }
       return true;
     }
     setNodeRun(nodeId, { run, runReadError: null });
@@ -650,12 +665,12 @@ function Canvas() {
     return false;
   }, [setNodeRun, markDownstreamStale]);
 
-  const runAndWait = useCallback(async (nodeId: string, quoteId: string | null): Promise<boolean> => {
+  const runAndWait = useCallback(async (nodeId: string, quoteId: string | null): Promise<boolean | "historical"> => {
     setBusy(nodeId, true);
     let unknown = false;
     try {
       const { run } = await studio.runNode(workflowId, nodeId, quoteId, newId());
-      setNodeRun(nodeId, { run, runReadError: null, stale: false });
+      setNodeRun(nodeId, { run, runReadError: null, stale: run.stale===true });
       let current = run;
       let readErrors = 0;
       while (current.status === "queued" || current.status === "running") {
@@ -663,7 +678,7 @@ function Canvas() {
         try {
           current = (await studio.getRun(run.id)).run;
           readErrors = 0;
-          setNodeRun(nodeId, { run: current, runReadError: null });
+          setNodeRun(nodeId, { run: current, runReadError: null, stale: current.stale===true });
         } catch (e: any) {
           // a poll read failure says nothing about the server-side run: never fabricate failure or refund
           readErrors += 1;
@@ -725,6 +740,18 @@ function Canvas() {
   }, []);
 
   const requestRun = useCallback(async (nodeId: string, scope: "one" | "from" | "till") => {
+    const planIds=scopeTargets(nodeId,scope);
+    const repaired=new Set<string>();
+    for (const id of planIds) {
+      const n=nodesRef.current.find(n=>n.id===id);
+      if(!n)continue;
+      const planned=scope==="one"?new Set<string>():repaired;
+      const checks=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[],planned);
+      const errors=nodePortErrors(n,checks,catalog?.models??[],nodesRef.current,planned);
+      if(errors.length){toast(errors[0],true);return;}
+      repaired.add(id);
+    }
+
     const node = nodesRef.current.find((n) => n.id === nodeId);
     if (!node) return;
     const d = node.data as FlowNodeData;
@@ -770,11 +797,20 @@ function Canvas() {
     const c = confirm;
     setConfirm(null);
     if (!c) return;
-    for (const item of c.items) {
+    for (const [index,item] of c.items.entries()) {
+      // Planning may defer a readiness deficit to an earlier node, but actual
+      // execution must see that node's fresh successful output before running.
+      const current=nodesRef.current.find(n=>n.id===item.id);
+      const checks=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]);
+      const errors=current ? nodePortErrors(current,checks,catalog?.models??[],nodesRef.current) : ["ノードがありません"];
+      if(errors.length){toast(errors[0],true);break;}
       const okRun = await runAndWait(item.id, item.quoteId);
-      if (!okRun) { toast("失敗したため後続の実行を停止しました。", true); break; }
+      if (okRun !== true) {
+        if(index<c.items.length-1)toast(okRun==="historical" ? "更新が必要な結果のため、後続の実行を停止しました。" : "実行を完了できなかったため、後続の実行を停止しました。",true);
+        break;
+      }
     }
-  }, [confirm, runAndWait]);
+  }, [confirm, runAndWait,catalog]);
 
   nodeCallbacks.onRun = requestRun;
   nodeCallbacks.isExecutable = isRunnable;
@@ -859,38 +895,30 @@ function Canvas() {
     });
   }, [pushHistory, scheduleSave, invalidateConfirm]);
 
-  // connection type validation via KIND_META.accepts
-  const acceptsConnection = useCallback((sourceId: string, targetId: string): boolean => {
-    const src = nodesRef.current.find((n) => n.id === sourceId);
-    const tgt = nodesRef.current.find((n) => n.id === targetId);
-    if (!src || !tgt) return false;
-    const srcMedia = mediaOfKind((src.data as FlowNodeData).kind);
-    const accepts = KIND_META[(tgt.data as FlowNodeData).kind]?.accepts ?? [];
-    if (accepts.length === 0) return false;
-    return srcMedia === "any" || accepts.includes(srcMedia) || accepts.includes("any");
-  }, []);
-
+  // All entry paths use the same model-role validator. Invalid existing edges
+  // remain in the graph and are shown explicitly, never silently dropped.
   const onConnect = useCallback((conn: Connection) => {
-    if (!authReadyRef.current) return;
-    if (publishOpenRef.current) return;
-    invalidateConfirm();
-    if (!conn.source || !conn.target) return;
-    if (!acceptsConnection(conn.source, conn.target)) {
-      toast("この接続はメディアの種類が合いません。", true);
-      return;
+    if (!authReadyRef.current || publishOpenRef.current || !conn.source || !conn.target) return;
+    const test = { ...conn, id: `e-${newId()}` } as Edge;
+    const check = checkEdges(nodesRef.current, [...edgesRef.current, test], catalog?.models ?? []);
+    const result = check.find(c=>c.edge.id===test.id)!;
+    if (!result.valid || check.some(c=>!c.valid && edgesRef.current.some(e=>e.id===c.edge.id) && checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]).find(x=>x.edge.id===c.edge.id)?.valid)) {
+      toast(result.reason ?? "入力モードまたは接続数が合いません。", true); return;
     }
-    const es = [...edgesRef.current, { id: `e-${newId()}`, source: conn.source, target: conn.target, sourceHandle: conn.sourceHandle ?? undefined, targetHandle: conn.targetHandle ?? undefined }];
-    const ns = markDownstreamStale(conn.target, nodesRef.current.map((n) => n.id === conn.target ? { ...n, data: { ...n.data, stale: (n.data as any).outputUrl ? true : (n.data as any).stale } } : n), es);
-    commit(ns, es);
-  }, [acceptsConnection, commit, markDownstreamStale, invalidateConfirm]);
+    invalidateConfirm();
+    const es = [...edgesRef.current, result.edge];
+    const ns = markDownstreamStale(conn.target, nodesRef.current.map(n=>n.id===conn.target?{...n,data:{...n.data,stale:((n.data as any).outputUrl||(n.data as any).outputText)?true:(n.data as any).stale}}:n),es);
+    commit(ns,es);
+  }, [catalog,commit,markDownstreamStale,invalidateConfirm]);
 
   const onConnectStart: OnConnectStart = useCallback((_e, params) => {
     if (params?.nodeId && params.handleType === "source") {
       const n = nodesRef.current.find((x) => x.id === params.nodeId);
-      const media = n ? mediaOfKind((n.data as FlowNodeData).kind) : "any";
+      const media = n ? outputType(n, catalog?.models ?? []) : null;
+      if (!media) return;
       pendingFrom.current = { nodeId: params.nodeId, media };
     }
-  }, []);
+  }, [catalog]);
 
   const onConnectEnd: OnConnectEnd = useCallback((event) => {
     const from = pendingFrom.current;
@@ -914,10 +942,14 @@ function Canvas() {
     let es = edgesRef.current;
     const ns = [...nodesRef.current, node];
     if (ctx?.fromNodeId && ctx.suggestMedia) {
-      const accepts = KIND_META[kind]?.accepts ?? [];
-      if (ctx.suggestMedia === "any" || accepts.includes(ctx.suggestMedia as never)) {
-        es = [...es, { id: `e-${newId()}`, source: ctx.fromNodeId, target: node.id }];
-      }
+      const caps = capabilities(node, catalog?.models ?? []);
+      const roles = caps?.inputs.filter(r=>r.enabled!==false&&r.accepts.includes(ctx.suggestMedia as any)) ?? [];
+      // A chooser cannot invent a role when a model has several image inputs.
+      if (roles.length === 1) {
+        const e = {id:`e-${newId()}`,source:ctx.fromNodeId,target:node.id,sourceHandle:ctx.suggestMedia,targetHandle:roles[0].role};
+        const c=checkEdges(ns,[...es,e],catalog?.models??[]).find(c=>c.edge.id===e.id);
+        if(c?.valid) es=[...es,c.edge];
+      } else if (roles.length > 1) toast("入力の用途を選んで接続してください。");
     }
     setCtx(null);
     commit(ns, es);
@@ -964,7 +996,7 @@ function Canvas() {
     try {
       const { asset } = await studio.upload(file);
       setNodes((ns) => {
-        const next = ns.map((n) => n.id === targetId ? { ...n, data: { ...n.data, assetId: asset.id, outputUrl: asset.url, prompt: asset.name } } : n);
+        const next = ns.map((n) => n.id === targetId ? { ...n, data: { ...n.data, assetId: asset.id, outputUrl: asset.url, outputKind: asset.mimeType.split("/")[0], uploadResolved: true, prompt: asset.name } } : n);
         scheduleSave(next, edgesRef.current);
         return next;
       });
@@ -988,8 +1020,21 @@ function Canvas() {
 
   const palette = PALETTE_ORDER.filter((k) => !catalog || catalog.nodeTypes.length === 0 || catalog.nodeTypes.some((t) => t.kind === k));
   const suggested = ctx?.suggestMedia
-    ? palette.filter((k) => { const a = KIND_META[k]?.accepts ?? []; return a.length > 0 && (ctx.suggestMedia === "any" || a.includes(ctx.suggestMedia as never)); })
-    : palette;
+    ? palette.filter(k => {
+        const model = catalog?.models.find(m=>m.kind===k);
+        return model?.capabilities?.inputs.some(r=>r.enabled!==false&&r.accepts.includes(ctx.suggestMedia as any));
+      }) : palette;
+  const edgeChecks = checkEdges(nodes,edges,catalog?.models??[]);
+  const displayNodes = nodes.map(n=>{
+    const caps=capabilities(n,catalog?.models??[]);
+    const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
+    const counts:Record<string,number>={};
+    incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
+    return {...n,data:{...n.data,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes),
+      invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
+      invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
+  });
+  const displayEdges=edgeChecks.map(c=>({...c.edge,style:c.valid?c.edge.style:{stroke:"var(--red)",strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
 
   return (
     <div className="editor-root">
@@ -1009,8 +1054,8 @@ function Canvas() {
       </div>
       <div className="canvas-wrap">
         <ReactFlow
-          nodes={nodes}
-          edges={edges}
+          nodes={displayNodes}
+          edges={displayEdges}
           nodeTypes={nodeTypes}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}

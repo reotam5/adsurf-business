@@ -70,7 +70,10 @@ export function GraphPreview({ graph, placeholder }: { graph?: Graph; placeholde
         return { ...n, draggable: false, selectable: false, data: { ...n.data }, width: dims[0], height: dims[1] };
       }), [graph, placeholder]);
 
-  const edges: Edge[] = useMemo(() => (!placeholder && graph ? graph.edges.map((e) => ({ ...e, animated: false })) : []), [graph, placeholder]);
+  // The public graph payload has no catalog/runtime asset state. Render neutral
+  // read-only anchors rather than fabricate model roles or fetch private runs.
+  // This is display-only: the stored bindings remain untouched.
+  const edges: Edge[] = useMemo(() => (!placeholder && graph ? graph.edges.map((e) => ({ ...e, sourceHandle: undefined, targetHandle: undefined, animated: false })) : []), [graph, placeholder]);
 
   // Read-only upstream wiring: the editor computes preview-node `upstream` at runtime;
   // here we derive it from the persisted graph so the composition definition (order /

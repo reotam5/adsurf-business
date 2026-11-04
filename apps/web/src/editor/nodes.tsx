@@ -1,8 +1,10 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
+import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
 import { AudioPlayer, usePeaks, formatClock } from "./audio-player";
-import type { FlowNodeData, ModelInfo, Run } from "../api";
+import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
+import { roleLabel } from "./model-ports";
+import { Image as ImageIcon, Video as VideoIcon, AudioLines, Type as TextIcon, CircleHelp } from "lucide-react";
 import { kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 
 // One connected upstream node's contribution to a composition preview (runtime-only, never saved).
@@ -12,6 +14,13 @@ export type UpstreamItem = {
 };
 
 export type StudioNodeType = Node<FlowNodeData & {
+  portCaps?: ModelCapabilities | null;
+  portOutput?: WireType | null;
+  portCounts?: Record<string, number>;
+  portBoundRoles?: string[];
+  portErrors?: string[];
+  invalidTargetHandles?: (string | null)[];
+  invalidSourceHandles?: (string | null)[];
   run?: Run | null;
   stale?: boolean;
   outputUrl?: string | null;
@@ -163,6 +172,17 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const editSig = `${data.modelId}|${data.prompt}|${JSON.stringify(data.parameters ?? {})}`;
   useEffect(() => { setHoverCost(null); }, [editSig]);
   const [scopeInfo, setScopeInfo] = useState<{ from: ScopeInfo; till: ScopeInfo }>({ from: null, till: null });
+  const [showUnavailable,setShowUnavailable] = useState(false);
+  const allRoles=data.portCaps?.inputs??[];
+  const roles=allRoles.filter(r=>r.enabled!==false||showUnavailable||data.portBoundRoles?.includes(r.role));
+  const disabledRoles=allRoles.filter(r=>r.enabled===false);
+  const railRows=roles.length+(data.invalidTargetHandles?.length??0);
+  const railFooter=(data.portCaps?.exclusiveGroups?21:0)+(disabledRoles.length?23:0);
+  const updateInternals = useUpdateNodeInternals();
+  const portSig = JSON.stringify([data.portCaps, data.portOutput,data.invalidTargetHandles,data.invalidSourceHandles,showUnavailable,data.portBoundRoles]);
+  useEffect(() => { updateInternals(id); }, [id, portSig, updateInternals]);
+  const PortIcon = (type: string | null | undefined) => ({image:ImageIcon,video:VideoIcon,audio:AudioLines,text:TextIcon}[type ?? ""] ?? CircleHelp);
+  const OutIcon = PortIcon(data.portOutput);
   const Icon = kindIcon(data.kind);
   const media = mediaOfKind(data.kind);
   const models = data.kind === "preview" ? [] : nodeCallbacks.models.filter((m) => m.kind === data.kind);
@@ -192,14 +212,31 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <span className="model">{model?.label ?? ""}</span>
         {status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
-      <div className="anode-media">
+      <div className="anode-media" style={allRoles.length ? {paddingTop:railRows*23+railFooter+10} : undefined}>
+        {allRoles.length ? <div className="port-input-panel" style={{height:railRows*23+railFooter+4}} aria-hidden /> : null}
         <div className="anode-badges">
           {data.stale && <span className="stale-tag">要再生成</span>}
           {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={data.runReadError}>状態不明・要確認</span>}
           {modelNeedsReference(model) && !nodeCallbacks.hasInput(id) && <span className="stale-tag">参照入力が必要です（上流の画像を接続）</span>}
         </div>
-        <Handle type="target" position={Position.Left} className={`port t-${acceptsClass(data.kind)}`}><Icon size={12} /></Handle>
-        <Handle type="source" position={Position.Right} className={`port t-${media}`}><Icon size={12} /></Handle>
+        {data.portCaps ? roles.map((r, i) => {
+          const P = PortIcon(r.accepts.length === 1 ? r.accepts[0] : null);
+          const count = data.portCounts?.[r.role] ?? 0;
+          const unavailable = r.enabled === false;
+          return <Handle isConnectable={!unavailable} key={r.role} id={r.role} type="target" position={Position.Left}
+            className={`port role-port t-${r.accepts.length === 1 ? r.accepts[0] : "any"}`}
+            style={{ top: 14 + i * 23 }}
+            title={`${roleLabel(r.role)}: ${r.accepts.join("/")} (${count}/${r.max ?? "制限なし"})${r.required ? "・必須" : ""}${unavailable ? `・${r.disabledReason ?? "現在利用できません"}` : ""}`}>
+            <P size={12} /><span className="port-role-label">{roleLabel(r.role)} {count}/{r.max ?? "∞"}{r.required ? " *" : ""}{unavailable ? "・検証準備中" : ""}</span>
+          </Handle>;
+        }) : data.portCaps === undefined && data.kind !== "text" && data.kind !== "upload" ? <Handle type="target" position={Position.Left} className="port t-any" isConnectable={false}><CircleHelp size={12}/></Handle> : null}
+        {data.invalidTargetHandles?.map((h,i)=><Handle key={`invalid-target-${h}`} id={h??undefined} type="target" position={Position.Left} isConnectable={false} className="port invalid-port" style={{top:14+(roles.length+i)*23}} title="旧接続: 入力の用途を確認して接続し直してください"><CircleHelp size={12}/></Handle>)}
+        {data.invalidSourceHandles?.map(h=><Handle key={`invalid-source-${h}`} id={h??undefined} type="source" position={Position.Right} isConnectable={false} className="port invalid-port" title="旧接続: 出力の種類が変わりました"><CircleHelp size={12}/></Handle>)}
+        {data.portCaps?.exclusiveGroups ? <span className="port-mode-note" style={{top:railRows*23+3}}>{(data.portCounts?.first_frame??0)>0 ? "開始・終了画像モード" : (data.portCounts?.reference_images??0)>0 ? "参照モード" : "開始・終了画像 / 参照入力を選択"} ・併用不可</span> : null}
+        {disabledRoles.length ? <button type="button" className="port-unavailable-toggle nodrag" style={{top:railRows*23+(data.portCaps?.exclusiveGroups?22:2)}} onClick={()=>setShowUnavailable(x=>!x)} aria-expanded={showUnavailable} title={disabledRoles.map(r=>`${roleLabel(r.role)}: ${r.disabledReason??"現在利用できません"}`).join("\n")}>{showUnavailable?"準備中の入力を閉じる":`準備中の入力 ${disabledRoles.length}件`}</button> : null}
+        <Handle id={data.portCaps === undefined ? undefined : data.portOutput ?? "unknown"} type="source" position={Position.Right}
+          isConnectable={!!data.portOutput} className={`port t-${data.portOutput ?? "any"}`}
+          title={data.portOutput ? `出力: ${data.portOutput}` : "出力の種類は未確認です"}><OutIcon size={12} /></Handle>
         <div className="anode-card">
         {data.kind === "preview" ? (
           <div className="anode-preview">
@@ -225,6 +262,8 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
         ) : null}
         <div className="anode-body">
+          {data.portErrors?.length ? <p className="err-line port-validation" role="status">{[...new Set(data.portErrors)].join(" / ")}</p> : null}
+          {data.portCaps === null ? <p className="muted" style={{fontSize:10,margin:0}}>入力仕様を確認できません。接続は利用できません。</p> : null}
           <textarea
             className="anode-prompt nodrag"
             placeholder={placeholder(data.kind)}
@@ -242,7 +281,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
                 // a successful quote clears the notice and Run returns without reload. No ETA promises.
                 <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
               )}
-              <button className="run-btn" disabled={busy || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
+              <button className="run-btn" disabled={busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
                 title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined)}>
                 {busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
               </button>
@@ -575,13 +614,6 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
       </p>
     </div>
   );
-}
-
-function acceptsClass(kind: string): string {
-  if (kind === "preview") return "video";
-  if (kind === "image" || kind === "video") return "image";
-  if (kind === "llm" || kind === "voice" || kind === "sfx" || kind === "bgm") return "text";
-  return "any";
 }
 
 function placeholder(kind: string): string {

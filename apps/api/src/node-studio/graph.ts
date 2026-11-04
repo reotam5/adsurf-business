@@ -3,7 +3,7 @@
 // Edge {id,source,target,sourceHandle?,targetHandle?}.
 import { createHash } from "node:crypto";
 import { StudioError, type StudioGraph, type StudioNode } from "./types.js";
-import { nodeTypeDef, studioModel } from "./catalog.js";
+import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
 
 const MAX_NODES = 500;
 const MAX_EDGES = 2000;
@@ -68,6 +68,17 @@ export function validateGraph(input: unknown): StudioGraph {
     };
   });
   const graph: StudioGraph = { nodes, edges };
+
+  // Capability handles (contract v1): the parser PRESERVES all role bindings
+  // verbatim. A model switch can make a previously valid binding invalid -
+  // that must NOT fail the save: edges are retained and marked visibly
+  // invalid by the UI, and resolveRoleBoundAssets fails closed at RUN time.
+  // Only a structurally malformed sourceHandle (not a wire type) is rejected.
+  const WIRE_TYPES: readonly string[] = ["image", "video", "audio", "text"];
+  for (const e of edges) {
+    if (e.sourceHandle !== undefined && !WIRE_TYPES.includes(e.sourceHandle))
+      throw new StudioError(400, "invalid_graph", `不正なsourceHandleです: ${e.sourceHandle}`);
+  }
   const cycle = findCycle(graph);
   if (cycle) throw new StudioError(400, "graph_cycle", `ノード接続が循環しています（${cycle}）。上流から下流への一方向にしてください。`);
   return graph;
@@ -120,4 +131,44 @@ export function stableStringify(value: unknown): string {
 
 export function parametersHash(parts: unknown): string {
   return createHash("sha256").update(stableStringify(parts)).digest("hex");
+}
+
+// Durable output identity v2. Hash ancestor semantics bottom-up so a change
+// to any upstream input invalidates text outputs as well as media. Ordered
+// edge bindings are preserved. Layout and labels never affect output identity.
+export function nodeSemanticHash(graph: StudioGraph, node: StudioNode): string {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const memo = new Map<string, string>();
+  const visiting = new Set<string>();
+  const visit = (n: StudioNode): string => {
+    const cached = memo.get(n.id);
+    if (cached) return cached;
+    if (visiting.has(n.id)) throw new StudioError(400, "graph_cycle", "ノード接続が循環しています。");
+    visiting.add(n.id);
+    const norm = normalizeNode(n);
+    const incoming = graph.edges.filter((e) => e.target === n.id).map((e) => {
+      const source = byId.get(e.source);
+      return [e.source, e.sourceHandle ?? null, e.targetHandle ?? null, source ? visit(source) : null];
+    });
+    const hash = parametersHash({ identityVersion: 2, kind: norm.data.kind,
+      modelId: norm.data.modelId ?? null, prompt: norm.data.prompt ?? "",
+      parameters: norm.data.parameters ?? {}, assetId: norm.data.assetId ?? null, incoming });
+    visiting.delete(n.id);
+    memo.set(n.id, hash);
+    return hash;
+  };
+  return visit(node);
+}
+
+// Include removed ids: invalidation must survive deletion followed by a later
+// identical re-add. Additions also invalidate any historical same-id runs.
+export function changedNodeIds(oldGraph: StudioGraph, newGraph: StudioGraph): string[] {
+  const oldById = new Map(oldGraph.nodes.map((n) => [n.id, n]));
+  const newById = new Map(newGraph.nodes.map((n) => [n.id, n]));
+  const changed = new Set<string>();
+  for (const id of new Set([...oldById.keys(), ...newById.keys()])) {
+    const before = oldById.get(id), after = newById.get(id);
+    if (!before || !after || nodeSemanticHash(oldGraph, before) !== nodeSemanticHash(newGraph, after)) changed.add(id);
+  }
+  return [...changed];
 }
