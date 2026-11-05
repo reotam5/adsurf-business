@@ -5,6 +5,7 @@
 // ledger/purchases); this module never imports payment code.
 import { graphAssetIds, lockGraphAssetReferences, guardGraphAssetReferences, currentGeneratedReferences } from "./graph-asset-references.js";
 import { registerAssetLibraryRoutes } from "./asset-library-routes.js";
+import { uploadAcquisition, workflowCopyAcquisition } from "./asset-provenance.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -273,6 +274,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
           await copyObject(asset.objectKey, newKey);
           const [copied] = await tx.insert(studioAssets).values({
             workflowId: null, runId: null, userId: user.id, kind: asset.kind, source: "upload",
+            ...workflowCopyAcquisition(asset.id, workflow.id, new Date()),
             objectKey: newKey, fileName: asset.fileName, contentType: asset.contentType, sizeBytes: asset.sizeBytes,
             expiresAt: null, contentSha256: asset.contentSha256, mediaMetadata: asset.mediaMetadata,
           }).returning();
@@ -509,6 +511,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         row = await withStorageQuota(billing, user.id, bytes.length, async (tx) => {
           const [inserted] = await tx.insert(studioAssets).values({
             workflowId: null, runId: null, userId: user.id, kind, source: "upload",
+            ...uploadAcquisition(new Date()),
             mediaMetadata, contentSha256: mediaMetadata.sha256,
             objectKey, fileName: String(file.filename ?? `upload.${ext}`).slice(0, 200), contentType: mimeType, sizeBytes: bytes.length,
             expiresAt: null, // upload retention for free users is not specified in the PRD; uploads route is gated off until policy lands

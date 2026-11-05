@@ -92,6 +92,12 @@ export const studioAssets = pgTable("studio_assets", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   kind: text("kind").notNull(), // image | video | audio | text | file
   source: text("source").notNull(), // generated | upload
+  // Acquisition facts only, never license/reuse/retention authority. NULL legacy unknown.
+  acquisitionKind: text("acquisition_kind"), // direct_upload | generation | workflow_copy
+  acquisitionRecordedAt: timestamp("acquisition_recorded_at"),
+  // Internal immutable historical IDs, intentionally no cascade/set-null FK.
+  copiedFromAssetId: uuid("copied_from_asset_id"),
+  copiedViaWorkflowId: uuid("copied_via_workflow_id"),
   objectKey: text("object_key").notNull().unique(),
   fileName: text("file_name").notNull(),
   contentType: text("content_type").notNull(),

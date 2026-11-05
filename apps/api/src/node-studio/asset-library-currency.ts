@@ -1,3 +1,4 @@
+import { libraryAcquisitionScope } from './asset-provenance-query.js';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { studioAssets, studioNodeRuns, studioWorkflows } from '../db/node-studio-schema.js';
@@ -14,7 +15,7 @@ export async function currentLibraryGeneratedAssets(userId: string, assetIds: st
     workflowStatus: studioWorkflows.status, graph: studioWorkflows.graph,
     runOwner: studioNodeRuns.userId, runStatus: studioNodeRuns.status, nodeId: studioNodeRuns.nodeId,
     nodeType: studioNodeRuns.nodeType, nodeSigHash: studioNodeRuns.nodeSigHash, outputInvalidated: studioNodeRuns.outputInvalidated,
-  }).from(studioAssets).innerJoin(studioNodeRuns, eq(studioNodeRuns.id, studioAssets.runId)).innerJoin(studioWorkflows, eq(studioWorkflows.id, studioNodeRuns.workflowId)).where(and(eq(studioAssets.userId, userId), inArray(studioAssets.id, assetIds)));
+  }).from(studioAssets).innerJoin(studioNodeRuns, eq(studioNodeRuns.id, studioAssets.runId)).innerJoin(studioWorkflows, eq(studioWorkflows.id, studioNodeRuns.workflowId)).where(and(libraryAcquisitionScope(true),eq(studioAssets.userId, userId), inArray(studioAssets.id, assetIds)));
   for (const row of rows) {
     if (row.stale || (row.expiresAt && row.expiresAt.getTime() <= Date.now()) || row.runStatus !== 'succeeded' || row.workflowStatus !== 'active' || row.workflowOwner !== userId || row.runOwner !== userId || row.workflowId !== row.runWorkflowId) continue;
     const graph = row.graph as StudioGraph | null;

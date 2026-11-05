@@ -1,3 +1,4 @@
+import { generationAcquisition } from "./asset-provenance.js";
 import { compileOwnPrompt, hasPromptReferences, MentionContractError, type ResolvedReference } from "./reference-mentions.js";
 import { guardAdmissionAssets } from "./graph-asset-references.js";
 import { openComposeFile } from './compose-file.js';
@@ -875,6 +876,7 @@ async function storeOutputAsset(run: RunRow, url: string, index: number, expires
       const staleOnArrival = await outputStaleInTransaction(tx, run.workflowId, run.id, graph);
       return tx.insert(studioAssets).values({
         workflowId: run.workflowId, runId: run.id, userId: run.userId,
+        ...generationAcquisition(new Date()),
         kind, source: "generated", stale: staleOnArrival, mediaMetadata, contentSha256: mediaMetadata.sha256,
         objectKey, fileName: `run-${run.id.slice(0, 8)}-${index}.${ext}`, contentType, sizeBytes: bytes.length,
         expiresAt,
@@ -1350,6 +1352,7 @@ export async function finalizeComposeRun(
     const staleOnArrival = await outputStaleInTransaction(tx, input.workflowId, input.runId, graph);
     const rows = await tx.insert(studioAssets).values({
       workflowId: input.workflowId, runId: input.runId, userId: input.userId,
+      ...generationAcquisition(new Date()),
       kind: input.audioOnly ? "audio" : "video", source: "generated", stale: staleOnArrival, mediaMetadata: input.mediaMetadata ?? null, contentSha256: input.mediaMetadata?.sha256 ?? null,
       objectKey: input.objectKey, fileName: `preview-${input.runId.slice(0, 8)}${input.ext}`, contentType: input.contentType, sizeBytes: input.bytes,
       expiresAt: input.expiresAt,

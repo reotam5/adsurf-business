@@ -1,3 +1,4 @@
+import { acquisitionEligibleForLibrary, type AssetProvenanceRow } from './asset-provenance.js';
 // Read-only private library policy. No storage writes, provider calls or billing.
 import { StudioError } from './types.js';
 
@@ -13,7 +14,7 @@ export function parseAssetLibraryQuery(query: unknown): AssetLibraryQuery {
   if (q.source !== undefined && q.source !== 'upload' && q.source !== 'generated') throw new StudioError(400, 'invalid_asset_query', 'ファイル一覧の条件が不正です。');
   return { ...(q.cursor ? { cursor: q.cursor as string } : {}), ...(q.source ? { source: q.source as 'upload' | 'generated' } : {}) };
 }
-export type LibraryRow = {
+export type LibraryRow = AssetProvenanceRow & {
   id: string; userId: string; kind: string; source: string; objectKey: string;
   fileName: string; contentType: string; sizeBytes: number; stale: boolean;
   createdAt: Date; expiresAt: Date | null;
@@ -28,7 +29,7 @@ export type LibraryPage = { assets: LibraryAsset[]; nextCursor: string | null };
 export async function assetLibraryPage(rows: LibraryRow[], userId: string, now: Date, sign: (key: string, ttl: number) => Promise<string>, currentGeneratedAsset?: (assetId: string) => Promise<boolean>, clock: () => number = Date.now): Promise<LibraryPage> {
   // Query is owner-scoped. Fail closed if an adapter ever violates that promise.
   if (rows.length > ASSET_LIBRARY_PAGE_SIZE + 1 || rows.some(r => r.userId !== userId)) throw new StudioError(500, 'asset_library_scope', 'ファイル一覧を取得できません。');
-  const eligible = rows.filter(r => (!r.expiresAt || r.expiresAt.getTime() > now.getTime()) && ['image', 'video', 'audio'].includes(r.kind) && ['upload', 'generated'].includes(r.source));
+  const eligible = rows.filter(r => acquisitionEligibleForLibrary(r) && (!r.expiresAt || r.expiresAt.getTime() > now.getTime()) && ['image', 'video', 'audio'].includes(r.kind) && ['upload', 'generated'].includes(r.source));
   const page = eligible.slice(0, ASSET_LIBRARY_PAGE_SIZE);
   const assets: LibraryAsset[] = [];
   for (const r of page) {

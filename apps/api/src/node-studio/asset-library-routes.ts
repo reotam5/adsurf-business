@@ -1,3 +1,4 @@
+import { libraryAcquisitionScope } from './asset-provenance-query.js';
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
@@ -24,12 +25,12 @@ export function registerAssetLibraryRoutes(app: FastifyInstance): void {
       // UUID cursor resolves through the SAME owner + source + lifetime scope.
       // Compare DB timestamps directly: JS millisecond truncation must not skip
       // same-millisecond records whose DB creation times have microseconds.
-      const scope = and(eq(studioAssets.userId, user.id), inArray(studioAssets.kind, ['image', 'video', 'audio']), inArray(studioAssets.source, ['upload', 'generated']), or(isNull(studioAssets.expiresAt), gt(studioAssets.expiresAt, now)), query.source ? eq(studioAssets.source, query.source) : undefined);
+      const scope = and(libraryAcquisitionScope(),eq(studioAssets.userId, user.id), inArray(studioAssets.kind, ['image', 'video', 'audio']), inArray(studioAssets.source, ['upload', 'generated']), or(isNull(studioAssets.expiresAt), gt(studioAssets.expiresAt, now)), query.source ? eq(studioAssets.source, query.source) : undefined);
       if (query.cursor) {
         const [cursor] = await db.select({ id: studioAssets.id }).from(studioAssets).where(and(scope, eq(studioAssets.id, query.cursor))).limit(1);
         if (!cursor) throw new StudioError(400, 'invalid_asset_query', 'ファイル一覧を更新してください。');
       }
-      const rows = await db.select({ id: studioAssets.id, userId: studioAssets.userId, kind: studioAssets.kind, source: studioAssets.source, objectKey: studioAssets.objectKey, fileName: studioAssets.fileName, contentType: studioAssets.contentType, sizeBytes: studioAssets.sizeBytes, stale: studioAssets.stale, createdAt: studioAssets.createdAt, expiresAt: studioAssets.expiresAt }).from(studioAssets).where(and(scope, query.cursor ? sql`(${studioAssets.createdAt}, ${studioAssets.id}) < (select created_at, id from studio_assets where id = ${query.cursor}::uuid and user_id = ${user.id})` : undefined)).orderBy(desc(studioAssets.createdAt), desc(studioAssets.id)).limit(ASSET_LIBRARY_PAGE_SIZE + 1);
+      const rows = await db.select({ acquisitionKind:studioAssets.acquisitionKind,acquisitionRecordedAt:studioAssets.acquisitionRecordedAt,copiedFromAssetId:studioAssets.copiedFromAssetId,copiedViaWorkflowId:studioAssets.copiedViaWorkflowId,runId:studioAssets.runId,workflowId:studioAssets.workflowId,id: studioAssets.id, userId: studioAssets.userId, kind: studioAssets.kind, source: studioAssets.source, objectKey: studioAssets.objectKey, fileName: studioAssets.fileName, contentType: studioAssets.contentType, sizeBytes: studioAssets.sizeBytes, stale: studioAssets.stale, createdAt: studioAssets.createdAt, expiresAt: studioAssets.expiresAt }).from(studioAssets).where(and(scope, query.cursor ? sql`(${studioAssets.createdAt}, ${studioAssets.id}) < (select created_at, id from studio_assets where id = ${query.cursor}::uuid and user_id = ${user.id})` : undefined)).orderBy(desc(studioAssets.createdAt), desc(studioAssets.id)).limit(ASSET_LIBRARY_PAGE_SIZE + 1);
       const current = await currentLibraryGeneratedAssets(user.id, rows.slice(0, ASSET_LIBRARY_PAGE_SIZE).filter(r => r.source === 'generated').map(r => r.id));
       return await assetLibraryPage(rows, user.id, now, signedGetUrl, async id => current.has(id));
     } catch (error) {
