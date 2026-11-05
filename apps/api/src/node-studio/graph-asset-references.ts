@@ -42,6 +42,6 @@ export async function guardAdmissionAssets(tx:any,userId:string,targetId:string,
  if(!expected.length)return;
  const unique=[...new Map(expected.map(a=>[a.id,a])).values()];
  const current:typeof studioAssets.$inferSelect[]=await tx.select().from(studioAssets).where(inArray(studioAssets.id,unique.map(a=>a.id))).orderBy(studioAssets.id).for("share");
- for(const prior of unique){const now=current.find(a=>a.id===prior.id);if(!now||now.userId!==prior.userId||now.objectKey!==prior.objectKey||now.runId!==prior.runId||now.workflowId!==prior.workflowId||now.source!==prior.source||now.contentSha256!==prior.contentSha256)throw unavailable();}
+ for(const prior of unique){const now=current.find(a=>a.id===prior.id);if(!now||now.userId!==prior.userId||now.objectKey!==prior.objectKey||now.runId!==prior.runId||now.workflowId!==prior.workflowId||now.source!==prior.source||now.contentSha256!==prior.contentSha256||now.sizeBytes!==prior.sizeBytes||JSON.stringify(now.mediaMetadata)!==JSON.stringify(prior.mediaMetadata))throw unavailable();}
  for(const owner of new Set(current.map(a=>a.userId))){const rows=current.filter(a=>a.userId===owner);await guardOwnedAssetReferences(owner,rows.map(a=>a.id),{loadAssets:async()=>rows,generatedCurrent:assets=>currentGeneratedReferences(tx,owner,assets,targetId,allowSuspendedTarget)});}
 }

@@ -76,8 +76,7 @@ export const SEEDANCE_CAPABILITIES: ModelCapabilities = {
     { role: "reference_images", accepts: ["image"], min: 0, max: 30, required: false,
       mapping: { kind: "field", field: "reference_image_urls" },
       doc: "Up to 30 reference images (jpeg/png/webp, <30MB each). Combines freely with reference videos/audios; excludes the frames scenario." },
-    { role: "reference_videos", enabled: false,
-      disabledReason: "参照動画の時間を含む料金見積もりの接続を確認中です。",
+    { role: "reference_videos",
       accepts: ["video"], min: 0, max: 10, required: false,
       mapping: { kind: "field", field: "reference_video_urls" },
       doc: "Up to 10 reference videos (mp4/mov/mkv, 480p/720p, 24-60fps, 2-30s each, <=30s total, <=200MB). Combines freely with reference images/audios; excludes the frames scenario." },
@@ -90,8 +89,8 @@ export const SEEDANCE_CAPABILITIES: ModelCapabilities = {
   output: textOnlyOut("video", "Generated video asset (mp4)."),
   exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos", "reference_audios"]],
   // Audio references use byte-bound contained metadata at quote and execution.
-  // Video stays gated until priced input-duration binding is integrated.
-  unsupportedModes: ["reference_videos (gated: reference-duration price binding not integrated)"],
+  // Video quotes bind current byte-bound identity, timing and workflow output epoch.
+  unsupportedModes: [],
 };
 
 // ---- Grok Imagine image-to-image -----------------------------------------

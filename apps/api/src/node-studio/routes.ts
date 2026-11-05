@@ -421,13 +421,13 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const model = normNode.data.modelId ? studioModel(normNode.data.modelId) : (normNode.data.kind === "preview" ? studioModel("local/ffmpeg-compose") ?? null : null);
       if (!model || model.kind !== normNode.data.kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
       if (!model.executable) throw new StudioError(400, "model_disabled", model.disabledReason ?? "このモデルは現在利用できません。");
-      if (normNode.data.modelId === "bytedance/seedance-2-5") await validateSeedanceQuoteInput(user, workflow, normNode, graph);
+      const seedanceContext = normNode.data.modelId === "bytedance/seedance-2-5" ? await validateSeedanceQuoteInput(user, workflow, normNode, graph) : undefined;
       if (normNode.data.kind === "bgm") await validateSunoQuoteInput(user, workflow, normNode, graph);
       const mentionIdentity=await resolveMentionQuote(user,workflow,normNode,graph);
       const effectivePrompt = normNode.data.kind === "voice"
         ? await resolveVoiceQuotePrompt(user, workflow, normNode, graph)
         : mentionIdentity?.compiledPrompt??(normNode.data.prompt ?? "").trim();
-      const estimate = model.estimateProviderCredits?.(normNode.data.parameters ?? {}, effectivePrompt) ?? null;
+      const estimate = model.estimateProviderCredits?.(normNode.data.parameters ?? {}, effectivePrompt, seedanceContext) ?? null;
       if (!estimate) throw new StudioError(400, "estimate_unavailable", "このモデルの料金見積もりは未確認のため、実行前のクレジット表示を用意できません。価格の確認後に有効化します。");
       if (model.execution === "local-compose") {
         validateContainedComposeParameters(normNode);
@@ -440,7 +440,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
       const { quote } = await billing.quoteGeneration({
         userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
-        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity),
+        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity,seedanceContext?.identity),
       });
       // exact=false => 見積もり (UI shows 約Nクレジット; settle charges ACTUAL usage)
       return { quote, estimate: { providerCredits: estimate.providerCredits, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };

@@ -62,9 +62,11 @@ export function assetKindFor(nodeKind: string): string {
 }
 
 // Hash that binds a quote to the exact graph state it was issued for.
-export function quoteBindingHash(workflow: WorkflowRow, node: StudioNode, effectivePrompt?: string, mentionIdentity?:unknown): string {
+export function quoteBindingHash(workflow: WorkflowRow, node: StudioNode, effectivePrompt?: string, mentionIdentity?:unknown, seedanceIdentity?:unknown): string {
+  if(node.data.modelId === "bytedance/seedance-2-5" && !seedanceIdentity) throw new StudioError(400,"quote_context_missing","参照を確認して見積もりを取り直してください。");
   return parametersHash({
     workflowId: workflow.id, version: workflow.version,
+    ...(node.data.modelId === "bytedance/seedance-2-5" ? {seedanceIdentity,outputEpoch:workflow.outputEpoch} : {}),
     nodeId: node.id, modelId: node.data.modelId ?? null,
     prompt: node.data.prompt ?? "", parameters: node.data.parameters ?? {},
     ...(hasPromptReferences(node.data.promptReferences)?{promptReferences:node.data.promptReferences,mentionIdentity}:{}),
@@ -331,7 +333,7 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
   if(modelId === "bytedance/seedance-2-5") {
     for(const [role,kind] of [["reference_audios","audio"],["reference_videos","video"]] as const) {
       const issues=seedanceReferenceIssues((roleAssets[role]??[]).map(a=>assetMediaMetadata(a)),kind);
-      if(issues.length) throw new StudioError(400,"unsupported_media",`${role}: ${issues.join(", ")}`);
+      if(issues.length) throw new StudioError(400,"unsupported_media",issues.includes("reference_duration_out_of_range")?"参照素材は1件あたり2秒以上30秒以内にしてください。":issues.includes("reference_total_duration_exceeded")?"参照素材の合計時間は30秒以内にしてください。":"参照素材の形式・サイズ・映像条件を確認してください。");
     }
   }
   // Role caps enforced here too (the pure builders re-check for Seedance).
@@ -379,7 +381,18 @@ export async function resolveMentionQuote(user:SessionUser,workflow:WorkflowRow,
  return{compiledPrompt,descriptors:bound.descriptors};
 }
 
-export async function validateSeedanceQuoteInput(user:SessionUser,workflow:WorkflowRow,node:StudioNode,graph:StudioGraph):Promise<void>{
+// One DB-derived contract shared by quote and execution. Never accepts caller durations.
+export function seedanceQuoteContext(workflow:WorkflowRow,node:StudioNode,bound:BoundReferences,texts:string[]){
+ const roleAssets=Object.entries(bound.assets).sort(([a],[b])=>a.localeCompare(b)).map(([role,rows])=>({role,assets:rows.map(a=>({id:a.id,runId:a.runId,workflowId:a.workflowId,objectKey:a.objectKey,sha256:a.contentSha256,sizeBytes:a.sizeBytes,metadata:assetMediaMetadata(a)}))}));
+ const videos=bound.assets.reference_videos??[];
+ let referenceVideoSeconds=0;
+ for(const a of videos){const m=assetMediaMetadata(a);if(!m||m.status!=="verified"||m.kind!=="video"||typeof m.durationSeconds!=="number")throw new StudioError(400,"unsupported_media","参照動画の時間を確認できません。");referenceVideoSeconds+=m.durationSeconds;}
+ if(!Number.isFinite(referenceVideoSeconds)||referenceVideoSeconds<0||referenceVideoSeconds>30)throw new StudioError(400,"unsupported_media","参照動画の合計は30秒以内にしてください。");
+ const compiledPrompt=compiledPromptFor(node,texts,bound.descriptors);
+ return {referenceVideoSeconds,identity:{outputEpoch:workflow.outputEpoch,compiledPrompt,roles:roleAssets,descriptors:bound.descriptors}};
+}
+
+export async function validateSeedanceQuoteInput(user:SessionUser,workflow:WorkflowRow,node:StudioNode,graph:StudioGraph){
  const bound=await resolveRoleBoundAssets(user,workflow,node,graph);
  const inputs=await resolveInputs(user,workflow,node,graph);
  const parameters=node.data.parameters??{};
@@ -387,7 +400,7 @@ export async function validateSeedanceQuoteInput(user:SessionUser,workflow:Workf
  const roleAssets=Object.fromEntries(Object.entries(bound.assets).map(([role,rows])=>[role,rows.map(a=>`asset://${a.id}`)]));
  const built=buildSeedanceInput({prompt:compiledPromptFor(node,inputs.texts,bound.descriptors),roleAssets,resolution:str(parameters.resolution),aspectRatio:str(parameters.aspectRatio),duration:parameters.duration!==undefined?Number(parameters.duration):undefined,generateAudio:typeof parameters.generateAudio==="boolean"?parameters.generateAudio:undefined,outputFormat:str(parameters.outputFormat),draft:typeof parameters.draft==="boolean"?parameters.draft:undefined});
  if(!built.ok)throw new StudioError(400,"invalid_parameters",built.message);
- await db.transaction(async tx=>{await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat()],isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);});
+ await db.transaction(async tx=>{await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat()],isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);}); return seedanceQuoteContext(workflow,node,bound,inputs.texts);
 }
 
 export async function resolveVoiceQuotePrompt(user: SessionUser, workflow: WorkflowRow, node: StudioNode, graph: StudioGraph): Promise<string> {
@@ -805,10 +818,12 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   // Pre-flight: payments enforces the quote binding server-side (v3):
   // workflowId/nodeId/modelId/parametersHash must match the stored quote
   // exactly or authorize rejects with 409 quote_mismatch. Holds NO credits.
+  // Recheck current admission before ticket authorization; insertion rechecks after async work.
+  await db.transaction(async tx=>{await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);});
   const { ticket } = await billing.authorizeGeneration({
     userId: user.id, quoteId, idempotencyKey,
     workflowId: workflow.id, nodeId: normNode.id,
-    modelId: normNode.data.modelId ?? "", parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectiveNodePrompt(normNode, texts) : undefined,mentionIdentity),
+    modelId: normNode.data.modelId ?? "", parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectiveNodePrompt(normNode, texts) : undefined,mentionIdentity,normNode.data.modelId==="bytedance/seedance-2-5"?seedanceQuoteContext(workflow,normNode,roleBound!,texts).identity:undefined),
   });
   const task = await buildProviderTask(normNode, assets, texts, { user, workflow, graph, bound: roleBound! });
   const snapshot = redactedSnapshot(task);

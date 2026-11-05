@@ -158,7 +158,9 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       const duration = Number(p.duration ?? 5); // normalized: unset = 5 here AND in the provider payload
       if (!Number.isFinite(duration) || duration <= 0) return null; // duration=-1 bills the actual generated length: no honest estimate
       const resolution = String(p.resolution ?? "720p");
-      const refVideoSeconds = Number(context?.referenceVideoSeconds ?? 0);
+      if(!context || typeof context.referenceVideoSeconds !== "number") return null;
+      const refVideoSeconds = context.referenceVideoSeconds;
+      if(!Number.isFinite(refVideoSeconds)||refVideoSeconds<0||refVideoSeconds>30) return null;
       if (Number.isFinite(refVideoSeconds) && refVideoSeconds > 0) {
         const rate = SEEDANCE_REF_VIDEO_RATES[resolution] ?? SEEDANCE_REF_VIDEO_RATES["720p"];
         return {
