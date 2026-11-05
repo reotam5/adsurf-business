@@ -38,7 +38,7 @@ import { StudioError, type StudioGraph, type StudioNode } from "./types.js";
 import { COMPOSE_LIMITS, COMPOSE_PER_USER_INFLIGHT, cleanupComposeWorkDir, composeEnabled, makeComposeWorkDir, sweepComposeOrphans, type ComposePlan } from "./compose.js";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import { requireComposeWorkspace, composeWorkspaceError } from "./compose-workspace.js";
+import { requireComposeWorkspace, composeWorkspaceError, composeAdditionalDiskBytes } from "./compose-workspace.js";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionUser, WorkflowRow } from "./access.js";
@@ -698,11 +698,18 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   }
 
   // ---- Local composition (ticketless 0-credit path) ----
-  // Bypasses quote/authorize/settle entirely: payments ruled 2026-11-04 that
-  // the PRD's min-1 conversion applies only to provider-usage conversion, and
-  // this path has no provider usage. No ticket means failure needs no refund
+  // Existing ticketless local path bypasses quote/authorize/settle.
+  // This path has no provider usage. No ticket means failure needs no refund
   // and billingStatus stays "none" for the run's whole life.
   if (isPreview) {
+    // Fresh requests only: idempotent readbacks above must remain available.
+    // ACL-resolved source sizes, including repeated clips, count each disk copy.
+    const ids=previewSnapshot!.clips.filter(c=>c.kind!=='text').map(c=>c.assetId!);
+    const sizes=ids.length?await db.select({id:studioAssets.id,size:studioAssets.sizeBytes}).from(studioAssets).where(inArray(studioAssets.id,ids)):[];
+    const byId=new Map(sizes.map(a=>[a.id,a.size]));
+    let total=0;for(const id of ids){const n=byId.get(id);if(typeof n!=='number'||!Number.isSafeInteger(n)||n<=0)throw new StudioError(503,'compose_workspace_unavailable','素材サイズを確認できないため合成を開始できません。');total+=n;}
+    if(!Number.isSafeInteger(total)||total>COMPOSE_LIMITS.maxInputBytes)throw new StudioError(400,'compose_too_large','合成する素材の合計は 2048 MiB までです（アップロードは1ファイル 12 MiB まで）。');
+    await requireComposeWorkspace(tmpdir(),composeAdditionalDiskBytes(total,COMPOSE_LIMITS.maxOutputBytes,'before-inputs'));
     // Atomic per-user admission (lead API13): the advisory xact lock serializes
     // the inflight check + insert per user, closing the check-then-insert race.
     const inserted = await db.transaction(async (tx) => {
@@ -1417,21 +1424,24 @@ export async function deferComposePut(runId:string,lease:string,ownerToken:strin
   });
 }
 
-async function publishContainedCompose(deps: {billing: BillingService}, run: RunRow, lease: string, ownerToken: string, outPath: string, clipCount: number, gateLease: () => Promise<void>, ac: AbortController): Promise<void> {
+async function publishContainedCompose(deps: {billing: BillingService}, run: RunRow, lease: string, ownerToken: string, outPath: string, clipCount: number, gateLease: () => Promise<void>, ac: AbortController, resultBytes?: number): Promise<void> {
   const supervisor = new ComposeSupervisorClient(supervisorSocketFromEnv()!);
   const ext = ".mp4";
       // Both callers reached succeeded_unfetched with exact lease/quiescence.
       // Persist that fact under the current owner fence before any retry budget.
       const quiet=await db.update(studioNodeRuns).set({composeHostQuiescent:true}).where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.status,"running"),eq(studioNodeRuns.kieTaskId,lease),eq(studioNodeRuns.composeOwnerToken,ownerToken))).returning({id:studioNodeRuns.id});
       if(!quiet.length)throw new ComposeLeaseLost();
-      await requireComposeWorkspace(tmpdir(), COMPOSE_LIMITS.maxOutputBytes);
+      // Status is bound to the exact job/lease. Missing/invalid byte counts
+      // fall back conservatively to the unchanged output cap.
+      const resultBudget=typeof resultBytes==='number' && Number.isSafeInteger(resultBytes) && resultBytes>0 && resultBytes<=COMPOSE_LIMITS.maxOutputBytes ? resultBytes : COMPOSE_LIMITS.maxOutputBytes;
+      await requireComposeWorkspace(tmpdir(), composeAdditionalDiskBytes(0,resultBudget,'broker-result'));
       const fetched = await supervisor.fetch(run.id, lease, outPath);
       if (!("bytes" in fetched)) throw new StudioError(503, "compose_unavailable", "合成結果を取得できませんでした。");
       if (ac.signal.aborted) throw new ComposeLeaseLost();
       await gateLease(); // heartbeat after encode
       const outStat = await stat(outPath);
       if (outStat.size > COMPOSE_LIMITS.maxOutputBytes) throw new StudioError(400, "compose_too_large", "合成結果が上限を超えています。");
-      await requireComposeWorkspace(tmpdir(), 0); // recheck reserve after the actual fetch
+      await requireComposeWorkspace(tmpdir(), composeAdditionalDiskBytes(0,outStat.size,'fetched-result')); // probe creates another disk copy
       const file = await openComposeFile(outPath,ac.signal);
       try {
       const mediaMetadata = await inspectMediaFile(file, "video", mediaProbeRef,ac.signal);
@@ -1580,10 +1590,11 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
           .where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.status,"running"),eq(studioNodeRuns.kieTaskId,lease),eq(studioNodeRuns.composeOwnerToken,owner.token)));
       } else if (!("error" in state) && state.state === "succeeded_unfetched" && state.quiescent === true) {
         if(run.composePaused || (run.composePutNextAt && run.composePutNextAt.getTime()>Date.now()))continue; // status failure/TTL still checked above; no automatic cap reset
-        await requireComposeWorkspace(tmpdir(), COMPOSE_LIMITS.maxOutputBytes);
+        // Publication performs a size-bound fetch/probe admission using the
+        // broker's reported result size; no redundant max-output precheck.
       workDir = await makeComposeWorkDir(run.id).catch(composeWorkspaceError);
         const clips = (run.requestSnapshot as {clips?:unknown[]}|null)?.clips;
-        await publishContainedCompose(deps,run,lease,owner.token,join(workDir,"out.mp4"),Array.isArray(clips)?clips.length:0,()=>gateLease(run.id,lease),ac);
+        await publishContainedCompose(deps,run,lease,owner.token,join(workDir,"out.mp4"),Array.isArray(clips)?clips.length:0,()=>gateLease(run.id,lease),ac,state.resultBytes);
       } else {
         // Unknown includes never-seen UUIDs and expired/missing spool. The
         // protocol cannot prove permanent nonadmission, so no timed release.
@@ -1597,9 +1608,9 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
         await gateLease(run.id,lease);
         await db.update(studioNodeRuns).set({status:"failed",billingStatus:"none",creditsCharged:0,errorMessage:"合成結果を保存できませんでした。時間をおいてお試しください。",updatedAt:sql`now()`}).where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.composeOwnerToken,owner.token),eq(studioNodeRuns.status,"running")));
       }else {
-        if(error instanceof StudioError && error.code==='compose_workspace_unavailable') {
+        if(error instanceof StudioError && ['compose_workspace_unavailable','compose_space_insufficient'].includes(error.code)) {
           await gateLease(run.id,lease);
-          await db.update(studioNodeRuns).set({errorMessage:'compose_workspace_unavailable: '+error.message,updatedAt:sql`now()`})
+          await db.update(studioNodeRuns).set({errorMessage:error.code+': '+error.message,updatedAt:sql`now()`})
             .where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.composeOwnerToken,owner.token),eq(studioNodeRuns.status,'running')));
         }
         console.error("COMPOSE RECOVERY BLOCKED",{runId:run.id,lease,errorCode:error instanceof StudioError?error.code:'unknown'});
@@ -1634,7 +1645,8 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
       // budget + margin must fit the tmpdir filesystem. The VPS is small
       // (single-digit GB free); never assume capacity.
       const metaTotal = clipsIn.reduce((sum, c) => sum + (c.assetId ? (byId.get(c.assetId)?.sizeBytes ?? 0) : 0), 0);
-      await requireComposeWorkspace(tmpdir(), Math.min(metaTotal, COMPOSE_LIMITS.maxInputBytes) + COMPOSE_LIMITS.maxOutputBytes);
+      if(!Number.isSafeInteger(metaTotal)||metaTotal<0||metaTotal>COMPOSE_LIMITS.maxInputBytes)throw new StudioError(400,'compose_too_large','合成する素材の合計は 2048 MiB までです。');
+      await requireComposeWorkspace(tmpdir(), composeAdditionalDiskBytes(metaTotal,COMPOSE_LIMITS.maxOutputBytes,'before-inputs'));
 
       const supervisorSocket = supervisorSocketFromEnv();
       if (!supervisorSocket || !mediaProbeRef) throw new StudioError(503, "contained_probe_required", "安全なメディア処理環境が利用できません。");
@@ -1726,6 +1738,7 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
         clips: resolved.map(d => d.clip.kind === "text" ? { kind: "text" as const, text: String(d.clip.text ?? "") }
           : { kind: d.clip.kind as "video" | "image" | "audio", slot: media.indexOf(d), volume: d.clip.volume ?? 1, muted: d.clip.muted ?? false }),
         inputs: await Promise.all(media.map(async (d, slot) => ({ slot, bytes: (await stat(d.path!)).size }))) };
+      await requireComposeWorkspace(tmpdir(),composeAdditionalDiskBytes(actualBytes,COMPOSE_LIMITS.maxOutputBytes,'inputs-present'));
       await gateLease(run.id, lease);
       submissionMayOwnWork = true; // transport loss can occur after host admission
       let submitted;
@@ -1746,17 +1759,18 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
       if ("error" in submitted || !["accepted", "staged", "running", "succeeded_unfetched"].includes(submitted.state))
         throw new ComposeRecoveryRequired("supervisor identity requires recovery");
       const deadline = Date.now() + COMPOSE_LIMITS.maxWallClockMs;
+      let verifiedResultBytes: number | undefined;
       while (true) {
         if (ac.signal.aborted) throw new ComposeLeaseLost();
         const state = await supervisor.status(run.id, lease);
-        if (!("error" in state) && state.state === "succeeded_unfetched" && state.quiescent === true) { submissionMayOwnWork = false; break; }
+        if (!("error" in state) && state.state === "succeeded_unfetched" && state.quiescent === true) { verifiedResultBytes=state.resultBytes; submissionMayOwnWork = false; break; }
         if (!("error" in state) && state.state === "failed" && state.quiescent === true) { submissionMayOwnWork = false; throw containedComposeFailure(state.reasonCode); }
         if ("error" in state || !["staged", "running", "failed", "succeeded_unfetched"].includes(state.state) || Date.now() > deadline)
           throw new ComposeRecoveryRequired("supervisor terminal/unknown state requires cleanup confirmation");
         await new Promise(r => setTimeout(r, 2000));
       }
       submissionMayOwnWork = true; // retained spool/ambiguous publication needs recovery
-      await publishContainedCompose(deps, run, lease, owner.token, outPath, plan.clips.length, () => gateLease(run.id, lease), ac);
+      await publishContainedCompose(deps, run, lease, owner.token, outPath, plan.clips.length, () => gateLease(run.id, lease), ac, verifiedResultBytes);
       submissionMayOwnWork = false;
     } catch (e: any) {
       if(e instanceof ComposePublicationDeferred)continue;
@@ -1767,7 +1781,7 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
         // Keep DB running/semaphore held until an operator verifies this exact
         // job/lease is quiescent and reconciles its durable result. No retry.
         console.error("STUDIO COMPOSE RECOVERY REQUIRED", { runId: run.id, lease, error: String(e) });
-        await db.update(studioNodeRuns).set({ errorMessage: "合成結果を確認中です。再実行せず復旧をお待ちください。", updatedAt: new Date() })
+        await db.update(studioNodeRuns).set({ errorMessage: e instanceof StudioError && e.code==='compose_space_insufficient' ? e.code+': '+e.message+' 再実行せず復旧をお待ちください。' : "合成結果を確認中です。再実行せず復旧をお待ちください。", updatedAt: new Date() })
           .where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease), eq(studioNodeRuns.composeOwnerToken, owner.token)));
         continue;
       }

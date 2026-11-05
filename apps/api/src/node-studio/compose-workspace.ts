@@ -6,6 +6,16 @@ import { StudioError } from './types.js';
 export const COMPOSE_HOST_DISK_RESERVE = 4 * 1024 ** 3;
 const unavailable = (): never => { throw new StudioError(503,'compose_workspace_unavailable','保存先の容量または安全設定を確認できないため、合成を停止しました。'); };
 function unescapeMount(s: string): string { return s.replace(/\\([0-7]{3})/g,(_,n)=>String.fromCharCode(parseInt(n,8))); }
+// Peak additional bytes on the SAME shared filesystem, not reserved quota.
+// API inputs remain through publication; supervisor stages a second input copy.
+// Codec output is RAM tmpfs; retained broker/API fetch/probe outputs are disk.
+export function composeAdditionalDiskBytes(inputBytes: number, outputBytes: number, phase: 'before-inputs' | 'inputs-present' | 'broker-result' | 'fetched-result'): number {
+ if (![inputBytes,outputBytes].every(n=>Number.isSafeInteger(n)&&n>=0)) unavailable();
+ const n=phase==='before-inputs' ? Math.max(2*inputBytes+outputBytes,inputBytes+3*outputBytes)
+  : phase==='inputs-present' ? Math.max(inputBytes+outputBytes,3*outputBytes)
+  : phase==='broker-result' ? 2*outputBytes : phase==='fetched-result' ? outputBytes : NaN;
+ if(!Number.isSafeInteger(n)||n<0)unavailable();return n;
+}
 export async function requireComposeWorkspace(base: string, bytesToWrite: number): Promise<void> {
  if (!Number.isSafeInteger(bytesToWrite) || bytesToWrite < 0 || !base.startsWith('/') || resolve(base)!==base) unavailable();
  try {
@@ -19,7 +29,11 @@ export async function requireComposeWorkspace(base: string, bytesToWrite: number
   const flags=new Set(m[5].split(','));
   if(!['rw','noexec','nosuid','nodev'].every(f=>flags.has(f)))unavailable();
   const fs=await statfs(base);const free=Number(fs.bavail)*Number(fs.bsize);
-  if (!Number.isSafeInteger(free) || free<COMPOSE_HOST_DISK_RESERVE+bytesToWrite) unavailable();
+  if (!Number.isSafeInteger(free) || !Number.isSafeInteger(COMPOSE_HOST_DISK_RESERVE+bytesToWrite)) unavailable();
+  if(free<COMPOSE_HOST_DISK_RESERVE+bytesToWrite){
+   console.warn('COMPOSE_SPACE_REFUSED',{requiredBytes:COMPOSE_HOST_DISK_RESERVE+bytesToWrite,freeBytes:free,reserveBytes:COMPOSE_HOST_DISK_RESERVE});
+   throw new StudioError(503,'compose_space_insufficient',`合成用の一時空き容量が不足しています。この処理の追加作業領域は最大 ${Math.ceil(bytesToWrite/1048576)} MiB です。時間をおいて再度お試しください。空き容量はほかの処理でも変わります。`);
+  }
  } catch(error) { if(error instanceof StudioError)throw error;unavailable(); }
 }
 
