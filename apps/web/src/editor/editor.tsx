@@ -17,6 +17,13 @@ import { authClient } from "../auth";
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; suggestMedia?: string } | null;
 type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
 
+// Sort object keys only. Array order and every persisted graph value remain significant.
+function canonicalDraftValue(value: unknown): string {
+  const normalize = (v: any): any => Array.isArray(v) ? v.map(normalize) : v && typeof v === "object"
+    ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, normalize(v[k])])) : v;
+  return JSON.stringify(normalize(value));
+}
+
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 // Fallback only - the server catalog's nodeTypes[].executable is the source of truth (preview is
 // a non-executable utility kind there; quoting it server-side returns node_not_executable).
@@ -286,27 +293,30 @@ function Canvas() {
   const authReadyRef = useRef(authReady);
   authReadyRef.current = authReady;
   const draftKeyFor = (uid: string, wfId: string) => `adsurf.unsavedDraft.${uid}.${wfId}`;
-  const [draft, setDraft] = useState<{ key: string; name: string; graph: Graph; baseVersion: number; savedAt: string } | null>(null);
+  const [draft, setDraft] = useState<{ key: string; name: string; graph: Graph; baseVersion: number; savedAt: string; raw: string } | null>(null);
   // One snap object per edit, shared by dirtySnap and pendingSnap: an ack of an older save can never clear a newer edit.
   type Snap = { key: string | null; userId: string | null; wfId: string; name: string; graph: Graph; seq: number; epoch: number };
   const dirtySnap = useRef<Snap | null>(null);
   const editSeq = useRef(0);   // monotonic per edit: a late ack must never mark a newer edit as saved
   const epoch = useRef(0);     // bumped on every workflow switch: responses from the old workflow apply nothing
   // Preserve the draft locally FIRST, then attempt a keepalive save. Used by unmount, tab close, and A->B route changes.
+  const unloadFlushed = useRef(new WeakSet<Snap>());
   const flushDirtySnap = (snap: Snap) => {
     // Mutations are gated on authReady, so every snap carries its captured identity key. This guard
     // is defensive only: a keyless snap must not write a draft under a key it cannot own.
-    if (!snap.key) return;
-    try { localStorage.setItem(snap.key, JSON.stringify({ name: snap.name, graph: snap.graph, baseVersion: versionRef.current, savedAt: new Date().toISOString(), seq: snap.seq })); } catch {}
+    if (!snap.key || unloadFlushed.current.has(snap)) return;
+    unloadFlushed.current.add(snap);
+    const marker = JSON.stringify({ name: snap.name, graph: snap.graph, baseVersion: versionRef.current, savedAt: new Date().toISOString(), seq: snap.seq });
+    try { localStorage.setItem(snap.key, marker); } catch {}
     void studio.saveWorkflow(snap.wfId, { name: snap.name, graph: snap.graph, expectedVersion: versionRef.current }, { keepalive: true })
       .then(() => {
         // remove only if the stored draft is still THIS edit - a newer edit (e.g. after bfcache restore) must survive
         try {
           const raw = snap.key ? localStorage.getItem(snap.key) : null;
-          if (snap.key && raw && (JSON.parse(raw) as { seq?: number }).seq === snap.seq) localStorage.removeItem(snap.key);
+          if (snap.key && raw === marker) localStorage.removeItem(snap.key);
         } catch {}
       })
-      .catch(() => { /* draft stays preserved; next open offers explicit restore */ });
+      .catch(() => { unloadFlushed.current.delete(snap); /* draft stays preserved; later retry or explicit recovery */ });
   };
 
   const graphOf = (ns: Node[], es: Edge[]): Graph => ({
@@ -506,11 +516,25 @@ function Canvas() {
       const raw = localStorage.getItem(key);
       if (raw) {
         const d = JSON.parse(raw) as { name: string; graph: Graph; baseVersion: number; savedAt: string };
-        if (d && d.graph && typeof d.baseVersion === "number") setDraft({ ...d, key });
+        if (d && d.graph && typeof d.baseVersion === "number") setDraft({ ...d, key, raw });
         else localStorage.removeItem(key);
       }
     } catch {}
   }, [workflowId, userId, authResolved]);
+
+  // A successful in-flight save can outlive its page, leaving a recovery marker.
+  // Only exact persisted name+graph equality proves this marker is already saved.
+  // Version alone is never proof; different server edits retain explicit recovery.
+  useEffect(() => {
+    if (!authReady || !userId || !draft || !workflow || workflow.id !== workflowId ||
+        draft.key !== draftKeyFor(userId, workflowId)) return;
+    if (draft.name !== workflow.name || canonicalDraftValue(draft.graph) !== canonicalDraftValue(workflow.graph)) return;
+    try {
+      if (localStorage.getItem(draft.key) !== draft.raw) return; // a newer marker must survive
+      localStorage.removeItem(draft.key);
+      setDraft(null);
+    } catch {} // storage failure leaves explicit recovery available
+  }, [authReady, userId, workflowId, workflow, draft]);
 
   // full unmount: flush the latest snapshot with keepalive; a failure leaves a visible recovery marker
   useEffect(() => () => {
