@@ -12,7 +12,7 @@ import {
   api, studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
 } from "../api";
 import { connectionEdgeTypes } from "./connection-edge";
-import { nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
+import { nodeTypes, nodeCallbacks, type UpstreamItem,type DisplayQuote } from "./nodes";
 import { roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors } from "./model-ports";
 import { PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
@@ -28,6 +28,10 @@ function canonicalDraftValue(value: unknown): string {
   const normalize = (v: any): any => Array.isArray(v) ? v.map(normalize) : v && typeof v === "object"
     ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, normalize(v[k])])) : v;
   return JSON.stringify(normalize(value));
+}
+
+function quoteGraphContext(userId:string|null|undefined,workflowId:string,operation:number,authReady:boolean,nodes:Node[],edges:Edge[],catalog:Catalog|null):string {
+ return JSON.stringify([userId,workflowId,operation,authReady,catalog?.models.map(m=>[m.id,m.kind,m.executable,m.disabledReason,m.parameters,m.capabilities]),catalog?.nodeTypes,nodes.map(n=>[n.id,n.data.kind,n.data.modelId,n.data.prompt,n.data.parameters,n.data.promptReferences,n.data.assetId,n.data.outputText,n.data.stale,n.data.runReadError,(n.data.run as Run|undefined)?.id,(n.data.run as Run|undefined)?.status,(n.data.run as Run|undefined)?.stale,(n.data.run as Run|undefined)?.output,n.data.uploadResolved]),edges.map(e=>[e.id,e.source,e.target,e.sourceHandle,e.targetHandle])]);
 }
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -920,13 +924,27 @@ function Canvas() {
   nodeCallbacks.isExecutable = isRunnable;
 
   // quotes for hover/menu display (cached; execution always re-quotes fresh above)
-  const quoteCache = useRef<Map<string, { credits: number; at: number }>>(new Map());
+  const quoteCache = useRef<Map<string, { credits: number; until: number }>>(new Map());
+  const quotePending=useRef(new Map<string,Promise<DisplayQuote|null>>());
+  const quoteRequests=useRef(new Map<string,number>());
+  const quoteContextRef=useRef("");
+  const quoteDisplayRevision=useRef(0);
+  const renderedQuoteContext=quoteGraphContext(userId,workflowId,inputOperationEpoch.current,authReady,nodes,edges,catalog);
+  if(quoteContextRef.current!==renderedQuoteContext)quoteDisplayRevision.current++;
+  quoteContextRef.current=renderedQuoteContext;
+  const quoteMounted=useRef(true);
+  useEffect(()=>{quoteMounted.current=true;return()=>{quoteMounted.current=false;};},[]);
   const bgmQuoteNotices = useRef<Map<string, string>>(new Map());
-  const fetchQuote = useCallback(async (nodeId: string, opts?: { fresh?: boolean }): Promise<number | null> => {
+  const fetchQuote = useCallback(async (nodeId: string, opts?: { fresh?: boolean }): Promise<DisplayQuote | null> => {
     const node = nodesRef.current.find((n) => n.id === nodeId);
-    if (!node) return null;
+    if (!node||!authReadyRef.current) return null;
     const d = node.data as FlowNodeData;
     if (!isRunnable(d.kind)) return null;
+    const startSeq=editSeq.current,myEpoch=epoch.current;
+    const before=quoteContextRef.current;
+    if(dirtySnap.current||pendingSnap.current){if(!await flushNow())return null;}else await saveChain.current;
+    if(dirtySnap.current||editSeq.current!==startSeq||epoch.current!==myEpoch||quoteContextRef.current!==before)return null;
+    const savedVersion=versionRef.current;
     const key = `${nodeId}:${d.modelId ?? ""}:${d.prompt ?? ""}:${JSON.stringify(d.parameters ?? {})}`;
     const upstreamIds = new Set<string>([nodeId]);
     if (d.kind === "bgm") {
@@ -939,25 +957,38 @@ function Canvas() {
       }
     }
     const bgmNoticeKey = d.kind === "bgm" ? `${key}:${JSON.stringify(nodesRef.current.filter(n => upstreamIds.has(n.id)).map(n => [n.id, n.data.prompt, n.data.outputText, n.data.stale]))}:${JSON.stringify(edgesRef.current.filter(e => upstreamIds.has(e.target)))}` : "";
-    const cacheKey = d.kind === "bgm" ? bgmNoticeKey : key;
+    const graphKey=quoteGraphContext(userId,workflowId,inputOperationEpoch.current,authReadyRef.current,nodesRef.current,edgesRef.current,catalog);
+    const contextCurrent=()=>quoteMounted.current&&authReadyRef.current&&userIdRef.current===userId&&quoteContextRef.current===graphKey&&versionRef.current===savedVersion&&editSeq.current===startSeq&&!dirtySnap.current;
+    const cacheKey = `${d.kind === "bgm" ? bgmNoticeKey : key}:${graphKey}:saved:${savedVersion}`;
     const hit = quoteCache.current.get(cacheKey);
     // The 30s entry is a hover-display cache only. A recovery recheck must reach the
     // network: a cached hit could otherwise suppress the fresh quote that clears the
     // pinned recovering state.
-    if (!opts?.fresh && hit && Date.now() - hit.at < 30_000) {
+    if (!opts?.fresh && hit && Date.now() < hit.until) {
       if (d.kind === "bgm") bgmQuoteNotices.current.delete(nodeId);
-      return hit.credits;
+      return hit;
     }
-    try {
-      const { quote } = await studio.quoteNode(workflowId, nodeId);
+    const pending=quotePending.current.get(cacheKey);
+    if(!opts?.fresh&&pending){const result=await pending;return contextCurrent()?result:null;}
+    const requestVersion=(quoteRequests.current.get(cacheKey)??0)+1;
+    quoteRequests.current.set(cacheKey,requestVersion);
+    const current=()=>contextCurrent()&&quoteRequests.current.get(cacheKey)===requestVersion;
+    const task=(async()=>{try {
+      const { quote,estimate } = await studio.quoteNode(workflowId, nodeId);
+      if(!quote&&!(d.kind==="preview"&&d.modelId==="local/ffmpeg-compose"&&estimate?.providerCredits===0&&estimate.exact===true))return null;
+      if(quote&&(!Number.isFinite(quote.credits)||quote.credits<0))return null;
+      if(!current())return null;
       if (d.kind === "preview" && (node.data as any).composeNotice) {
         setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: undefined } } : x));
       }
       const credits = quote ? quote.credits : 0;
-      quoteCache.current.set(cacheKey, { credits, at: Date.now() });
+      const until=Math.min(Date.now()+30_000,quote?Date.parse(quote.expiresAt):Date.now()+30_000);
+      if(!Number.isFinite(until)||until<=Date.now())return null;
+      quoteCache.current.set(cacheKey, { credits, until });
       if (d.kind === "bgm") bgmQuoteNotices.current.delete(nodeId);
-      return credits;
+      return {credits,until};
     } catch (e: any) {
+      if(!current())return null;
       if (d.kind === "bgm" && e?.code === "invalid_parameters") {
         if (bgmQuoteNotices.current.get(nodeId) !== bgmNoticeKey) {
           toast(e.message ?? "BGMの入力を確認してください。", true);
@@ -969,26 +1000,29 @@ function Canvas() {
       if (d.kind === "preview" && (e?.code === "compose_recovering" || e?.code === "compose_unavailable")) {
         // A busy/unavailable answer invalidates any cached quote for this exact config:
         // the next read must re-ask the server, not replay a pre-outage number.
-        quoteCache.current.delete(key);
+        quoteCache.current.delete(cacheKey);
         const notice = e.code === "compose_recovering"
           ? "合成は現在込み合っています。しばらくしてから再度お試しください。"
           : "合成機能は現在利用できません。";
         setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: notice } } : x));
       }
       return null;
-    }
-  }, [workflowId, isRunnable]);
+    }})();
+    quotePending.current.set(cacheKey,task);
+    try{return await task;}finally{if(quotePending.current.get(cacheKey)===task)quotePending.current.delete(cacheKey);}
+  }, [workflowId, userId, catalog, isRunnable,flushNow]);
 
   nodeCallbacks.quoteNode = fetchQuote;
   nodeCallbacks.quoteScope = useCallback(async (nodeId: string, scope: "from" | "till") => {
+    const context=quoteContextRef.current;
     const ids = scopeTargets(nodeId, scope);
-    let total = 0;
+    let total = 0,until=Infinity;
     for (const id of ids) {
       const c = await fetchQuote(id);
-      if (c === null) return null;
-      total += c;
+      if (context!==quoteContextRef.current || c === null) return null;
+      total += c.credits;until=Math.min(until,c.until);
     }
-    return { credits: total, count: ids.length };
+    return { credits: total, count: ids.length,until:Number.isFinite(until)?until:Date.now()+30_000 };
   }, [scopeTargets, fetchQuote]);
 
   // ---- canvas interactions ----
@@ -1305,13 +1339,14 @@ function Canvas() {
   const usedNames=new Set(groups.keys());
   for(const[label,group]of groups)group.sort((a,b)=>a.id.localeCompare(b.id)).forEach((n,i)=>{let name=label;if(group.length>1){let suffix=i+1;do{name=`${label} · ${suffix++}`;}while(usedNames.has(name));usedNames.add(name);}labels.set(n.id,name);});
   const edgeChecks = checkEdges(nodes,edges,catalog?.models??[]);
+  const quoteDisplayContext=String(quoteDisplayRevision.current);
   const displayNodes = nodes.map(n=>{
     const caps=capabilities(n,catalog?.models??[]);
     const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
     if(n.data.kind==="preview"&&n.data.modelId==="local/ffmpeg-compose")for(const c of incoming.filter(c=>c.valid&&c.edge.targetHandle==="clips")){const key=c.edge.sourceHandle==="audio"?COMPOSE_AUDIO_PORT:c.edge.sourceHandle==="video"?COMPOSE_VIDEO_PORT:null;if(key)counts[key]=(counts[key]??0)+1;}
-    return {...n,data:{...n.data,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,uploadError:uploadStatus[n.id]?.error,upstream:(n.data.upstream as UpstreamItem[]|undefined)?.map(u=>({...u,label:labels.get(u.id)??u.label})),portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
+    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,uploadError:uploadStatus[n.id]?.error,upstream:(n.data.upstream as UpstreamItem[]|undefined)?.map(u=>({...u,label:labels.get(u.id)??u.label})),portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
       connectionSources:nodes.filter(x=>x.id!==n.id).flatMap(x=>{const type=outputType(x,catalog?.models??[]);return type?[{id:x.id,label:labels.get(x.id)??kindLabel((x.data as FlowNodeData).kind),type,preview:String(x.data.prompt??x.data.outputText??"").replace(/\s+/g," ").trim().slice(0,48)}]:[];}),
       connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source)??"テキスト",text:text.trim(),available:c.valid&&(plain||(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!(source.data.run as Run|undefined)?.stale&&!source.data.stale&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
       referenceInputs:incoming.map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const type=source?outputType(source,catalog?.models??[]):null;return {edgeId:c.edge.id,sourceId:c.edge.source,role:c.edge.targetHandle??"",label:labels.get(c.edge.source)??"参照",mediaType:type,url:typeof source?.data.outputUrl==="string"?source.data.outputUrl:null,stale:source?.data.stale===true||(source?.data.run as Run|undefined)?.stale===true,valid:c.valid,reason:c.reason,...(source?.data.kind==="upload"&&source.data.prompt?{filename:String(source.data.prompt)}:{})};}),

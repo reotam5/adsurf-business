@@ -26,6 +26,7 @@ export type StudioNodeType = Node<FlowNodeData & {
   referenceInputs?: ReferenceInput[];
   connectedText?: {edgeId:string;sourceId:string;label:string;text:string;available:boolean}[];
   modelPickerContext?: string;
+  quoteDisplayContext?: string;
   modelPickerDisabled?: boolean;
   uploadBusy?: boolean;
   uploadError?: string;
@@ -51,7 +52,14 @@ export type StudioNodeType = Node<FlowNodeData & {
 // Human-facing label only; graph IDs stay internal.
 export function nodeIdentity(_id:string,label:string):string { return label; }
 
-export type ScopeInfo = { credits: number; count: number } | null;
+function ConnectedTextContext({items}:{items:NonNullable<StudioNodeType["data"]["connectedText"]>}) {
+ const row=(t:typeof items[number])=><div key={t.edgeId} role="listitem" className={`connected-text-value${t.available?"":" is-unavailable"}`} title={`${t.label}からの入力（接続元で編集）`}><TextIcon size={12} aria-hidden="true"/><span>{t.available?(t.text||"空のテキスト"):"テキスト出力を確認できません。接続元を更新してください。"}</span><small>{t.label} · 接続元で編集</small></div>;
+ return <div className="connected-text-context nodrag nopan nowheel" role="list" aria-label="接続されたテキスト">{items.slice(0,1).map(row)}{items.length>1&&<div role="listitem"><details className="connected-text-more"><summary>ほかの接続テキスト {items.length-1} 件{items.slice(1).some(t=>!t.available)&&`・要確認 ${items.slice(1).filter(t=>!t.available).length} 件`}</summary><div role="list">{items.slice(1).map(row)}</div></details></div>}</div>;
+}
+
+export type DisplayQuote={credits:number;until:number};
+export type ScopeInfo = { credits: number; count: number;until:number } | null;
+type ScopeDisplay = {status:"loading"}|{status:"unavailable"}|{status:"ready";info:NonNullable<ScopeInfo>};
 export type NodeCallbacks = {
   onChooseUpload: (id: string) => void;
   onPromptChange: (id: string, prompt: string) => void;
@@ -68,7 +76,7 @@ export type NodeCallbacks = {
   onCreateInputSource: (targetId:string,role:string,kind:string) => boolean;
   onUploadInputSource: (targetId:string,role:string,media:WireType) => void;
   onRun: (id: string, scope: "one" | "from" | "till") => void;
-  quoteNode: (id: string, opts?: { fresh?: boolean }) => Promise<number | null>;
+  quoteNode: (id: string, opts?: { fresh?: boolean }) => Promise<DisplayQuote | null>;
   quoteScope: (id: string, scope: "from" | "till") => Promise<ScopeInfo>;
   isExecutable: (kind: string) => boolean;
   models: ModelInfo[];
@@ -278,11 +286,15 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   };
   const openInputs=(role?:string)=>{nodeCallbacks.onFocusNode(id);setActiveRole(role??null);setInputsOpen(true);requestAnimationFrame(()=>{const el=inputsRef.current;const focus=role?(el?.querySelector<HTMLElement>(`button[data-input-role="${role}"]:not(:disabled)`)??el?.querySelector<HTMLElement>(`[data-role-explanation="${role}"]`)):el?.querySelector<HTMLElement>('button');(focus??el)?.focus();});};
   useEffect(()=>{if(!inputsOpen)return;const el=inputsRef.current;if(el&&el.contains(document.activeElement)&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.disabled)el.focus();},[data.connectionSources,data.portCounts,inputsOpen]);
-  const [hoverCost, setHoverCost] = useState<number | null>(null);
+  const [scopeInfo, setScopeInfo] = useState<{ from: ScopeDisplay; till: ScopeDisplay }>({ from:{status:"loading"}, till:{status:"loading"} });
+  const [hoverCost, setHoverCost] = useState<DisplayQuote | null>(null);
+  const [quoteClock,setQuoteClock]=useState(Date.now);
+  useEffect(()=>{const times=[hoverCost?.until,...Object.values(scopeInfo).flatMap(s=>s.status==="ready"?[s.info.until]:[])].filter((n):n is number=>typeof n==="number"&&n>Date.now());if(!times.length)return;const timer=setTimeout(()=>setQuoteClock(Date.now()),Math.max(1,Math.min(...times)-Date.now()+1));return()=>clearTimeout(timer);},[hoverCost,scopeInfo,quoteClock]);
   // any edit invalidates the displayed estimate; the next hover re-quotes
-  const editSig = `${data.modelId}|${data.prompt}|${JSON.stringify(data.parameters ?? {})}`;
-  useEffect(() => { setHoverCost(null); }, [editSig]);
-  const [scopeInfo, setScopeInfo] = useState<{ from: ScopeInfo; till: ScopeInfo }>({ from: null, till: null });
+  const editSig = `${data.modelId}|${data.prompt}|${JSON.stringify(data.parameters ?? {})}|${data.quoteDisplayContext??""}`;
+  const costEpoch=useRef(0);
+  useEffect(() => { costEpoch.current++;setHoverCost(null);return()=>{costEpoch.current++;}; }, [editSig]);
+
   const showUnavailable = false;
   const allRoles=data.portCaps?.inputs??[];
   const realRoles=allRoles.filter(r=>r.enabled!==false||showUnavailable||data.portBoundRoles?.includes(r.role));
@@ -310,15 +322,17 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
 
   const showCost = () => {
     if (busy) return;
-    nodeCallbacks.quoteNode(id).then((c) => setHoverCost(c));
+    const epoch=costEpoch.current;nodeCallbacks.quoteNode(id).then(c=>{if(epoch===costEpoch.current)setHoverCost(c);});
   };
-  const openMenu = (next:boolean) => {
-    setMenuOpen(next);
-    if (next) {
-      nodeCallbacks.quoteScope(id, "from").then((info) => setScopeInfo((s) => ({ ...s, from: info })));
-      nodeCallbacks.quoteScope(id, "till").then((info) => setScopeInfo((s) => ({ ...s, till: info })));
-    }
-  };
+  const openMenu = (next:boolean) => {costEpoch.current++;setHoverCost(null);setMenuOpen(next);};
+  useEffect(()=>{
+    if(!menuOpen)return;
+    let live=true;
+    setScopeInfo({from:{status:"loading"},till:{status:"loading"}});
+    for(const scope of ["from","till"] as const)nodeCallbacks.quoteScope(id,scope).then(info=>{if(live)setScopeInfo(s=>({...s,[scope]:info?{status:"ready",info}:{status:"unavailable"}}));},()=>{if(live)setScopeInfo(s=>({...s,[scope]:{status:"unavailable"}}));});
+    return ()=>{live=false;};
+  },[menuOpen,id,data.quoteDisplayContext]);
+  const scopeDetail=(scope:"from"|"till")=>{const result=scopeInfo[scope];return result.status==="ready"&&result.info.until>Date.now()?`${result.info.credits} クレジット・${result.info.count} ノード`:result.status==="loading"?"見積もりを確認中…":"見積もりを確認できません。実行前に再確認します。";};
 
   return (
     <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide" : ""}`}>
@@ -389,7 +403,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {data.stale && <p className="stale-tag" role="status" style={{position:"static",whiteSpace:"normal",fontSize:11,lineHeight:1.5,margin:"0 0 8px",padding:"6px 8px",display:"block"}}>前の生成結果・現在の入力には使えません {(data.run as (Run & {modelId?:string})|undefined)?.modelId??"モデル情報なし"} {data.run?.createdAt?new Date(data.run.createdAt).toLocaleString("ja-JP"):""}</p>}
 
           {data.portCaps === null ? <p className="muted" style={{fontSize:10,margin:0}}>入力仕様を確認できません。接続は利用できません。</p> : null}
-          {!!data.connectedText?.length&&<div className="connected-text-context nodrag nopan nowheel" role="list" aria-label="接続されたテキスト">{data.connectedText.map(t=><div key={t.edgeId} role="listitem" className={`connected-text-value${t.available?"":" is-unavailable"}`} title={`${t.label}からの入力（接続元で編集）`}><TextIcon size={12} aria-hidden="true"/><span>{t.available?(t.text||"空のテキスト"):"テキスト出力を確認できません。接続元を更新してください。"}</span><small>{t.label} · 接続元で編集</small></div>)}</div>}
+          {!!data.connectedText?.length&&<ConnectedTextContext items={data.connectedText}/>}
           {data.kind==="image"?<>
             <ReferencePrompt key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} value={data.prompt??""} onChange={prompt=>nodeCallbacks.onPromptChange(id,prompt)} items={data.referenceInputs??[]} mentions={safeMentions} disabled={data.modelPickerDisabled} placeholder={placeholder(data.kind)} onMentionSelect={data.modelId==="grok-imagine-image-to-image"?(selection,range)=>nodeCallbacks.onMentionSelect(id,selection,range,data.modelPickerContext,{modelId:data.modelId??"",prompt:data.prompt??""}):undefined}/>
             {invalidMentionMetadata&&<p role="alert" className="err-line">参照の紐付けを確認できません。文章を残したまま紐付けを解除して保存できます。</p>}
@@ -413,12 +427,12 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
                 <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
               )}
               <button className="run-btn" disabled={!!missingSettings.length || !!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
-                title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined)}>
-                {data.run?.composePaused ? "停止中" : busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
+                title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null&&hoverCost.until>Date.now() ? `この実行には ${hoverCost?.credits} クレジットかかります（見積もり）` : undefined)}>
+                {data.run?.composePaused ? "停止中" : busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null&&hoverCost.until>Date.now() ? `実行（${hoverCost?.credits} cr）` : "実行"}
               </button>
               <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={`${data.label||kindLabel(data.kind)}の実行方法`} disabled={!!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
             </div><DropdownMenu.Portal><DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e=>e.stopPropagation()} style={{minWidth:260,maxWidth:"calc(100vw - 24px)",fontSize:12,maxHeight:"calc(100vh - 24px)",overflowY:"auto"}}>
-              {([['one','このノードだけ実行',hoverCost!==null?`${hoverCost} クレジット`:"このノードのみ再生成します"],['from','ここから実行',scopeInfo.from?`${scopeInfo.from.credits} クレジット・${scopeInfo.from.count} ノード`:"このノードと下流をまとめて実行"],['till','ここまで実行',scopeInfo.till?`${scopeInfo.till.credits} クレジット・${scopeInfo.till.count} ノード`:"上流とこのノードをまとめて実行"]] as const).map(([scope,label,detail])=><DropdownMenu.Item className="option-item" key={scope} onSelect={()=>{setMenuOpen(false);nodeCallbacks.onRun(id,scope)}} style={{display:"flex",flexDirection:"column",alignItems:"flex-start",textAlign:"left",gap:3,minHeight:52,padding:"10px 12px",borderRadius:5,cursor:"pointer",outlineOffset:-2}}><span style={{fontWeight:600}}>{label}</span><small style={{fontSize:11,color:"var(--muted)"}}>{detail}</small></DropdownMenu.Item>)}
+              {([['one','このノードだけ実行',hoverCost!==null&&hoverCost.until>Date.now()?`${hoverCost?.credits} クレジット`:"このノードのみ再生成します"],['from','ここから実行',scopeDetail("from")],['till','ここまで実行',scopeDetail("till")]] as const).map(([scope,label,detail])=><DropdownMenu.Item className="option-item" key={scope} onSelect={()=>{setMenuOpen(false);nodeCallbacks.onRun(id,scope)}} style={{display:"flex",flexDirection:"column",alignItems:"flex-start",textAlign:"left",gap:3,minHeight:52,padding:"10px 12px",borderRadius:5,cursor:"pointer",outlineOffset:-2}}><span style={{fontWeight:600}}>{label}</span><small style={{fontSize:11,color:"var(--muted)"}}>{detail}</small></DropdownMenu.Item>)}
             </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
           )}
         </div>
