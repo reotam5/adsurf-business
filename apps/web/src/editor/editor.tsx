@@ -1329,8 +1329,7 @@ function Canvas() {
 
 function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSaved }: { workflow: Workflow; onClose: () => void; onFlush: () => Promise<boolean>; runSerialized: <T>(fn: () => Promise<T>) => Promise<T>; onSaved: (w: Workflow) => void }) {
   const [visibility, setVisibility] = useState<"private" | "public">(workflow.visibility);
-  const [free, setFree] = useState(workflow.priceCredits === 0);
-  const [price, setPrice] = useState(workflow.priceCredits || 100);
+  const free = workflow.priceCredits === 0;
   // explicit public creator name; blank stays null (server must never fall back to the private account name)
   // API output key is creatorDisplayName (request key is displayName - verified in API v6 routes.ts)
   const [displayName, setDisplayName] = useState((workflow as Workflow & { creatorDisplayName?: string | null }).creatorDisplayName ?? "");
@@ -1347,7 +1346,7 @@ function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSaved }: {
         setBusy(false);
         return;
       }
-      const { workflow: w } = await runSerialized(() => studio.publishWorkflow(workflow.id, visibility, free ? 0 : Math.max(1, Math.floor(price)), displayName.trim()));
+      const { workflow: w } = await runSerialized(() => studio.publishWorkflow(workflow.id, visibility, workflow.priceCredits, displayName.trim()));
       toast(visibility === "public" ? "公開しました。" : "非公開にしました。");
       onSaved(w);
     } catch (e: any) {
@@ -1366,23 +1365,17 @@ function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSaved }: {
         </div>
         {visibility === "public" && (
           <>
-            <div className="seg">
-              <button className={free ? "active" : ""} onClick={() => setFree(true)}>無料</button>
-              <button className={!free ? "active" : ""} onClick={() => setFree(false)}>有料（クレジット）</button>
+            <div role="status" className="muted" style={{ fontSize: 12 }}>
+              <p>{free ? "現在の設定: 無料" : "現在の設定: 有料（旧設定を保持）"}</p>
+              <p>現金での販売設定は準備中です。価格や無料・有料の変更はまだできません。</p>
+              <p>この保存では公開範囲と作者名のみを変更し、既存の販売設定は保持します。</p>
             </div>
-            {!free && (
-              <label style={{ fontSize: 12, fontWeight: 600 }}>
-                価格（クレジット）
-                <input className="input" type="number" min={1} value={price} onChange={(e) => setPrice(Number(e.target.value))} style={{ marginTop: 6 }} />
-              </label>
-            )}
-            {!free && <p className="muted" style={{ fontSize: 11, margin: 0 }}>販売手数料20%。作者の取り分80%は現金で支払われます（1クレジット=7円固定）。</p>}
             <label style={{ fontSize: 12, fontWeight: 600 }}>
               公開する作者名（任意）
               <input className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="未入力なら名前は公開されません" style={{ marginTop: 6 }} maxLength={60} />
             </label>
             <div>
-              <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>共有リンク（未ログインにはぼかし表示{!free && "・購入前は購入ボタンのみ"}）</div>
+              <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>共有リンク（未ログインにはぼかし表示{!free && "・購入前は内容を非表示"}）</div>
               <input className="input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
             </div>
           </>

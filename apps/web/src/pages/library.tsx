@@ -54,7 +54,7 @@ export function LibraryPage() {
               <div className="flow-meta">
                 <span>{new Date(w.updatedAt).toLocaleDateString("ja-JP")}</span>
                 {w.visibility === "public"
-                  ? <span className={`badge ${w.priceCredits > 0 ? "badge-paid" : "badge-public"}`}>{w.priceCredits > 0 ? `販売中 ${w.priceCredits} cr` : "公開中"}</span>
+                  ? <span className={`badge ${w.priceCredits > 0 ? "badge-paid" : "badge-public"}`}>{w.priceCredits > 0 ? "有料・購入準備中" : "公開中"}</span>
                   : <span className="badge">非公開</span>}
               </div>
             </button>

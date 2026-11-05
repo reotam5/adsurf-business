@@ -123,6 +123,10 @@ export type FlowEdge = {
 };
 export type Graph = { nodes: FlowNode[]; edges: FlowEdge[] };
 
+// Proposed server sale DTO. Optional while legacy server payloads remain in use.
+// No client-side credit-to-money conversion and no implied purchase capability.
+export type WorkflowSale = { mode: "free" | "cash" | "legacy_credit"; currency: "JPY" | null; amountJpy: number | null; status: "unavailable" | "available"; note?: string };
+
 export type Workflow = {
   id: string;
   name: string;
@@ -131,6 +135,7 @@ export type Workflow = {
   graph: Graph;
   visibility: "private" | "public";
   priceCredits: number;
+  sale?: WorkflowSale;
   createdAt: string;
   updatedAt: string;
   // server may attach extras on marketplace/shared views (author name, thumbnail)

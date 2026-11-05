@@ -305,7 +305,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const body = (req.body ?? {}) as { visibility?: unknown; priceCredits?: unknown; displayName?: unknown };
       const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : null;
       if (!visibility) throw new StudioError(400, "invalid_request", "visibility は public または private です。");
-      const priceCredits = Number(body.priceCredits ?? 0);
+      const priceCredits = body.priceCredits === undefined ? workflow.priceCredits : Number(body.priceCredits);
       if (!Number.isInteger(priceCredits) || priceCredits < 0 || priceCredits > 1_000_000) throw new StudioError(400, "invalid_request", "価格は0以上の整数クレジットです。");
       // Public creator label is an explicit publish-time choice; the account's
       // real name (users.name) is never serialized publicly and never used as a fallback.
@@ -324,7 +324,9 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         ? {}
         : { creatorDisplayName: sanitizedDisplayName ? sanitizedDisplayName : null };
       const [row] = await db.update(studioWorkflows).set({
-        visibility, priceCredits: visibility === "public" ? priceCredits : 0,
+        // Visibility is not a price edit. Preserve the validated legacy price
+        // when hiding a workflow so re-publication never silently makes it free.
+        visibility, priceCredits,
         ...(visibility === "public" ? displayNameUpdate : {}),
         publishedAt: visibility === "public" ? (workflow.publishedAt ?? new Date()) : workflow.publishedAt,
         version: workflow.version + 1, updatedAt: new Date(),

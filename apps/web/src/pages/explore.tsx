@@ -30,7 +30,7 @@ export function ExplorePage() {
               <p className="flow-name">{w.name}</p>
               <div className="flow-meta">
                 <span>{w.authorName ?? "作者不明"}</span>
-                {w.priceCredits > 0 ? <span className="badge badge-paid">{w.priceCredits} cr</span> : <span className="badge badge-public">無料</span>}
+                {w.priceCredits > 0 ? <span className="badge badge-paid">有料・購入準備中</span> : <span className="badge badge-public">無料</span>}
               </div>
             </button>
           ))}

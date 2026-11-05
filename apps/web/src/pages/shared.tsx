@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Flag, Copy, Lock, LogIn } from "lucide-react";
-import { studio, billing, type SharedResponse, type BillingCatalog } from "../api";
+import { studio, type SharedResponse } from "../api";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
 import { GraphPreview } from "../editor/graph-preview";
@@ -14,9 +14,6 @@ export function SharedPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<SharedResponse | null>(null);
   const [error, setError] = useState("");
-  const [buying, setBuying] = useState(false);
-  const [purchaseCatalog, setPurchaseCatalog] = useState<BillingCatalog | null>(null);
-  const [purchaseCatalogError, setPurchaseCatalogError] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [reportBusy, setReportBusy] = useState(false);
@@ -25,37 +22,12 @@ export function SharedPage() {
   const load = () => studio.shared(workflowId).then(setData).catch((e) => setError(e.message ?? "開けませんでした"));
   useEffect(() => { load(); }, [workflowId, session.data]);
 
-  useEffect(() => {
-    let current = true;
-    billing.catalog().then(c => { if (current) { setPurchaseCatalog(c); setPurchaseCatalogError(false); } })
-      .catch(() => { if (current) { setPurchaseCatalog(null); setPurchaseCatalogError(true); } });
-    return () => { current = false; };
-  }, []);
-  const marketplacePurchasesEnabled = purchaseCatalog?.marketplacePurchasesEnabled === true;
-  const marketplacePurchaseNote = purchaseCatalog?.marketplacePurchaseNote?.trim() ||
-    (purchaseCatalogError ? "ワークフロー購入の利用状況を確認できません。時間をおいて再度開いてください。" :
-      purchaseCatalog ? "ワークフローの購入は現在利用できません。" : "ワークフロー購入の利用状況を確認しています。");
 
   if (error) return <div className="auth-wrap"><div className="card auth-card"><h2>このワークフローは開けません</h2><p className="muted">{error}</p></div></div>;
   if (!data) return <div className="auth-wrap"><span className="muted">読み込み中…</span></div>;
 
   const w = data.workflow;
   const locked = data.access !== "granted";
-  const loggedIn = !!session.data;
-
-  const buy = async () => {
-    if (!marketplacePurchasesEnabled) { toast(marketplacePurchaseNote, true); return; }
-    setBuying(true);
-    try {
-      await billing.purchaseWorkflow(workflowId);
-      toast("購入しました。内容を表示できます。");
-      await load();
-    } catch (e: any) {
-      toast(e.message ?? "購入に失敗しました", true);
-    } finally {
-      setBuying(false);
-    }
-  };
 
   const copy = async () => {
     try {
@@ -88,7 +60,7 @@ export function SharedPage() {
       <div className="share-top">
         <img src="/brand-mark.png" alt="" width={22} height={22} />
         <span className="grow">{w.name}</span>
-        {w.priceCredits ? <span className="badge badge-paid">{w.priceCredits} クレジット</span> : <span className="badge badge-public">無料</span>}
+        {w.priceCredits ? <span className="badge badge-paid">有料・購入準備中</span> : <span className="badge badge-public">無料</span>}
         {data.access === "granted" && data.canCopy && (
           <button className="btn btn-sm btn-primary" onClick={copy}><Copy size={13} />コピーして編集</button>
         )}
@@ -108,28 +80,17 @@ export function SharedPage() {
                   <p className="muted" style={{ margin: 0 }}>このワークフローの構成とプロンプトは、ログインすると確認できます。</p>
                   <button className="btn btn-primary" onClick={() => navigate({ to: "/login", search: { next: `/w/${workflowId}` } })}><LogIn size={14} />ログイン / 無料登録</button>
                 </>
-              ) : data.access === "anonymous" ? (
+              ) : data.access === "purchase_required" || (data.access === "anonymous" && (w.priceCredits ?? 0) > 0) ? (
                 <>
-                  <h2>このワークフローは有料です</h2>
-                  <p className="muted" style={{ margin: 0 }}>{marketplacePurchasesEnabled ? `ログインして ${w.priceCredits} クレジットで購入すると、内容の閲覧とコピーができます。ログインだけでは閲覧できません。` : marketplacePurchaseNote}</p>
-                  <button className="btn btn-primary" disabled={!marketplacePurchasesEnabled} onClick={() => navigate({ to: "/login", search: { next: `/w/${workflowId}` } })}><LogIn size={14} />ログインして購入</button>
-                </>
-              ) : !(w.priceCredits && w.priceCredits > 0) ? (
-                // Incoherent server state (locked but no positive price): never offer a
-                // 0-credit purchase or claim a price that is not there. Honest dead-end.
-                <>
-                  <h2>このワークフローは現在購入できません</h2>
-                  <p className="muted" style={{ margin: 0 }}>販売設定が確認できないため、購入を案内できません。公開者にお問い合わせください。</p>
+                  <h2>現在、購入できません</h2>
+                  <p className="muted" style={{ margin: 0 }}>現金での購入機能を準備しています。購入前の内容は表示されません。</p>
+                  <p className="muted" style={{ margin: 0, fontSize: 12 }}>生成用クレジットでは購入できません。販売価格はまだ案内できません。</p>
+                  <button className="btn btn-primary" disabled>購入は準備中</button>
                 </>
               ) : (
                 <>
-                  <h2>このワークフローは有料です</h2>
-                  <p className="muted" style={{ margin: 0 }}>{marketplacePurchasesEnabled ? `${w.priceCredits} クレジットで購入すると、内容の閲覧とコピーができます。` : marketplacePurchaseNote}</p>
-                  {loggedIn ? (
-                    <button className="btn btn-accent" onClick={buy} disabled={buying || !marketplacePurchasesEnabled}>{buying ? "処理中…" : `${w.priceCredits} クレジットで購入`}</button>
-                  ) : (
-                    <button className="btn btn-primary" disabled={!marketplacePurchasesEnabled} onClick={() => navigate({ to: "/login", search: { next: `/w/${workflowId}` } })}><LogIn size={14} />ログインして購入</button>
-                  )}
+                  <h2>現在、この内容は表示できません</h2>
+                  <p className="muted" style={{margin:0}}>公開状態や利用権限を確認できません。時間をおいて再度開いてください。</p>
                 </>
               )}
             </div>
