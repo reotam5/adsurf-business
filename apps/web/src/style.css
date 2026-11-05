@@ -95,13 +95,6 @@ a{color:var(--accent);text-decoration:none}
 .canvas-wrap{flex:1;position:relative;padding-bottom:76px;box-sizing:border-box}
 .react-flow{background:var(--canvas)}
 
-.fab-bar{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;display:flex;align-items:center;gap:8px;z-index:15;max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:center}
-.fab-group{max-width:100%;overflow-x:auto;scrollbar-width:none}
-.fab-group::-webkit-scrollbar{display:none}
-.fab-group{display:flex;align-items:center;gap:2px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:var(--shadow-sm)}
-.fab-btn{width:34px;height:34px;border:none;border-radius:9px;background:none;display:grid;place-items:center;color:var(--ink-2)}
-.fab-btn:hover{background:var(--canvas)}
-.fab-btn.active{background:var(--ink);color:var(--canvas)}
 
 .anode{width:340px;font-size:13px;display:flex;flex-direction:column;gap:6px}
 .anode.wide{width:560px}
@@ -536,3 +529,35 @@ a{color:var(--accent);text-decoration:none}
 .text-node .anode-body{aspect-ratio:auto;min-height:127.5px}
 .text-node .anode-prompt{height:auto;min-height:72px}
 .image-node .anode-body,.video-node .anode-body{min-height:42px}
+
+/* Official Flows doc TTS observed voice-row above prompt, narrower thanVideo. */
+.voice-node{width:255px}.voice-node .anode-body{background:#fff}
+.voice-selection-row{padding:7px 10px;background:#fff;border-bottom:1px solid #eee}
+.voice-selection-row .option-trigger{width:100%;min-width:0;justify-content:space-between;text-align:left;font-size:11px;background:transparent;border:0;padding:4px 0}
+.voice-selection-row .option-trigger>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(pointer:coarse){.voice-selection-row .option-trigger{min-height:44px}}
+
+/* Tutorial218: square-upload/image-generation width ratio113/203; current340base =>189.3. Only verified loaded square images. */
+.asset-square-node{width:190px}
+.asset-square-node .asset-preview{min-height:0;aspect-ratio:1}
+.asset-square-node .asset-preview>img{height:100%;max-height:none;object-fit:contain}
+.asset-square-node .anode-label{flex-wrap:nowrap;gap:3px}
+.asset-square-node .anode-label>span:first-of-type{flex:1;min-width:0;max-width:none;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.asset-square-node .anode-label .model{display:flex;align-items:center;gap:1px;overflow:visible;flex-shrink:0;min-width:28px;max-width:44px;flex-basis:28px}
+.asset-square-node .asset-replace{font-size:9px;max-width:44px;min-width:28px;padding:0 2px;white-space:nowrap;line-height:1.15}
+.asset-square-node .asset-run-from{background:#171717;color:#fff;text-shadow:none;min-height:24px;padding:5px 7px;font-size:9px;bottom:6px;right:6px}
+.asset-square-node .asset-run-from:disabled{background:#171717;color:#fff;text-shadow:none;opacity:.65}
+@media(pointer:coarse){.asset-square-node .anode-label{align-items:center}.asset-square-node .anode-label .model{align-self:center}.asset-square-node .anode-label .asset-replace{min-height:44px}.asset-square-node .asset-run-from{min-height:44px;min-width:44px}}
+.asset-square-node .anode-media>.react-flow__handle.source{right:-13px;top:19px!important}
+.anode-run .run-btn{white-space:nowrap;min-width:max-content}
+
+:root[data-theme="dark"] .anode .run-btn:disabled{color:#f4f4f5;background:#525252;opacity:1}
+
+:root[data-theme="dark"] .canvas-wrap{background:var(--theme-page-background)}
+:root[data-theme="dark"] .anode-strip{background:var(--paper);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .anode-strip .input-list-btn,:root[data-theme="dark"] .anode-strip .icon-btn{color:var(--ink)}
+
+:root[data-theme="dark"] .canvas-wrap .react-flow{background:var(--theme-page-background)}
+.asset-node .asset-run-from{background:#171717;color:#fff;text-shadow:none;border-radius:999px;padding:5px 7px;font-size:9px;min-height:24px}
+.asset-node .asset-run-from:disabled{background:#171717;color:#fff;opacity:.65}
+@media(pointer:coarse){.asset-node .asset-run-from{min-height:44px;min-width:44px}}

@@ -1,4 +1,5 @@
 import { remapPromptReferences, parsePromptReferences } from "./reference-mentions";
+import { CanvasToolbar } from "./canvas-toolbar";
 import { FilesSidebar } from "./files-sidebar";
 import { FILE_LIBRARY_DRAG_TYPE } from "./files-library-contract";
 import type { FileLibraryAsset, FileLibraryLoader, FileLibraryPage } from "./files-library-contract";
@@ -8,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, applyNodeChanges, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, Undo2, Redo2, Share2, Folder, MessageSquarePlus, MousePointer2, Hand , ChevronDown } from "lucide-react";
+import { ArrowLeft, Undo2, Redo2, Share2, Folder, MessageSquarePlus, ChevronDown } from "lucide-react";
 import {
   api, studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
 } from "../api";
@@ -503,6 +504,13 @@ function Canvas() {
         if (run && n.data.kind !== "upload" && n.data.kind !== "text") {
           extra.run = run;
           extra.stale=run.stale===true;
+          if ((run.status === "queued" || run.status === "running") && (n.data.kind === "image" || n.data.kind === "video")) {
+            // Historical presentation only while the latest run is active. The
+            // running status keeps this asset unusable as a current graph output.
+            const previous = r.runs.filter(item=>item.nodeId===n.id&&item.status==="succeeded"&&item.createdAt<run.createdAt).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
+            const asset = previous?.output?.assets?.[0];
+            if(asset && asset.kind===n.data.kind){extra.outputUrl=asset.url;extra.outputKind=asset.kind;}
+          }
           if (run.status === "succeeded") {
             const asset = run.output?.assets?.[0];
             if (asset) { extra.outputUrl = asset.url; extra.outputDownloadUrl = asset.downloadUrl ?? null; extra.outputKind = asset.kind; if (asset.stale) extra.stale = true; }
@@ -760,6 +768,9 @@ function Canvas() {
     if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
     const ns = markDownstreamStale(id,nodesRef.current,edgesRef.current).filter((n) => n.id !== id);
     const es = edgesRef.current.filter((e) => e.source !== id && e.target !== id);
+    // Panel close/focus can synchronously emit ReactFlow selection changes.
+    // Publish the deleted graph to those callbacks before the React render.
+    nodesRef.current=ns;edgesRef.current=es;
     commit(ns, es);
   }, [commit,markDownstreamStale]);
 
@@ -1186,6 +1197,7 @@ function Canvas() {
     if(!edge || (expected&&(edge.source!==expected.source||edge.target!==expected.target||(edge.targetHandle??"")!==expected.role)))return;
     const es=edgesRef.current.filter(e=>e.id!==edgeId);
     const ns=markSelfAndDownstreamStale(edge.target,nodesRef.current);
+    nodesRef.current=ns;edgesRef.current=es;
     invalidateConfirm();commit(ns,es);
   };
 
@@ -1204,7 +1216,7 @@ function Canvas() {
     const from=pendingFrom.current;pendingFrom.current=null;
     if(!from||!authReadyRef.current||publishOpenRef.current||from.workflow!==workflowId||from.userId!==userIdRef.current||from.operationEpoch!==inputOperationEpoch.current)return;
     const point=connectionEndPoint(event);if(!point)return;
-    for(const control of document.querySelectorAll(".editor-topbar,.fab-bar,.react-flow__controls,[role=dialog],[role=menu]")){
+    for(const control of document.querySelectorAll(".editor-topbar,.actb-bar,.react-flow__controls,[role=dialog],[role=menu]")){
       const r=control.getBoundingClientRect();if(point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom)return;
     }
     const hit=document.elementFromPoint(point.x,point.y);
@@ -1416,12 +1428,12 @@ function Canvas() {
     return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,uploadError:uploadStatus[n.id]?.error,upstream:(n.data.upstream as UpstreamItem[]|undefined)?.map(u=>({...u,label:labels.get(u.id)??u.label})),portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
       connectionSources:nodes.filter(x=>x.id!==n.id).flatMap(x=>{const type=outputType(x,catalog?.models??[]);return type?[{id:x.id,label:labels.get(x.id)??kindLabel((x.data as FlowNodeData).kind),type,preview:String(x.data.prompt??x.data.outputText??"").replace(/\s+/g," ").trim().slice(0,48)}]:[];}),
       connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source)??"テキスト",text:text.trim(),available:c.valid&&(plain||(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!(source.data.run as Run|undefined)?.stale&&!source.data.stale&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
-      referenceInputs:incoming.map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const type=source?outputType(source,catalog?.models??[]):null;return {edgeId:c.edge.id,sourceId:c.edge.source,role:c.edge.targetHandle??"",label:labels.get(c.edge.source)??"参照",mediaType:type,url:typeof source?.data.outputUrl==="string"?source.data.outputUrl:null,stale:source?.data.stale===true||(source?.data.run as Run|undefined)?.stale===true,valid:c.valid,reason:c.reason,...(source?.data.kind==="upload"&&source.data.prompt?{filename:String(source.data.prompt)}:{})};}),
+      referenceInputs:incoming.map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const type=source?outputType(source,catalog?.models??[]):null;return {edgeId:c.edge.id,sourceId:c.edge.source,role:c.edge.targetHandle??"",label:labels.get(c.edge.source)??"参照",mediaType:type,url:source&&usableMedia(source)&&typeof source.data.outputUrl==="string"?source.data.outputUrl:null,stale:source?.data.stale===true||(source?.data.run as Run|undefined)?.stale===true,valid:c.valid,reason:c.reason,...(source?.data.kind==="upload"&&source.data.prompt?{filename:String(source.data.prompt)}:{})};}),
       incomingConnections:incoming.map(c=>({id:c.edge.id,label:labels.get(c.edge.source)??"ノード",role:c.edge.targetHandle??"用途未設定",valid:c.valid,reason:c.reason})),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });
-  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.valid&&c.edge.targetHandle==="clips"&&nodes.some(n=>n.id===c.edge.target&&n.data.kind==="preview"&&n.data.modelId==="local/ffmpeg-compose")?(c.edge.sourceHandle==="audio"?COMPOSE_AUDIO_PORT:c.edge.sourceHandle==="video"?COMPOSE_VIDEO_PORT:c.edge.targetHandle):c.edge.targetHandle,type:"connection",ariaLabel:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`,data:{...c.edge.data,invalid:!c.valid,description:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2.5}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
+  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.valid&&c.edge.targetHandle==="clips"&&nodes.some(n=>n.id===c.edge.target&&n.data.kind==="preview"&&n.data.modelId==="local/ffmpeg-compose")?(c.edge.sourceHandle==="audio"?COMPOSE_AUDIO_PORT:c.edge.sourceHandle==="video"?COMPOSE_VIDEO_PORT:c.edge.targetHandle):c.edge.targetHandle,type:"connection",ariaLabel:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`,data:{...c.edge.data,invalid:!c.valid,description:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
 
   return (
     <div className={`editor-root${filesOpen&&!publishOpen?" files-open":""}`}>
@@ -1487,18 +1499,7 @@ function Canvas() {
           </div>
         )}
 
-        <div className="fab-bar">
-          <div className="fab-group">
-            <button className={`fab-btn ${mode === "select" ? "active" : ""}`} title="選択" onClick={() => setMode("select")}><MousePointer2 size={15} /></button>
-            <button className={`fab-btn ${mode === "pan" ? "active" : ""}`} title="移動" onClick={() => setMode("pan")}><Hand size={15} /></button>
-            <button className="fab-btn" title="コメント（準備中）" onClick={() => toast("コメントは今後の更新で追加されます。")}><MessageSquarePlus size={15} /></button>
-          </div>
-          <div className="fab-group">
-            {palette.map((k) => { const I = kindIcon(k); return (
-              <button key={k} className="fab-btn" title={kindLabel(k)} onClick={() => addNode(k)}><I size={15} /></button>
-            ); })}
-          </div>
-        </div>
+        <CanvasToolbar mode={mode} onModeChange={setMode} onAddNode={kind=>addNode(kind)} availableKinds={palette} disabled={!authReady||publishOpen||workflow.id!==workflowId} />
 
         {ctx && (
           <>

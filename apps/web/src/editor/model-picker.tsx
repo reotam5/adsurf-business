@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useViewport } from '@xyflow/react';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import type { ModelInfo } from '../api';
 import './model-picker.css';
 import { catalogModelPresentation, type ModelPresentation } from './model-presentation';
@@ -84,7 +84,7 @@ export function ModelPicker({ models, value, onValueChange, disabled = false, la
   };
   return <><button ref={trigger} type="button" className="option-trigger node-model-select model-picker-trigger nodrag" aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => { setQuery(''); setTag(null); setActive(value); setOpen(v => !v); }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}><span>{selected?.label ?? (value || '選択してください')}</span><ChevronDown size={12} /></button>
     {open && createPortal(<div ref={panel} role="dialog" aria-label={`${label}を選択`} aria-modal="false" className="model-picker-panel nodrag nopan nowheel" style={{ position: 'fixed', ...bounds }} onKeyDown={keys} onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
-      <div className="model-picker-search"><Search size={12}/><input ref={search} aria-label="モデルを検索" placeholder="すべてのモデルを検索…" value={query} onChange={e => setQuery(e.target.value)} /></div>
+      <div className="model-picker-search"><input ref={search} aria-label="モデルを検索" placeholder="すべてのモデルを検索…" value={query} onChange={e => setQuery(e.target.value)} /></div>
       {tags.length > 0 && <div className="model-picker-tags" aria-label="モデルの絞り込み">{tags.map(t => <button type="button" key={t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{t}</button>)}</div>}
       <div className="model-picker-results">{recent.length > 0 && <section aria-label="最近使用"><h4>最近使用</h4>{recent.map(m => row(m, 'recent'))}</section>}<section aria-label="モデル一覧"><h4>生成</h4>{filtered.map(m => row(m, 'all'))}{filtered.length === 0 && <p className="model-picker-empty" role="status">該当するモデルはありません。</p>}</section></div>
     </div>, document.body)}
