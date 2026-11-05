@@ -1,3 +1,4 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, applyNodeChanges, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -167,23 +168,19 @@ function fitClearingChrome(rf: NonNullable<typeof zoomBus.rf>) {
 }
 function ZoomMenu() {
   const bus = useZoomBus();
-  const [open, setOpen] = useState(false);
   const pct = Math.round(bus.zoom * 100);
+  const itemStyle = { display: "block", width: "100%", padding: "8px 12px", minHeight: 40, borderRadius: 5, cursor: "pointer", outlineOffset: -2 };
   return (
-    <span style={{ position: "relative", display: "inline-flex" }}>
-      <button className="btn btn-sm" onClick={() => setOpen((o) => !o)} title="表示倍率">{pct}%<ChevronDown size={12} /></button>
-      {open && (
-        <>
-          <button style={{ position: "fixed", inset: 0, zIndex: 39, background: "none", border: "none", cursor: "default" }} onClick={() => setOpen(false)} aria-hidden />
-          <div className="zoom-menu">
-            {[50, 75, 100, 125, 150, 200].map((z) => (
-              <button key={z} onClick={() => { bus.rf?.zoomTo(z / 100); setOpen(false); }}>{z}%{z === pct ? " ✓" : ""}</button>
-            ))}
-            <button onClick={() => { if (bus.rf) fitClearingChrome(bus.rf); setOpen(false); }}>全体を表示</button>
-          </div>
-        </>
-      )}
-    </span>
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild><button className="btn btn-sm" title="表示倍率" aria-label={`表示倍率 ${pct}%`}>{pct}%<ChevronDown size={12} /></button></DropdownMenu.Trigger>
+      <DropdownMenu.Portal><DropdownMenu.Content className="option-menu" align="end" sideOffset={6} collisionPadding={12} aria-label="表示倍率" onKeyDown={e=>e.stopPropagation()} style={{minWidth:120}}>
+        <DropdownMenu.RadioGroup value={String(pct)}>
+          {[50, 75, 100, 125, 150, 200].map(z=><DropdownMenu.RadioItem key={z} value={String(z)} style={itemStyle} onSelect={()=>bus.rf?.zoomTo(z/100)}>{z}%<DropdownMenu.ItemIndicator> ✓</DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>)}
+        </DropdownMenu.RadioGroup>
+        <DropdownMenu.Separator style={{height:1,background:"var(--line)",margin:"4px 0"}}/>
+        <DropdownMenu.Item style={itemStyle} onSelect={()=>{if(bus.rf)fitClearingChrome(bus.rf)}}>全体を表示</DropdownMenu.Item>
+      </DropdownMenu.Content></DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
