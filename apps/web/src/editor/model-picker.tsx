@@ -79,7 +79,7 @@ export function ModelPicker({ models, value, onValueChange, disabled = false, la
     const meta = metadata[m.id], blocked = m.executable === false || !!m.disabledReason;
     return <button type="button" key={`${section}:${m.id}`} data-model-index={filtered.indexOf(m)} className={`model-picker-row ${active === m.id ? 'is-active' : ''}`} aria-pressed={value === m.id} disabled={blocked} title={m.disabledReason} onPointerMove={() => setActive(m.id)} onClick={() => choose(m)}>
       <span className="model-picker-icon" aria-hidden="true">{meta?.iconUrl ? <img src={meta.iconUrl} alt="" /> : m.label.slice(0, 1)}</span>
-      <span className="model-picker-copy"><span className="model-picker-name">{m.label}{value === m.id && <Check size={12} aria-label="選択中" />}</span><small>{m.disabledReason ?? meta?.description ?? m.id}</small></span>
+      <span className="model-picker-copy"><span className="model-picker-name">{m.label}{value === m.id && <Check size={12} aria-label="選択中" />}</span><small>{m.disabledReason || meta?.description || m.id}</small></span>
     </button>;
   };
   return <><button ref={trigger} type="button" className="option-trigger node-model-select model-picker-trigger nodrag" aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => { setQuery(''); setTag(null); setActive(value); setOpen(v => !v); }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}>{selected?.label ?? (value || '選択してください')}<ChevronDown size={12} /></button>
