@@ -133,9 +133,8 @@ export function mediaMetadataDto(value: unknown): MediaMetadata | null {
 
 
 // Seedance-specific pre-submit checks. Does NOT enable gated roles. Limits
-// mirror the already-grounded provider contract in capabilities.ts; uncertain
-// resolution interpretation remains unresolved; video stays unqualified
-// until the provider's 480p/720p mapping is grounded. No invented geometry.
+// verified against https://docs.kie.ai/market/bytedance/seedance-2-5 on Nov 5.
+// Video capability remains gated until reference-duration price binding is integrated.
 export function seedanceReferenceIssues(values: unknown[], kind: "video" | "audio"): string[] {
   const issues: string[] = [];
   if (values.length > 10) issues.push("reference_count_exceeded");
@@ -150,7 +149,8 @@ export function seedanceReferenceIssues(values: unknown[], kind: "video" | "audi
       if (m.byteLength > 200_000_000) issues.push("reference_size_exceeded");
       const rate = m.fps!.numerator/m.fps!.denominator;
       if (rate < 24 || rate > 60) issues.push("reference_fps_out_of_range");
-      issues.push("reference_resolution_unqualified");
+      const width=m.width!,height=m.height!,ratio=width/height,pixels=width*height;
+      if(width<300||width>6000||height<300||height>6000||ratio<0.4||ratio>2.5||pixels<409600||pixels>927408) issues.push("reference_resolution_out_of_range");
     } else if (m.byteLength > 15_000_000) issues.push("reference_size_exceeded");
   }
   if (duration > 30) issues.push("reference_total_duration_exceeded");

@@ -16,7 +16,7 @@ import { users } from "../db/schema.js";
 import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
-import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSunoQuoteInput, resolveVoiceQuotePrompt, resolveMentionQuote, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSeedanceQuoteInput, validateSunoQuoteInput, resolveVoiceQuotePrompt, resolveMentionQuote, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
 import { composeEnabled } from "./compose.js";
 import { studioRunsEnabled } from "./kie.js";
 import { changedNodeIds, validateGraph } from "./graph.js";
@@ -421,6 +421,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const model = normNode.data.modelId ? studioModel(normNode.data.modelId) : (normNode.data.kind === "preview" ? studioModel("local/ffmpeg-compose") ?? null : null);
       if (!model || model.kind !== normNode.data.kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
       if (!model.executable) throw new StudioError(400, "model_disabled", model.disabledReason ?? "このモデルは現在利用できません。");
+      if (normNode.data.modelId === "bytedance/seedance-2-5") await validateSeedanceQuoteInput(user, workflow, normNode, graph);
       if (normNode.data.kind === "bgm") await validateSunoQuoteInput(user, workflow, normNode, graph);
       const mentionIdentity=await resolveMentionQuote(user,workflow,normNode,graph);
       const effectivePrompt = normNode.data.kind === "voice"

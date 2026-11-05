@@ -31,10 +31,21 @@ export type StudioModel = {
   execution: ExecutionMode;
   parameters: Record<string, unknown>;
   capabilities: ModelCapabilities; // contractVersion in studioCatalog()
-  estimateProviderCredits?: (parameters: Record<string, unknown>, prompt: string) => { providerCredits: number; exact: boolean; source: string; basis?: string } | null;
+  estimateProviderCredits?: (parameters: Record<string, unknown>, prompt: string, context?: QuoteEstimateContext) => { providerCredits: number; exact: boolean; source: string; basis?: string } | null;
 };
 
-const SEEDANCE_RATES: Record<string, number> = { "480p": 28, "720p": 63, "1080p": 158 }; // provider credits / second (existing server config)
+// Optional pre-run facts the quote route can supply when a price depends on
+// input ASSETS (not just parameters). referenceVideoSeconds = SUM of the
+// durations of the current validated reference-video inputs (Seedance
+// multimodal scenario 3). Absent/0 = no reference videos. The quote route
+// (lead-owned) MUST pass this for bytedance/seedance-2-5 once reference-video
+// inputs are ungated, or the estimate silently uses no-video rates.
+export type QuoteEstimateContext = { referenceVideoSeconds?: number };
+
+// Provider credits / second, re-verified live 2026-11-05 against the official
+// pricing table https://kie.ai/pricing (rows "bytedance/seedance-2-5, {res} {no video|with video}"):
+const SEEDANCE_RATES: Record<string, number> = { "480p": 28, "720p": 63, "1080p": 158 }; // no-video (existing server config, unchanged)
+const SEEDANCE_REF_VIDEO_RATES: Record<string, number> = { "480p": 17, "720p": 38, "1080p": 95 }; // with reference video(s)
 
 const imageParameters = (modelId: string) => {
   const def = IMAGE_MODELS.find((m) => m.id === modelId);
@@ -90,13 +101,29 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
         ? () => ({
             providerCredits: 6,
             exact: true,
-            // Owner product page for this exact KIE model id 4o-image-api, observed via browser 2026-11-04:
+            // Owner product page for this exact KIE model id 4o-image-api, observed via browser 2026-11-04, re-verified unchanged live 2026-11-05:
             // "4O Image API on KIE: just 6 credits per image (~$0.03) - flat, all-inclusive pricing with no
             // hidden parameters." Flat rate: no size/quality/ref-count dependence. One image per task;
             // settle uses actual creditsConsumed. Upgrades the registry "from 6" family lower bound.
             source: "https://kie.ai/4o-image-api",
           })
-        : () => null, // other image models: only unqualified family "from" lower bounds exist (main 2026-11-04): fail closed
+        : m.id === "grok-imagine-image-to-image"
+          ? () => ({
+              providerCredits: 4,
+              exact: false,
+              // QUALIFIED 2026-11-05 (was unqualified) but EXACT:false (main ruling 2026-11-05):
+              // the two official sources state DIFFERENT units - pricing table
+              // https://kie.ai/pricing row "grok-imagine, image-to-image | 4 | per
+              // generation | $0.02" vs owner model page https://kie.ai/grok-imagine
+              // (Image To Image tab) "4 credits ($0.02) per image". Sibling table row
+              // "grok-imagine, text-to-image | 4.0 | per 2 images" proves a task can emit
+              // 2 images; if i2i does and Kie bills per image, actual = 8 vs estimate 4.
+              // Settlement charges ACTUAL creditsConsumed, possibly above this estimate,
+              // so this is an ESTIMATE, never a cap; no upper bound is invented.
+              source: "https://kie.ai/pricing (grok-imagine, image-to-image: 4 credits per generation, verified 2026-11-05)",
+              basis: "estimate_unit_ambiguity: 4 credits is the official per-GENERATION row, but the owner page says per IMAGE and a task may emit 2 images (text-to-image sibling bills per 2 images); actual settle can exceed this estimate - it is not an upper bound",
+            })
+          : () => null, // other image models: only unqualified family "from" lower bounds exist (main 2026-11-04): fail closed
   })),
   {
     id: "bytedance/seedance-2-5",
@@ -116,20 +143,32 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       draft: { type: "boolean", default: false, doc: "Draft mode: 480p only, draft task valid 7 days (docs 2026-11-04)" },
       referenceImages: { required: false, max: 30 },
     },
-    estimateProviderCredits: (p: Record<string, unknown>) => {
-      // QUALIFIED 2026-11-04, owner product page https://kie.ai/seedance-2-5:
-      //   480p: 17 credits/s with video input | 28 without
-      //   720p: 38 with video input | 63 without
-      //   1080p: 95 with video input | 158 without
-      // "with video" = reference-VIDEO input (bills ref+output seconds). This
-      // integration never sends reference videos (images only), so the
-      // no-video rates apply - the legacy server rates were exactly these.
-      // duration=-1 bills the actual generated length: no honest estimate.
+    estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) => {
+      // Rates re-verified live 2026-11-05, official pricing table https://kie.ai/pricing
+      // (rows "bytedance/seedance-2-5, {480p|720p|1080p} {no video|with video}", per second):
+      //   480p: 28 no video | 17 with video      720p: 63 | 38      1080p: 158 | 95
+      // Billing rule VERBATIM from the CURRENT official doc
+      // https://docs.kie.ai/market/bytedance/seedance-2-5 (browser-read 2026-11-05):
+      //   "With reference video(s), billing uses a lower per-second price x (total
+      //   reference-video duration + output duration); reference images and reference
+      //   audio do not add billable seconds. With duration = -1, billing follows the
+      //   duration actually generated."
+      // referenceVideoSeconds comes from the quote route's validated CURRENT asset
+      // metadata (lead-owned validateSeedanceQuoteInput); images/audio contribute 0.
       const duration = Number(p.duration ?? 5); // normalized: unset = 5 here AND in the provider payload
-      if (!Number.isFinite(duration) || duration <= 0) return null;
+      if (!Number.isFinite(duration) || duration <= 0) return null; // duration=-1 bills the actual generated length: no honest estimate
       const resolution = String(p.resolution ?? "720p");
+      const refVideoSeconds = Number(context?.referenceVideoSeconds ?? 0);
+      if (Number.isFinite(refVideoSeconds) && refVideoSeconds > 0) {
+        const rate = SEEDANCE_REF_VIDEO_RATES[resolution] ?? SEEDANCE_REF_VIDEO_RATES["720p"];
+        return {
+          providerCredits: rate * (refVideoSeconds + duration), exact: false,
+          source: "https://kie.ai/pricing (bytedance/seedance-2-5 with-video per-second rows) + https://docs.kie.ai/market/bytedance/seedance-2-5 (ref-video billing rule), verified 2026-11-05",
+          basis: "with_reference_video: lower rate x (reference video seconds + output duration); reference images/audio add no billable seconds (official doc); settle = actual usage",
+        };
+      }
       const rate = SEEDANCE_RATES[resolution] ?? SEEDANCE_RATES["720p"];
-      return { providerCredits: rate * duration, exact: false, source: "https://kie.ai/seedance-2-5 (published per-resolution no-video rates; beta pricing, settle = actual usage)" };
+      return { providerCredits: rate * duration, exact: false, source: "https://kie.ai/pricing (bytedance/seedance-2-5 no-video per-second rows, verified 2026-11-05; beta pricing, settle = actual usage)" };
     },
   },
   {
@@ -143,7 +182,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       text: { maxChars: 5000 },
       voice: { type: "string", required: true, doc: "https://docs.kie.ai/market/elevenlabs/text-to-speech-turbo-2-5" },
     },
-    // QUALIFIED 2026-11-04, owner product page https://kie.ai/elevenlabs-tts, Turbo tab:
+    // QUALIFIED 2026-11-04, re-verified live 2026-11-05 (official pricing table https://kie.ai/pricing row "Elevenlabs Text to Speech, turbo 2.5 | 6.0 per 1000 characters | $0.03"), owner product page https://kie.ai/elevenlabs-tts, Turbo tab:
     // "ElevenLabs TTS Turbo V2.5: 6 credits per 1,000 characters (~$0.03)." The node's text is
     // the prompt (execution.ts voice branch), so the character count is known pre-run.
     // Conservative block estimate (main 2026-11-04): owner per-1k billing granularity is NOT
@@ -173,7 +212,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       promptInfluence: { min: 0, max: 1, step: 0.01, default: 0.3 },
       outputFormat: { values: ["mp3_22050_32","mp3_44100_32","mp3_44100_64","mp3_44100_96","mp3_44100_128","mp3_44100_192","pcm_8000","pcm_16000","pcm_22050","pcm_24000","pcm_44100","pcm_48000","ulaw_8000","alaw_8000","opus_48000_32","opus_48000_64","opus_48000_96","opus_48000_128","opus_48000_192"], default: "mp3_44100_128" },
     },
-    estimateProviderCredits: () => null, // SFX price unqualified (2026-11-04): no pricing-page row, and kie.ai/market/elevenlabs listed only text-to-dialogue-v3 and TTS. That is absence of evidence, not proof of removal: model availability stays UNCONFIRMED. Fail closed until an owner price or owner clarification lands.
+    estimateProviderCredits: () => null, // SFX price STILL unqualified (re-verified live 2026-11-05): official pricing table https://kie.ai/pricing searches "sound-effect" and "sound" render "No pricing data found" (only a Suno sounds row matches); the docs page https://docs.kie.ai/market/elevenlabs/sound-effect-v2 is a live 404 in-browser. Absence of evidence, not proof of removal: availability stays UNCONFIRMED. Fail closed until an owner price or owner clarification lands.
   },
   {
     id: "ai-music-api/generate",
@@ -191,7 +230,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       duration: { min: 10, max: 360, doc: "seconds; omitted = model chooses" },
       negativeTags: { maxChars: 1000 },
     },
-    // QUALIFIED 2026-11-04, owner product page https://kie.ai/suno-api (Generate action playground):
+    // QUALIFIED 2026-11-04, re-verified live 2026-11-05 (official pricing table https://kie.ai/pricing row "Suno, Generate Music | 12.0 per request | $0.06"), owner product page https://kie.ai/suno-api (Generate action playground):
     // "Generate Music costs 12 credits per request (~$0.06)." Verified flat across all three
     // selectable models (V6, V6_MINI, V6_WILD) - the displayed price did not change with the
     // model or any parameter. One createTask call per run; settle uses actual creditsConsumed.
@@ -206,7 +245,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     execution: "kie-chat" as const,
     capabilities: LLM_MODEL_CAPABILITIES,
     parameters: { prompt: { maxChars: 20000 } },
-    estimateProviderCredits: () => null as null, // exact per-token owner rates now qualified for deepseek-v4-1-flash (24 input / 0.5 cached-input / 95 output credits per 1M tokens, https://kie.ai/deepseek-v4-1-Flash, 2026-11-04) and settle bills exact usage from the response usage object (see kie.ts LLM_TOKEN_RATES). A PRE-RUN estimate stays unavailable: output length is unknowable beforehand and this provider model does not support max_output_tokens (same page), so any number would be an invented guess. Other LLM models (codex endpoint) are disabled + unrated.
+    estimateProviderCredits: () => null as null, // exact per-token owner rates now qualified for deepseek-v4-1-flash (24 input / 0.5 cached-input / 95 output credits per 1M tokens, https://kie.ai/deepseek-v4-1-Flash, 2026-11-04; re-verified live 2026-11-05 in the official pricing table https://kie.ai/pricing rows "DeepSeek V4.1 Flash, Chat, {Input 24 / Cached Input 0.5 / Output 95} per million tokens") and settle bills exact usage from the response usage object (see kie.ts LLM_TOKEN_RATES). A PRE-RUN estimate stays unavailable: output length is unknowable beforehand and this provider model does not support max_output_tokens (same page), so any number would be an invented guess. Other LLM models (codex endpoint) are disabled + unrated.
   })),
 ];
 

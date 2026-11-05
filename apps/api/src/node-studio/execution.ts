@@ -25,7 +25,7 @@ import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { studioComposeObjectAttempts, studioAssets, studioNodeRuns, studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
 import { buildImageTask, validateImageRequest } from "../image-models.js";
-import { assetMediaMetadata, inspectMediaBytes, inspectMediaFile, type ContainedMediaProbe, type MediaMetadata } from "./media-metadata.js";
+import { seedanceReferenceIssues, assetMediaMetadata, inspectMediaBytes, inspectMediaFile, type ContainedMediaProbe, type MediaMetadata } from "./media-metadata.js";
 import { ComposeSupervisorClient, SupervisorNotAdmittedError, supervisorSocketFromEnv } from "./compose-supervisor-client.js";
 import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
@@ -327,6 +327,13 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
     descriptors.push({edgeId:p.edgeId,sourceId:p.sourceId,role,assetId:p.asset.id,index:rows.length});
     rows.push(p.asset);
   }
+  // Reference timing and geometry bind to immutable stored bytes, not self-reported JSON.
+  if(modelId === "bytedance/seedance-2-5") {
+    for(const [role,kind] of [["reference_audios","audio"],["reference_videos","video"]] as const) {
+      const issues=seedanceReferenceIssues((roleAssets[role]??[]).map(a=>assetMediaMetadata(a)),kind);
+      if(issues.length) throw new StudioError(400,"unsupported_media",`${role}: ${issues.join(", ")}`);
+    }
+  }
   // Role caps enforced here too (the pure builders re-check for Seedance).
   for (const roleDef of caps.inputs) {
     const n = roleAssets[roleDef.role]?.length ?? 0;
@@ -370,6 +377,17 @@ export async function resolveMentionQuote(user:SessionUser,workflow:WorkflowRow,
  const valid=validateImageRequest(req);
  if(!valid.ok)throw new StudioError(400,"invalid_parameters",valid.error);
  return{compiledPrompt,descriptors:bound.descriptors};
+}
+
+export async function validateSeedanceQuoteInput(user:SessionUser,workflow:WorkflowRow,node:StudioNode,graph:StudioGraph):Promise<void>{
+ const bound=await resolveRoleBoundAssets(user,workflow,node,graph);
+ const inputs=await resolveInputs(user,workflow,node,graph);
+ const parameters=node.data.parameters??{};
+ const str=(v:unknown)=>typeof v==="string"&&v.trim()?v.trim():undefined;
+ const roleAssets=Object.fromEntries(Object.entries(bound.assets).map(([role,rows])=>[role,rows.map(a=>`asset://${a.id}`)]));
+ const built=buildSeedanceInput({prompt:compiledPromptFor(node,inputs.texts,bound.descriptors),roleAssets,resolution:str(parameters.resolution),aspectRatio:str(parameters.aspectRatio),duration:parameters.duration!==undefined?Number(parameters.duration):undefined,generateAudio:typeof parameters.generateAudio==="boolean"?parameters.generateAudio:undefined,outputFormat:str(parameters.outputFormat),draft:typeof parameters.draft==="boolean"?parameters.draft:undefined});
+ if(!built.ok)throw new StudioError(400,"invalid_parameters",built.message);
+ await db.transaction(async tx=>{await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat()],isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);});
 }
 
 export async function resolveVoiceQuotePrompt(user: SessionUser, workflow: WorkflowRow, node: StudioNode, graph: StudioGraph): Promise<string> {

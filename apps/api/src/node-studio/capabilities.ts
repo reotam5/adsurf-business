@@ -77,12 +77,11 @@ export const SEEDANCE_CAPABILITIES: ModelCapabilities = {
       mapping: { kind: "field", field: "reference_image_urls" },
       doc: "Up to 30 reference images (jpeg/png/webp, <30MB each). Combines freely with reference videos/audios; excludes the frames scenario." },
     { role: "reference_videos", enabled: false,
-      disabledReason: "参照動画の長さ/FPS/解像度の制約を検証するメタデータが未記録のため保留中 (duration/fps/resolution metadata not yet recorded on assets)",
+      disabledReason: "参照動画の時間を含む料金見積もりの接続を確認中です。",
       accepts: ["video"], min: 0, max: 10, required: false,
       mapping: { kind: "field", field: "reference_video_urls" },
       doc: "Up to 10 reference videos (mp4/mov/mkv, 480p/720p, 24-60fps, 2-30s each, <=30s total, <=200MB). Combines freely with reference images/audios; excludes the frames scenario." },
-    { role: "reference_audios", enabled: false,
-      disabledReason: "参照音声の長さ制約 (2-30s, 合計30s) を検証するメタデータが未記録のため保留中",
+    { role: "reference_audios",
       accepts: ["audio"], min: 0, max: 10, required: false,
       mapping: { kind: "field", field: "reference_audio_urls" },
       doc: "Up to 10 reference audios (wav/mp3/aac/ogg, 2-30s each, <=30s total, <=15MB). Combines freely with reference images/videos; excludes the frames scenario." },
@@ -90,14 +89,9 @@ export const SEEDANCE_CAPABILITIES: ModelCapabilities = {
   ],
   output: textOnlyOut("video", "Generated video asset (mp4)."),
   exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos", "reference_audios"]],
-  // Reference video/audio are MAPPED but GATED (enabled:false): asset
-  // metadata records contentType/sizeBytes only, so the provider duration/
-  // fps/resolution constraints cannot be verified pre-submit. "Provider
-  // rejects for free" is not a qualification. Grounding path: record
-  // probed duration/fps/resolution at generation time (known server-side)
-  // and via a contained probe at upload time, then enable.
-  unsupportedModes: ["reference_videos (gated: unverified duration/fps/resolution metadata)",
-                     "reference_audios (gated: unverified duration metadata)"],
+  // Audio references use byte-bound contained metadata at quote and execution.
+  // Video stays gated until priced input-duration binding is integrated.
+  unsupportedModes: ["reference_videos (gated: reference-duration price binding not integrated)"],
 };
 
 // ---- Grok Imagine image-to-image -----------------------------------------
