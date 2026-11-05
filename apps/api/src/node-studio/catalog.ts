@@ -77,8 +77,8 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       clipOrder: { type: "nodeId[]", doc: "Connected input node ids in composition order; unranked inputs follow the stable incoming edge connection order (never spatial position)." },
       clipVolume: { type: "Record<nodeId, number>", doc: "Per-input volume 0..1 (default 1)." },
       clipMuted: { type: "Record<nodeId, boolean>", doc: "Per-input mute (default false)." },
-      imageDurationSeconds: { min: 0.5, max: 60, default: 3, doc: "Still duration for image inputs." },
-      textDurationSeconds: { min: 0.5, max: 60, default: 3, doc: "Card duration for text inputs." },
+      imageDurationSeconds: { values: [3], default: 3, doc: "Contained image inputs currently display for 3 seconds." },
+      textDurationSeconds: { values: [3], default: 3, doc: "Contained text cards currently display for 3 seconds." },
       audioMode: { enum: ["simultaneous", "sequential"], default: "simultaneous", doc: "Voice/SFX/BGM underlay: all clips start at t=0 (default); sequential is opt-in." },
     },
     estimateProviderCredits: () => ({
