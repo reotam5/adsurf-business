@@ -255,6 +255,7 @@ function Canvas() {
   const publishOpenRef = useRef(false);
   publishOpenRef.current = publishOpen; // keyboard deletes bypass the dialog veil
   const [busyNodes, setBusyNodes] = useState<Set<string>>(new Set());
+  const activeRunLocks = useRef(new Set<string>());
   const [mode, setMode] = useState<"select" | "pan">("select");
   const [confirm, setConfirm] = useState<ConfirmRun>(null);
   const confirmRef = useRef<ConfirmRun>(null);
@@ -811,6 +812,11 @@ function Canvas() {
   }, [setNodeRun, markDownstreamStale]);
 
   const runAndWait = useCallback(async (nodeId: string, quoteId: string | null): Promise<boolean | "historical"> => {
+    const existing=nodesRef.current.find(n=>n.id===nodeId)?.data.run as Run|undefined;
+    if(activeRunLocks.current.has(nodeId)||existing?.status==="queued"||existing?.status==="running"){
+      toast("このノードは実行中です。完了を待ってください。",true);return false;
+    }
+    activeRunLocks.current.add(nodeId);
     setBusy(nodeId, true);
     let unknown = false;
     try {
@@ -845,7 +851,7 @@ function Canvas() {
       return false;
     } finally {
       // unknown acceptance keeps the node locked: no new paid run until the user reconciles via history/balance
-      if (!unknown) setBusy(nodeId, false);
+      if (!unknown) {activeRunLocks.current.delete(nodeId);setBusy(nodeId, false);}
     }
   }, [workflowId, setBusy, setNodeRun, applyTerminal]);
 
@@ -890,6 +896,9 @@ function Canvas() {
     const stillCurrent=()=>authReadyRef.current&&!publishOpenRef.current&&!uploadBusyRef.current&&startContext===quoteGraphContext(userIdRef.current,workflowId,inputOperationEpoch.current,authReadyRef.current,nodesRef.current,edgesRef.current,catalog);
 
     const planIds=scopeTargets(nodeId,scope);
+    if(planIds.some(id=>{const run=nodesRef.current.find(n=>n.id===id)?.data.run as Run|undefined;return activeRunLocks.current.has(id)||run?.status==="queued"||run?.status==="running";})){
+      toast("実行中のノードがあります。完了を待ってください。",true);return;
+    }
     if (planIds.some(id => (nodesRef.current.find(n => n.id === id)?.data.run as Run | undefined)?.composePaused)) { toast("保存処理を停止しています。再実行せずお待ちください。",true); return; }
     const repaired=new Set<string>();
     for (const id of planIds) {
@@ -991,6 +1000,7 @@ function Canvas() {
     if (!node||!authReadyRef.current) return null;
     const d = node.data as FlowNodeData;
     if (!isRunnable(d.kind)) return null;
+    if(activeRunLocks.current.has(nodeId)||d.run?.status==="queued"||d.run?.status==="running")return null;
     const startSeq=editSeq.current,myEpoch=epoch.current;
     const before=quoteContextRef.current;
     if(dirtySnap.current||pendingSnap.current){if(!await flushNow())return null;}else await saveChain.current;
