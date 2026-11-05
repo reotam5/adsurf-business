@@ -12,7 +12,7 @@ import { users } from "../db/schema.js";
 import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
-import { composeAdmissionBlocked, resolveVoiceQuotePrompt, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { composeAdmissionBlocked, validateSunoQuoteInput, resolveVoiceQuotePrompt, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
 import { composeEnabled, composeRuntimeAvailable } from "./compose.js";
 import { changedNodeIds, validateGraph } from "./graph.js";
 import { copyObject, putBytes, signedGetUrl } from "./storage.js";
@@ -390,6 +390,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const model = normNode.data.modelId ? studioModel(normNode.data.modelId) : (normNode.data.kind === "preview" ? studioModel("local/ffmpeg-compose") ?? null : null);
       if (!model || model.kind !== normNode.data.kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
       if (!model.executable) throw new StudioError(400, "model_disabled", model.disabledReason ?? "このモデルは現在利用できません。");
+      if (normNode.data.kind === "bgm") await validateSunoQuoteInput(user, workflow, normNode, graph);
       const effectivePrompt = normNode.data.kind === "voice"
         ? await resolveVoiceQuotePrompt(user, workflow, normNode, graph)
         : (normNode.data.prompt ?? "").trim();

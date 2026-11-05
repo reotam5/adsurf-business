@@ -337,6 +337,49 @@ export async function resolveVoiceQuotePrompt(user: SessionUser, workflow: Workf
   return effectiveNodePrompt(node, inputs.texts);
 }
 
+// Current custom-mode schema: https://docs.kie.ai/suno-api/generate-music
+// Keep existing title/prompt mapping and vocal guards; only validate the wired mode.
+export function buildSunoCustomInput(node: StudioNode, prompt: string): Record<string, unknown> {
+  const parameters = node.data.parameters ?? {};
+  const ownPrompt = (node.data.prompt ?? "").trim();
+  const str = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : undefined;
+  const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : undefined; };
+    const sunoModel = str(parameters.sunoModel) ?? "V6";
+    if (!["V6", "V6_MINI", "V6_WILD"].includes(sunoModel)) throw new StudioError(400, "invalid_parameters", "BGMモデルは V6 / V6_MINI / V6_WILD です。");
+    const title = (str(parameters.title) ?? ownPrompt.slice(0, 80) ?? "").trim();
+    if (!title) throw new StudioError(400, "invalid_parameters", "BGMのタイトルが必要です。");
+    if (title.length > 80) throw new StudioError(400, "invalid_parameters", "BGMのタイトルは80文字までです。");
+    const instrumental = typeof parameters.instrumental === "boolean" ? parameters.instrumental : true;
+    const style = str(parameters.style);
+    const lyrics = str(parameters.lyrics);
+    const negative = str(parameters.negativeTags);
+    if (style && style.length > 1000) throw new StudioError(400, "invalid_parameters", "BGMのスタイルは1000文字までです。");
+    if (lyrics && lyrics.length > 5000) throw new StudioError(400, "invalid_parameters", "BGMの歌詞は5000文字までです。");
+    // V6 prompt-fallback ceiling is not explicit in the docs. Apply the
+    // documented lyrics ceiling conservatively to text we send as sung lyrics.
+    if (!instrumental && !lyrics && prompt.length > 5000) throw new StudioError(400, "invalid_parameters", "BGMの歌詞用テキストは接続元を含めて5000文字までです。");
+    if (!instrumental && !lyrics && !prompt) throw new StudioError(400, "invalid_parameters", "歌詞またはプロンプトが必要です。");
+    const input: Record<string, unknown> = {
+      custom_mode: true, instrumental, model: sunoModel, title,
+      ...(style ? { style } : {}),
+      ...(lyrics ? { lyrics } : instrumental || !prompt ? {} : { prompt }),
+    };
+    if (!style && !lyrics && !negative) throw new StudioError(400, "invalid_parameters", "カスタムBGMにはスタイル・歌詞・除外タグのいずれかが必要です。");
+    const duration = num(parameters.duration);
+    if (duration !== undefined) {
+      if (duration < 10 || duration > 360) throw new StudioError(400, "invalid_parameters", "BGMの長さは10〜360秒です。");
+      input.duration = duration;
+    }
+    if (negative) input.negative_tags = negative;
+  return input;
+}
+
+export async function validateSunoQuoteInput(user: SessionUser, workflow: WorkflowRow, node: StudioNode, graph: StudioGraph): Promise<void> {
+  await resolveRoleBoundAssets(user, workflow, node, graph);
+  const inputs = await resolveInputs(user, workflow, node, graph);
+  buildSunoCustomInput(node, effectiveNodePrompt(node, inputs.texts));
+}
+
 type ProviderTask = { mode: "kie-task"; model: string; input: Record<string, unknown> } | { mode: "kie-chat"; endpoint: string; providerId: string; prompt: string };
 
 async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: string[], ctx?: { user: SessionUser; workflow: WorkflowRow; graph: StudioGraph; bound?: Record<string, AssetRow[]> }): Promise<ProviderTask> {
@@ -421,28 +464,7 @@ async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: st
   if (kind === "bgm") {
     // Suno via KIE current canonical doc (docs.kie.ai/suno-api/generate-music, read 2026-11-04):
     // unified jobs/createTask, model "ai-music-api/generate", custom_mode always required.
-    const sunoModel = str(parameters.sunoModel) ?? "V6";
-    if (!["V6", "V6_MINI", "V6_WILD"].includes(sunoModel)) throw new StudioError(400, "invalid_parameters", "BGMモデルは V6 / V6_MINI / V6_WILD です。");
-    const title = (str(parameters.title) ?? ownPrompt.slice(0, 80) ?? "").trim();
-    if (!title) throw new StudioError(400, "invalid_parameters", "BGMのタイトルが必要です。");
-    if (title.length > 80) throw new StudioError(400, "invalid_parameters", "BGMのタイトルは80文字までです。");
-    const instrumental = typeof parameters.instrumental === "boolean" ? parameters.instrumental : true;
-    const style = str(parameters.style);
-    const lyrics = str(parameters.lyrics);
-    if (!instrumental && !lyrics && !prompt) throw new StudioError(400, "invalid_parameters", "歌詞またはプロンプトが必要です。");
-    const input: Record<string, unknown> = {
-      custom_mode: true, instrumental, model: sunoModel, title,
-      ...(style ? { style } : {}),
-      ...(lyrics ? { lyrics } : instrumental || !prompt ? {} : { prompt }),
-    };
-    if (!style && !lyrics && !input.prompt) throw new StudioError(400, "invalid_parameters", "style・歌詞・プロンプトのいずれかが必要です。");
-    const duration = num(parameters.duration);
-    if (duration !== undefined) {
-      if (duration < 10 || duration > 360) throw new StudioError(400, "invalid_parameters", "BGMの長さは10〜360秒です。");
-      input.duration = duration;
-    }
-    const negative = str(parameters.negativeTags);
-    if (negative) input.negative_tags = negative;
+    const input = buildSunoCustomInput(node, prompt);
     return { mode: "kie-task", model: modelId, input };
   }
   if (kind === "llm") {
@@ -640,6 +662,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
     if (!quoteId) throw new StudioError(400, "invalid_request", "quoteId が必要です。"); // non-preview runs always bind a stored quote
     paidInputs = await resolveInputs(user, workflow, normNode, graph);
     if (normNode.data.kind === "voice") effectiveNodePrompt(normNode, paidInputs.texts);
+    if (normNode.data.kind === "bgm") buildSunoCustomInput(normNode, effectiveNodePrompt(normNode, paidInputs.texts));
     // Role validation + binding snapshot BEFORE the idempotent replay below
     // (lead v4): a changed or invalid role binding must never be masked by a
     // replayed run, and the semantic hash must cover effective bindings and

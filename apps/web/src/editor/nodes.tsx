@@ -145,7 +145,7 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
       );
     }
     // free-form string: {type:'string', required?} (voice.voice, bgm style/lyrics/negativeTags)
-    if (spec && typeof spec === "object" && (spec.type === "string" || typeof spec.default === "string")) {
+    if (spec && typeof spec === "object" && (spec.type === "string" || typeof spec.default === "string" || (typeof spec.maxChars === "number" && k !== "prompt" && k !== "text"))) {
       return (
         <input key={k} className="nodrag" title={title} type="text" placeholder={labelJa(k) + (required ? "（必須）" : "")}
           value={String(saved ?? "")}

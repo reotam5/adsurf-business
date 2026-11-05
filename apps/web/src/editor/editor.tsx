@@ -817,26 +817,49 @@ function Canvas() {
 
   // quotes for hover/menu display (cached; execution always re-quotes fresh above)
   const quoteCache = useRef<Map<string, { credits: number; at: number }>>(new Map());
+  const bgmQuoteNotices = useRef<Map<string, string>>(new Map());
   const fetchQuote = useCallback(async (nodeId: string, opts?: { fresh?: boolean }): Promise<number | null> => {
     const node = nodesRef.current.find((n) => n.id === nodeId);
     if (!node) return null;
     const d = node.data as FlowNodeData;
     if (!isRunnable(d.kind)) return null;
     const key = `${nodeId}:${d.modelId ?? ""}:${d.prompt ?? ""}:${JSON.stringify(d.parameters ?? {})}`;
-    const hit = quoteCache.current.get(key);
+    const upstreamIds = new Set<string>([nodeId]);
+    if (d.kind === "bgm") {
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const e of edgesRef.current) if (upstreamIds.has(e.target) && !upstreamIds.has(e.source)) {
+          upstreamIds.add(e.source); changed = true;
+        }
+      }
+    }
+    const bgmNoticeKey = d.kind === "bgm" ? `${key}:${JSON.stringify(nodesRef.current.filter(n => upstreamIds.has(n.id)).map(n => [n.id, n.data.prompt, n.data.outputText, n.data.stale]))}:${JSON.stringify(edgesRef.current.filter(e => upstreamIds.has(e.target)))}` : "";
+    const cacheKey = d.kind === "bgm" ? bgmNoticeKey : key;
+    const hit = quoteCache.current.get(cacheKey);
     // The 30s entry is a hover-display cache only. A recovery recheck must reach the
     // network: a cached hit could otherwise suppress the fresh quote that clears the
     // pinned recovering state.
-    if (!opts?.fresh && hit && Date.now() - hit.at < 30_000) return hit.credits;
+    if (!opts?.fresh && hit && Date.now() - hit.at < 30_000) {
+      if (d.kind === "bgm") bgmQuoteNotices.current.delete(nodeId);
+      return hit.credits;
+    }
     try {
       const { quote } = await studio.quoteNode(workflowId, nodeId);
       if (d.kind === "preview" && (node.data as any).composeNotice) {
         setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: undefined } } : x));
       }
       const credits = quote ? quote.credits : 0;
-      quoteCache.current.set(key, { credits, at: Date.now() });
+      quoteCache.current.set(cacheKey, { credits, at: Date.now() });
+      if (d.kind === "bgm") bgmQuoteNotices.current.delete(nodeId);
       return credits;
     } catch (e: any) {
+      if (d.kind === "bgm" && e?.code === "invalid_parameters") {
+        if (bgmQuoteNotices.current.get(nodeId) !== bgmNoticeKey) {
+          toast(e.message ?? "BGMの入力を確認してください。", true);
+          bgmQuoteNotices.current.set(nodeId, bgmNoticeKey);
+        }
+      }
       // API v23: compose_recovering = admission stale-blocked (busy, retry later); compose_unavailable =
       // runtime/gated. Neither may present quote/run as available: pin an honest notice on the node.
       if (d.kind === "preview" && (e?.code === "compose_recovering" || e?.code === "compose_unavailable")) {
