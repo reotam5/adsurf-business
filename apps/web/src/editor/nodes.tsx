@@ -284,7 +284,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     const bound=()=>{const el=inputsRef.current;if(!el)return;const r=el.getBoundingClientRect();const scale=r.width/el.offsetWidth||1;const toolbar=document.querySelector(".fab-bar")?.getBoundingClientRect();const bottom=Math.min(window.innerHeight-16,toolbar?.top??window.innerHeight)-12;el.style.maxHeight=`${Math.max(90,Math.min(270,(bottom-r.top)/scale))}px`;};
     const timer=setTimeout(bound,250);window.addEventListener("resize",bound);return()=>{clearTimeout(timer);window.removeEventListener("resize",bound);};
   },[inputsOpen,activeRole]);
-  const closeInputs=()=>{setInputsOpen(false);if(data.kind==="sfx")detailTriggerRef.current?.focus();else if(data.kind==="preview")compositionTriggerRef.current?.focus();else inputTriggerRef.current?.focus();};
+  const closeInputs=()=>{setInputsOpen(false);if(data.kind==="sfx")detailTriggerRef.current?.focus();else if(data.kind==="preview")compositionTriggerRef.current?.focus();else if(data.kind==="video")detailTriggerRef.current?.focus();else inputTriggerRef.current?.focus();};
   const openPortInput=(role:string,element:HTMLElement)=>{
     if(data.uploadBusy)return;
     if(role===COMPOSE_AUDIO_PORT||role===COMPOSE_VIDEO_PORT){openInputs("clips");return;}
@@ -344,8 +344,13 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   },[menuOpen,id,data.quoteDisplayContext]);
   const scopeDetail=(scope:"from"|"till")=>{const result=scopeInfo[scope];return result.status==="ready"&&result.info.until>Date.now()?`${result.info.credits} クレジット・${result.info.count} ノード`:result.status==="loading"?"見積もりを確認中…":"見積もりを確認できません。実行前に再確認します。";};
 
+  const displayPortErrors=[...new Set(data.portErrors?.map(reason=>{
+    if(/メタデータが未記録|duration\/fps\/resolution metadata not yet recorded/i.test(reason))return "この入力は現在利用できません。";
+    if(data.kind==="preview")return reason.replace(/の出力が必要です。先に生成またはアップロードしてください。$/,"の出力が必要です。生成またはアップロードしてください。").replace("クリップを1件以上接続してください","クリップを接続してください");
+    return reason;
+  })??[])];
   return (
-    <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide composition-node" : data.kind === "sfx" ? " sfx-node" : ""}`}>
+    <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide composition-node" : data.kind === "sfx" ? " sfx-node" : data.kind === "video" ? " video-node" : ""}`}>
       <div className="anode-label">
         <Icon size={12} />
         <span>{data.displayLabel??data.label??kindLabel(data.kind)}</span>
@@ -429,7 +434,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {(data as any).composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{(data as any).composeNotice}</p> : null}
           {data.kind === "preview" && data.run?.status === "queued" ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>合成の開始を待機しています…</p> : null}
           {!!missingSettings.length&&<p className="run-block-reason" role="status">実行前に{missingSettings.join("・")}を選択してください。</p>}
-          {!!data.portErrors?.length&&<p className="run-block-reason" role="status">実行できません: {[...new Set(data.portErrors.map(reason=>/メタデータが未記録|duration\/fps\/resolution metadata not yet recorded/i.test(reason)?"この入力は現在利用できません。":reason))].join(" / ")}</p>}
+          {!!data.portErrors?.length&&<p className="run-block-reason" role="status">{data.kind==="preview"?"実行不可: ":"実行できません: "}{displayPortErrors.join(" / ")}</p>}
           {runnable && (
             <DropdownMenu.Root open={menuOpen} onOpenChange={openMenu}><div className="anode-run nodrag">
               {(data as any).composeNotice && (
@@ -459,9 +464,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {data.outputUrl && (
           <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード" aria-label={media === "video" ? "動画をダウンロード" : "出力をダウンロード"}><Download size={14} /></a>
         )}
-        {data.kind!=="sfx"&&allRoles.length>0&&<button ref={inputTriggerRef} className="input-list-btn nodrag" onClick={()=>inputsOpen?closeInputs():openInputs()} aria-expanded={inputsOpen}>接続</button>}
-        {data.kind!=="sfx"&&hasAdvancedControls(model)&&<button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={14}/></button>}
-        {data.kind!=="sfx"&&(<button className="icon-btn nodrag anode-del" title="削除" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>)}
+        {data.kind!=="sfx"&&data.kind!=="video"&&allRoles.length>0&&<button ref={inputTriggerRef} className="input-list-btn nodrag" onClick={()=>inputsOpen?closeInputs():openInputs()} aria-expanded={inputsOpen}>接続</button>}
+        {data.kind!=="sfx"&&(data.kind==="video"||hasAdvancedControls(model))&&<button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={14}/></button>}
+        {data.kind!=="sfx"&&data.kind!=="video"&&(<button className="icon-btn nodrag anode-del" title="削除" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>)}
       </div>}
       {addInputRole&&inputPortRef.current&&<EmptyImageInputMenu anchorElement={inputPortRef.current} open
         onOpenChange={next=>{if(!next){setAddInputRole(null);setInputAddError(null)}}}
@@ -471,7 +476,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         onUnavailable={()=>setInputAddError("現在の状態では新しい画像を追加できません。下の接続ボタンから既存ノードを選ぶこともできます。")}
         onUpload={()=>{nodeCallbacks.onUploadInputSource(id,addInputRole,"image");setAddInputRole(null)}}
         onCloseAutoFocus={event=>{event.preventDefault();inputPortRef.current?.focus()}}/>}
-      <NodePanel open={inputsOpen} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 入力と接続`} onClose={closeInputs} returnFocus={()=>{if(data.kind==="sfx")detailTriggerRef.current?.focus();else if(data.kind==="preview")compositionTriggerRef.current?.focus();else inputTriggerRef.current?.focus()}}><div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
+      <NodePanel open={inputsOpen} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 入力と接続`} onClose={closeInputs} returnFocus={()=>{if(data.kind==="sfx")detailTriggerRef.current?.focus();else if(data.kind==="preview")compositionTriggerRef.current?.focus();else if(data.kind==="video")detailTriggerRef.current?.focus();else inputTriggerRef.current?.focus()}}><div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
         <div className="node-detail-heading"><span>{data.displayLabel??data.label??kindLabel(data.kind)} の接続</span><button className="icon-btn" aria-label="入力一覧を閉じる" onClick={closeInputs}>×</button></div>
         <div className="role-tabs">{allRoles.map(r=><button key={r.role} className={(activeRole??allRoles[0]?.role)===r.role?"active":""} onClick={()=>{setActiveRole(r.role);}}>{(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} <small>{data.portCounts?.[r.role]??0}/{r.max??"∞"}</small></button>)}</div>
         {allRoles.filter(r=>r.role===(activeRole??allRoles[0]?.role)).map(r=><div className="input-role-row" key={r.role} tabIndex={-1} data-role-explanation={r.role} aria-label={`${(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} ${data.portCounts?.[r.role]??0}/${r.max??"制限なし"}${r.enabled===false?` 利用不可 ${unavailableInput(r.role)}`:r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max?" 上限に達しています":!data.connectionSources?.some(x=>r.accepts.includes(x.type))?" 対応する出力ノードがありません":" 接続元を選択"}`}>
@@ -481,7 +486,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {r.role==="last_frame"&&data.modelId==="bytedance/seedance-2-5"&&<p>終了画像には開始画像が必要です。</p>}{r.role==="reference_images"&&data.modelId==="bytedance/seedance-2-5"&&<p>開始・終了画像とは同時に使えません。</p>}{r.enabled===false?<p>{unavailableInput(r.role)}</p>:<div className="input-connect-row">{data.connectionSources?.filter(x=>r.accepts.includes(x.type)).map(x=><button key={x.id} data-input-role={r.role} className="btn btn-sm" disabled={r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max} onClick={()=>nodeCallbacks.onConnectInput(x.id,id,r.role)} title={x.preview?`${x.label}: ${x.preview}`:x.label}>{x.label}を接続{x.preview&&<small className="source-preview">{x.preview}</small>}</button>)}{!data.connectionSources?.some(x=>r.accepts.includes(x.type))&&<span className="muted">対応する出力ノードがありません</span>}</div>}
         </div>)}
       </div></NodePanel>
-      <NodePanel open={settingsOpen&&(data.kind==="sfx"||hasAdvancedControls(model))} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 詳細設定`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">詳細設定<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><>{model?<ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced/>:<p role="status" className="muted">モデルを選択すると詳細設定を確認できます。</p>}</>{data.kind==="sfx"&&<div className="sfx-detail-actions">{allRoles.length>0&&<button ref={inputTriggerRef} className="btn btn-sm nodrag" onClick={()=>{setSettingsOpen(false);openInputs()}}>入力と接続</button>}<button className="btn btn-sm nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></div>}</div></NodePanel>
+      <NodePanel open={settingsOpen&&(data.kind==="sfx"||data.kind==="video"||hasAdvancedControls(model))} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 詳細設定`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">詳細設定<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><>{model?<ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced/>:<p role="status" className="muted">モデルを選択すると詳細設定を確認できます。</p>}</>{(data.kind==="sfx"||data.kind==="video")&&<div className="sfx-detail-actions">{allRoles.length>0&&<button ref={inputTriggerRef} className="btn btn-sm nodrag" onClick={()=>{setSettingsOpen(false);openInputs()}}>入力と接続</button>}<button className="btn btn-sm nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></div>}</div></NodePanel>
     </div>
   );
 });

@@ -478,3 +478,15 @@ a{color:var(--accent);text-decoration:none}
 .sfx-node,.composition-node.wide{width:256px}
 .composition-node .comp-stage-empty{flex-direction:column;gap:8px;min-height:150px;font-size:10px}
 @media(max-width:699px){.sfx-node .sfx-controls-strip .option-trigger{min-height:44px;min-width:44px;font-size:12px}.sfx-header-controls .icon-btn{min-width:44px;min-height:44px}.sfx-header-controls .node-model-select{min-height:44px;max-width:180px}.sfx-node .sfx-controls-strip{max-width:100%;flex-wrap:wrap}.sfx-node .parameter-controls{flex-wrap:wrap}}
+
+/* Compact Video controls keep labels in accessible names; extra actions stay in details. */
+.video-node .anode-strip{flex-wrap:nowrap;gap:1px;padding:4px;max-width:100%}
+.video-node .anode-strip .parameter-controls{gap:1px;flex-wrap:nowrap}
+.video-node .anode-strip .option-field-label{display:none}
+.video-node .anode-strip .option-trigger{font-size:10px;padding:4px 3px;gap:1px;min-width:0}
+.video-node .anode-strip .node-model-select{min-width:70px;max-width:110px!important}
+.video-node .anode-strip>span:empty{display:none}
+.video-node .anode-strip .icon-btn{min-width:24px;min-height:24px;flex:none}
+.composition-node .comp-stage-empty{min-height:125px}
+.composition-node .run-block-reason{margin:0;line-height:1.45;text-wrap:pretty}
+@media(max-width:699px){.video-node .anode-strip{flex-wrap:wrap}.video-node .anode-strip .parameter-controls{flex-wrap:wrap}.video-node .anode-strip .option-trigger,.video-node .anode-strip .icon-btn{min-height:44px;min-width:44px;font-size:12px}.video-node .anode-strip .node-model-select{max-width:150px!important}}
