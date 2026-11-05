@@ -25,6 +25,21 @@ export const BILLING_POLICY = {
   workflowPurchaseRefunds: "unset" as string,
   // Concurrent in-flight generation limit: user question 2026-11-02 15:47 unanswered. No cap implemented.
   concurrentRunLimit: null as number | null,
+  // Real-money workflow checkout (user 2026-11-04 18:30, verified): cash replaces credits
+  // for workflow purchases. ALL cash policies UNCONFIRMED -> fail closed:
+  // - price unit: seller-set JPY per workflow vs credit->yen conversion (¥7/credit) is UNDECIDED.
+  // - currency: JPY provisional.
+  // - creator cash share: the 80/20 split was defined on the credit basis only; cash share unapproved.
+  // - purchased-version grant: always-latest vs purchased-snapshot is UNDECIDED; grant path closed.
+  // - refunds for cash purchases: UNSET (core marks refunded + reconcile, never auto-revokes).
+  // - migration of existing priceCredits workflows and past credit purchases: UNSET.
+  workflowCashPriceUnitConfirmed: false,
+  workflowCashCurrency: "JPY",
+  workflowCashCurrencyConfirmed: false,
+  creatorCashShareConfirmed: false,
+  moneyPurchasedVersionPolicyConfirmed: false,
+  workflowCashRefunds: "unset" as string,
+  workflowCashMigration: "unset" as string,
 };
 
 export type PackKey = "pack_small" | "pack_medium" | "pack_large";

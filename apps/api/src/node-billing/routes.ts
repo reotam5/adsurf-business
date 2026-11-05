@@ -19,8 +19,10 @@ import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CRED
 import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
 import { findTestPriceId, getTestStripe, getTestWebhookSecret } from "./stripe.js";
 import { processStripeEvent, resolveCheckoutSession } from "./webhook.js";
+import { createHash } from "node:crypto";
 import { marketplacePurchaseCapability, requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
-import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, listPurchases, purchaseWorkflow } from "./helpers.js";
+import { beginWorkflowCheckout, workflowCheckoutCapability } from "./money-stripe.js";
+import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, hasWorkflowPurchase, listPurchases, purchaseWorkflow } from "./helpers.js";
 
 // Backend injects moderation facts: status is the workflow moderation state and
 // sellerSuspended reflects the studio_user_suspensions table. Billing never reads the
@@ -30,10 +32,19 @@ import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState,
 type WorkflowLookup = (workflowId: string) => Promise<{
   id: string; ownerId: string; priceCredits: number; visibility: string;
   status: "active" | "suspended"; sellerSuspended?: boolean;
+  // Cash-checkout facts (real-money purchases, user 2026-11-04). OPTIONAL on the contract:
+  // while the backend workflow row has no cash price column, the workflow-checkout route
+  // fails closed (workflow_price_unavailable) instead of deriving money from credits.
+  priceJpy?: number | null; name?: string | null; version?: number | null;
 } | null>;
 // isUserSuspended is REQUIRED (security 2026-11-04): registration throws without it, so
 // suspension gating can never be silently absent on money routes.
-export type NodeBillingDeps = { lookupWorkflow?: WorkflowLookup; isUserSuspended: (userId: string) => Promise<boolean> };
+// getStripeClient/getWebhookSecret default to the managed-secret test-mode accessors; they
+// are overridable ONLY so route-level tests can inject a fake provider (no live Stripe).
+export type NodeBillingDeps = {
+  lookupWorkflow?: WorkflowLookup; isUserSuspended: (userId: string) => Promise<boolean>;
+  getStripeClient?: typeof getTestStripe; getWebhookSecret?: typeof getTestWebhookSecret;
+};
 
 async function rejectSuspended(deps: NodeBillingDeps, userId: string) {
   if (await deps.isUserSuspended(userId)) {
@@ -90,6 +101,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       signupBonusCredits: SIGNUP_BONUS_CREDITS,
       purchasesEnabled: effects,
       ...marketplacePurchaseCapability(),
+      ...workflowCheckoutCapability(),
       ...(effects ? {} : { purchaseNote: effectsNote }),
       packs: Object.values(PACKS).map((p) => ({
         ...p, available: effects, ...(effects ? {} : { purchaseNote: effectsNote }),
@@ -116,7 +128,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       if (plan && (!BILLING_POLICY.planCreditsConfirmed || !BILLING_POLICY.planCreditGrantModeConfirmed)) {
         throw new BillingError("plan_pricing_unconfirmed", "月額プランのクレジット条件が未確定のため、プラン購入はまだ有効化されていません。", 409);
       }
-      const client = await getTestStripe();
+      const client = await (deps.getStripeClient ?? getTestStripe)();
       const priceId = await findTestPriceId(client, stripeLookupKey(itemKey));
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
       // Durable intent first, external-session verification before any fresh session, same-key
@@ -136,7 +148,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
     }
     let client;
     let secret;
-    try { client = await getTestStripe(); secret = await getTestWebhookSecret(); }
+    try { client = await (deps.getStripeClient ?? getTestStripe)(); secret = await (deps.getWebhookSecret ?? getTestWebhookSecret)(); }
     catch { return reply.code(503).send({ error: { code: "webhook_not_configured", message: "Webhook未設定" } }); }
     const signature = req.headers["stripe-signature"];
     const raw = (req as any).rawBody;
@@ -148,6 +160,9 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       return reply.code(400).send({ error: { code: "invalid_signature", message: "Webhook署名を確認できません" } });
     }
     if (event.livemode) return reply.code(400).send({ error: { code: "unexpected_livemode", message: "liveイベントは受け付けません" } });
+    // Raw-body digest for the money-event replay binding (money-marketplace.ts requires a
+    // sha256 of the exact verified payload so a replayed event id with different bytes fails).
+    const payloadSha256 = createHash("sha256").update(raw as any).digest("hex");
     // Fast-path dedupe only. The real exactly-once guarantee is the idempotency key on each
     // grant; the replay row is written AFTER processing (processed or permanently skipped) so
     // a handler failure leaves the event unprocessed and Stripe's retry can deliver it again.
@@ -157,7 +172,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
     const logEvt = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) =>
       (req.log[level] as any)({ ...obj, eventType: event.type }, msg);
     try {
-      const result = await processStripeEvent(client, event, logEvt);
+      const result = await processStripeEvent(client, event, logEvt, { payloadSha256 });
       await db.insert(studioBillingStripeEvents)
         .values({ eventId: event.id, type: event.type, livemode: false, outcome: result.outcome, detail: result.detail ?? null })
         .onConflictDoNothing({ target: studioBillingStripeEvents.eventId });
@@ -190,11 +205,40 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       requireEffectsEnabled();
       const [customer] = await db.select().from(studioBillingCustomers).where(eq(studioBillingCustomers.userId, user.id));
       if (!customer?.stripeSubscriptionId) throw new BillingError("no_subscription", "有効なプランがありません。", 404);
-      const client = await getTestStripe();
+      const client = await (deps.getStripeClient ?? getTestStripe)();
       await client.subscriptions.update(customer.stripeSubscriptionId, { cancel_at_period_end: true });
       await db.update(studioBillingCustomers).set({ cancelAtPeriodEnd: true, updatedAt: new Date() })
         .where(eq(studioBillingCustomers.userId, user.id));
       return { subscription: { planKey: customer.planKey, cancelAtPeriodEnd: true, activeUntil: customer.planCurrentPeriodEnd } };
+    } catch (e) { return handleError(reply, e); }
+  });
+
+  // Real-money workflow checkout (user 2026-11-04: workflow purchases use real money, not
+  // credits). Creates a durable money order (advisory-locked, idempotent, price-snapshot
+  // binding) and a dynamic-price Stripe test-mode session. Fails closed while cash pricing
+  // policy is unconfirmed; the grant path stays closed until purchased-version policy is set.
+  app.post("/api/studio/billing/workflow-checkout", async (req: any, reply) => {
+    const user = await requireUser(req, reply); if (!user) return;
+    try {
+      requireEffectsEnabled();
+      if (!deps.lookupWorkflow) {
+        throw new BillingError("workflow_lookup_unwired", "ワークフロー参照が未接続です。", 501);
+      }
+      await rejectSuspended(deps, user.id);
+      const workflowId = String(req.body?.workflowId ?? "");
+      const wf = await deps.lookupWorkflow(workflowId);
+      if (!wf || wf.visibility !== "public") throw new BillingError("workflow_not_found", "ワークフローが見つかりません。", 404);
+      if (wf.status !== "active" || wf.sellerSuspended) {
+        throw new BillingError("workflow_unavailable", "このワークフローは現在購入できません。", 409);
+      }
+      if (wf.ownerId === user.id) throw new BillingError("self_purchase", "自分のワークフローは購入できません。", 409);
+      if (await hasWorkflowPurchase(user.id, wf.id)) {
+        throw new BillingError("already_owned", "このワークフローはすでに購入済みです。", 409);
+      }
+      const client = await (deps.getStripeClient ?? getTestStripe)();
+      const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
+      const r = await beginWorkflowCheckout(client, { userId: user.id, workflow: wf, webUrl });
+      return { checkout: { orderId: r.orderId, id: r.sessionId, url: r.url } };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -235,7 +279,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
     const user = await requireUser(req, reply); if (!user) return;
     try {
       requireEffectsEnabled();
-      const client = await getTestStripe();
+      const client = await (deps.getStripeClient ?? getTestStripe)();
       const [existing] = await db.select().from(studioCreatorBalances).where(eq(studioCreatorBalances.creatorId, user.id));
       let accountId = existing?.stripeConnectAccountId;
       if (!accountId) {

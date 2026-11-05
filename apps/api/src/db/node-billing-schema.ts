@@ -14,7 +14,7 @@ export const studioBillingQuotes = pgTable("studio_billing_quotes", {
   kieCredits: integer("kie_credits").notNull(),
   credits: integer("credits").notNull(), // ceil(kieCredits / 5), min 1
   parametersHash: text("parameters_hash"),
-  expiresAt: timestamp("expires_at").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("studio_billing_quotes_user_idx").on(t.userId)]);
 
@@ -136,3 +136,57 @@ export const studioCreatorBalances = pgTable("studio_creator_balances", {
   connectDetailsSubmitted: boolean("connect_details_submitted").notNull().default(false),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// ---- Real-money workflow checkout (studio_money_*; see node-billing/money-migration.sql) ----
+// Orders + payment events mirror money-marketplace.ts (raw-SQL core). Entitlements are the
+// access grant; the grant is held (paid_reconcile) until purchased-version policy is confirmed.
+export const studioMoneyOrders = pgTable("studio_money_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  buyerId: text("buyer_id").notNull().references(() => users.id),
+  workflowId: uuid("workflow_id").notNull(),
+  sellerId: text("seller_id").notNull().references(() => users.id),
+  workflowVersion: integer("workflow_version").notNull(),
+  workflowTitleSnapshot: text("workflow_title_snapshot").notNull(),
+  sellerReferenceSnapshot: text("seller_reference_snapshot").notNull(),
+  priceBasisVersion: text("price_basis_version").notNull(),
+  priceMinor: integer("price_minor").notNull(),
+  currency: text("currency").notNull(),
+  currencyExponent: integer("currency_exponent").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  status: text("status").notNull().default("pending"),
+  providerPaymentId: text("provider_payment_id"),
+  providerCheckoutSessionId: text("provider_checkout_session_id"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("studio_money_orders_buyer_key_idx").on(t.buyerId, t.idempotencyKey),
+  index("studio_money_orders_workflow_idx").on(t.workflowId),
+]);
+
+export const studioMoneyPaymentEvents = pgTable("studio_money_payment_events", {
+  providerEventId: text("provider_event_id").primaryKey(),
+  orderId: uuid("order_id"),
+  eventType: text("event_type").notNull(),
+  signatureVerified: boolean("signature_verified").notNull(),
+  payloadSha256: text("payload_sha256").notNull(),
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  currencyExponent: integer("currency_exponent").notNull(),
+  providerPaymentId: text("provider_payment_id").notNull(),
+  reconciliationReason: text("reconciliation_reason"),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const studioMoneyEntitlements = pgTable("studio_money_entitlements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  buyerId: text("buyer_id").notNull().references(() => users.id),
+  workflowId: uuid("workflow_id").notNull(),
+  orderId: uuid("order_id").notNull(),
+  workflowVersion: integer("workflow_version").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("studio_money_entitlements_unique_buyer").on(t.buyerId, t.workflowId),
+  index("studio_money_entitlements_workflow_idx").on(t.workflowId),
+]);

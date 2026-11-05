@@ -5,7 +5,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import {
   studioBillingCustomers, studioBillingQuotes, studioBillingTickets,
-  studioCreatorBalances, studioCreatorEarningsLedger, studioWorkflowPurchases,
+  studioCreatorBalances, studioCreatorEarningsLedger, studioMoneyEntitlements, studioWorkflowPurchases,
 } from "../db/node-billing-schema.js";
 import { users } from "../db/schema.js";
 import {
@@ -17,6 +17,7 @@ import {
   getLotBalances, refundByBaseKey, totalBalance, type Lot,
 } from "./ledger.js";
 import { requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
+import { invalidateMoneySchemaCache, isMoneySchemaReady, pgSchemaErrorCode } from "./money-stripe.js";
 import { BillingError } from "./errors.js";
 
 // Binding fields are REQUIRED (security/backend 2026-11-04): the backend /quote derives
@@ -233,9 +234,25 @@ export async function getPlanState(userId: string) {
 }
 
 export async function hasWorkflowPurchase(userId: string, workflowId: string): Promise<boolean> {
+  // Credit-era purchases AND real-money entitlements both grant access, so the blur gate
+  // (node-studio/access.ts) needs no change when cash checkout starts granting.
   const [row] = await db.select({ id: studioWorkflowPurchases.id }).from(studioWorkflowPurchases)
     .where(and(eq(studioWorkflowPurchases.buyerId, userId), eq(studioWorkflowPurchases.workflowId, workflowId)));
-  return Boolean(row);
+  if (row) return true;
+  // Pre-migration compatibility (lead finding): studio_money_* may not exist on this
+  // environment yet; skip the cash entitlement check instead of breaking the blur gate.
+  if (!(await isMoneySchemaReady())) return false;
+  try {
+    const [ent] = await db.select({ id: studioMoneyEntitlements.id }).from(studioMoneyEntitlements)
+      .where(and(eq(studioMoneyEntitlements.buyerId, userId), eq(studioMoneyEntitlements.workflowId, workflowId)));
+    return Boolean(ent);
+  } catch (e: any) {
+    // Post-ready schema regression (dropped/altered table): invalidate the probe cache so
+    // later calls fail closed on the probe, and deny the CASH entitlement answer (never
+    // leaks paid content on a broken schema).
+    if (pgSchemaErrorCode(e) === "42P01" || pgSchemaErrorCode(e) === "42703") { invalidateMoneySchemaCache(); return false; }
+    throw e;
+  }
 }
 
 export async function purchaseWorkflow(input: { workflowId: string; buyerId: string; sellerId: string; priceCredits: number }) {

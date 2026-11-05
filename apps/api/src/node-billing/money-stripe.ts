@@ -1,0 +1,463 @@
+// Real-money workflow checkout: Stripe adapter over the money-marketplace.ts core.
+// User requirement 2026-11-04 18:30 (verified user message): workflow purchases use REAL
+// MONEY, separate from generation credits. Effects stay OFF by default
+// (STUDIO_BILLING_EFFECTS_ENABLED, shared with pack/plan checkout) and the route fails
+// closed until cash pricing policy is confirmed (BILLING_POLICY.workflowCash*Confirmed).
+// Staging = Stripe TEST mode only (hard guard in ./stripe.ts). The grant path stays CLOSED
+// until purchased-version policy is confirmed.
+// v7.1 (security review 2026-11-04): session lifetime tied to order lifetime; complete/paid
+// sessions reconcile in place and never overwrite the binding; strict canonical
+// metadata/mode/payment crosscheck BEFORE any write; negative payment state precedes grant;
+// grant rechecks the durable reconcile reason + live moderation/suspension; one DTO for
+// core (snake_case) and drizzle (camelCase) rows; pre-migration schema probe keeps DEV reads
+// (blur gate, pack/plan webhooks) working while studio_money_* tables are absent.
+import { createHash } from "node:crypto";
+import type Stripe from "stripe";
+import { and, eq, gt, inArray, isNull, sql as dsql } from "drizzle-orm";
+import { db, sql } from "../db/index.js";
+import { studioMoneyEntitlements, studioMoneyOrders, studioMoneyPaymentEvents } from "../db/node-billing-schema.js";
+import { BILLING_POLICY } from "./catalog.js";
+import { BillingError, WebhookPermanent, WebhookTransient } from "./errors.js";
+import { applyMoneyEvent, createMoneyIntent } from "./money-marketplace.js";
+import { MONEY_TABLES, evaluateMoneySchema, type MoneySchemaStatus } from "./money-schema-contract.js";
+import type { WebhookOutcome } from "./webhook.js";
+
+export const MONEY_SESSION_KIND = "workflow_cash";
+// Order TTL and Stripe session expires_at are aligned. Stripe Checkout's minimum expiry is
+// 30 minutes from creation; 45 keeps us safely above that floor (review finding 4).
+const INTENT_TTL_MS = 45 * 60 * 1000;
+type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
+
+// Facts the route needs from the backend-owned workflow row. priceJpy/name/version are
+// OPTIONAL on the lookup contract: while the backend has no cash price column the route
+// fails closed (workflow_price_unavailable), never inventing a price from priceCredits.
+export type WorkflowCashFacts = {
+  id: string; ownerId: string; visibility: string; status: string; sellerSuspended?: boolean;
+  priceJpy?: number | null; name?: string | null; version?: number | null;
+};
+
+// One DTO for both row shapes: drizzle selects are camelCase, money-marketplace.ts core
+// returns raw postgres.js snake_case rows (review: DTO mismatch; the provider idempotency
+// key still prevented a proven double charge, but the resume path was skipped on raw rows).
+export type MoneyOrder = {
+  id: string; buyerId: string; workflowId: string; sellerId: string;
+  workflowVersion: number; priceMinor: number; currency: string; currencyExponent: number;
+  priceBasisVersion: string; status: string; providerPaymentId: string | null;
+  providerCheckoutSessionId: string | null; expiresAt: Date;
+};
+export function normalizeMoneyOrder(r: any): MoneyOrder {
+  return {
+    id: String(r.id), buyerId: String(r.buyerId ?? r.buyer_id), workflowId: String(r.workflowId ?? r.workflow_id),
+    sellerId: String(r.sellerId ?? r.seller_id),
+    workflowVersion: Number(r.workflowVersion ?? r.workflow_version),
+    priceMinor: Number(r.priceMinor ?? r.price_minor),
+    currency: String(r.currency), currencyExponent: Number(r.currencyExponent ?? r.currency_exponent),
+    priceBasisVersion: String(r.priceBasisVersion ?? r.price_basis_version),
+    status: String(r.status),
+    providerPaymentId: (r.providerPaymentId ?? r.provider_payment_id) ?? null,
+    providerCheckoutSessionId: (r.providerCheckoutSessionId ?? r.provider_checkout_session_id) ?? null,
+    expiresAt: r.expiresAt instanceof Date ? r.expiresAt : new Date(r.expiresAt ?? r.expires_at),
+  };
+}
+
+// ---- Pre-migration schema probe (lead finding 1) ----
+// studio_money_* is applied by a REVIEWED additive migration, never automatically. Until
+// then every read path (blur gate helper, webhook arms, catalog) must behave as "no cash
+// data", never 42P01. Positive results cache forever (tables are never dropped); negative
+// results cache 60s so applying the migration does not need a restart.
+let schemaCache: { status: MoneySchemaStatus; checkedAt: number } | null = null;
+// Tri-state FULL-contract probe (security v7.3): existence is not enough - every required
+// column with its exact type AND every uniqueness/PK invariant from money-schema-contract.ts
+// must hold. "ready" caches for the process lifetime (bound: any observed PG schema error
+// 42P01/42703 in a money path invalidates immediately via invalidateMoneySchemaCache, so a
+// post-ready regression fails closed on the next probe instead of repeating 500s);
+// "absent"/"incompatible" cache 60s so a reviewed apply needs no restart.
+export async function moneySchemaStatus(): Promise<MoneySchemaStatus> {
+  if (schemaCache && (schemaCache.status === "ready" || Date.now() - schemaCache.checkedAt < 60_000)) {
+    return schemaCache.status;
+  }
+  const tables = MONEY_TABLES;
+  const [cols, cons] = await Promise.all([
+    sql`select table_name, column_name, data_type from information_schema.columns where table_schema = 'public' and table_name = any(${tables as unknown as string[]})`,
+    sql`select rel.relname as table_name, array_agg(att.attname) as cols
+        from pg_constraint con
+        join pg_class rel on rel.oid = con.conrelid
+        join pg_namespace ns on ns.oid = rel.relnamespace
+        join pg_attribute att on att.attrelid = rel.oid and att.attnum = any(con.conkey)
+        where ns.nspname = 'public' and rel.relname = any(${tables as unknown as string[]}) and con.contype in ('p','u')
+        group by rel.relname, con.conname`,
+  ]);
+  const status = evaluateMoneySchema(cols as any, cons as any);
+  schemaCache = { status, checkedAt: Date.now() };
+  return status;
+}
+export async function isMoneySchemaReady(): Promise<boolean> {
+  return (await moneySchemaStatus()) === "ready";
+}
+export function invalidateMoneySchemaCache() { schemaCache = null; }
+export function resetMoneySchemaProbeForTests() { invalidateMoneySchemaCache(); }
+
+// Bounds the positive-cache lifetime: a dropped/altered money table AFTER a ready verdict
+// fails once (truthful 500), invalidates, and every later call fail-closes on the probe.
+// Walks the cause chain: drizzle wraps PG errors (code lives on .cause).
+export function pgSchemaErrorCode(e: any): string | undefined {
+  let cur: any = e;
+  while (cur) { if (typeof cur.code === "string" && /^[0-9A-Z]{5}$/.test(cur.code)) return cur.code; cur = cur.cause; }
+  return undefined;
+}
+export function noteMoneySchemaError(e: unknown): void {
+  const code = pgSchemaErrorCode(e);
+  if (code === "42P01" || code === "42703") invalidateMoneySchemaCache();
+}
+
+export function workflowCashPolicyConfirmed(): boolean {
+  return BILLING_POLICY.workflowCashPriceUnitConfirmed && BILLING_POLICY.workflowCashCurrencyConfirmed;
+}
+
+// Catalog capability DTO (server truth; UI renders disabled when false).
+export function workflowCheckoutCapability() {
+  const enabled = process.env.STUDIO_BILLING_EFFECTS_ENABLED === "true" && workflowCashPolicyConfirmed();
+  return {
+    workflowPurchasesEnabled: enabled,
+    ...(enabled ? {} : { workflowPurchaseNote: "ワークフローの現金購入は条件が未確定のため、まだ有効化されていません。" }),
+  };
+}
+
+function priceBasisOf(f: WorkflowCashFacts, price: number): string {
+  return `jpy_unit:v1@v${f.version}:${price}`;
+}
+
+const CORE_FAIL_TO_BILLING: Record<string, { code: string; message: string; status: number }> = {
+  idempotency_binding_mismatch: { code: "checkout_binding_changed", message: "価格が変更されました。画面を更新して再度お試しください。", status: 409 },
+  existing_purchase_or_intent: { code: "existing_purchase_or_intent", message: "このワークフローは購入済み、または購入手続きが進行中です。", status: 409 },
+  invalid_money_intent: { code: "invalid_money_intent", message: "購入情報が不正です。", status: 500 },
+  intent_not_reusable: { code: "intent_not_reusable", message: "購入手続きの有効期限が切れました。もう一度お試しください。", status: 409 },
+};
+
+async function createIntentStrict(userId: string, wf: WorkflowCashFacts, price: number, version: number, title: string, currency: string, basis: string): Promise<MoneyOrder> {
+  // Strict key: the attempt ordinal makes an expired same-basis intent reusable-proof
+  // (core refuses same-key reuse of non-pending rows) without weakening binding checks.
+  const prior = await db.select({ id: studioMoneyOrders.id }).from(studioMoneyOrders)
+    .where(and(eq(studioMoneyOrders.buyerId, userId), eq(studioMoneyOrders.workflowId, wf.id), eq(studioMoneyOrders.priceBasisVersion, basis)));
+  const key = `wf_cash:${userId}:${wf.id}:${basis}:${prior.length}`;
+  try {
+    const row = await createMoneyIntent(sql, {
+      buyer: userId, workflow: wf.id, seller: wf.ownerId, version, title,
+      priceBasis: basis, amount: price, currency, exponent: 0,
+      key, expiresAt: new Date(Date.now() + INTENT_TTL_MS),
+    });
+    return normalizeMoneyOrder(row);
+  } catch (e: any) {
+    const mapped = CORE_FAIL_TO_BILLING[String(e?.message ?? "")];
+    if (mapped) throw new BillingError(mapped.code, mapped.message, mapped.status);
+    throw e;
+  }
+}
+
+// Best-effort sync reconcile when a bound session is already paid but the webhook has not
+// landed. Never overwrites the session binding; the webhook remains authoritative. The
+// event id is deterministic (sync:<sessionId>) so repeat resumes do not double-apply.
+async function reconcilePaidSessionOnce(sess: any, order: MoneyOrder): Promise<void> {
+  const meta = sess.metadata ?? {};
+  if (String(sess.mode) !== "payment" || meta.kind !== MONEY_SESSION_KIND || String(meta.orderId) !== order.id
+      || String(meta.userId) !== order.buyerId || String(meta.workflowId) !== order.workflowId) return;
+  const payment = sess.payment_intent ? String(sess.payment_intent) : null;
+  if (!payment) return;
+  const eventId = `sync:${sess.id}`;
+  const [seen] = await db.select({ id: studioMoneyPaymentEvents.providerEventId }).from(studioMoneyPaymentEvents)
+    .where(eq(studioMoneyPaymentEvents.providerEventId, eventId));
+  if (seen) return;
+  const digest = createHash("sha256").update(JSON.stringify(sess)).digest("hex");
+  try {
+    await applyMoneyEvent(sql, {
+      id: eventId, order: order.id, payment, kind: "paid",
+      amount: Number(sess.amount_total), currency: String(sess.currency ?? "").toUpperCase(),
+      exponent: order.currencyExponent, digest, signatureVerified: true,
+    });
+  } catch { /* webhook delivery remains the authoritative path */ }
+}
+
+export async function beginWorkflowCheckout(
+  client: Stripe,
+  input: { userId: string; workflow: WorkflowCashFacts; webUrl: string },
+): Promise<{ orderId: string; sessionId: string; url: string | null }> {
+  const { userId, workflow: wf, webUrl } = input;
+  // Policy gate BEFORE any external call or price derivation (fail closed, never invent).
+  if (!workflowCashPolicyConfirmed()) {
+    throw new BillingError("workflow_cash_policy_unconfirmed", "ワークフローの現金価格の条件が未確定のため、購入はまだ有効化されていません。", 409);
+  }
+  if (!(await isMoneySchemaReady())) {
+    throw new BillingError("money_schema_not_ready", "決済スキーマがまだ適用されていません。", 503);
+  }
+  try {
+  // Finding 8: a fractional price is REFUSED, never silently floored.
+  const price = Number(wf.priceJpy);
+  if (!Number.isSafeInteger(price) || price <= 0) {
+    throw new BillingError("workflow_price_unavailable", "このワークフローの現金価格が未設定です。", 409);
+  }
+  const version = Number(wf.version);
+  if (!Number.isInteger(version) || version < 1) {
+    throw new BillingError("workflow_facts_unavailable", "ワークフローの版情報を確認できません。", 409);
+  }
+  const title = (wf.name ?? "").trim() || wf.id;
+  const currency = BILLING_POLICY.workflowCashCurrency; // "JPY"; confirmed flag gates above
+  const basis = priceBasisOf(wf, price);
+
+  // Reuse a live pending order (timeout-safe retry). A changed price/version never silently
+  // reuses the old order; a complete/expired/missing session is reconciled, never rebound.
+  const [existingRaw] = await db.select().from(studioMoneyOrders).where(and(
+    eq(studioMoneyOrders.buyerId, userId), eq(studioMoneyOrders.workflowId, wf.id),
+    eq(studioMoneyOrders.status, "pending"), gt(studioMoneyOrders.expiresAt, new Date()),
+  ));
+  let order: MoneyOrder | null = existingRaw ? normalizeMoneyOrder(existingRaw) : null;
+  if (order && (order.priceMinor !== price || order.workflowVersion !== version || order.priceBasisVersion !== basis || order.currency !== currency)) {
+    throw new BillingError("checkout_in_progress", "このワークフローの購入手続きが進行中です。数分待ってから再度お試しください。", 409);
+  }
+
+  if (order?.providerCheckoutSessionId) {
+    let sess: any = null;
+    try { sess = await client.checkout.sessions.retrieve(order.providerCheckoutSessionId); } catch { sess = null; }
+    if (sess && sess.status === "open" && sess.url) {
+      return { orderId: order.id, sessionId: sess.id, url: sess.url };
+    }
+    if (sess && sess.status === "complete" && sess.payment_status === "paid") {
+      // Finding 3: paid but webhook not yet processed - reconcile in place, NEVER create a
+      // second session or overwrite the binding.
+      await reconcilePaidSessionOnce(sess, order);
+      throw new BillingError("checkout_already_completed", "購入手続きは完了しています。反映まで少しお待ちください。", 409);
+    }
+    // Expired/missing/unpayable session: close the local order and take a strict new intent
+    // (new attempt-ordinal key; the old order's binding stays untouched for audit).
+    await db.update(studioMoneyOrders).set({ status: "expired", updatedAt: new Date() })
+      .where(and(eq(studioMoneyOrders.id, order.id), eq(studioMoneyOrders.status, "pending")));
+    order = await createIntentStrict(userId, wf, price, version, title, currency, basis);
+  }
+
+  if (!order) order = await createIntentStrict(userId, wf, price, version, title, currency, basis);
+
+  // One session per order attempt, deterministic idempotency key (timeout retry dedupes at
+  // Stripe). Session expiry is aligned to the order TTL (finding 4). Order/user/workflow
+  // metadata is also set on the payment intent so charge.refunded / dispute events bind
+  // canonically even before any paid event lands (finding 2).
+  try {
+    const sess = await client.checkout.sessions.create({
+      mode: "payment",
+      line_items: [{
+        price_data: { currency: currency.toLowerCase(), unit_amount: price, product_data: { name: title } },
+        quantity: 1,
+      }],
+      expires_at: Math.floor(order.expiresAt.getTime() / 1000),
+      success_url: `${webUrl}/billing?workflow_checkout=success&order=${order.id}`,
+      cancel_url: `${webUrl}/billing?workflow_checkout=cancel&order=${order.id}`,
+      metadata: { kind: MONEY_SESSION_KIND, orderId: order.id, userId, workflowId: wf.id },
+      payment_intent_data: { metadata: { kind: MONEY_SESSION_KIND, orderId: order.id, userId, workflowId: wf.id } },
+    } as any, { idempotencyKey: `studio-money:${order.id}` });
+    await db.update(studioMoneyOrders)
+      .set({ providerCheckoutSessionId: sess.id, updatedAt: new Date() })
+      .where(eq(studioMoneyOrders.id, order.id));
+    return { orderId: order.id, sessionId: sess.id, url: sess.url ?? null };
+  } catch (e: any) {
+    // Deterministic rejection (invalid request can never succeed): expire the order so the
+    // buyer is not blocked by a dead pending row. Timeout/5xx: keep pending for safe retry.
+    if (e?.type === "StripeInvalidRequestError") {
+      await db.update(studioMoneyOrders).set({ status: "expired", updatedAt: new Date() })
+        .where(eq(studioMoneyOrders.id, order.id));
+    }
+    throw e;
+  }
+  } catch (e) { noteMoneySchemaError(e); throw e; }
+}
+
+// ---- Webhook arms (called from ./webhook.ts with the raw-body digest) ----
+
+function requireDigest(digest: string | undefined): string {
+  if (!digest || !/^[a-f0-9]{64}$/.test(digest)) {
+    throw new WebhookPermanent("missing_event_digest", "イベントの digest を確認できません。");
+  }
+  return digest;
+}
+
+function mapCoreError(e: unknown): never {
+  const msg = String((e as any)?.message ?? "");
+  if (msg === "event_replay_mismatch" || msg === "unverified_or_invalid_event") {
+    throw new WebhookPermanent(msg, "イベントの検証に失敗しました。");
+  }
+  throw e; // transient: 500 -> Stripe retries; exactly-once is the event row
+}
+
+const coreOutcome = (r: any): WebhookOutcome =>
+  r?.result === "reconcile" ? { outcome: "processed", detail: `reconcile:${r.reason}` } : { outcome: "processed" };
+
+// Returns null when the session is NOT money-owned (caller falls through to pack/plan path).
+export async function tryMoneyCheckoutCompleted(
+  client: Stripe, event: Stripe.Event, payloadSha256: string | undefined, log: Log,
+): Promise<WebhookOutcome | null> {
+  const s = event.data.object as any;
+  // Security v7.3: a money-CLAIMED session (metadata.kind) on a not-ready schema means the
+  // schema regressed after checkouts existed. That is a TRANSIENT failure (500 -> Stripe
+  // retries), never a fall-through into the pack/plan path (which would permanently skip a
+  // money completion as unknown_checkout_session) and never a silent ACK.
+  if (s?.metadata?.kind === MONEY_SESSION_KIND && !(await isMoneySchemaReady())) {
+    throw new WebhookTransient("money_schema_not_ready", "決済スキーマがまだ適用されていません。");
+  }
+  // Pre-migration: money can never own a session (none can have been created). Fall through.
+  if (!(await isMoneySchemaReady())) return null;
+  let orderRaw: any = null;
+  if (s?.metadata?.kind === MONEY_SESSION_KIND) {
+    const orderId = String(s.metadata?.orderId ?? "");
+    [orderRaw] = await db.select().from(studioMoneyOrders).where(eq(studioMoneyOrders.id, orderId));
+    if (!orderRaw) throw new WebhookPermanent("unknown_money_order", "不明なワークフロー注文です。");
+  } else {
+    [orderRaw] = await db.select().from(studioMoneyOrders)
+      .where(eq(studioMoneyOrders.providerCheckoutSessionId, String(s?.id ?? "")));
+    if (!orderRaw) return null; // pack/plan session
+  }
+  const order = normalizeMoneyOrder(orderRaw);
+  // Canonical server-retrieved state over payload (finding: payload is never trusted).
+  const sess = await client.checkout.sessions.retrieve(String(s.id));
+  if (sess.payment_status !== "paid") throw new WebhookPermanent("checkout_not_paid", "支払いが完了していません。");
+  // STRICT canonical crosscheck BEFORE any write, including the null-binding heal
+  // (finding 10-sharpened): kind/order/user/workflow/mode/payment all verified first.
+  const meta = (sess as any).metadata ?? {};
+  if (String((sess as any).mode) !== "payment" || meta.kind !== MONEY_SESSION_KIND
+      || String(meta.orderId) !== order.id || String(meta.userId) !== order.buyerId
+      || String(meta.workflowId) !== order.workflowId) {
+    throw new WebhookPermanent("session_binding_mismatch", "セッションの紐付けが一致しません。");
+  }
+  if (order.providerCheckoutSessionId && order.providerCheckoutSessionId !== sess.id) {
+    throw new WebhookPermanent("session_binding_mismatch", "セッションの紐付けが一致しません。");
+  }
+  const payment = (sess as any).payment_intent ? String((sess as any).payment_intent) : null;
+  if (!payment) throw new WebhookPermanent("missing_payment_intent", "支払いIDを確認できません。");
+  if (!order.providerCheckoutSessionId) {
+    await db.update(studioMoneyOrders).set({ providerCheckoutSessionId: sess.id, updatedAt: new Date() })
+      .where(and(eq(studioMoneyOrders.id, order.id), isNull(studioMoneyOrders.providerCheckoutSessionId)));
+  }
+  try {
+    const res = await applyMoneyEvent(sql, {
+      id: event.id, order: order.id, payment, kind: "paid",
+      amount: Number(sess.amount_total), currency: String(sess.currency ?? "").toUpperCase(),
+      exponent: order.currencyExponent, digest: requireDigest(payloadSha256), signatureVerified: true,
+    });
+    return coreOutcome(res);
+  } catch (e) { noteMoneySchemaError(e); mapCoreError(e); }
+}
+
+// charge.refunded / charge.dispute.created for money orders (finding 2): binds via the
+// CANONICAL payment intent's metadata (set at session creation), so a refund/dispute that
+// arrives BEFORE the paid event still lands on the right order and the core records the
+// negative payment state first - a later paid event then reconciles terminally, never grants.
+export async function onMoneyRefundOrDispute(
+  client: Stripe, event: Stripe.Event, payloadSha256: string | undefined, log: Log,
+): Promise<WebhookOutcome> {
+  const obj = event.data.object as any;
+  const kind = event.type === "charge.refunded" ? "refunded" : "disputed";
+  const paymentId = String(obj?.payment_intent ?? "");
+  if (!paymentId) return { outcome: "processed" };
+  // Canonical PI retrieve needs no local schema, so ownership is decidable even pre-migration.
+  const pi: any = await (client.paymentIntents as any).retrieve(paymentId);
+  const meta = pi?.metadata ?? {};
+  // Money-CLAIMED + not-ready schema: transient 500 (Stripe retries) - a money-owned
+  // refund/dispute must never be ACKed and lost (security v7.3).
+  if (meta.kind === MONEY_SESSION_KIND && meta.orderId && !(await isMoneySchemaReady())) {
+    throw new WebhookTransient("money_schema_not_ready", "決済スキーマがまだ適用されていません。");
+  }
+  if (!(await isMoneySchemaReady())) return { outcome: "processed" };
+  let orderRaw: any = null;
+  if (meta.kind === MONEY_SESSION_KIND && meta.orderId) {
+    [orderRaw] = await db.select().from(studioMoneyOrders).where(eq(studioMoneyOrders.id, String(meta.orderId)));
+    if (!orderRaw) throw new WebhookPermanent("unknown_money_order", "不明なワークフロー注文です。");
+  } else {
+    [orderRaw] = await db.select().from(studioMoneyOrders)
+      .where(eq(studioMoneyOrders.providerPaymentId, paymentId));
+    if (!orderRaw) return { outcome: "processed" }; // not a money order (pack/plan etc.)
+  }
+  const order = normalizeMoneyOrder(orderRaw);
+  // Strict crosscheck BEFORE any write.
+  if (meta.kind === MONEY_SESSION_KIND
+      && (String(meta.userId) !== order.buyerId || String(meta.workflowId) !== order.workflowId)) {
+    throw new WebhookPermanent("payment_binding_mismatch", "支払いの紐付けが一致しません。");
+  }
+  if (order.providerPaymentId && order.providerPaymentId !== paymentId) {
+    throw new WebhookPermanent("payment_binding_mismatch", "支払いの紐付けが一致しません。");
+  }
+  const amount = Number(kind === "refunded" ? (obj.amount_refunded ?? obj.amount) : obj.amount);
+  try {
+    const res = await applyMoneyEvent(sql, {
+      id: event.id, order: order.id, payment: paymentId, kind,
+      amount, currency: String(obj.currency ?? order.currency).toUpperCase(),
+      exponent: order.currencyExponent, digest: requireDigest(payloadSha256), signatureVerified: true,
+    });
+    return coreOutcome(res);
+  } catch (e) { noteMoneySchemaError(e); mapCoreError(e); }
+}
+
+// ---- Grant path (CLOSED until purchased-version policy is confirmed) ----
+// Finding 1: status alone is not grantable. The durable reconcile reason must be exactly
+// the policy hold (never late_payment / workflow_unavailable / negative state), no
+// refund/dispute event may exist for the bound payment, and live moderation + suspension
+// are rechecked inside the grant transaction. The entitlement insert is
+// unique-per-(buyer, workflow) so it can never double.
+export type GrantRecheck = {
+  lookupWorkflow: (workflowId: string) => Promise<WorkflowCashFacts | null>;
+  isUserSuspended: (userId: string) => Promise<boolean>;
+};
+export async function grantMoneyEntitlement(orderId: string, recheck: GrantRecheck): Promise<{ granted: boolean; alreadyGranted?: boolean }> {
+  if (!BILLING_POLICY.moneyPurchasedVersionPolicyConfirmed) {
+    throw new BillingError("purchased_version_policy_unconfirmed", "購入版ポリシーが未確定のため付与できません。", 409);
+  }
+  if (typeof recheck?.lookupWorkflow !== "function" || typeof recheck?.isUserSuspended !== "function") {
+    throw new BillingError("grant_recheck_unwired", "付与前の再確認が未接続です。", 500);
+  }
+  return db.transaction(async (tx) => {
+    try {
+    // Unlocked read ONLY to learn the lock keys; the authoritative row is the FOR UPDATE
+    // re-read after the advisory locks.
+    const [pre] = await tx.select().from(studioMoneyOrders).where(eq(studioMoneyOrders.id, orderId));
+    if (!pre) throw new BillingError("order_not_found", "注文が見つかりません。", 404);
+    // Shared lock ordering with applyMoneyEvent (v7.1 review): advisory(buyer:workflow) ->
+    // FOR UPDATE -> advisory(payment). A refund/dispute that serialized BEFORE this grant is
+    // always visible to the negative-state check below; one that serializes after lands as
+    // the explicit refund-after-grant policy gap (access retained, owner decision pending).
+    await tx.execute(dsql`select pg_advisory_xact_lock(hashtextextended(${pre.buyerId + ":" + pre.workflowId}, 0))`);
+    const [o] = await tx.select().from(studioMoneyOrders).where(eq(studioMoneyOrders.id, orderId)).for("update");
+    if (!o) throw new BillingError("order_not_found", "注文が見つかりません。", 404);
+    if (o.status === "paid") return { granted: false, alreadyGranted: true };
+    if (o.status !== "paid_reconcile") throw new BillingError("order_not_paid", "支払いが確定していない注文です。", 409);
+    const [paidEvt] = await tx.select({ reason: studioMoneyPaymentEvents.reconciliationReason })
+      .from(studioMoneyPaymentEvents)
+      .where(and(eq(studioMoneyPaymentEvents.orderId, o.id), eq(studioMoneyPaymentEvents.eventType, "paid")))
+      .orderBy(studioMoneyPaymentEvents.createdAt).limit(1);
+    if (paidEvt?.reason !== "purchased_version_policy_unresolved") {
+      throw new BillingError("order_not_grantable", "この注文は付与の対象ではありません（決済時の状態が確認必要です）。", 409);
+    }
+    if (o.providerPaymentId) {
+      // Serialize against in-flight negative events for this payment before reading them.
+      await tx.execute(dsql`select pg_advisory_xact_lock(hashtextextended(${o.providerPaymentId}, 1))`);
+      // No negative payment state may exist for the bound payment (refund/dispute events,
+      // including ones that arrived before the paid event - finding 2).
+      const negStates = await tx.select({ id: studioMoneyPaymentEvents.providerEventId })
+        .from(studioMoneyPaymentEvents)
+        .where(and(eq(studioMoneyPaymentEvents.providerPaymentId, o.providerPaymentId),
+                   inArray(studioMoneyPaymentEvents.eventType, ["refunded", "disputed"])));
+      if (negStates.length) {
+        throw new BillingError("order_not_grantable", "返金・異議のある注文は付与できません。", 409);
+      }
+    }
+    // Live moderation + suspension recheck (same facts the checkout gate used).
+    const wf = await recheck.lookupWorkflow(o.workflowId);
+    if (!wf || wf.ownerId !== o.sellerId || wf.visibility !== "public" || wf.status !== "active" || wf.sellerSuspended) {
+      throw new BillingError("order_not_grantable", "ワークフローの状態が変わったため付与できません。", 409);
+    }
+    if (await recheck.isUserSuspended(o.buyerId) || await recheck.isUserSuspended(o.sellerId)) {
+      throw new BillingError("order_not_grantable", "アカウント停止中のため付与できません。", 409);
+    }
+    await tx.insert(studioMoneyEntitlements).values({
+      buyerId: o.buyerId, workflowId: o.workflowId, orderId: o.id, workflowVersion: o.workflowVersion,
+    }).onConflictDoNothing({ target: [studioMoneyEntitlements.buyerId, studioMoneyEntitlements.workflowId] });
+    await tx.update(studioMoneyOrders).set({ status: "paid", updatedAt: new Date() })
+      .where(eq(studioMoneyOrders.id, o.id));
+    return { granted: true };
+    } catch (e) { noteMoneySchemaError(e); throw e; }
+  });
+}

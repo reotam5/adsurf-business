@@ -20,7 +20,7 @@ export async function createMoneyIntent(db: DB, i: MoneyIntent) {
   await tx`update studio_money_orders set status='expired',updated_at=now() where buyer_id=${i.buyer} and workflow_id=${i.workflow} and status='pending' and expires_at<=now()`;
   // Temporary activation guard pending owner refund/repurchase policy, not a permanent product rule.
   if ((await tx`select 1 from studio_money_orders where buyer_id=${i.buyer} and workflow_id=${i.workflow} and status in ('pending','paid','paid_reconcile','disputed','refunded') limit 1`).length || (await tx`select 1 from studio_money_entitlements where buyer_id=${i.buyer} and workflow_id=${i.workflow} limit 1`).length) fail('existing_purchase_or_intent');
-  const [row] = await tx`insert into studio_money_orders(id,buyer_id,workflow_id,seller_id,workflow_version,workflow_title_snapshot,seller_reference_snapshot,price_basis_version,price_minor,currency,currency_exponent,idempotency_key,status,expires_at) values(${randomUUID()},${i.buyer},${i.workflow},${i.seller},${i.version},${i.title},${i.seller},${i.priceBasis},${i.amount},${i.currency},${i.exponent},${i.key},'pending',${i.expiresAt}) returning *`;
+  const [row] = await tx`insert into studio_money_orders(id,buyer_id,workflow_id,seller_id,workflow_version,workflow_title_snapshot,seller_reference_snapshot,price_basis_version,price_minor,currency,currency_exponent,idempotency_key,status,expires_at) values(${randomUUID()},${i.buyer},${i.workflow},${i.seller},${i.version},${i.title},${i.seller},${i.priceBasis},${i.amount},${i.currency},${i.exponent},${i.key},'pending',${i.expiresAt.toISOString()}) returning *`;
   return row;
  });
 }
@@ -57,6 +57,14 @@ export async function applyMoneyEvent(db: DB, e: VerifiedMoneyEvent) {
    return reconcile('access_policy_unresolved');
   }
   if (['refunded','disputed','paid','paid_reconcile'].includes(o.status)) return reconcile('terminal_or_reordered');
+  // Negative payment state precedes any grant path (finding 2): a refund/dispute event
+  // recorded for this payment (it may have arrived before this paid event) makes the order
+  // terminal-negative; the payment is recorded, never granted.
+  const [neg] = await tx`select event_type from studio_money_payment_events where provider_payment_id=${e.payment} and event_type in ('refunded','disputed') order by created_at asc limit 1`;
+  if (neg) {
+   await tx`update studio_money_orders set status=${neg.event_type},provider_payment_id=${e.payment},updated_at=now() where id=${o.id}`;
+   return reconcile('refund_or_dispute_precedes_payment');
+  }
   const [w] = await tx`select owner_id,status,visibility from studio_workflows where id=${o.workflow_id} for share`;
   const eligible = w && w.owner_id===o.seller_id && o.buyer_id!==o.seller_id && w.status==='active' && w.visibility==='public' && !(await tx`select 1 from studio_user_suspensions where user_id in (${o.buyer_id},${o.seller_id}) limit 1`).length;
   // Purchased-version policy remains unresolved: default stays no grant, even

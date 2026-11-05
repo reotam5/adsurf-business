@@ -109,3 +109,182 @@ POST /api/studio/billing/creator/payouts    -> 503 payouts_disabled_on_staging (
   delta-0 marker safety, 5x concurrent opposing purchases (no deadlock), quote binding 409s.
 - NOT verified: live Stripe event stream, webhook signature path end-to-end (needs authorized
   test-mode setup), staging deployment, UI.
+
+## Real-money workflow checkout (v7 addition, user 2026-11-04 18:30 verified message)
+
+Workflow purchases use REAL MONEY, separate from generation credits. Generation credit
+rules (KIE 5 -> app 1, roundup, min 1; no reservations; negative allowed) are UNCHANGED.
+
+Tables (node-billing/money-migration.sql, additive):
+- studio_money_orders: durable intent with advisory-lock idempotency, price/currency/
+  version/title/seller snapshot binding, status pending|expired|paid|paid_reconcile|
+  refunded|disputed, provider_checkout_session_id binding.
+- studio_money_payment_events: provider_event_id PK + payload_sha256 replay binding;
+  every verified event is recorded exactly once with a reconciliation_reason.
+- studio_money_entitlements: UNIQUE(buyer_id, workflow_id) access grant. hasWorkflowPurchase
+  checks this in addition to studio_workflow_purchases, so node-studio/access.ts (blur gate)
+  needs NO change when cash grants start.
+
+Flow: POST /api/studio/billing/workflow-checkout (auth + suspension + moderation +
+self-purchase + already-owned gates) -> createMoneyIntent (core) -> dynamic-price Stripe
+TEST-mode session (price_data from locked snapshot, idempotency key = order id) ->
+checkout.session.completed webhook -> canonical session retrieve -> applyMoneyEvent.
+charge.refunded / charge.dispute.created bind via provider_payment_id and mark the order
+(refunded|disputed + access_policy_unresolved); access is NEVER auto-revoked (policy unset).
+
+FAIL-CLOSED gates (all default OFF/unset, no env toggle supplies policy):
+- Route: STUDIO_BILLING_EFFECTS_ENABLED + BILLING_POLICY.workflowCashPriceUnitConfirmed +
+  workflowCashCurrencyConfirmed. Missing workflow priceJpy/version facts -> 409.
+- Grant: valid paid events land in paid_reconcile (purchased_version_policy_unresolved).
+  grantMoneyEntitlement() throws until moneyPurchasedVersionPolicyConfirmed = true.
+
+OPEN USER DECISIONS (not implemented, surfaced for the user): cash price unit (seller-set
+JPY vs ¥7/credit conversion), currency confirm (JPY provisional), creator cash share basis
+(80/20 was credit-basis only), tax/fee handling, cash refunds, payout/KYC, migration of
+existing priceCredits workflows + past credit purchases, purchased-version grant policy.
+
+Test: node-billing/money-test.ts (37 checks against real Postgres; run with DATABASE_URL +
+NODE_ENV=development tsx). Covers intent replay/binding/expiry, checkout session reuse,
+webhook paid/duplicate/replay-mismatch/money-mismatch/refund arms, grant gate + idempotency,
+and credit-path regressions.
+
+## v7.1 security-review fixes (2026-11-04, review evidence kind: source; tests: real PG + fake provider)
+
+1. Grant no longer trusts status alone: grantMoneyEntitlement(orderId, recheck) requires the
+   durable reconcile reason to be exactly purchased_version_policy_unresolved (never
+   late_payment / workflow_unavailable), requires NO refund/dispute event for the bound
+   payment (even one recorded before the paid event), and rechecks live workflow
+   moderation + buyer/seller suspension inside the grant transaction.
+2. Negative payment state precedes grant: session creation sets order/user/workflow metadata
+   on the payment intent, so charge.refunded / dispute events bind via the canonical PI even
+   when they arrive BEFORE the paid event; the paid branch then flips the order to the
+   terminal negative state (refund_or_dispute_precedes_payment), never paid_reconcile.
+3. Complete/paid sessions reconcile in place (deterministic sync:<sessionId> event) and
+   checkout returns 409 checkout_already_completed - the session binding is never overwritten
+   and no second session is created. Expired/missing sessions expire the local order and a
+   strict new intent is created (attempt-ordinal key). One session per order attempt;
+   idempotency key studio-money:<orderId>.
+4. Session expires_at is set from the order expiry (45-min TTL; Stripe Checkout minimum is
+   30 min). Money timestamps are timestamptz.
+5. Webhook paid arm: canonical metadata (kind/orderId/userId/workflowId), mode=payment and
+   payment_intent are ALL verified before any write, including the null-binding heal.
+6. Fractional cash prices are REFUSED (never floored).
+7. Pre-migration compatibility: to_regclass probe (60s negative cache) keeps the blur-gate
+   helper, webhook arms and checkout route 42P01-free while studio_money_* is absent; the
+   route itself fails 503 money_schema_not_ready. The migration is applied by lead review,
+   never automatically.
+8. DTO: normalizeMoneyOrder maps both core (snake_case) and drizzle (camelCase) rows; the
+   resume path works for both (lead qualification: original idempotency key likely prevented
+   a proven double charge; this is a consistency fix + race coverage, not an inflated claim).
+
+Stated bounds (explicit, not silent):
+- Card-only: only checkout.session.completed is handled; async/delayed payment methods never
+  land (a completed-but-unpaid session is a permanent skip).
+- Partial refunds reconcile as money_mismatch and leave no marker on the order (fail-closed;
+  refund policy is an open user decision anyway).
+- Credits path (POST /purchases, currently gated OFF) does not check money orders; enabling
+  both paths is an owner decision (migration question 7).
+- access.ts blur gate keys on price_credits > 0 (backend-owned). A future cash-only workflow
+  (price_jpy > 0, price_credits = 0) would be misclassified as free by the gate: dual-price
+  blur/public-DTO review is a PRE-ACTIVATION requirement owned by lead/backend. Cash must
+  never become free.
+- Tests are evidence against real Postgres with a fake provider; they are unit/integration
+  evidence, not user proof and not a live-Stripe run.
+
+Test suites: money-test.ts (49 checks: core + adapter + grant + lifecycle + probe) and
+route-test.ts (22 checks: Fastify + raw-body + real better-auth cookie auth + fake provider
+via deps.getStripeClient/getWebhookSecret DI seams, which exist ONLY for tests).
+
+## v7.2: grant/negative-event lock serialization (security review 2026-11-04)
+
+grantMoneyEntitlement now takes the SAME advisory locks in the SAME order as
+applyMoneyEvent before any negative-state read: advisory(buyer:workflow, 0) -> FOR UPDATE
+order row -> advisory(providerPaymentId, 1). Honest guarantee: a refund/dispute event that
+serialized BEFORE the grant is always visible to the grant's negative-state check, so no
+grant can land after a serialized negative. A negative event that serializes AFTER a grant
+is the explicit refund-after-grant policy gap (access is retained, never auto-revoked;
+owner refund/revoke policy pending - pre-activation). Dispute reversal and async payment
+methods remain unhandled fail-closed. Tests: T46 (committed negative blocks grant), T47
+(grant serializes on the shared advisory lock).
+
+## v7.3: schema compatibility guard (lead 2026-11-04)
+
+The private audit fixture (media_fullworkflow_qualification) retains LEGACY studio_money_*
+tables with an incompatible shape (provider_checkout_id not provider_checkout_session_id;
+entitlements paid_order_id/status/revoked_at/granted_at; bigint columns). Those audit runs
+are never mutated. DEV main has NO money tables.
+
+- Runtime probe is tri-state: moneySchemaStatus() = "ready" | "absent" | "incompatible".
+  "ready" requires all three tables AND the exact contract columns/types (orders 6
+  discriminating columns incl. provider_checkout_session_id text + expires_at timestamptz;
+  entitlements order_id uuid + workflow_version int; events payload_sha256). Any other
+  combination fails closed EXACTLY like absence: blur-gate helper skips cash, webhook arms
+  no-op, checkout 503 money_schema_not_ready. Positive cache forever; absent/incompatible
+  60s (a reviewed apply needs no restart).
+- money-migration.sql opens with a DO guard that RAISES on any legacy-shaped existing
+  table instead of silently no-oping via IF NOT EXISTS. The migration is NOT a reconciler;
+  a legacy shape needs an explicit human decision.
+- Evidence: T45a-d + T45 - isolated legacy fixture (owned copy, audit DB untouched): probe
+  incompatible, blur-gate read safe, checkout 503, migration refused with sentinel audit
+  rows intact; fresh apply of the current migration -> ready.
+
+## v7.4: full schema contract + not-ready event preservation (security 2026-11-04)
+
+The v7.3 probe checked only 12 discriminating columns, so an exact-compatibility claim was
+not true. v7.4 makes the WHOLE contract a single source of truth and closes the
+not-ready acknowledgment gaps.
+
+- money-schema-contract.ts is the single source: REQUIRED_COLUMNS (orders 18, events 12,
+  entitlements 6, with information_schema data_type spellings; timestamptz = 'timestamp
+  with time zone') and REQUIRED_UNIQUENESS (orders: PK id, (buyer_id,idempotency_key),
+  provider_checkout_session_id; events: PK id, provider_event_id; entitlements: PK id,
+  (buyer_id,workflow_id)). The runtime probe (two queries: information_schema.columns +
+  pg_constraint p/u) and the money-migration.sql DO guard implement EXACTLY this list;
+  update both together. A partial existing schema missing ANY required column, type, or
+  uniqueness invariant now evaluates "incompatible" - fail closed, never silently lacking
+  constraints (T48).
+- Webhook not-ready semantics hardened: a money-CLAIMED event (session metadata
+  kind=workflow_cash, or a PaymentIntent carrying money metadata, verified from the
+  canonical server-retrieved PI BEFORE the probe) on an absent/incompatible schema is a
+  transient error -> HTTP 500, NO stripe_events acknowledgment row, Stripe retries; it
+  NEVER falls through into the pack/plan path (T43, T49, T50, W9, W11). A non-money event
+  on a broken schema still processes/falls through normally (T51, W10, W12) - a legacy
+  fixture never breaks credit pack delivery.
+- Positive-cache regression bound is explicit: beginWorkflowCheckout, both webhook money
+  arms, the grant path, and the blur-gate entitlement read all run inside schema-error
+  boundaries that invalidate the probe cache on PG 42P01/42703 (cause-chain walk, drizzle
+  wraps PG errors). A dropped column/table after a cached "ready" makes the first affected
+  op fail truthfully and every later call re-probe to "incompatible" -> 503/500 fail
+  closed; no stale-ready window beyond the op that discovers it (T52a-c).
+- Evidence: T48 (missing uniqueness -> incompatible), T49/T50 (money-claimed completion/
+  refund on absent schema -> transient), T51 (pack fall-through preserved), T52a-c
+  (regression invalidation), W9-W12 (same over real HTTP: 500 webhook_failed + zero
+  acknowledgment rows for money-claimed events; 200 for non-money). money-test.ts 63/63,
+  route-test.ts 26/26, tsc clean. Real PG + fake provider, not live-Stripe proof.
+  No live migrations, no activation, audit fixture untouched.
+
+### v7.4 accepted bounds (security 2026-11-04, precision only - no code expansion)
+
+- The contract is name/type/uniqueness, NOT exact schema: NOT NULL, column defaults,
+  foreign keys, CHECK constraints, and the absence of extra columns are not verified.
+  "Compatible" means the required names, types, and uniqueness invariants are present -
+  nothing stronger.
+- The webhook retry window is finite. If a not-ready money-claimed event outlasts
+  Stripe's retries, the event is reconciled manually / from provider-side state
+  (Stripe Dashboard or API re-pull); no automatic backstop exists pre-activation.
+- The canonical PI retrieve on refund/dispute arms adds one extra provider call per
+  negative event - including non-money events - and that call is itself subject to
+  provider retry/failure behavior.
+- Cache invalidation triggers only after the first actual missing-table/column failure
+  (PG 42P01/42703 surfaced through an operation). A type change that does not error any
+  current query is not detected until process restart (positive cache is held forever
+  until an error invalidates it).
+
+### v7.4 guard SQL fix (lead actualPG integration 2026-11-04)
+
+The uniqueness CTE's VALUES array literals are explicitly ::text[] and the constraint
+column aggregate casts attname::text (PG otherwise inferred text and array_to_string/
+name[] comparison failed on ANY apply over existing tables). Verified under actual
+Postgres: fresh apply PASS, immediate reapply over the correct existing schema PASS
+(T53, idempotent - CTEs now execute on existing tables), legacy/incompatible shape
+refusal unchanged (T45d, sentinel audit rows intact). money-test 64/64, route-test 26/26.
