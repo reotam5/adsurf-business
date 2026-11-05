@@ -242,7 +242,7 @@ export function modelDisabled(model?: ModelInfo): string | null {
 const unavailableInput=(role:string)=>role==="reference_videos"?"参照動画は現在利用できません。別の入力方法を選んでください。":role==="reference_audios"?"参照音声は現在利用できません。別の入力方法を選んでください。":"この入力は現在利用できません。";
 
 // Node-local controls remain inline on desktop; narrow screens get a viewport-sized dialog.
-function NodePanel({open,title,onClose,returnFocus,children}:{open:boolean;title:string;onClose:()=>void;returnFocus:()=>void;children:React.ReactNode}) {
+function NodePanel({open,title,onClose,returnFocus,children,forceDialog=false}:{forceDialog?:boolean;open:boolean;title:string;onClose:()=>void;returnFocus:()=>void;children:React.ReactNode}) {
  const {zoom}=useViewport();
  const nestedEscape = useRef(false);
  useEffect(()=>{
@@ -255,7 +255,7 @@ function NodePanel({open,title,onClose,returnFocus,children}:{open:boolean;title
  const [narrow,setNarrow]=useState(()=>window.matchMedia("(max-width: 699px), (pointer: coarse)").matches);
  useEffect(()=>{const q=window.matchMedia("(max-width: 699px), (pointer: coarse)"),changed=()=>setNarrow(q.matches);q.addEventListener("change",changed);return()=>q.removeEventListener("change",changed)},[]);
  if(!open)return null;
- if(!narrow&&zoom<1.5)return <>{children}</>;
+ if(!forceDialog&&!narrow&&zoom<1.5)return <>{children}</>;
  return <Dialog.Root open onOpenChange={v=>{if(!v)onClose()}}><Dialog.Portal><Dialog.Overlay style={{position:"fixed",inset:0,background:"#0004",zIndex:10010}}/><Dialog.Content onEscapeKeyDown={e=>{if(nestedEscape.current)e.preventDefault()}} className="mobile-node-panel nodrag nopan nowheel" aria-describedby={undefined} onCloseAutoFocus={e=>{e.preventDefault();returnFocus()}} style={{position:"fixed",top:116,maxHeight:"calc(100dvh - 128px)",left:12,right:12,zIndex:10011,maxWidth:520,margin:"0 auto",display:"flex",flexDirection:"column",overflow:"hidden",overscrollBehavior:"contain",touchAction:"pan-y",background:"var(--paper)",color:"var(--ink)",border:"1px solid var(--line)",borderRadius:12,padding:12,boxShadow:"var(--shadow)"}}>
  <Dialog.Title style={{fontSize:14,margin:"0 44px 12px 0",flexShrink:0}}>{title}</Dialog.Title><Dialog.Close aria-label="パネルを閉じる" style={{position:"absolute",right:8,top:6,width:44,height:44,border:0,background:"none",color:"var(--ink)",fontSize:20}}>×</Dialog.Close>
  <style>{`.option-menu{z-index:10020}.mobile-node-panel .node-local-inputs,.mobile-node-panel .node-detail-panel{position:static;min-width:0;max-width:none;max-height:none!important;overflow:visible;padding:0;border:0;box-shadow:none}.mobile-node-panel button,.mobile-node-panel input,.mobile-node-panel select{min-height:44px;font-size:13px}.mobile-node-panel .node-detail-heading,.mobile-node-panel .input-role-row>label,.mobile-node-panel .local-connection,.mobile-node-panel .input-role-row p{font-size:13px}.mobile-node-panel .role-tabs button{font-size:12px}.mobile-node-panel .node-detail-heading{display:none}.mobile-node-panel .node-detail-panel{display:flex;flex-direction:column;align-items:stretch}.mobile-node-panel .node-detail-panel input{max-width:100%}`}</style><div className="mobile-node-panel-scroll" style={{overflowY:"auto",minHeight:0,overscrollBehavior:"contain",touchAction:"pan-y"}}>{children}</div>
@@ -267,6 +267,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   if(data.promptReferences){try{safeMentions=parsePromptReferences(data.promptReferences,data.prompt??"").mentions;}catch{invalidMentionMetadata=true;}}
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [compositionOpen,setCompositionOpen]=useState(false);
+  const compositionTriggerRef=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{setCompositionOpen(false)},[data.modelPickerContext,data.modelPickerDisabled]);
   const [inputsOpen,setInputsOpen]=useState(false);
   const [inputAddError,setInputAddError]=useState<string|null>(null);
   const [addInputRole,setAddInputRole]=useState<string|null>(null);
@@ -281,7 +284,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     const bound=()=>{const el=inputsRef.current;if(!el)return;const r=el.getBoundingClientRect();const scale=r.width/el.offsetWidth||1;const toolbar=document.querySelector(".fab-bar")?.getBoundingClientRect();const bottom=Math.min(window.innerHeight-16,toolbar?.top??window.innerHeight)-12;el.style.maxHeight=`${Math.max(90,Math.min(270,(bottom-r.top)/scale))}px`;};
     const timer=setTimeout(bound,250);window.addEventListener("resize",bound);return()=>{clearTimeout(timer);window.removeEventListener("resize",bound);};
   },[inputsOpen,activeRole]);
-  const closeInputs=()=>{setInputsOpen(false);if(data.kind==="sfx")detailTriggerRef.current?.focus();else inputTriggerRef.current?.focus();};
+  const closeInputs=()=>{setInputsOpen(false);if(data.kind==="sfx")detailTriggerRef.current?.focus();else if(data.kind==="preview")compositionTriggerRef.current?.focus();else inputTriggerRef.current?.focus();};
   const openPortInput=(role:string,element:HTMLElement)=>{
     if(data.uploadBusy)return;
     if(role===COMPOSE_AUDIO_PORT||role===COMPOSE_VIDEO_PORT){openInputs("clips");return;}
@@ -346,7 +349,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       <div className="anode-label">
         <Icon size={12} />
         <span>{data.displayLabel??data.label??kindLabel(data.kind)}</span>
-        {data.kind==="sfx"?<span className="model sfx-header-controls"><ModelPicker key={data.modelPickerContext} models={models} value={data.modelId??""} disabled={data.modelPickerDisabled} onValueChange={modelId=>nodeCallbacks.onModelChange(id,modelId,data.modelPickerContext??"")} /><button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" aria-label="効果音の詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={12}/></button></span>:<span className="model">{model?.label ?? ""}</span>}
+        {data.kind==="sfx"?<span className="model sfx-header-controls"><ModelPicker key={data.modelPickerContext} models={models} value={data.modelId??""} disabled={data.modelPickerDisabled} onValueChange={modelId=>nodeCallbacks.onModelChange(id,modelId,data.modelPickerContext??"")} /><button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" aria-label="効果音の詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={12}/></button></span>:data.kind==="preview"?<button ref={compositionTriggerRef} className="composition-detail-trigger icon-btn nodrag" aria-label="合成の設定・入力を開く" aria-expanded={compositionOpen} onClick={()=>setCompositionOpen(v=>!v)}><MoreHorizontal size={12}/></button>:<span className="model">{model?.label ?? ""}</span>}
         {status && (data.run?.status === "failed" || data.run?.composePaused) && <span role="status">{status.label}</span>}
         {data.stale?<span className="status-dot" role="status" aria-label="前の生成結果・現在の入力には使えません" title="前の生成結果・現在の入力には使えません" style={{background:"#b47e20"}}/>:status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
@@ -379,7 +382,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <div className="anode-card" style={composeClips?{paddingLeft:24}:undefined}>
         {data.kind === "preview" ? (
           <div className="anode-preview">
-            <CompositionPreview key={`${data.modelPickerContext}:${data.modelPickerDisabled}`} context={data.modelPickerContext} modelId={data.modelId} disabled={data.modelPickerDisabled} failed={data.run?.status === "failed" || data.run?.composePaused} id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
+            <CompositionPreview key={`${data.modelPickerContext}:${data.modelPickerDisabled}`} context={data.modelPickerContext} modelId={data.modelId} disabled={data.modelPickerDisabled} inspectorOpen={compositionOpen} onInspectorClose={()=>setCompositionOpen(false)} returnInspectorFocus={()=>compositionTriggerRef.current?.focus()} extras={<div className="composition-extra-controls"><label>合成メモ（任意）<textarea className="anode-prompt nodrag" aria-label="合成メモ（任意）" placeholder="合成メモ（任意）…" value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/></label>{allRoles.length>0&&<button className="btn btn-sm" onClick={()=>{setCompositionOpen(false);openInputs()}}>入力と接続</button>}{data.outputUrl&&<a className="btn btn-sm" href={data.outputDownloadUrl??data.outputUrl} download target="_blank" rel="noreferrer">合成結果をダウンロード</a>}<button className="btn btn-sm" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></div>} failed={data.run?.status === "failed" || data.run?.composePaused} id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
           </div>
         ) : data.kind === "upload" ? (
           <div className="anode-preview">
@@ -418,7 +421,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             {data.promptReferences&&<button type="button" className="reference-unbind nodrag" disabled={data.modelPickerDisabled} onClick={()=>nodeCallbacks.onClearMentions(id,data.modelPickerContext)}>参照の紐付けを解除（文章は残す）</button>}
             {!!safeMentions.length&&data.promptReferences?.modelId!==data.modelId&&<p role="status" className="err-line">参照を選んだモデルが変わりました。参照を選び直してください。</p>}
             {data.modelId!=="grok-imagine-image-to-image"&&!!data.referenceInputs?.some(r=>r.mediaType==="image"&&r.role==="reference_images")&&<p className="muted" style={{fontSize:10}}>このモデルの名前付き参照は未対応です。画像入力は接続で渡されます。</p>}
-          </>:<textarea className="anode-prompt nodrag" placeholder={placeholder(data.kind)} value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/>}
+          </>:data.kind!=="preview"&&<textarea className="anode-prompt nodrag" placeholder={placeholder(data.kind)} value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/>}
           {data.kind !== "upload" && data.uploadBusy && <p role="status" className="muted" style={{fontSize:11,margin:0}}>画像をアップロード中…</p>}
           {data.kind !== "upload" && data.uploadError && <p role="alert" className="err-line">{data.uploadError}</p>}
           {data.kind === "text" && <p className="muted" style={{ fontSize: 10, margin: 0 }}>このテキストがそのまま下流の入力になります</p>}
@@ -447,7 +450,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       </div>
 
       </div>
-      <div className={`anode-strip nodrag${data.kind==="sfx"?" sfx-controls-strip":""}`}>
+      {data.kind!=="preview"&&<div className={`anode-strip nodrag${data.kind==="sfx"?" sfx-controls-strip":""}`}>
         {data.kind!=="sfx" && models.length > 0 && (
           <ModelPicker key={data.modelPickerContext} models={models} value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onValueChange={modelId => nodeCallbacks.onModelChange(id, modelId, data.modelPickerContext ?? "")} />
         )}
@@ -459,7 +462,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {data.kind!=="sfx"&&allRoles.length>0&&<button ref={inputTriggerRef} className="input-list-btn nodrag" onClick={()=>inputsOpen?closeInputs():openInputs()} aria-expanded={inputsOpen}>接続</button>}
         {data.kind!=="sfx"&&hasAdvancedControls(model)&&<button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={14}/></button>}
         {data.kind!=="sfx"&&(<button className="icon-btn nodrag anode-del" title="削除" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>)}
-      </div>
+      </div>}
       {addInputRole&&inputPortRef.current&&<EmptyImageInputMenu anchorElement={inputPortRef.current} open
         onOpenChange={next=>{if(!next){setAddInputRole(null);setInputAddError(null)}}}
         canGenerate={nodeCallbacks.getInputSourceKinds(id,addInputRole).includes("image")} canUpload={nodeCallbacks.canUploadInputSource(id,addInputRole,"image")}
@@ -468,7 +471,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         onUnavailable={()=>setInputAddError("現在の状態では新しい画像を追加できません。下の接続ボタンから既存ノードを選ぶこともできます。")}
         onUpload={()=>{nodeCallbacks.onUploadInputSource(id,addInputRole,"image");setAddInputRole(null)}}
         onCloseAutoFocus={event=>{event.preventDefault();inputPortRef.current?.focus()}}/>}
-      <NodePanel open={inputsOpen} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 入力と接続`} onClose={closeInputs} returnFocus={()=>{if(data.kind==="sfx")detailTriggerRef.current?.focus();else inputTriggerRef.current?.focus()}}><div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
+      <NodePanel open={inputsOpen} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 入力と接続`} onClose={closeInputs} returnFocus={()=>{if(data.kind==="sfx")detailTriggerRef.current?.focus();else if(data.kind==="preview")compositionTriggerRef.current?.focus();else inputTriggerRef.current?.focus()}}><div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
         <div className="node-detail-heading"><span>{data.displayLabel??data.label??kindLabel(data.kind)} の接続</span><button className="icon-btn" aria-label="入力一覧を閉じる" onClick={closeInputs}>×</button></div>
         <div className="role-tabs">{allRoles.map(r=><button key={r.role} className={(activeRole??allRoles[0]?.role)===r.role?"active":""} onClick={()=>{setActiveRole(r.role);}}>{(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} <small>{data.portCounts?.[r.role]??0}/{r.max??"∞"}</small></button>)}</div>
         {allRoles.filter(r=>r.role===(activeRole??allRoles[0]?.role)).map(r=><div className="input-role-row" key={r.role} tabIndex={-1} data-role-explanation={r.role} aria-label={`${(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} ${data.portCounts?.[r.role]??0}/${r.max??"制限なし"}${r.enabled===false?` 利用不可 ${unavailableInput(r.role)}`:r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max?" 上限に達しています":!data.connectionSources?.some(x=>r.accepts.includes(x.type))?" 対応する出力ノードがありません":" 接続元を選択"}`}>
@@ -554,9 +557,7 @@ function TrackAudioControl({ url, volume, muted }: { url: string; volume: number
   );
 }
 
-function CompositionPreview({ context, modelId, disabled, id, upstream, parameters, outputUrl, outputDownloadUrl, failed }: { context?:string; modelId?:string; disabled?:boolean; failed?: boolean; id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null; outputDownloadUrl?:string|null }) {
-  const [inspectorOpen,setInspectorOpen]=useState(false);
-  const inspectorTrigger=useRef<HTMLButtonElement>(null);
+function CompositionPreview({ context, modelId, disabled, id, upstream, parameters, outputUrl, outputDownloadUrl, failed, inspectorOpen,onInspectorClose,returnInspectorFocus,extras }: {inspectorOpen:boolean;onInspectorClose:()=>void;returnInspectorFocus:()=>void;extras:React.ReactNode; context?:string; modelId?:string; disabled?:boolean; failed?: boolean; id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null; outputDownloadUrl?:string|null }) {
   const up = upstream ?? [];
   const params = parameters ?? {};
   const explicit = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((x): x is string => typeof x === "string") : [];
@@ -632,7 +633,6 @@ function CompositionPreview({ context, modelId, disabled, id, upstream, paramete
   // duration of a visual clip on the composed timeline (undefined = not yet probed)
   const visualDur = (u: UpstreamItem): number | undefined =>
     u.media === "video" ? mediaDur[u.id] : u.media === "image" ? imageSec : u.media === "audio" ? undefined : textSec;
-  if (!up.length) return <span style={{ padding: 14 }}>上流のノードを接続すると、ここで合成の定義と出力を確認できます</span>;
   const own = typeof outputUrl === "string" && outputUrl ? outputUrl : null;
   // First clip in the ORDERED visual sequence (clipOrder) - not "first video": the stage
   // must show the same clip the composed timeline starts with (lead-found ordering bug).
@@ -654,8 +654,7 @@ function CompositionPreview({ context, modelId, disabled, id, upstream, paramete
           {failed ? "合成結果は保存されていません。" : running ? "上流が生成中です…" : "まだ合成結果がありません。"}
         </span>
       )}
-      <button ref={inspectorTrigger} className="comp-inspector-trigger nodrag" aria-expanded={inspectorOpen} onClick={()=>setInspectorOpen(v=>!v)}>合成の設定・入力 {ordered.length}件</button>
-      <NodePanel open={inspectorOpen} title="合成の設定・入力" onClose={()=>setInspectorOpen(false)} returnFocus={()=>inspectorTrigger.current?.focus()}><div className="comp-inspector nodrag">
+      <NodePanel forceDialog open={inspectorOpen} title="合成の設定・入力" onClose={onInspectorClose} returnFocus={returnInspectorFocus}><div className="comp-inspector nodrag">
       {(() => {
         // Honest timecode ruler: only real durations (probed metadata or configured still
         // seconds). Hidden while any visual clip's duration is unknown - never estimated.
@@ -768,7 +767,7 @@ function CompositionPreview({ context, modelId, disabled, id, upstream, paramete
           ? "このノードの合成済み出力です。順序・秒数・音量を変更すると「要再生成」になり、再実行で作り直します。"
           : "表示は上流の最初の映像・画像です（合成前の参考・個別再生）。実行すると、映像は順番に連結、テキストはタイトルカード、音声は上の設定どおりに合成されます（無料のローカル合成）。"}
       </p>
-      </div></NodePanel>
+      {extras}</div></NodePanel>
       {ordered.some((u) => u.url && probeState[u.id] === "unavailable") ? (
         <p className="muted" role="status" style={{ fontSize: 10, margin: "2px 8px 6px", lineHeight: 1.5 }}>
           {ordered.filter((u) => u.url && probeState[u.id] === "unavailable").map((u) => u.label).join("、")}: 長さ不明。メディアを読み込めません。再読み込みで確認できます。
