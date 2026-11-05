@@ -24,6 +24,7 @@ export type UpstreamItem = {
 
 export type StudioNodeType = Node<FlowNodeData & {
   referenceInputs?: ReferenceInput[];
+  connectedText?: {edgeId:string;sourceId:string;label:string;text:string;available:boolean}[];
   modelPickerContext?: string;
   modelPickerDisabled?: boolean;
   uploadBusy?: boolean;
@@ -388,6 +389,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {data.stale && <p className="stale-tag" role="status" style={{position:"static",whiteSpace:"normal",fontSize:11,lineHeight:1.5,margin:"0 0 8px",padding:"6px 8px",display:"block"}}>前の生成結果・現在の入力には使えません {(data.run as (Run & {modelId?:string})|undefined)?.modelId??"モデル情報なし"} {data.run?.createdAt?new Date(data.run.createdAt).toLocaleString("ja-JP"):""}</p>}
 
           {data.portCaps === null ? <p className="muted" style={{fontSize:10,margin:0}}>入力仕様を確認できません。接続は利用できません。</p> : null}
+          {!!data.connectedText?.length&&<div className="connected-text-context nodrag nopan nowheel" role="list" aria-label="接続されたテキスト">{data.connectedText.map(t=><div key={t.edgeId} role="listitem" className={`connected-text-value${t.available?"":" is-unavailable"}`} title={`${t.label}からの入力（接続元で編集）`}><TextIcon size={12} aria-hidden="true"/><span>{t.available?(t.text||"空のテキスト"):"テキスト出力を確認できません。接続元を更新してください。"}</span><small>{t.label} · 接続元で編集</small></div>)}</div>}
           {data.kind==="image"?<>
             <ReferencePrompt key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} value={data.prompt??""} onChange={prompt=>nodeCallbacks.onPromptChange(id,prompt)} items={data.referenceInputs??[]} mentions={safeMentions} disabled={data.modelPickerDisabled} placeholder={placeholder(data.kind)} onMentionSelect={data.modelId==="grok-imagine-image-to-image"?(selection,range)=>nodeCallbacks.onMentionSelect(id,selection,range,data.modelPickerContext,{modelId:data.modelId??"",prompt:data.prompt??""}):undefined}/>
             {invalidMentionMetadata&&<p role="alert" className="err-line">参照の紐付けを確認できません。文章を残したまま紐付けを解除して保存できます。</p>}
