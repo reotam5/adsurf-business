@@ -434,3 +434,7 @@ a{color:var(--accent);text-decoration:none}
 
 /* Empty SFX output band, observed in the Flows reference at 416s. */
 .sound-effect-placeholder{display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:7px 10px;font-size:10px;color:var(--muted);line-height:1.4}
+
+.sfx-controls-strip{width:fit-content;max-width:100%}.sfx-controls-strip .node-model-select{max-width:125px!important}.sfx-controls-strip>.parameter-controls{min-width:0}
+
+.sfx-controls-strip .node-model-select>span:first-child{min-width:0;flex:1}.sfx-controls-strip .node-model-select>svg{flex:none}

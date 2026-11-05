@@ -66,7 +66,7 @@ export type NodeCallbacks = {
   onClearMentions:(id:string,context?:string)=>void;
   onMentionSelect:(id:string,selection:ReferenceSelection,range:{start:number;end:number},context:string|undefined,origin:{modelId:string;prompt:string})=>void;
   onModelChange: (id: string, modelId: string, context: string) => void;
-  onParamChange: (id: string, key: string, value: unknown) => void;
+  onParamChange: (id: string, key: string, value: unknown, context: string | undefined, modelId:string|undefined) => void;
   onDelete: (id: string) => void;
   onFocusNode: (id:string) => void;
   onConnectInput: (source:string,target:string,role:string) => void;
@@ -124,7 +124,7 @@ const PARAM_LABEL_JA: Record<string, string> = {
   quality: "品質", voice: "ボイス", speed: "速度", format: "形式", seed: "シード",
   negativePrompt: "ネガティブプロンプト", style: "スタイル", lyrics: "歌詞", negativeTags: "除外タグ",
   webSearch:"ウェブ検索", draft:"下書き", outputFormat:"出力形式",
-  loop: "ループ", language: "言語", guidance: "ガイダンス", steps: "ステップ数",
+  durationSeconds: "長さ（秒）", promptInfluence: "プロンプト忠実度", loop: "ループ", language: "言語", guidance: "ガイダンス", steps: "ステップ数",
 };
 
 // Japanese labels for known catalog enum VALUES observed in real catalogs
@@ -135,20 +135,22 @@ const VALUE_LABEL_JA: Record<string, string> = {
 
 // Render catalog-driven generation parameters (aspect/size/duration/resolution etc.).
 // Defensive: arrays become selects, {min,max,default} become number inputs, anything else is skipped.
+function primaryParameterKeys(model?:ModelInfo){return ["aspectRatio","aspect","resolution","size","duration",...(model?.id==="elevenlabs/sound-effect-v2"?["loop","durationSeconds","promptInfluence"]:[])];}
 function hasAdvancedControls(model?:ModelInfo) {
  return Object.entries(model?.parameters??{}).some(([k,spec]:[string,any])=>{
-  if(!spec||["aspectRatio","aspect","resolution","size","duration","referenceImages","maxPromptChars"].includes(k))return false;
+  if(!spec||[...primaryParameterKeys(model),"referenceImages","maxPromptChars"].includes(k))return false;
   return Array.isArray(spec)||typeof spec==="object"&&(Array.isArray(spec.values)||Array.isArray(spec.options)||"min" in spec||["string","boolean","bool"].includes(spec.type)||typeof spec.default==="string"||typeof spec.default==="boolean"||typeof spec.maxChars==="number"&&!["prompt","text"].includes(k));
  });
 }
-function ParamControls({ id, model, data, advanced = false }: { id: string; model: ModelInfo; data: FlowNodeData; advanced?: boolean }) {
+function ParamControls({ id, model, data, advanced = false }: { id: string; model: ModelInfo; data: FlowNodeData & {modelPickerDisabled?:boolean;modelPickerContext?:string}; advanced?: boolean }) {
+  const change=(key:string,value:unknown)=>{if(!data.modelPickerDisabled)nodeCallbacks.onParamChange(id,key,value,data.modelPickerContext,model.id);};
   const params = (model.parameters ?? {}) as Record<string, unknown>;
   // non-control metadata entries (referenceImages, maxPromptChars, null specs) render nothing
   const keys = Object.keys(params).filter((k) => {
     const spec: any = params[k];
     if (!spec) return false;
     if (k === "referenceImages" || k === "maxPromptChars") return false;
-    const primary=["aspectRatio","aspect","resolution","size","duration"];
+    const primary=primaryParameterKeys(model);
     return advanced ? !primary.includes(k) : primary.includes(k);
   });
   if (keys.length === 0) return null;
@@ -156,6 +158,11 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
   const render = (k: string) => {
     const spec = params[k] as any;
     const saved = (data.parameters as any)?.[k];
+    if(!advanced&&model.id==="elevenlabs/sound-effect-v2"){
+      if(k==="loop"&&spec?.type==="boolean")return <OptionMenu key={k} hideFieldLabel title="ループ" value={saved===undefined?"":String(saved)} disabled={data.modelPickerDisabled} onChange={e=>change(k,e.target.value===""?undefined:e.target.value==="true")}><option value="">ループ 未指定</option><option value="false">ループ オフ</option><option value="true">ループ オン</option></OptionMenu>;
+      if(k==="durationSeconds"&&spec?.min===0.5&&spec?.max===22&&spec?.step===0.1)return <OptionMenu key={k} hideFieldLabel title="長さ" value={saved===undefined?"":String(saved)} disabled={data.modelPickerDisabled} onChange={e=>change(k,e.target.value===""?undefined:Number(e.target.value))}><option value="">自動</option>{Array.from({length:216},(_,i)=>(i+5)/10).map(v=><option key={v} value={v}>{v}秒</option>)}</OptionMenu>;
+      if(k==="promptInfluence"&&spec?.min===0&&spec?.max===1&&spec?.step===0.01)return <OptionMenu key={k} hideFieldLabel title="プロンプト忠実度" value={String(saved??spec.default??0.3)} disabled={data.modelPickerDisabled} onChange={e=>change(k,Number(e.target.value))}>{Array.from({length:101},(_,i)=><option key={i} value={i/100}>{i}%</option>)}</OptionMenu>;
+    }
     const required = spec && typeof spec === "object" && spec.required === true;
     const title = required ? `${labelJa(k)}（必須）` : labelJa(k);
     // enumerated: plain array, {values:[...]}, or {options:[...]}
@@ -167,7 +174,7 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
       // required enums never offer 自動: the user must make an explicit choice (run is blocked until then)
       const current = String(saved ?? def ?? (required ? "" : ""));
       return (
-        <OptionMenu key={k} className="nodrag" title={title} value={current} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value === "" ? undefined : e.target.value)}
+        <OptionMenu key={k} disabled={data.modelPickerDisabled} className="nodrag" title={title} value={current} onChange={(e) => change(k, e.target.value === "" ? undefined : e.target.value)}
           style={required && saved === undefined && def === undefined ? { outline: "2px solid var(--accent)" } : undefined}>
           {!hasValue && <option value="">{required ? "未選択" : "自動"}</option>}
           {opts.map((o) => <option key={String(o)} value={String(o)}>{VALUE_LABEL_JA[String(o)] ?? String(o)}</option>)}
@@ -179,7 +186,7 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
       const hasAuto = typeof spec.auto === "number";
       const cur = saved ?? spec.default;
       const isAuto = hasAuto && Number(cur) === spec.auto;
-      if(k==="duration" && !advanced && (spec.step === undefined || spec.step === 1) && Number.isInteger(spec.min) && spec.max-spec.min <= 360)return <OptionMenu key={k} title={title} className="nodrag" value={isAuto?String(spec.auto):String(cur??"")} onChange={e=>nodeCallbacks.onParamChange(id,k,e.target.value===""?undefined:Number(e.target.value))}>
+      if(k==="duration" && !advanced && (spec.step === undefined || spec.step === 1) && Number.isInteger(spec.min) && spec.max-spec.min <= 360)return <OptionMenu key={k} disabled={data.modelPickerDisabled} title={title} className="nodrag" value={isAuto?String(spec.auto):String(cur??"")} onChange={e=>change(k,e.target.value===""?undefined:Number(e.target.value))}>
         {!hasAuto&&cur===undefined?<option value="">自動</option>:null}{hasAuto?<option value={spec.auto}>自動</option>:null}{Array.from({length:Math.min(360,Math.floor(spec.max-spec.min)+1)},(_,i)=>spec.min+i).map(v=><option key={v} value={v}>{v}秒</option>)}
       </OptionMenu>;
       return (
@@ -187,23 +194,23 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
           <span style={{ fontSize: 10, color: "var(--muted)" }}>{labelJa(k)}</span>
           {hasAuto && (
             <label title={`${labelJa(k)}を自動にする`} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
-              <input type="checkbox" checked={isAuto} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.checked ? spec.auto : (spec.default ?? spec.min))} />自動
+              <input disabled={data.modelPickerDisabled} type="checkbox" checked={isAuto} onChange={(e) => change(k, e.target.checked ? spec.auto : (spec.default ?? spec.min))} />自動
             </label>
           )}
-          <input title={title} type="number" min={spec.min} max={spec.max} step={spec.step} disabled={isAuto}
+          <input title={title} type="number" min={spec.min} max={spec.max} step={spec.step} disabled={isAuto||data.modelPickerDisabled}
             value={isAuto || cur === undefined ? "" : Number(cur)} placeholder={hasAuto ? String(spec.auto) : "自動"}
             style={{ width: 56, border: "1px solid var(--line)", borderRadius: 7, fontSize: 11, padding: "3px 6px", background: "var(--paper)" }}
-            onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value === "" ? undefined : Number(e.target.value))} />
+            onChange={(e) => change(k, e.target.value === "" ? undefined : Number(e.target.value))} />
         </span>
       );
     }
     // free-form string: {type:'string', required?} (voice.voice, bgm style/lyrics/negativeTags)
     if (spec && typeof spec === "object" && (spec.type === "string" || typeof spec.default === "string" || (typeof spec.maxChars === "number" && k !== "prompt" && k !== "text"))) {
       return (
-        <input key={k} className="nodrag" title={title} type="text" placeholder={labelJa(k) + (required ? "（必須）" : "")}
+        <input disabled={data.modelPickerDisabled} key={k} className="nodrag" title={title} type="text" placeholder={labelJa(k) + (required ? "（必須）" : "")}
           value={String(saved ?? "")}
           style={{ width: 110, border: "1px solid var(--line)", borderRadius: 7, fontSize: 11, padding: "3px 6px", background: "var(--paper)" }}
-          onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value === "" ? undefined : e.target.value)} />
+          onChange={(e) => change(k, e.target.value === "" ? undefined : e.target.value)} />
       );
     }
     // boolean toggle: {type:'boolean'} or boolean default (generateAudio, loop, instrumental)
@@ -211,13 +218,13 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
       const current = Boolean(saved ?? spec.default ?? false);
       return (
         <label key={k} className="nodrag" title={title} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
-          <input type="checkbox" checked={current} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.checked)} />{labelJa(k)}
+          <input disabled={data.modelPickerDisabled} type="checkbox" checked={current} onChange={(e) => change(k, e.target.checked)} />{labelJa(k)}
         </label>
       );
     }
     return null;
   };
-  return <>{keys.map(render)}</>;
+  return <span className="parameter-controls" style={{display:"contents"}}>{keys.map(render)}</span>;
 }
 
 // Server normalizeParameters fills ONLY spec defaults before hash/estimate/payload, so the UI displays
@@ -372,7 +379,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <div className="anode-card" style={composeClips?{paddingLeft:24}:undefined}>
         {data.kind === "preview" ? (
           <div className="anode-preview">
-            <CompositionPreview failed={data.run?.status === "failed" || data.run?.composePaused} id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
+            <CompositionPreview key={`${data.modelPickerContext}:${data.modelPickerDisabled}`} context={data.modelPickerContext} modelId={data.modelId} disabled={data.modelPickerDisabled} failed={data.run?.status === "failed" || data.run?.composePaused} id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
           </div>
         ) : data.kind === "upload" ? (
           <div className="anode-preview">
@@ -440,11 +447,11 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       </div>
 
       </div>
-      <div className="anode-strip nodrag">
+      <div className={`anode-strip nodrag${data.kind==="sfx"?" sfx-controls-strip":""}`}>
         {models.length > 0 && (
           <ModelPicker key={data.modelPickerContext} models={models} value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onValueChange={modelId => nodeCallbacks.onModelChange(id, modelId, data.modelPickerContext ?? "")} />
         )}
-        {model && <ParamControls id={id} model={model} data={data} />}
+        {model && <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} />}
         <span style={{ flex: 1 }} />
         {data.outputUrl && (
           <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード" aria-label={media === "video" ? "動画をダウンロード" : "出力をダウンロード"}><Download size={14} /></a>
@@ -471,7 +478,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {r.role==="last_frame"&&data.modelId==="bytedance/seedance-2-5"&&<p>終了画像には開始画像が必要です。</p>}{r.role==="reference_images"&&data.modelId==="bytedance/seedance-2-5"&&<p>開始・終了画像とは同時に使えません。</p>}{r.enabled===false?<p>{unavailableInput(r.role)}</p>:<div className="input-connect-row">{data.connectionSources?.filter(x=>r.accepts.includes(x.type)).map(x=><button key={x.id} data-input-role={r.role} className="btn btn-sm" disabled={r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max} onClick={()=>nodeCallbacks.onConnectInput(x.id,id,r.role)} title={x.preview?`${x.label}: ${x.preview}`:x.label}>{x.label}を接続{x.preview&&<small className="source-preview">{x.preview}</small>}</button>)}{!data.connectionSources?.some(x=>r.accepts.includes(x.type))&&<span className="muted">対応する出力ノードがありません</span>}</div>}
         </div>)}
       </div></NodePanel>
-      <NodePanel open={settingsOpen&&hasAdvancedControls(model)} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 詳細設定`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>detailTriggerRef.current?.focus()}>{model ? <div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">詳細設定<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><ParamControls id={id} model={model} data={data} advanced/></div> : null}</NodePanel>
+      <NodePanel open={settingsOpen&&hasAdvancedControls(model)} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 詳細設定`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>detailTriggerRef.current?.focus()}>{model ? <div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">詳細設定<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced/></div> : null}</NodePanel>
     </div>
   );
 });
@@ -547,7 +554,7 @@ function TrackAudioControl({ url, volume, muted }: { url: string; volume: number
   );
 }
 
-function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloadUrl, failed }: { failed?: boolean; id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null; outputDownloadUrl?:string|null }) {
+function CompositionPreview({ context, modelId, disabled, id, upstream, parameters, outputUrl, outputDownloadUrl, failed }: { context?:string; modelId?:string; disabled?:boolean; failed?: boolean; id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null; outputDownloadUrl?:string|null }) {
   const up = upstream ?? [];
   const params = parameters ?? {};
   const explicit = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((x): x is string => typeof x === "string") : [];
@@ -560,7 +567,7 @@ function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloa
   const audioMode = params.audioMode === "sequential" ? "sequential" : "simultaneous";
   const setSeconds = (key: "imageDurationSeconds" | "textDurationSeconds", v: number) => {
     if (!Number.isFinite(v)) return;
-    nodeCallbacks.onParamChange(id, key, Math.min(60, Math.max(0.5, v)));
+    nodeCallbacks.onParamChange(id, key, Math.min(60, Math.max(0.5, v)), context,modelId);
   };
   const move = (nid: string, dir: -1 | 1) => {
     const ids = ordered.map((u) => u.id);
@@ -568,10 +575,10 @@ function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloa
     const j = i + dir;
     if (i < 0 || j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j], ids[i]];
-    nodeCallbacks.onParamChange(id, "clipOrder", ids);
+    nodeCallbacks.onParamChange(id, "clipOrder", ids, context,modelId);
   };
-  const setVolume = (nid: string, v: number) => nodeCallbacks.onParamChange(id, "clipVolume", { ...volumes, [nid]: v });
-  const setMuted = (nid: string, m: boolean) => nodeCallbacks.onParamChange(id, "clipMuted", { ...muted, [nid]: m });
+  const setVolume = (nid: string, v: number) => nodeCallbacks.onParamChange(id, "clipVolume", { ...volumes, [nid]: v }, context,modelId);
+  const setMuted = (nid: string, m: boolean) => nodeCallbacks.onParamChange(id, "clipMuted", { ...muted, [nid]: m }, context,modelId);
   // REAL media durations probed from the actual files (metadata only) - never estimated.
   // Still clips (image/text) use the configured global seconds; unknown = duration stays undefined.
   const [mediaDur, setMediaDur] = useState<Record<string, number>>({});
@@ -683,19 +690,19 @@ function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloa
       <details className="comp-options nodrag"><summary>合成の設定</summary><div className="comp-def-row nodrag">
         <label title="画像クリップ1枚あたりの表示時間（全体設定）">画像
           <span>3秒（現在対応）</span>
-          {params.imageDurationSeconds !== undefined && params.imageDurationSeconds !== 3 && <span role="status" className="err-line">保存済みの値: {String(params.imageDurationSeconds)}秒（現在未対応） <button className="btn btn-sm nodrag" onClick={() => setSeconds("imageDurationSeconds", 3)}>3秒に変更</button></span>}
+          {params.imageDurationSeconds !== undefined && params.imageDurationSeconds !== 3 && <span role="status" className="err-line">保存済みの値: {String(params.imageDurationSeconds)}秒（現在未対応） <button disabled={disabled} className="btn btn-sm nodrag" onClick={() => setSeconds("imageDurationSeconds", 3)}>3秒に変更</button></span>}
         </label>
         <label title="テキスト（タイトルカード）1件あたりの表示時間（全体設定）">テキスト
           <span>3秒（現在対応）</span>
-          {params.textDurationSeconds !== undefined && params.textDurationSeconds !== 3 && <span role="status" className="err-line">保存済みの値: {String(params.textDurationSeconds)}秒（現在未対応） <button className="btn btn-sm nodrag" onClick={() => setSeconds("textDurationSeconds", 3)}>3秒に変更</button></span>}
+          {params.textDurationSeconds !== undefined && params.textDurationSeconds !== 3 && <span role="status" className="err-line">保存済みの値: {String(params.textDurationSeconds)}秒（現在未対応） <button disabled={disabled} className="btn btn-sm nodrag" onClick={() => setSeconds("textDurationSeconds", 3)}>3秒に変更</button></span>}
         </label>
         <label title="同時: すべての音声を先頭からミックス（映像の合計時間に合わせる） / 順次: 音声クリップを順番に連結">音声
-          <OptionMenu title="合成の音声モード" value={audioMode} onChange={(e) => nodeCallbacks.onParamChange(id, "audioMode", e.target.value)}>
+          <OptionMenu key={context} disabled={disabled} title="合成の音声モード" value={audioMode} onChange={(e) => nodeCallbacks.onParamChange(id, "audioMode", e.target.value, context,modelId)}>
             <option value="simultaneous">同時にミックス</option>
             <option value="sequential">順番に連結</option>
           </OptionMenu>
         </label>
-        <button className="comp-reload nodrag" title="各クリップの実際の長さを読み直します" onClick={() => { setMediaDur({}); probedUrl.current = {}; setProbeNonce((n) => n + 1); }}>
+        <button disabled={disabled} className="comp-reload nodrag" title="各クリップの実際の長さを読み直します" onClick={() => { setMediaDur({}); probedUrl.current = {}; setProbeNonce((n) => n + 1); }}>
           <RefreshCw size={11} /> 再読み込み
         </button>
       </div></details>
@@ -713,16 +720,16 @@ function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloa
                   {u.media === "audio" ? (
                     <>
                       <span className="chip-row">
-                        <button className="comp-move nodrag" aria-label="前へ" disabled={ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
+                        <button className="comp-move nodrag" aria-label="前へ" disabled={disabled||ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
                         <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}{excluded ? "・合成に含まれません" : ""}{mediaDur[u.id] !== undefined ? `・${Math.round(mediaDur[u.id] * 10) / 10}秒` : probeState[u.id] === "loading" ? "・長さを確認中" : probeState[u.id] === "unavailable" ? "・長さ不明" : ""}</span>
-                        <button className="comp-move nodrag" aria-label="後ろへ" disabled={ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
+                        <button className="comp-move nodrag" aria-label="後ろへ" disabled={disabled||ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
                       </span>
                       <span className="chip-row">
                         {u.url ? <TrackAudioControl url={u.url} volume={Math.max(0, Math.min(1, volumes[u.id] ?? 1))} muted={!!muted[u.id]} /> : null}
                         {u.url ? (
                           <>
-                            <button className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
-                            <input className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
+                            <button disabled={disabled} className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
+                            <input disabled={disabled} className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
                               onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
                           </>
                         ) : null}
@@ -730,19 +737,19 @@ function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloa
                     </>
                   ) : (
                     <>
-                      <button className="comp-move nodrag" aria-label="前へ" disabled={ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
+                      <button className="comp-move nodrag" aria-label="前へ" disabled={disabled||ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
                       {u.media === "video" && u.url ? <video className="comp-thumb" src={u.url} muted playsInline preload="metadata" /> : null}
                       {u.media === "image" && u.url ? <img className="comp-thumb" src={u.url} alt="" /> : null}
                       {u.media !== "video" && u.media !== "image" ? <span className="comp-thumb text-swatch">{(u.text ?? u.label).slice(0, 2)}</span> : null}
                       {u.media === "video" && u.url ? (
                         <>
-                          <button className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} title="動画の音声" onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
-                          <input className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} style={{ width: 52 }} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
+                          <button disabled={disabled} className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} title="動画の音声" onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
+                          <input disabled={disabled} className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} style={{ width: 52 }} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
                             onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
                         </>
                       ) : null}
                       <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}{excluded ? "・合成に含まれません" : ""}{(() => { const d = visualDur(u); return d !== undefined ? `・${Math.round(d * 10) / 10}秒` : probeState[u.id] === "loading" ? "・長さを確認中" : probeState[u.id] === "unavailable" ? "・長さ不明" : ""; })()}</span>
-                      <button className="comp-move nodrag" aria-label="後ろへ" disabled={ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
+                      <button className="comp-move nodrag" aria-label="後ろへ" disabled={disabled||ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
                     </>
                   )}
                   </div>

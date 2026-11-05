@@ -716,7 +716,8 @@ function Canvas() {
     });
   }, [markSelfAndDownstreamStale, pushHistory, scheduleSave, catalog, authReady, workflow, workflowId, userId]);
 
-  nodeCallbacks.onParamChange = useCallback((id: string, key: string, value: unknown) => {
+  nodeCallbacks.onParamChange = useCallback((id: string, key: string, value: unknown, context:string|undefined, modelId:string|undefined) => {
+    if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current||!workflow||workflow.id!==workflowId||context!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current])||!nodesRef.current.some(n=>n.id===id&&n.data.modelId===modelId))return;
     setNodes((ns) => {
       const next = markSelfAndDownstreamStale(id, ns.map((n) => {
         if (n.id !== id) return n;
@@ -728,7 +729,7 @@ function Canvas() {
       scheduleSave(next, edgesRef.current);
       return next;
     });
-  }, [markSelfAndDownstreamStale, pushHistory, scheduleSave]);
+  }, [markSelfAndDownstreamStale, pushHistory, scheduleSave, workflow, workflowId]);
 
   nodeCallbacks.onDelete = useCallback((id: string) => {
     if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
