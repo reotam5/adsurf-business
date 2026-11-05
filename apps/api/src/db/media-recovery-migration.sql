@@ -103,3 +103,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS studio_compose_run_alerts_live_run_unique ON s
 ALTER TABLE studio_compose_run_alerts ALTER COLUMN run_id DROP NOT NULL;
 ALTER TABLE studio_compose_run_alerts DROP CONSTRAINT IF EXISTS studio_compose_run_alerts_run_id_fkey;
 ALTER TABLE studio_compose_run_alerts ADD CONSTRAINT studio_compose_run_alerts_run_id_fkey FOREIGN KEY(run_id) REFERENCES studio_node_runs(id) ON DELETE SET NULL;
+
+-- Byte-bound asset metadata (nullable; old API remains compatible).
+ALTER TABLE studio_assets ADD COLUMN IF NOT EXISTS content_sha256 text;
+ALTER TABLE studio_assets ADD COLUMN IF NOT EXISTS media_metadata jsonb;
