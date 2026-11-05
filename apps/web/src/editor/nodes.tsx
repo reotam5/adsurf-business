@@ -4,6 +4,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { memo, useEffect, useRef, useState } from "react";
 import { EmptyImageInputMenu } from "./empty-image-input-menu";
 import { OptionMenu } from "./option-menu";
+import { ModelPicker } from "./model-picker";
 import { Handle, Position, useUpdateNodeInternals, useViewport, type NodeProps, type Node } from "@xyflow/react";
 import { MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
 import { VideoPlayer } from "./video-player";
@@ -20,6 +21,8 @@ export type UpstreamItem = {
 };
 
 export type StudioNodeType = Node<FlowNodeData & {
+  modelPickerContext?: string;
+  modelPickerDisabled?: boolean;
   uploadBusy?: boolean;
   uploadError?: string;
   portCaps?: ModelCapabilities | null;
@@ -48,7 +51,7 @@ export type ScopeInfo = { credits: number; count: number } | null;
 export type NodeCallbacks = {
   onChooseUpload: (id: string) => void;
   onPromptChange: (id: string, prompt: string) => void;
-  onModelChange: (id: string, modelId: string) => void;
+  onModelChange: (id: string, modelId: string, context: string) => void;
   onParamChange: (id: string, key: string, value: unknown) => void;
   onDelete: (id: string) => void;
   onFocusNode: (id:string) => void;
@@ -411,10 +414,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       </div>
       <div className="anode-strip nodrag">
         {models.length > 0 && (
-          <OptionMenu className="nodrag node-model-select" title="モデル" value={data.modelId ?? ""} onChange={(e) => nodeCallbacks.onModelChange(id, e.target.value)}>
-            <option value="" disabled>モデルを選択</option>
-            {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-          </OptionMenu>
+          <ModelPicker key={data.modelPickerContext} models={models} value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onValueChange={modelId => nodeCallbacks.onModelChange(id, modelId, data.modelPickerContext ?? "")} />
         )}
         {model && <ParamControls id={id} model={model} data={data} />}
         <span style={{ flex: 1 }} />

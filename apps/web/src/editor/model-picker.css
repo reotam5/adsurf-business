@@ -1,0 +1,19 @@
+.model-picker-trigger{display:inline-flex;align-items:center;gap:8px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-picker-panel{z-index:1200;box-sizing:border-box;padding:6px;border:1px solid var(--line,#ddd);border-radius:12px;background:var(--paper,#fff);color:var(--ink,#202124);box-shadow:0 4px 16px #0002;overflow:auto;font-family:var(--font-sans,Arial,sans-serif);font-size:12px;line-height:1.4;isolation:isolate}
+.model-picker-search{display:flex;align-items:center;gap:5px;background:var(--panel,#f5f5f5);border-radius:5px;padding:4px 6px;position:sticky;top:0;z-index:1}
+.model-picker-search input{border:0;outline:0;min-width:0;width:100%;font:inherit;font-size:11px;background:transparent;color:inherit}
+.model-picker-search:focus-within{outline:2px solid var(--accent,#fa7437);outline-offset:1px}
+.model-picker-tags{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0}
+.model-picker-tags button{border:0;border-radius:5px;background:var(--panel,#f6f6f6);color:inherit;font:inherit;font-size:10px;padding:3px 5px;cursor:pointer}
+.model-picker-tags button[aria-pressed=true]{background:var(--ink,#222);color:var(--paper,#fff)}
+.model-picker-results h4{font-size:10px;font-weight:400;color:var(--muted,#666);margin:8px 1px 3px}
+.model-picker-row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:6px 3px;border:0;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font:inherit}
+.model-picker-row.is-active,.model-picker-row:hover:not(:disabled){background:var(--panel,#f2f2f2)}
+.model-picker-row:focus-visible,.model-picker-tags button:focus-visible{outline:2px solid var(--accent,#fa7437);outline-offset:-2px}
+.model-picker-row:disabled{cursor:not-allowed;opacity:.55}
+.model-picker-icon{display:flex;flex:none;align-items:center;justify-content:center;width:31px;height:31px;border-radius:9px;background:var(--panel,#eee);font-size:20px;font-weight:600;overflow:hidden}
+.model-picker-icon img{width:100%;height:100%;object-fit:contain}
+.model-picker-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.model-picker-name{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:500;overflow-wrap:anywhere}
+.model-picker-copy small{font-size:10px;color:var(--muted,#666);overflow-wrap:anywhere;line-height:1.35}
+.model-picker-empty{font-size:11px;color:var(--muted,#666);padding:12px 3px}
