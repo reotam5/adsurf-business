@@ -1,6 +1,7 @@
 // Workflow graph validation and traversal. React Flow shape:
 // Node {id,type,position,data{label,kind,modelId?,prompt?,parameters?,assetId?}},
 // Edge {id,source,target,sourceHandle?,targetHandle?}.
+import { parsePromptReferences, hasPromptReferences } from "./reference-mentions.js";
 import { createHash } from "node:crypto";
 import { StudioError, type StudioGraph, type StudioNode } from "./types.js";
 import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
@@ -49,6 +50,7 @@ export function validateGraph(input: unknown): StudioGraph {
         kind,
         ...(data.modelId !== undefined ? { modelId: String(data.modelId) } : {}),
         ...(data.prompt !== undefined ? { prompt: String(data.prompt) } : {}),
+        ...(data.promptReferences !== undefined ? {promptReferences: (()=>{try{return parsePromptReferences(data.promptReferences,String(data.prompt??""));}catch{throw new StudioError(400,"invalid_mentions","参照プロンプトの形式が不正です。");}})()} : {}),
         ...(data.parameters !== undefined ? { parameters: data.parameters as Record<string, unknown> } : {}),
         ...(data.assetId !== undefined ? { assetId: String(data.assetId) } : {}),
       },
@@ -150,7 +152,8 @@ export function nodeSemanticHash(graph: StudioGraph, node: StudioNode): string {
       const source = byId.get(e.source);
       return [e.source, e.sourceHandle ?? null, e.targetHandle ?? null, source ? visit(source) : null];
     });
-    const hash = parametersHash({ identityVersion: 2, kind: norm.data.kind,
+    const hash = parametersHash({ identityVersion: hasPromptReferences(norm.data.promptReferences)?3:2,
+      ...(hasPromptReferences(norm.data.promptReferences)?{promptReferences:norm.data.promptReferences}:{}), kind: norm.data.kind,
       modelId: norm.data.modelId ?? null, prompt: norm.data.prompt ?? "",
       parameters: norm.data.parameters ?? {}, assetId: norm.data.assetId ?? null, incoming });
     visiting.delete(n.id);

@@ -1,10 +1,12 @@
 // Shared Node Studio types + error shape. Route/response contract follows
 // docs/node-studio/coordination.md (prefix /api/studio).
+import type { PromptReferences } from "./reference-mentions.js";
 export type StudioNodeData = {
   label: string;
   kind: string;
   modelId?: string;
   prompt?: string;
+  promptReferences?: PromptReferences;
   parameters?: Record<string, unknown>;
   assetId?: string;
 };

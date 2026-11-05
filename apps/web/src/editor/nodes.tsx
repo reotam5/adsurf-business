@@ -4,6 +4,8 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { memo, useEffect, useRef, useState } from "react";
 import { EmptyImageInputMenu } from "./empty-image-input-menu";
 import { OptionMenu } from "./option-menu";
+import { parsePromptReferences } from "./reference-mentions";
+import { ReferenceInputs, ReferencePrompt, type ReferenceInput, type ReferenceSelection } from "./reference-inputs";
 import { ModelPicker } from "./model-picker";
 import { Handle, Position, useUpdateNodeInternals, useViewport, type NodeProps, type Node } from "@xyflow/react";
 import { MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
@@ -21,6 +23,7 @@ export type UpstreamItem = {
 };
 
 export type StudioNodeType = Node<FlowNodeData & {
+  referenceInputs?: ReferenceInput[];
   modelPickerContext?: string;
   modelPickerDisabled?: boolean;
   uploadBusy?: boolean;
@@ -51,12 +54,14 @@ export type ScopeInfo = { credits: number; count: number } | null;
 export type NodeCallbacks = {
   onChooseUpload: (id: string) => void;
   onPromptChange: (id: string, prompt: string) => void;
+  onClearMentions:(id:string,context?:string)=>void;
+  onMentionSelect:(id:string,selection:ReferenceSelection,range:{start:number;end:number},context:string|undefined,origin:{modelId:string;prompt:string})=>void;
   onModelChange: (id: string, modelId: string, context: string) => void;
   onParamChange: (id: string, key: string, value: unknown) => void;
   onDelete: (id: string) => void;
   onFocusNode: (id:string) => void;
   onConnectInput: (source:string,target:string,role:string) => void;
-  onDeleteConnection: (edgeId:string) => void;
+  onDeleteConnection: (edgeId:string, context?:string, expected?:{source:string;target:string;role:string}) => void;
   getInputSourceKinds: (targetId:string,role:string) => string[];
   canUploadInputSource: (targetId:string,role:string,media:WireType) => boolean;
   onCreateInputSource: (targetId:string,role:string,kind:string) => boolean;
@@ -74,6 +79,8 @@ export const nodeCallbacks: NodeCallbacks = {
   onChooseUpload: () => {}, onFocusNode: () => {}, onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
   onConnectInput: () => {}, onDeleteConnection: () => {},
   canUploadInputSource: () => false, getInputSourceKinds: () => [], onCreateInputSource: () => false, onUploadInputSource: () => {},
+  onClearMentions:()=>{},
+  onMentionSelect:()=>{},
   quoteNode: async () => null, quoteScope: async () => null, isExecutable: () => false,
   models: [], busyNodes: new Set(), hasInput: () => false,
 };
@@ -240,6 +247,8 @@ function NodePanel({open,title,onClose,returnFocus,children}:{open:boolean;title
 }
 
 export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeProps<StudioNodeType>) {
+  let safeMentions: NonNullable<FlowNodeData["promptReferences"]>["mentions"]=[],invalidMentionMetadata=false;
+  if(data.promptReferences){try{safeMentions=parsePromptReferences(data.promptReferences,data.prompt??"").mentions;}catch{invalidMentionMetadata=true;}}
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [inputsOpen,setInputsOpen]=useState(false);
@@ -360,12 +369,13 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             </div>
           </div>
         ) : media === "image" || media === "video" ? (
-          <div className="anode-preview">
+          <div className="anode-preview" style={{position:"relative"}}>
             {data.outputUrl ? (
               media === "image" ? <img src={data.outputUrl} alt="" /> : <VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl}/>
             ) : (
               <span className="generation-placeholder"><Icon size={17}/><span>生成結果がここに表示されます</span></span>
             )}
+            <ReferenceInputs key={`${data.modelPickerContext}:${data.modelPickerDisabled}`} items={data.referenceInputs??[]} disabled={data.modelPickerDisabled} onRemove={edgeId=>{const ref=data.referenceInputs?.find(r=>r.edgeId===edgeId);if(ref)nodeCallbacks.onDeleteConnection(edgeId,data.modelPickerContext,{source:ref.sourceId,target:id,role:ref.role});}} />
           </div>
         ) : media === "audio" && data.outputUrl ? (
           <div className="anode-preview compact">
@@ -378,12 +388,13 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {data.stale && <p className="stale-tag" role="status" style={{position:"static",whiteSpace:"normal",fontSize:11,lineHeight:1.5,margin:"0 0 8px",padding:"6px 8px",display:"block"}}>前の生成結果・現在の入力には使えません {(data.run as (Run & {modelId?:string})|undefined)?.modelId??"モデル情報なし"} {data.run?.createdAt?new Date(data.run.createdAt).toLocaleString("ja-JP"):""}</p>}
 
           {data.portCaps === null ? <p className="muted" style={{fontSize:10,margin:0}}>入力仕様を確認できません。接続は利用できません。</p> : null}
-          <textarea
-            className="anode-prompt nodrag"
-            placeholder={placeholder(data.kind)}
-            value={data.prompt ?? ""}
-            onChange={(e) => nodeCallbacks.onPromptChange(id, e.target.value)}
-          />
+          {data.kind==="image"?<>
+            <ReferencePrompt key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} value={data.prompt??""} onChange={prompt=>nodeCallbacks.onPromptChange(id,prompt)} items={data.referenceInputs??[]} mentions={safeMentions} disabled={data.modelPickerDisabled} placeholder={placeholder(data.kind)} onMentionSelect={data.modelId==="grok-imagine-image-to-image"?(selection,range)=>nodeCallbacks.onMentionSelect(id,selection,range,data.modelPickerContext,{modelId:data.modelId??"",prompt:data.prompt??""}):undefined}/>
+            {invalidMentionMetadata&&<p role="alert" className="err-line">参照の紐付けを確認できません。文章を残したまま紐付けを解除して保存できます。</p>}
+            {data.promptReferences&&<button type="button" className="reference-unbind nodrag" disabled={data.modelPickerDisabled} onClick={()=>nodeCallbacks.onClearMentions(id,data.modelPickerContext)}>参照の紐付けを解除（文章は残す）</button>}
+            {!!safeMentions.length&&data.promptReferences?.modelId!==data.modelId&&<p role="status" className="err-line">参照を選んだモデルが変わりました。参照を選び直してください。</p>}
+            {data.modelId!=="grok-imagine-image-to-image"&&!!data.referenceInputs?.length&&<p className="muted" style={{fontSize:10}}>このモデルの名前付き参照は未対応です。画像入力は接続で渡されます。</p>}
+          </>:<textarea className="anode-prompt nodrag" placeholder={placeholder(data.kind)} value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/>}
           {data.kind !== "upload" && data.uploadBusy && <p role="status" className="muted" style={{fontSize:11,margin:0}}>画像をアップロード中…</p>}
           {data.kind !== "upload" && data.uploadError && <p role="alert" className="err-line">{data.uploadError}</p>}
           {data.kind === "text" && <p className="muted" style={{ fontSize: 10, margin: 0 }}>このテキストがそのまま下流の入力になります</p>}

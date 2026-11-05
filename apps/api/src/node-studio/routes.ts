@@ -3,6 +3,8 @@
 // Contract: docs/node-studio/coordination.md. Access rules: access.ts.
 // Money paths go through the injected BillingService only (node-billing owns
 // ledger/purchases); this module never imports payment code.
+import { graphAssetIds, lockGraphAssetReferences, guardGraphAssetReferences, currentGeneratedReferences } from "./graph-asset-references.js";
+import { registerAssetLibraryRoutes } from "./asset-library-routes.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -12,7 +14,7 @@ import { users } from "../db/schema.js";
 import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
-import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSunoQuoteInput, resolveVoiceQuotePrompt, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSunoQuoteInput, resolveVoiceQuotePrompt, resolveMentionQuote, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
 import { composeEnabled } from "./compose.js";
 import { studioRunsEnabled } from "./kie.js";
 import { changedNodeIds, validateGraph } from "./graph.js";
@@ -45,22 +47,6 @@ function rateLimiter(limit: number, windowMs: number) {
 }
 const reportLimit = rateLimiter(10, 60 * 60 * 1000);  // 10 reports/hour/IP
 const uploadLimit = rateLimiter(30, 60 * 1000);       // 30 uploads/min/user
-
-// Every assetId referenced in a saved graph must exist AND belong to the
-// caller. Without this, a user could save a graph referencing a victim's
-// asset UUID and exfiltrate it through copy (v3 lead finding).
-async function validateGraphAssetRefs(userId: string, graph: StudioGraph): Promise<void> {
-  const refs = graph.nodes.map((n) => n.data?.assetId).filter((v): v is string => typeof v === "string" && v.length > 0);
-  if (!refs.length) return;
-  for (const ref of refs) {
-    if (!/^[0-9a-f-]{36}$/i.test(ref)) throw new StudioError(400, "bad_reference", "参照アセットIDが不正です。");
-  }
-  const rows = await db.select({ id: studioAssets.id, userId: studioAssets.userId }).from(studioAssets).where(inArray(studioAssets.id, [...new Set(refs)]));
-  const owned = new Set(rows.filter((r) => r.userId === userId).map((r) => r.id));
-  for (const ref of new Set(refs)) {
-    if (!owned.has(ref)) throw new StudioError(400, "bad_reference", "参照アセットが見つかりません。"); // unknown or foreign: same 400, no existence leak
-  }
-}
 
 // Verify actual bytes, not just the declared mimetype (v2 security review).
 function matchesMagicBytes(bytes: Buffer, mimeType: string): boolean {
@@ -124,6 +110,7 @@ async function requireRunAccess(user: SessionUser, workflow: WorkflowRow, billin
 }
 
 export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioDeps = {}) {
+  registerAssetLibraryRoutes(app);
   const billing = deps.billing ?? unimplementedBilling;
   startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
 
@@ -145,8 +132,11 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const body = (req.body ?? {}) as { name?: unknown; graph?: unknown };
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 200) : "無題のワークフロー";
       const graph = body.graph !== undefined ? validateGraph(body.graph) : { nodes: [], edges: [] };
-      await validateGraphAssetRefs(user.id, graph);
-      const [row] = await db.insert(studioWorkflows).values({ ownerId: user.id, name, graph }).returning();
+      const [row] = await db.transaction(async tx=>{
+        await lockGraphAssetReferences(tx,user.id,null,graphAssetIds(graph));
+        await guardGraphAssetReferences(tx,user.id,graph,null);
+        return tx.insert(studioWorkflows).values({ ownerId: user.id, name, graph }).returning();
+      });
       return { workflow: toWorkflowFull(row) };
     } catch (e) { return handleError(reply, e); }
   });
@@ -172,9 +162,10 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const uploadAssets: Record<string, { id: string; kind: string; name: string; mimeType: string; sizeBytes: number; mediaMetadata?: unknown; url?: string }> = {};
       if (graphUploadRefs.size) {
         const rows = await db.select().from(studioAssets).where(inArray(studioAssets.id, [...graphUploadRefs]));
+        const currentByOwner=new Map<string,Set<string>>();
+        for(const owner of new Set(rows.filter(a=>a.source==="generated").map(a=>a.userId)))currentByOwner.set(owner,await currentGeneratedReferences(db,owner,rows.filter(a=>a.userId===owner&&a.source==="generated"),workflow.id,isAdminUser(user)));
         for (const a of rows) {
-
-          if (a.stale) continue;
+          if (a.stale || (a.expiresAt&&a.expiresAt.getTime()<=Date.now()) || (a.source==="generated"&&!currentByOwner.get(a.userId)?.has(a.id))) continue;
           if (a.userId !== user.id && !(a.userId === workflow.ownerId && graphUploadRefs.has(a.id))) continue;
           uploadAssets[a.id] = {
             id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes, mediaMetadata: assetMediaMetadata(a),
@@ -198,7 +189,6 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!Number.isInteger(body.expectedVersion)) throw new StudioError(400, "invalid_request", "expectedVersion が必要です。");
       const name = body.name !== undefined ? String(body.name).trim().slice(0, 200) || workflow.name : workflow.name;
       const graph = body.graph !== undefined ? validateGraph(body.graph) : (workflow.graph as StudioGraph);
-      await validateGraphAssetRefs(user.id, graph);
       // Durable output invalidation (lead stale-reload finding 2026-11-04):
       // nodes whose semantic identity changed (kind/model/prompt/parameters/
       // upload assetId/incoming bindings incl. order) plus their downstream
@@ -209,7 +199,9 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       // position-only edits - keep their outputs usable.
       // Atomic optimistic concurrency: the version guard is inside the UPDATE.
       const updated = await db.transaction(async (tx) => {
+        await lockGraphAssetReferences(tx,user.id,workflow.id,graphAssetIds(graph));
         const oldGraph = await lockWorkflowForOutput(tx, workflow.id);
+        await guardGraphAssetReferences(tx,user.id,graph,oldGraph);
         const invalidatedNodeIds = body.graph !== undefined && oldGraph ? changedNodeIds(oldGraph, graph) : [];
         const rows = await tx.update(studioWorkflows)
           .set({ name, graph, version: workflow.version + 1, updatedAt: new Date() })
@@ -400,9 +392,10 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!model || model.kind !== normNode.data.kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
       if (!model.executable) throw new StudioError(400, "model_disabled", model.disabledReason ?? "このモデルは現在利用できません。");
       if (normNode.data.kind === "bgm") await validateSunoQuoteInput(user, workflow, normNode, graph);
+      const mentionIdentity=await resolveMentionQuote(user,workflow,normNode,graph);
       const effectivePrompt = normNode.data.kind === "voice"
         ? await resolveVoiceQuotePrompt(user, workflow, normNode, graph)
-        : (normNode.data.prompt ?? "").trim();
+        : mentionIdentity?.compiledPrompt??(normNode.data.prompt ?? "").trim();
       const estimate = model.estimateProviderCredits?.(normNode.data.parameters ?? {}, effectivePrompt) ?? null;
       if (!estimate) throw new StudioError(400, "estimate_unavailable", "このモデルの料金見積もりは未確認のため、実行前のクレジット表示を用意できません。価格の確認後に有効化します。");
       if (model.execution === "local-compose") {
@@ -416,7 +409,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
       const { quote } = await billing.quoteGeneration({
         userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
-        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined),
+        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity),
       });
       // exact=false => 見積もり (UI shows 約Nクレジット; settle charges ACTUAL usage)
       return { quote, estimate: { providerCredits: estimate.providerCredits, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };
@@ -583,8 +576,12 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const targetId = String(req.params.id);
       const [target] = await db.select({ id: users.id }).from(users).where(eq(users.id, targetId)).limit(1);
       if (!target) throw new StudioError(404, "not_found", "ユーザーが見つかりません。");
-      await db.insert(studioUserSuspensions).values({ userId: targetId, reason, suspendedBy: admin.id })
-        .onConflictDoUpdate({ target: studioUserSuspensions.userId, set: { reason, suspendedBy: admin.id } });
+      await db.transaction(async tx=>{
+        // Same user-first lock as save/admission. No workflow lock is taken.
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${targetId}))`);
+        await tx.insert(studioUserSuspensions).values({ userId: targetId, reason, suspendedBy: admin.id })
+          .onConflictDoUpdate({ target: studioUserSuspensions.userId, set: { reason, suspendedBy: admin.id } });
+      });
       const [suspension] = await db.select().from(studioUserSuspensions).where(eq(studioUserSuspensions.userId, targetId)).limit(1);
       return { suspension: { userId: suspension.userId, reason: suspension.reason, createdAt: suspension.createdAt.toISOString() } };
     } catch (e) { return handleError(reply, e); }
