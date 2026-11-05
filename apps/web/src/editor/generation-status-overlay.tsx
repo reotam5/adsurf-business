@@ -48,19 +48,22 @@ export type GenerationStatusOverlayProps = {
    * parent kept mounted instead.
    */
   outputURL?: string;
+  startFrameURL?: string;
 };
 
 const STATUS_LABEL: Record<GenerationStatus, string> = { queued: "待機中", running: "生成中" };
 const KIND_LABEL: Record<GenerationMediaKind, string> = { image: "画像", video: "動画" };
 
-export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outputURL }: GenerationStatusOverlayProps) {
+export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outputURL, startFrameURL }: GenerationStatusOverlayProps) {
   const showPrevMedia = hasPreviousOutput && !!outputURL;
+  const showStartFrame = !showPrevMedia && kind === "video" && !!startFrameURL;
   return (
     <div
-      className={`gso gso-${status}${hasPreviousOutput ? " gso-has-prev" : ""}${showPrevMedia ? " gso-has-media" : ""}`}
+      className={`gso gso-${status}${hasPreviousOutput ? " gso-has-prev" : ""}${showPrevMedia||showStartFrame ? " gso-has-media" : ""}`}
       role="status"
-      aria-label={`${KIND_LABEL[kind]}${STATUS_LABEL[status]}${hasPreviousOutput ? "・前の結果を表示しています" : ""}`}
+      aria-label={`${KIND_LABEL[kind]}${STATUS_LABEL[status]}${hasPreviousOutput ? "・前の結果を表示しています" : showStartFrame ? "・開始フレームを表示しています" : ""}`}
     >
+      {showStartFrame ? <img className="gso-prev-media" src={startFrameURL} alt="" aria-hidden="true" /> : null}
       {showPrevMedia && kind === "image" ? (
         <img className="gso-prev-media" src={outputURL} alt="" aria-hidden="true" />
       ) : null}
@@ -72,11 +75,7 @@ export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outpu
       {hasPreviousOutput && !showPrevMedia ? <div className="gso-prev-veil" aria-hidden="true" /> : null}
       <span className="gso-pill">
         <span className="gso-status-text">{STATUS_LABEL[status]}</span>
-        {status === "running" ? (
-          <span className="gso-bar" aria-hidden="true"><span className="gso-bar-fill" /></span>
-        ) : (
-          <span className="gso-wait" aria-hidden="true" />
-        )}
+
       </span>
       {hasPreviousOutput ? <span className="gso-prev-tag">前の結果・{STATUS_LABEL[status]}</span> : null}
     </div>
