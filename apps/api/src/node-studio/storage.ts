@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 // R2 storage for node-studio assets. Standalone module built from the same R2
 // env the rest of the API uses (same pattern as image-generation.ts storage()).
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -56,4 +57,12 @@ export async function putComposeBytes(objectKey:string,body:Buffer,contentType:s
   const st=studioStorage();if(!st)throw new Error("storage unavailable");
   composePutClient??=new S3Client({maxAttempts:1,region:"auto",endpoint:process.env.R2_ENDPOINT,credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID!,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY!}});
   await composePutClient.send(new PutObjectCommand({Bucket:st.bucket,Key:objectKey,Body:body,ContentType:contentType}),{abortSignal:signal});
+}
+
+// Compose-only one-wire-attempt file stream. Same owner manifest/budget caller.
+export async function putComposeFile(objectKey:string,file:{byteLength:number;sha256:string;chunks(signal:AbortSignal):AsyncIterable<Buffer>},contentType:string,signal:AbortSignal):Promise<void>{
+ const st=studioStorage();if(!st)throw new Error('storage unavailable');
+ composePutClient??=new S3Client({maxAttempts:1,region:'auto',endpoint:process.env.R2_ENDPOINT,credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID!,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY!}});
+ const body=Readable.from(file.chunks(signal));
+ try{await composePutClient.send(new PutObjectCommand({Bucket:st.bucket,Key:objectKey,Body:body,ContentLength:file.byteLength,ChecksumSHA256:Buffer.from(file.sha256,'hex').toString('base64'),ContentType:contentType}),{abortSignal:signal});}finally{body.destroy();}
 }

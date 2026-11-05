@@ -9,9 +9,7 @@ import { ProbeUnavailable, ProbeContentRejected, type ContainedMediaProbe } from
 
 export function containedMediaProbeClient(socketPath: string): ContainedMediaProbe {
   if (!socketPath.startsWith("/") || socketPath.includes("..")) throw new Error("absolute owned socket required");
-  return {
-    implementation: "ffprobe-contained", revision: "v1",
-    async inspect(input) {
+  const inspectStream: NonNullable<ContainedMediaProbe['inspectFile']> = async (input) => {
       input.signal.throwIfAborted();
       const socket = net.createConnection(socketPath);
       const abort = () => socket.destroy(new Error("probe cancelled"));
@@ -25,7 +23,8 @@ export function containedMediaProbeClient(socketPath: string): ContainedMediaPro
           socket.write(bytes,(error)=>error?reject(error):resolve());
         });
         await write(Buffer.concat([len,head]));
-        for(let pos=0;pos<input.bytes.length;pos+=65536){input.signal.throwIfAborted();await write(input.bytes.subarray(pos,pos+65536))}
+        let sent=0;for await(const chunk of input.chunks){input.signal.throwIfAborted();sent+=chunk.length;if(sent>input.byteLength)throw new Error('probe stream grew');await write(chunk)}
+        if(sent!==input.byteLength)throw new Error('probe stream short');
         // The wrapper owns the 150s total deadline. A silent contained parser
         // can legitimately exceed the upload-idle timeout; do not abort at 10s.
         socket.setTimeout(0);
@@ -44,6 +43,7 @@ export function containedMediaProbeClient(socketPath: string): ContainedMediaPro
         }
         throw new Error("torn probe report");
       } finally {input.signal.removeEventListener("abort",abort);socket.destroy()}
-    },
-  };
+    };
+  return {implementation:'ffprobe-contained',revision:'v1',inspectFile:inspectStream,
+    inspect:input=>inspectStream({...input,chunks:(async function*(){for(let p=0;p<input.bytes.length;p+=65536)yield input.bytes.subarray(p,p+65536)})()})};
 }

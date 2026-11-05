@@ -24,6 +24,7 @@ export type ContainedMediaProbe = {
   // asset row. Implementation/revision pinning is the caller's qualification
   // responsibility; a string in a report does not prove containment.
   implementation: string; revision: string;
+  inspectFile?(input: { chunks: AsyncIterable<Buffer>; sha256:string; byteLength:number; expectedKind:MediaKind; signal:AbortSignal }): Promise<unknown>;
   inspect(input: { bytes: Buffer; sha256: string; byteLength: number; expectedKind: MediaKind; signal: AbortSignal }): Promise<unknown>;
 };
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
@@ -94,6 +95,26 @@ export async function inspectMediaBytes(bytes: Buffer, kind: MediaKind, adapter?
     return { ...base,status:"unavailable",reason:"probe_infrastructure_unavailable" };
   }
   finally { if (timer) clearTimeout(timer);controller.abort(new Error("probe complete")); }
+}
+
+// File-backed compose uses the SAME process probe admission as byte uploads.
+// The server-owned reader binds every pass to the same open inode and digest.
+export async function inspectMediaFile(file: {byteLength:number;sha256:string;chunks(signal:AbortSignal):AsyncIterable<Buffer>}, kind:MediaKind, adapter?:ContainedMediaProbe, outer?:AbortSignal):Promise<MediaMetadata>{
+ const base={version:1 as const,sha256:file.sha256,byteLength:file.byteLength};
+ if(!integer(file.byteLength,1,MEDIA_PROBE_LIMITS.maxBytes))return {...base,status:'rejected',reason:'input_limit'};
+ if(!adapter?.inspectFile||!tag(adapter.implementation)||!tag(adapter.revision))return {...base,status:'unavailable',reason:'probe_unavailable'};
+ if(activeProbes>=1||retainedProbeBytes+file.byteLength>MEDIA_PROBE_LIMITS.maxBytes)return {...base,status:'unavailable',reason:'probe_busy'};
+ activeProbes++;retainedProbeBytes+=file.byteLength;
+ const controller=new AbortController();const abort=()=>controller.abort(outer?.reason);outer?.addEventListener('abort',abort,{once:true});if(outer?.aborted)abort();
+ let timer:ReturnType<typeof setTimeout>|undefined;let started=false;
+ try{
+  const timeout=new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('probe deadline'));},MEDIA_PROBE_LIMITS.timeoutMs)});
+  started=true;const inspection=Promise.resolve().then(()=>adapter.inspectFile!({chunks:file.chunks(controller.signal),sha256:file.sha256,byteLength:file.byteLength,expectedKind:kind,signal:controller.signal}));
+  const release=()=>{activeProbes--;retainedProbeBytes-=file.byteLength;};inspection.then(release,release);
+  const raw=await Promise.race([inspection,timeout]);
+  try{return parseMediaReport(raw,{...base,kind,implementation:adapter.implementation,revision:adapter.revision});}catch{return {...base,status:'rejected',reason:'invalid_report'};}
+ }catch(e){return {...base,status:e instanceof ProbeContentRejected?'rejected':'unavailable',reason:e instanceof ProbeContentRejected?'content_rejected':'probe_infrastructure_unavailable'};}
+ finally{if(!started){activeProbes--;retainedProbeBytes-=file.byteLength;}if(timer)clearTimeout(timer);outer?.removeEventListener('abort',abort);controller.abort();}
 }
 
 // Public metadata never includes host paths, raw parser logs, executable args,

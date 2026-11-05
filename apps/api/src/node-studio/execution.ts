@@ -1,3 +1,4 @@
+import { openComposeFile } from './compose-file.js';
 // Node run lifecycle: quote binding -> authorize (no holds; Reo 2026-11-02
 // actual-usage rule) -> atomic run claim -> KIE dispatch -> polling ->
 // settlement -> output storage -> downstream staleness -> retention.
@@ -21,7 +22,7 @@ import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { studioComposeObjectAttempts, studioAssets, studioNodeRuns, studioWorkflows } from "../db/node-studio-schema.js";
 import { buildImageTask, validateImageRequest } from "../image-models.js";
-import { assetMediaMetadata, inspectMediaBytes, type ContainedMediaProbe, type MediaMetadata } from "./media-metadata.js";
+import { assetMediaMetadata, inspectMediaBytes, inspectMediaFile, type ContainedMediaProbe, type MediaMetadata } from "./media-metadata.js";
 import { ComposeSupervisorClient, SupervisorNotAdmittedError, supervisorSocketFromEnv } from "./compose-supervisor-client.js";
 import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
@@ -32,7 +33,7 @@ import { KieRejected, LLM_TOKEN_RATES, downloadProviderFile, kieChatCompletion, 
 import { withComposeOwner, validateComposeDirectUrl, COMPOSE_RECOVERY_GRACE_SECONDS, type ComposeOwner } from "./compose-ownership.js";
 import { hostname } from "node:os";
 import postgres from "postgres";
-import { deleteObject, objectAbsent, putBytes, putComposeBytes, signedGetUrl, studioStorage } from "./storage.js";
+import { deleteObject, objectAbsent, putBytes, putComposeFile, signedGetUrl, studioStorage } from "./storage.js";
 import { StudioError, type StudioGraph, type StudioNode } from "./types.js";
 import { COMPOSE_LIMITS, COMPOSE_PER_USER_INFLIGHT, cleanupComposeWorkDir, composeEnabled, makeComposeWorkDir, sweepComposeOrphans, type ComposePlan } from "./compose.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -1431,8 +1432,9 @@ async function publishContainedCompose(deps: {billing: BillingService}, run: Run
       const outStat = await stat(outPath);
       if (outStat.size > COMPOSE_LIMITS.maxOutputBytes) throw new StudioError(400, "compose_too_large", "合成結果が上限を超えています。");
       await requireComposeWorkspace(tmpdir(), 0); // recheck reserve after the actual fetch
-      const body = await readFile(outPath); // bounded by the cap just checked; max-size memory remains unqualified
-      const mediaMetadata = await inspectMediaBytes(body, "video", mediaProbeRef);
+      const file = await openComposeFile(outPath,ac.signal);
+      try {
+      const mediaMetadata = await inspectMediaFile(file, "video", mediaProbeRef,ac.signal);
       if (mediaMetadata.status !== "verified") throw new StudioError(503, mediaMetadata.status==="rejected" ? "media_probe_rejected" : "media_probe_unavailable", "合成結果の検証を完了できませんでした。");
       const totalSeconds = mediaMetadata.status === "verified" ? mediaMetadata.durationSeconds! : 0;
       const contentType = "video/mp4";
@@ -1453,7 +1455,7 @@ async function publishContainedCompose(deps: {billing: BillingService}, run: Run
       try {
         if(ac.signal.aborted)throw new ComposeLeaseLost();
         const attempt=await reserveComposePut(run.id,lease,ownerToken);
-        try {await putComposeBytes(objectKey, body, contentType, up.signal);}
+        try {await putComposeFile(objectKey, file, contentType, up.signal);}
         catch(error:any){
           if(ac.signal.aborted)throw new ComposeLeaseLost();
           console.error("COMPOSE PUT FAILED",{runId:run.id,attempt,errorClass:typeof error?.name==="string"?error.name:"unknown",httpStatus:Number.isInteger(error?.$metadata?.httpStatusCode)?error.$metadata.httpStatusCode:null});
@@ -1480,7 +1482,7 @@ async function publishContainedCompose(deps: {billing: BillingService}, run: Run
       try {
         asset = await finalizeComposeRun(deps, {
           runId: run.id, workflowId: run.workflowId, userId: run.userId, lease, ownerToken,
-          objectKey, ext, contentType, bytes: body.length,
+          objectKey, ext, contentType, bytes: file.byteLength,
           audioOnly: false, clipCount, totalSeconds, expiresAt, mediaMetadata,
         });
         // Finalize is already durable. An unknown ack must not demote a
@@ -1492,6 +1494,7 @@ async function publishContainedCompose(deps: {billing: BillingService}, run: Run
         // deletes, after confirmed absence + safe age.
         throw err;
       }
+      } finally { await file.close(); }
 }
 
 async function runComposeQueue(deps: { billing: BillingService }): Promise<void> {
