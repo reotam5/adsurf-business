@@ -1,0 +1,30 @@
+.empty-image-input-menu {
+  z-index: 10020;
+  min-width: 156px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 8px #00000008;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.empty-image-input-menu-title {
+  padding: 5px 8px 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.empty-image-input-menu-item {
+  padding: 8px;
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+}
+.empty-image-input-menu-item[data-highlighted] { background: var(--hover, #f4f4f4); }
+.empty-image-input-menu-item[data-disabled] { opacity: .45; cursor: default; }
+@media (pointer: coarse) {
+  .empty-image-input-menu-item { min-height: 44px; display: flex; align-items: center; }
+}

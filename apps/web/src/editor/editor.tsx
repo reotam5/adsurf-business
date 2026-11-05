@@ -5,7 +5,7 @@ import "@xyflow/react/dist/style.css";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand , ChevronDown } from "lucide-react";
 import {
-  studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
+  studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
 } from "../api";
 import { connectionEdgeTypes } from "./connection-edge";
 import { nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
@@ -263,10 +263,12 @@ function Canvas() {
   const uploadBusyRef = useRef(false);
   const [uploadStatus, setUploadStatus] = useState<Record<string, {busy:boolean;error?:string}>>({});
   const pendingUploadNode = useRef<string | null>(null);
+  const pendingInputUpload = useRef<{target:string;role:string;media:WireType;workflow:string;epoch:number;operationEpoch:number;userId:string|null}|null>(null);
+  const inputOperationEpoch = useRef(0);
   const fileInput = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     const input = fileInput.current;
-    const cancel = () => { pendingUploadNode.current = null; };
+    const cancel = () => { pendingUploadNode.current = null; pendingInputUpload.current = null; };
     input?.addEventListener("cancel", cancel);
     return () => input?.removeEventListener("cancel", cancel);
   }, [workflow]);
@@ -292,6 +294,7 @@ function Canvas() {
   const authReady = authResolved && !!userId;
   const authReadyRef = useRef(authReady);
   authReadyRef.current = authReady;
+  useEffect(()=>()=>{inputOperationEpoch.current+=1;pendingInputUpload.current=null;},[workflowId,userId]);
   const draftKeyFor = (uid: string, wfId: string) => `adsurf.unsavedDraft.${uid}.${wfId}`;
   const [draft, setDraft] = useState<{ key: string; name: string; graph: Graph; baseVersion: number; savedAt: string; raw: string } | null>(null);
   // One snap object per edit, shared by dirtySnap and pendingSnap: an ack of an older save can never clear a newer edit.
@@ -603,6 +606,7 @@ function Canvas() {
   // ---- node callbacks ----
   nodeCallbacks.onChooseUpload = (id: string) => {
     if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
+    pendingInputUpload.current = null;
     pendingUploadNode.current = id;
     fileInput.current?.click();
   };
@@ -988,6 +992,53 @@ function Canvas() {
     const type=n?outputType(n,catalog?.models??[]):null;
     if(type)onConnect({source,target,sourceHandle:type,targetHandle:role});
   };
+  // Empty-input creation uses the same role/count/exclusion validator as dragging.
+  const inputRole = (targetId:string,role:string) => {
+    const target=nodesRef.current.find(n=>n.id===targetId);
+    const spec=target?capabilities(target,catalog?.models??[])?.inputs.find(r=>r.role===role):undefined;
+    if(!target||!spec||spec.enabled===false||edgesRef.current.some(e=>e.target===targetId&&(!e.targetHandle||e.targetHandle===role)))return null;
+    return {target,spec};
+  };
+  const inputSource = (targetId:string,role:string,kind:string) => {
+    const input=inputRole(targetId,role);
+    if(!input||input.spec.accepts.length!==1||input.spec.accepts[0]!=="image"||kind!=="image")return null;
+    for(const model of catalog?.models.filter(m=>m.kind===kind&&m.executable!==false&&!(m.capabilities?.inputs??[]).some(r=>r.enabled!==false&&(r.required||r.min>0)))??[]){
+      const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot({x:input.target.position.x-460,y:input.target.position.y},kind,nodesRef.current),data:{label:kindLabel(kind),kind,modelId:model.id,prompt:""}};
+      const type=outputType(node,catalog?.models??[]);
+      if(!type)continue;
+      const edge:Edge={id:`e-${newId()}`,source:node.id,target:targetId,sourceHandle:type,targetHandle:role};
+      const ns=[...nodesRef.current,node],checks=checkEdges(ns,[...edgesRef.current,edge],catalog?.models??[]),old=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]);
+      const result=checks.find(c=>c.edge.id===edge.id);
+      if(result?.valid&&!checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid)))return {node,edge:result.edge};
+    }
+    return null;
+  };
+  const uploadInputEligible=(targetId:string,role:string,media:WireType)=>{
+    const input=inputRole(targetId,role);
+    if(!input||media!=="image"||input.spec.accepts.length!==1||input.spec.accepts[0]!==media)return false;
+    // Validation-only hypothetical source, never persisted or shown as an uploaded asset.
+    const node:Node={id:"__input_upload_validation__",type:"studio",position:{x:0,y:0},data:{kind:"upload",assetId:"validation",outputKind:media,outputUrl:"validation",uploadResolved:true}};
+    const edge:Edge={id:"__input_upload_edge_validation__",source:node.id,target:targetId,sourceHandle:media,targetHandle:role};
+    const checks=checkEdges([...nodesRef.current,node],[...edgesRef.current,edge],catalog?.models??[]),old=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]);
+    return !!checks.find(c=>c.edge.id===edge.id)?.valid&&!checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid));
+  };
+  nodeCallbacks.canUploadInputSource=(targetId,role,media)=>!uploadBusyRef.current&&uploadInputEligible(targetId,role,media);
+  nodeCallbacks.getInputSourceKinds=(targetId,role)=>inputSource(targetId,role,"image")?["image"]:[];
+  nodeCallbacks.onCreateInputSource=(targetId,role,kind)=>{
+    if(!authReadyRef.current||publishOpenRef.current)return false;
+    const created=inputSource(targetId,role,kind);if(!created)return false;
+    const ns=markSelfAndDownstreamStale(targetId,[...nodesRef.current,created.node]);
+    const es=[...edgesRef.current,created.edge];
+    nodesRef.current=ns;edgesRef.current=es;commit(ns,es);return true;
+  };
+  nodeCallbacks.onUploadInputSource=(targetId,role,media)=>{
+    if(!authReadyRef.current||publishOpenRef.current)return;
+    if(uploadBusyRef.current){toast("アップロードが終わるまでお待ちください。");return;}
+    if(!uploadInputEligible(targetId,role,media)){toast("この入力には現在追加できません。接続条件を確認してください。",true);return;}
+    pendingUploadNode.current=null;
+    pendingInputUpload.current={target:targetId,role,media,workflow:workflowId,epoch:epoch.current,operationEpoch:inputOperationEpoch.current,userId:userIdRef.current};
+    fileInput.current?.click();
+  };
   nodeCallbacks.onDeleteConnection = edgeId => {
     if(!authReadyRef.current||publishOpenRef.current)return;
     const edge=edgesRef.current.find(e=>e.id===edgeId);
@@ -1082,8 +1133,31 @@ function Canvas() {
 
   const onUploadFile = async (file: File | undefined) => {
     const targetId = pendingUploadNode.current;
-    pendingUploadNode.current = null;
-    if (!file || !targetId || uploadBusyRef.current) return;
+    const inputIntent = pendingInputUpload.current;
+    pendingUploadNode.current = null; pendingInputUpload.current = null;
+    if (!file || (!targetId && !inputIntent) || uploadBusyRef.current) return;
+    if(inputIntent){
+      if(file.size>STUDIO_UPLOAD_MAX_BYTES){toast("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。",true);return;}
+      if(!file.type.startsWith(inputIntent.media+"/")){toast("画像ファイルを選択してください。",true);return;}
+      uploadBusyRef.current=true;
+      setUploadStatus(s=>({...s,[inputIntent.target]:{busy:true}}));
+      try{
+        const {asset}=await studio.upload(file);
+        if(!authReadyRef.current||publishOpenRef.current||inputIntent.operationEpoch!==inputOperationEpoch.current||inputIntent.userId!==userIdRef.current||inputIntent.workflow!==workflowId||inputIntent.epoch!==epoch.current)throw new Error("アップロード中に編集先が変わりました。保存済みファイルは未接続です。");
+        const input=inputRole(inputIntent.target,inputIntent.role);
+        if(!uploadInputEligible(inputIntent.target,inputIntent.role,inputIntent.media)||!input||!asset.id||!asset.url||asset.mimeType.split("/")[0]!==inputIntent.media)throw new Error("入力またはファイル種類が変わったため、保存済みファイルは未接続です。");
+        const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot({x:input.target.position.x-460,y:input.target.position.y},"upload",nodesRef.current),data:{label:kindLabel("upload"),kind:"upload",prompt:asset.name,assetId:asset.id,outputKind:inputIntent.media,outputUrl:asset.url,uploadResolved:true}};
+        const ns=[...nodesRef.current,node],edge:Edge={id:`e-${newId()}`,source:node.id,target:inputIntent.target,sourceHandle:inputIntent.media,targetHandle:inputIntent.role};
+        const checks=checkEdges(ns,[...edgesRef.current,edge],catalog?.models??[]),old=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]),result=checks.find(c=>c.edge.id===edge.id);
+        if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid)))throw new Error("入力の接続条件が変わったため、保存済みファイルは未接続です。");
+        const committed=markSelfAndDownstreamStale(inputIntent.target,ns),es=[...edgesRef.current,result.edge];
+        nodesRef.current=committed;edgesRef.current=es;commit(committed,es);
+        setUploadStatus(s=>({...s,[inputIntent.target]:{busy:false}}));
+        toast("アップロードして接続しました。");
+      }catch(e:any){const error=e.message??"アップロードに失敗しました。";setUploadStatus(s=>({...s,[inputIntent.target]:{busy:false,error}}));toast(error,true)}finally{uploadBusyRef.current=false;}
+      return;
+    }
+    if(!targetId)return;
     if (file.size > STUDIO_UPLOAD_MAX_BYTES) {
       const error = "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。";
       setUploadStatus(s => ({...s,[targetId]:{busy:false,error}})); toast(error,true); return;

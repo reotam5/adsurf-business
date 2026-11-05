@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { memo, useEffect, useRef, useState } from "react";
+import { EmptyImageInputMenu } from "./empty-image-input-menu";
 import { OptionMenu } from "./option-menu";
 import { Handle, Position, useUpdateNodeInternals, useViewport, type NodeProps, type Node } from "@xyflow/react";
 import { MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
@@ -52,6 +53,10 @@ export type NodeCallbacks = {
   onFocusNode: (id:string) => void;
   onConnectInput: (source:string,target:string,role:string) => void;
   onDeleteConnection: (edgeId:string) => void;
+  getInputSourceKinds: (targetId:string,role:string) => string[];
+  canUploadInputSource: (targetId:string,role:string,media:WireType) => boolean;
+  onCreateInputSource: (targetId:string,role:string,kind:string) => boolean;
+  onUploadInputSource: (targetId:string,role:string,media:WireType) => void;
   onRun: (id: string, scope: "one" | "from" | "till") => void;
   quoteNode: (id: string, opts?: { fresh?: boolean }) => Promise<number | null>;
   quoteScope: (id: string, scope: "from" | "till") => Promise<ScopeInfo>;
@@ -64,6 +69,7 @@ export type NodeCallbacks = {
 export const nodeCallbacks: NodeCallbacks = {
   onChooseUpload: () => {}, onFocusNode: () => {}, onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
   onConnectInput: () => {}, onDeleteConnection: () => {},
+  canUploadInputSource: () => false, getInputSourceKinds: () => [], onCreateInputSource: () => false, onUploadInputSource: () => {},
   quoteNode: async () => null, quoteScope: async () => null, isExecutable: () => false,
   models: [], busyNodes: new Set(), hasInput: () => false,
 };
@@ -233,6 +239,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [inputsOpen,setInputsOpen]=useState(false);
+  const [inputAddError,setInputAddError]=useState<string|null>(null);
+  const [addInputRole,setAddInputRole]=useState<string|null>(null);
+  const inputPortRef=useRef<HTMLElement|null>(null);
   const [activeRole,setActiveRole]=useState<string|null>(null);
   const inputsRef=useRef<HTMLDivElement>(null);
   const detailTriggerRef=useRef<HTMLButtonElement>(null);
@@ -244,6 +253,14 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     const timer=setTimeout(bound,250);window.addEventListener("resize",bound);return()=>{clearTimeout(timer);window.removeEventListener("resize",bound);};
   },[inputsOpen,activeRole]);
   const closeInputs=()=>{setInputsOpen(false);inputTriggerRef.current?.focus();};
+  const openPortInput=(role:string,element:HTMLElement)=>{
+    if(data.uploadBusy)return;
+    const spec=data.portCaps?.inputs.find(r=>r.role===role);
+    const occupied=(data.portCounts?.[role]??0)>0||data.incomingConnections?.some(e=>e.role===role||!e.valid);
+    if(spec?.enabled!==false&&spec?.accepts.length===1&&spec.accepts[0]==="image"&&!occupied){
+      inputPortRef.current=element;setInputAddError(null);setAddInputRole(role);
+    }else openInputs(role);
+  };
   const openInputs=(role?:string)=>{nodeCallbacks.onFocusNode(id);setActiveRole(role??null);setInputsOpen(true);requestAnimationFrame(()=>{const el=inputsRef.current;const focus=role?(el?.querySelector<HTMLElement>(`button[data-input-role="${role}"]:not(:disabled)`)??el?.querySelector<HTMLElement>(`[data-role-explanation="${role}"]`)):el?.querySelector<HTMLElement>('button');(focus??el)?.focus();});};
   useEffect(()=>{if(!inputsOpen)return;const el=inputsRef.current;if(el&&el.contains(document.activeElement)&&document.activeElement instanceof HTMLButtonElement&&document.activeElement.disabled)el.focus();},[data.connectionSources,data.portCounts,inputsOpen]);
   const [hoverCost, setHoverCost] = useState<number | null>(null);
@@ -306,10 +323,10 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           const unavailable = r.enabled === false;
           return <Handle isConnectable={!unavailable} key={r.role} id={r.role} type="target" position={Position.Left}
             className={`port role-port t-${r.accepts.length === 1 ? r.accepts[0] : "any"}`}
-            tabIndex={0} role="button" aria-label={`${roleLabel(r.role)} 入力 ${count}/${r.max??"制限なし"}${unavailable?" 現在利用不可":""}。Enterで接続を選択`}
+            tabIndex={0} role="button" aria-label={`${roleLabel(r.role)} 入力 ${count}/${r.max??"制限なし"}${unavailable?" 現在利用不可":""}。Enterで入力メニューを開く`}
             onPointerDown={e=>{handlePress.current={role:r.role,x:e.clientX,y:e.clientY};}}
-            onClick={e=>{const press=handlePress.current;handlePress.current=null;if(press?.role===r.role&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<6){e.stopPropagation();openInputs(r.role);}}}
-            onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();openInputs(r.role);}}}
+            onClick={e=>{const press=handlePress.current;handlePress.current=null;if(press?.role===r.role&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<6){e.stopPropagation();openPortInput(r.role,e.currentTarget);}}}
+            onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();openPortInput(r.role,e.currentTarget);}}}
             style={r.accepts.includes("text") ? {top:"auto",bottom:26} : {top:"auto",bottom:72+(roles.filter(x=>!x.accepts.includes("text")).length-1-roles.filter(x=>!x.accepts.includes("text")).indexOf(r))*28}}
             title={`${roleLabel(r.role)}: ${r.accepts.join("/")} (${count}/${r.max ?? "制限なし"})${r.required ? "・必須" : ""}${unavailable ? `・${unavailableInput(r.role)}` : ""}`}>
             <P size={11} /><span className="port-role-label">{roleLabel(r.role)} {count}/{r.max ?? "∞"}{r.required ? " *" : ""}{unavailable ? "・検証準備中" : ""}</span>
@@ -358,6 +375,8 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             value={data.prompt ?? ""}
             onChange={(e) => nodeCallbacks.onPromptChange(id, e.target.value)}
           />
+          {data.kind !== "upload" && data.uploadBusy && <p role="status" className="muted" style={{fontSize:11,margin:0}}>画像をアップロード中…</p>}
+          {data.kind !== "upload" && data.uploadError && <p role="alert" className="err-line">{data.uploadError}</p>}
           {data.kind === "text" && <p className="muted" style={{ fontSize: 10, margin: 0 }}>このテキストがそのまま下流の入力になります</p>}
           {data.kind === "preview" && (data.run?.status === "failed" || data.run?.composePaused) ? <p className="err-line" role="status">{composeUserMessage(data.run)}</p> : data.run?.status === "failed" && data.run.error ? <p className="err-line">{data.run.error}</p> : null}
           {(data as any).composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{(data as any).composeNotice}</p> : null}
@@ -400,6 +419,14 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {hasAdvancedControls(model)&&<button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={14}/></button>}
         <button className="icon-btn nodrag anode-del" title="削除" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>
+      {addInputRole&&inputPortRef.current&&<EmptyImageInputMenu anchorRect={inputPortRef.current.getBoundingClientRect()} open
+        onOpenChange={next=>{if(!next){setAddInputRole(null);setInputAddError(null)}}}
+        canGenerate={nodeCallbacks.getInputSourceKinds(id,addInputRole).includes("image")} canUpload={nodeCallbacks.canUploadInputSource(id,addInputRole,"image")}
+        onGenerate={()=>{const created=nodeCallbacks.onCreateInputSource(id,addInputRole,"image");if(created){setInputAddError(null);setAddInputRole(null)}else{setInputAddError("現在の状態では画像生成を追加できません。下の接続ボタンから既存ノードを選ぶこともできます。")}return created}}
+        feedback={inputAddError}
+        onUnavailable={()=>setInputAddError("現在の状態では新しい画像を追加できません。下の接続ボタンから既存ノードを選ぶこともできます。")}
+        onUpload={()=>{nodeCallbacks.onUploadInputSource(id,addInputRole,"image");setAddInputRole(null)}}
+        onCloseAutoFocus={event=>{event.preventDefault();inputPortRef.current?.focus()}}/>}
       <NodePanel open={inputsOpen} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 入力と接続`} onClose={closeInputs} returnFocus={()=>inputTriggerRef.current?.focus()}><div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
         <div className="node-detail-heading"><span>{data.displayLabel??data.label??kindLabel(data.kind)} の接続</span><button className="icon-btn" aria-label="入力一覧を閉じる" onClick={closeInputs}>×</button></div>
         <div className="role-tabs">{allRoles.map(r=><button key={r.role} className={(activeRole??allRoles[0]?.role)===r.role?"active":""} onClick={()=>{setActiveRole(r.role);}}>{roleLabel(r.role)} <small>{data.portCounts?.[r.role]??0}/{r.max??"∞"}</small></button>)}</div>
