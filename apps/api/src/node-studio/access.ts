@@ -17,7 +17,7 @@ import { db } from "../db/index.js";
 import { studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
 import { users } from "../db/schema.js";
 import type { BillingService } from "./billing-service.js";
-import { StudioError, type StudioGraph, type WorkflowFull, type WorkflowRestricted } from "./types.js";
+import { StudioError, type StudioGraph, type WorkflowFull, type WorkflowRestricted, type WorkflowSale } from "./types.js";
 
 export type SessionUser = { id: string; email?: string | null; name?: string | null };
 export type WorkflowRow = typeof studioWorkflows.$inferSelect;
@@ -109,11 +109,35 @@ export function accessError(access: AccessLevel): StudioError {
   return new StudioError(403, "forbidden", "このワークフローへのアクセス権がありません。");
 }
 
-export function toWorkflowFull(row: WorkflowRow): WorkflowFull {
+// Cash checkout capability, injected by the server adapter (node-billing owns the
+// policy/env facts). Absent = not wired = purchases unavailable (fail closed).
+export type SaleCapability = { enabled: boolean; note?: string | null };
+
+// Sale DTO from persisted columns only. Cash requires an explicit price_jpy; a legacy
+// credit-only price is legacy_credit (never cash-buyable, never converted); an explicit
+// price_jpy of 0 is free. An invalid persisted cash value cannot be sold or called free.
+export function workflowSale(row: Pick<WorkflowRow, "priceCredits" | "priceJpy">, cap?: SaleCapability | null): WorkflowSale {
+  const pj = row.priceJpy;
+  if (pj !== null && pj !== undefined) {
+    if (!Number.isSafeInteger(pj) || pj < 0) {
+      return { mode: "legacy_credit", currency: null, amountJpy: null, status: "unavailable", note: "価格情報を確認できないため購入できません。" };
+    }
+    if (pj === 0) return { mode: "free", currency: null, amountJpy: null, status: "unavailable" };
+    const enabled = !!cap?.enabled;
+    return { mode: "cash", currency: "JPY", amountJpy: pj, status: enabled ? "available" : "unavailable", ...(enabled ? {} : { note: cap?.note ?? "購入はまだ有効化されていません。" }) };
+  }
+  if (row.priceCredits > 0) {
+    return { mode: "legacy_credit", currency: null, amountJpy: null, status: "unavailable", note: "現金価格が未設定のため購入できません。" };
+  }
+  return { mode: "free", currency: null, amountJpy: null, status: "unavailable" };
+}
+
+export function toWorkflowFull(row: WorkflowRow, cap?: SaleCapability | null): WorkflowFull {
   return {
     id: row.id, name: row.name, ownerId: row.ownerId, version: row.version,
     graph: (row.graph as StudioGraph) ?? { nodes: [], edges: [] },
     visibility: row.visibility, priceCredits: row.priceCredits,
+    sale: workflowSale(row, cap),
     creatorDisplayName: row.creatorDisplayName ?? null,
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
   };
@@ -121,11 +145,12 @@ export function toWorkflowFull(row: WorkflowRow): WorkflowFull {
 
 // Restricted metadata: no graph, prompts, asset URLs or outputs. The public
 // creator label is creatorDisplayName only (never the account's real name).
-export function toWorkflowRestricted(row: WorkflowRow): WorkflowRestricted {
+export function toWorkflowRestricted(row: WorkflowRow, cap?: SaleCapability | null): WorkflowRestricted {
   const graph = (row.graph as StudioGraph | undefined) ?? { nodes: [], edges: [] };
   return {
     id: row.id, name: row.name, creatorDisplayName: row.creatorDisplayName ?? null,
     visibility: row.visibility, priceCredits: row.priceCredits,
+    sale: workflowSale(row, cap),
     nodeCount: Array.isArray(graph.nodes) ? graph.nodes.length : 0,
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
   };

@@ -30,7 +30,7 @@ import { BILLING_POLICY, PACKS, PLANS, stripeLookupKey, type PlanKey } from "./c
 import { grantCredits, resetPlanLot } from "./ledger.js";
 import { BillingError, WebhookPermanent, WebhookTransient } from "./errors.js";
 import { findTestPriceId } from "./stripe.js";
-import { onMoneyRefundOrDispute, tryMoneyCheckoutCompleted } from "./money-stripe.js";
+import { onMoneyRefundOrDispute, tryMoneyCheckoutCompleted, type GrantRecheck } from "./money-stripe.js";
 
 // Informational only (reconcile display). A pending intent is NEVER expired locally on a
 // timer: its Stripe session may still be open and payable (security review 2026-11-04).
@@ -207,11 +207,11 @@ export async function resolveCheckoutSession(client: Stripe, input: {
 export type WebhookOutcome = { outcome: "processed" | "skipped"; detail?: string };
 type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
 
-export async function processStripeEvent(client: Stripe, event: Stripe.Event, log: Log, opts?: { payloadSha256?: string }): Promise<WebhookOutcome> {
+export async function processStripeEvent(client: Stripe, event: Stripe.Event, log: Log, opts?: { payloadSha256?: string; recheck?: GrantRecheck }): Promise<WebhookOutcome> {
   if (event.type === "checkout.session.completed") {
     // Money-owned sessions (workflow cash checkout) are handled first; a session that is
     // not money-owned falls through to the pack/plan intent path unchanged.
-    const money = await tryMoneyCheckoutCompleted(client, event, opts?.payloadSha256, log);
+    const money = await tryMoneyCheckoutCompleted(client, event, opts?.payloadSha256, log, opts?.recheck);
     if (money) return money;
     return onCheckoutCompleted(client, event, log);
   }

@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import type Stripe from "stripe";
 import { and, eq, gt, inArray, isNull, sql as dsql } from "drizzle-orm";
 import { db, sql } from "../db/index.js";
-import { studioMoneyEntitlements, studioMoneyOrders, studioMoneyPaymentEvents } from "../db/node-billing-schema.js";
+import { studioCreatorCashLedger, studioMoneyEntitlements, studioMoneyOrders, studioMoneyPaymentEvents } from "../db/node-billing-schema.js";
 import { BILLING_POLICY } from "./catalog.js";
 import { BillingError, WebhookPermanent, WebhookTransient } from "./errors.js";
 import { applyMoneyEvent, createMoneyIntent } from "./money-marketplace.js";
@@ -114,9 +114,21 @@ export function workflowCashPolicyConfirmed(): boolean {
   return BILLING_POLICY.workflowCashPriceUnitConfirmed && BILLING_POLICY.workflowCashCurrencyConfirmed;
 }
 
+// A checkout may open ONLY when the full purchase promise can be kept: price facts
+// confirmed, the grant (purchased-version) policy confirmed, AND the applicable
+// refund/revocation policy grounded (main 2026-11-05: readiness is not price+version
+// alone). While any of these is closed a checkout could accept real money whose terms
+// are unsettled - that must fail CLOSED at both the capability DTO and the route,
+// independent of the effects flag.
+export function workflowPurchaseReady(): boolean {
+  return workflowCashPolicyConfirmed()
+    && BILLING_POLICY.moneyPurchasedVersionPolicyConfirmed
+    && BILLING_POLICY.moneyRefundRevocationPolicyConfirmed;
+}
+
 // Catalog capability DTO (server truth; UI renders disabled when false).
 export function workflowCheckoutCapability() {
-  const enabled = process.env.STUDIO_BILLING_EFFECTS_ENABLED === "true" && workflowCashPolicyConfirmed();
+  const enabled = process.env.STUDIO_BILLING_EFFECTS_ENABLED === "true" && workflowPurchaseReady();
   return {
     workflowPurchasesEnabled: enabled,
     ...(enabled ? {} : { workflowPurchaseNote: "ワークフローの現金購入は条件が未確定のため、まだ有効化されていません。" }),
@@ -183,8 +195,10 @@ export async function beginWorkflowCheckout(
 ): Promise<{ orderId: string; sessionId: string; url: string | null }> {
   const { userId, workflow: wf, webUrl } = input;
   // Policy gate BEFORE any external call or price derivation (fail closed, never invent).
-  if (!workflowCashPolicyConfirmed()) {
-    throw new BillingError("workflow_cash_policy_unconfirmed", "ワークフローの現金価格の条件が未確定のため、購入はまだ有効化されていません。", 409);
+  // Requires the FULL purchase promise (price facts + grant policy): a checkout that can
+  // never grant must not accept payment (review 2026-11-05).
+  if (!workflowPurchaseReady()) {
+    throw new BillingError("workflow_cash_policy_unconfirmed", "ワークフローの現金購入は条件が未確定のため、購入はまだ有効化されていません。", 409);
   }
   if (!(await isMoneySchemaReady())) {
     throw new BillingError("money_schema_not_ready", "決済スキーマがまだ適用されていません。", 503);
@@ -247,8 +261,11 @@ export async function beginWorkflowCheckout(
         quantity: 1,
       }],
       expires_at: Math.floor(order.expiresAt.getTime() / 1000),
-      success_url: `${webUrl}/billing?workflow_checkout=success&order=${order.id}`,
-      cancel_url: `${webUrl}/billing?workflow_checkout=cancel&order=${order.id}`,
+      // Return state: the buyer lands back on the shared workflow page, which reads the
+      // order via GET /api/studio/billing/orders/:id and refreshes access. Never a blank
+      // billing page with no purchase context.
+      success_url: `${webUrl}/w/${wf.id}?workflow_checkout=success&order=${order.id}`,
+      cancel_url: `${webUrl}/w/${wf.id}?workflow_checkout=cancel&order=${order.id}`,
       metadata: { kind: MONEY_SESSION_KIND, orderId: order.id, userId, workflowId: wf.id },
       payment_intent_data: { metadata: { kind: MONEY_SESSION_KIND, orderId: order.id, userId, workflowId: wf.id } },
     } as any, { idempotencyKey: `studio-money:${order.id}` });
@@ -291,6 +308,7 @@ const coreOutcome = (r: any): WebhookOutcome =>
 // Returns null when the session is NOT money-owned (caller falls through to pack/plan path).
 export async function tryMoneyCheckoutCompleted(
   client: Stripe, event: Stripe.Event, payloadSha256: string | undefined, log: Log,
+  recheck?: GrantRecheck,
 ): Promise<WebhookOutcome | null> {
   const s = event.data.object as any;
   // Security v7.3: a money-CLAIMED session (metadata.kind) on a not-ready schema means the
@@ -339,6 +357,23 @@ export async function tryMoneyCheckoutCompleted(
       amount: Number(sess.amount_total), currency: String(sess.currency ?? "").toUpperCase(),
       exponent: order.currencyExponent, digest: requireDigest(payloadSha256), signatureVerified: true,
     });
+    // Fulfillment wiring: when the ONLY hold on this paid order was the purchased-version
+    // policy hold AND that policy is now confirmed, grant immediately in the same webhook
+    // handling. grantMoneyEntitlement re-verifies every fact inside its own transaction
+    // (paid event reason, negative payment states, live moderation/suspension) and accrues
+    // the creator's exact 80% cash share in the same transaction - paid money can never
+    // sit granted-less once the policy is on. A grant hold (workflow state changed etc.)
+    // leaves the order in paid_reconcile for review, never a silent entitlement.
+    if (res?.result === "reconcile" && res.reason === "purchased_version_policy_unresolved"
+        && BILLING_POLICY.moneyPurchasedVersionPolicyConfirmed && recheck) {
+      try {
+        await grantMoneyEntitlement(order.id, recheck);
+        return { outcome: "processed", detail: "granted" };
+      } catch (e: any) {
+        log("warn", { err: String(e), orderId: order.id }, "money grant held after paid event");
+        return { outcome: "processed", detail: `grant_held:${e?.code ?? "unknown"}` };
+      }
+    }
     return coreOutcome(res);
   } catch (e) { noteMoneySchemaError(e); mapCoreError(e); }
 }
@@ -455,6 +490,15 @@ export async function grantMoneyEntitlement(orderId: string, recheck: GrantReche
     await tx.insert(studioMoneyEntitlements).values({
       buyerId: o.buyerId, workflowId: o.workflowId, orderId: o.id, workflowVersion: o.workflowVersion,
     }).onConflictDoNothing({ target: [studioMoneyEntitlements.buyerId, studioMoneyEntitlements.workflowId] });
+    // Creator cash accrual (owner-settled 80/20, separate from credit balances), exact
+    // tenths of a yen: gross*8 creator / gross*2 operator. No rounding decision is made
+    // here (payout rounding/minimum unset; payouts stay disabled on staging). UNIQUE
+    // order_id makes the accrual exactly-once per order, inside the grant transaction.
+    await tx.insert(studioCreatorCashLedger).values({
+      creatorId: o.sellerId, orderId: o.id, workflowId: o.workflowId,
+      grossMinor: o.priceMinor, creatorTenths: o.priceMinor * 8, operatorTenths: o.priceMinor * 2,
+      currency: o.currency,
+    }).onConflictDoNothing({ target: studioCreatorCashLedger.orderId });
     await tx.update(studioMoneyOrders).set({ status: "paid", updatedAt: new Date() })
       .where(eq(studioMoneyOrders.id, o.id));
     return { granted: true };

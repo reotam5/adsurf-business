@@ -190,10 +190,12 @@ export const studio = {
   saveWorkflow: (id: string, fields: { name?: string; graph?: Graph; expectedVersion: number }, opts?: { keepalive?: boolean }) =>
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PUT", body: JSON.stringify(fields), ...(opts?.keepalive ? { keepalive: true } : {}) }),
   copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
-  publishWorkflow: (id: string, visibility: "private" | "public", priceCredits: number, displayName?: string) =>
+  publishWorkflow: (id: string, fields: { visibility: "private" | "public"; priceJpy?: number; displayName?: string }) =>
+    // Cash sale price (user 2026-11-04: real money replaces credit purchases). priceJpy is
+    // sent ONLY on an explicit seller choice; omitting it preserves the persisted price.
     // canonical request key verified in API v6 routes.ts (body.displayName -> stored as creatorDisplayName).
-    // Blank is sent explicitly so a cleared name can clear the alias (needs server support; v6 only sets when non-empty).
-    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility, priceCredits, ...(displayName !== undefined && displayName !== null ? { displayName } : {}) }) }),
+    // Blank is sent explicitly so a cleared name can clear the alias.
+    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility: fields.visibility, ...(fields.priceJpy !== undefined ? { priceJpy: fields.priceJpy } : {}), ...(fields.displayName !== undefined && fields.displayName !== null ? { displayName: fields.displayName } : {}) }) }),
 
   quoteNode: (workflowId: string, nodeId: string) =>
     api<{ quote: Quote | null; estimate?: QuoteEstimate }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
@@ -253,6 +255,10 @@ export type BillingCatalog = {
   purchaseNote?: string;
   marketplacePurchasesEnabled?: boolean;
   marketplacePurchaseNote?: string | null;
+  // Real-money workflow checkout capability (server truth; absent/false = UI renders the
+  // purchase control disabled with this note - fail-closed for money).
+  workflowPurchasesEnabled?: boolean;
+  workflowPurchaseNote?: string;
 };
 export type CreatorEarnings = {
   creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; entries?: unknown[] };
@@ -264,6 +270,13 @@ export const billing = {
     api<{ checkout: { id: string; url: string } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey }) }),
   purchaseWorkflow: (workflowId: string) =>
     api<{ purchase: { id: string; status: string } }>(`/api/studio/billing/purchases`, { method: "POST", body: JSON.stringify({ workflowId }) }),
+  // Real-money workflow checkout (user 2026-11-04). Returns a Stripe checkout URL; the UI
+  // navigates there. Server errors (price unset, policy unconfirmed, purchase in flight)
+  // surface verbatim.
+  order: (orderId: string) =>
+    api<{ order: { id: string; workflowId: string; status: string; amountMinor: number; currency: string }; purchased: boolean }>(`/api/studio/billing/orders/${orderId}`),
+  workflowCheckout: (workflowId: string) =>
+    api<{ checkout: { orderId: string; id: string; url: string | null } }>(`/api/studio/billing/workflow-checkout`, { method: "POST", body: JSON.stringify({ workflowId }) }),
   creatorEarnings: () => api<CreatorEarnings>("/api/studio/billing/creator/earnings"),
   creatorConnectLink: () => api<{ connect: { accountId: string; onboardingUrl: string } }>("/api/studio/billing/creator/connect", { method: "POST" }),
 };

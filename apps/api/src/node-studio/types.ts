@@ -14,9 +14,21 @@ export type StudioNode = { id: string; type: string; position: { x: number; y: n
 export type StudioEdge = { id: string; source: string; target: string; sourceHandle?: string; targetHandle?: string };
 export type StudioGraph = { nodes: StudioNode[]; edges: StudioEdge[] };
 
+// Sale facts for one workflow, derived ONLY from persisted columns. Cash mode requires an
+// explicit non-null price_jpy; a legacy credit-only price is reported as legacy_credit and
+// is never presented as cash-buyable or converted. status="available" means the server's
+// cash checkout capability is enabled right now; "unavailable" carries an honest note.
+export type WorkflowSale = {
+  mode: "free" | "cash" | "legacy_credit";
+  currency: "JPY" | null;
+  amountJpy: number | null;
+  status: "available" | "unavailable";
+  note?: string | null;
+};
 export type WorkflowFull = {
   id: string; name: string; ownerId: string; version: number;
   graph: StudioGraph; visibility: string; priceCredits: number;
+  sale: WorkflowSale;
   creatorDisplayName: string | null; // public label chosen at publish
   createdAt: string; updatedAt: string;
 };
@@ -24,6 +36,7 @@ export type WorkflowFull = {
 // prompts, asset URLs or run outputs (blur is client-side only; content stays server-side).
 export type WorkflowRestricted = {
   id: string; name: string; creatorDisplayName: string | null; visibility: string; priceCredits: number;
+  sale: WorkflowSale;
   nodeCount: number; createdAt: string; updatedAt: string;
 };
 export type SharedAccess = "anonymous" | "purchase_required" | "granted";

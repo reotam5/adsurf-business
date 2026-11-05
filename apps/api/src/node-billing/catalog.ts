@@ -33,11 +33,22 @@ export const BILLING_POLICY = {
   // - purchased-version grant: always-latest vs purchased-snapshot is UNDECIDED; grant path closed.
   // - refunds for cash purchases: UNSET (core marks refunded + reconcile, never auto-revokes).
   // - migration of existing priceCredits workflows and past credit purchases: UNSET.
-  workflowCashPriceUnitConfirmed: false,
+  // SETTLED (owner-verified, do not re-ask): seller chooses free/paid per workflow with a
+  // seller-set JPY price (PRD 5.3 作者が価格を決め、無料か有料かを選べる + user 2026-11-04
+  // 18:30 phonemsg-01M6MN7MN3JKJM542MB8DRK047 "Users use real money instead of the credit
+  // to purchase the workflow"). Currency JPY (Japan market, ¥7 credit basis). Creator cash
+  // share 80% / operator 20% paid in cash, kept separate from credit balances (PRD 5.3/6.5).
+  // These confirm FACTS only; the Stripe effects env gate and the STILL-UNRESOLVED grant /
+  // refund / migration policies below stay closed until their own owner decisions.
+  workflowCashPriceUnitConfirmed: true,
   workflowCashCurrency: "JPY",
-  workflowCashCurrencyConfirmed: false,
-  creatorCashShareConfirmed: false,
+  workflowCashCurrencyConfirmed: true,
+  creatorCashShareConfirmed: true,
   moneyPurchasedVersionPolicyConfirmed: false,
+  // Cash-purchase refund/revocation policy: UNSET (main 2026-11-05). Checkout must NOT be
+  // activatable before the applicable refund/revocation policy is grounded; part of the
+  // purchase-readiness gate.
+  moneyRefundRevocationPolicyConfirmed: false,
   workflowCashRefunds: "unset" as string,
   workflowCashMigration: "unset" as string,
 };

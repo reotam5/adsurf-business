@@ -5,8 +5,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import {
   studioBillingCustomers, studioBillingQuotes, studioBillingTickets,
-  studioCreatorBalances, studioCreatorEarningsLedger, studioMoneyEntitlements, studioWorkflowPurchases,
-} from "../db/node-billing-schema.js";
+  studioCreatorBalances, studioCreatorEarningsLedger, studioMoneyEntitlements, studioWorkflowPurchases, studioCreatorCashLedger } from "../db/node-billing-schema.js";
 import { users } from "../db/schema.js";
 import {
   BILLING_POLICY, CREATOR_SHARE_TENTHS_PER_CREDIT, PLATFORM_SHARE_TENTHS_PER_CREDIT,
@@ -319,5 +318,24 @@ export async function getCreatorEarnings(userId: string) {
   const [balance] = await db.select().from(studioCreatorBalances).where(eq(studioCreatorBalances.creatorId, userId));
   const entries = await db.select().from(studioCreatorEarningsLedger)
     .where(eq(studioCreatorEarningsLedger.creatorId, userId)).orderBy(desc(studioCreatorEarningsLedger.createdAt)).limit(50);
-  return { balanceTenthsJpy: balance?.balanceTenthsJpy ?? 0, connectDetailsSubmitted: balance?.connectDetailsSubmitted ?? false, entries };
+  // DCA cash accrual (80/20 cash, separate from the credit-era balance above). Exact
+  // tenths of a yen; never merged with credit earnings. Pre-migration (42P01) the cash
+  // totals report as absent (null), never zero-claimed.
+  let cash: { cashTenthsJpy: number | null; cashEntries: unknown[] | null } = { cashTenthsJpy: null, cashEntries: null };
+  try {
+    const cashEntries = await db.select().from(studioCreatorCashLedger)
+      .where(eq(studioCreatorCashLedger.creatorId, userId)).orderBy(desc(studioCreatorCashLedger.createdAt)).limit(50);
+    // All-time total is a separate SQL SUM over EVERY owned ledger row: never derived
+    // from the capped history window (lead integration finding 2026-11-05). PG SUM(int4)
+    // returns int8, exact. Reject values outside the JSON number safe-integer range;
+    // never silently round a creator cash balance. No float money math.
+    const [tot] = await db.select({ total: sql<string>`coalesce(sum(${studioCreatorCashLedger.creatorTenths}), 0)::bigint` })
+      .from(studioCreatorCashLedger).where(eq(studioCreatorCashLedger.creatorId, userId));
+    const exactTotal = BigInt(tot?.total ?? 0);
+    if (exactTotal < 0n || exactTotal > BigInt(Number.MAX_SAFE_INTEGER)) throw new BillingError("creator_cash_total_out_of_range", "売上残高を正確に表示できません。", 503);
+    cash = { cashTenthsJpy: Number(exactTotal), cashEntries };
+  } catch (e: any) {
+    if (pgSchemaErrorCode(e) !== "42P01" && pgSchemaErrorCode(e) !== "42703") throw e;
+  }
+  return { balanceTenthsJpy: balance?.balanceTenthsJpy ?? 0, connectDetailsSubmitted: balance?.connectDetailsSubmitted ?? false, entries, ...cash };
 }

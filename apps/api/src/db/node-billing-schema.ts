@@ -190,3 +190,17 @@ export const studioMoneyEntitlements = pgTable("studio_money_entitlements", {
   uniqueIndex("studio_money_entitlements_unique_buyer").on(t.buyerId, t.workflowId),
   index("studio_money_entitlements_workflow_idx").on(t.workflowId),
 ]);
+
+// DCA creator cash accrual (owner-settled 80/20 cash, separate from credit balances).
+// Exact tenths of a yen; no rounding decision (payout rounding/minimum unset).
+export const studioCreatorCashLedger = pgTable("studio_creator_cash_ledger", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  creatorId: text("creator_id").notNull().references(() => users.id),
+  orderId: uuid("order_id").notNull().unique(), // exactly-once accrual per money order
+  workflowId: uuid("workflow_id").notNull(),
+  grossMinor: integer("gross_minor").notNull(),
+  creatorTenths: integer("creator_tenths").notNull(),
+  operatorTenths: integer("operator_tenths").notNull(),
+  currency: text("currency").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

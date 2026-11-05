@@ -21,6 +21,7 @@ import { toast } from "../toasts";
 import { authClient } from "../auth";
 
 import { connectionChoices, inputConnectionChoices, connectionEndPoint, type ConnectionChoice } from "./connection-menu-plan";
+import { PublishDialog } from "./publish-dialog";
 
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; toNodeId?:string; toRole?:string; targetModel?:string; choiceKind?:string; session?:string; suggestMedia?: WireType; sourceModel?:string; operationEpoch?:number; workflow?:string; userId?:string|null } | null;
 type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
@@ -1607,7 +1608,7 @@ function Canvas() {
                     : "このクレジット表示は参考見積もりです。確定した使用量で精算します。"
               }</p>
             ))}
-            <p className="muted" style={{ fontSize: 11, margin: 0 }}>失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。</p>
+            {confirm.items.some(i => i.quoteId !== null) && <p className="muted" style={{ fontSize: 11, margin: 0 }}>失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button className="btn btn-sm" onClick={() => setConfirm(null)}>キャンセル</button>
               <button className="btn btn-sm btn-primary" onClick={executeConfirmed}>実行する</button>
@@ -1630,68 +1631,6 @@ function Canvas() {
           }}
         />
       )}
-    </div>
-  );
-}
-
-function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSaved }: { workflow: Workflow; onClose: () => void; onFlush: () => Promise<boolean>; runSerialized: <T>(fn: () => Promise<T>) => Promise<T>; onSaved: (w: Workflow) => void }) {
-  const [visibility, setVisibility] = useState<"private" | "public">(workflow.visibility);
-  const free = workflow.priceCredits === 0;
-  // explicit public creator name; blank stays null (server must never fall back to the private account name)
-  // API output key is creatorDisplayName (request key is displayName - verified in API v6 routes.ts)
-  const [displayName, setDisplayName] = useState((workflow as Workflow & { creatorDisplayName?: string | null }).creatorDisplayName ?? "");
-  const [busy, setBusy] = useState(false);
-  const shareUrl = `${window.location.origin}/w/${workflow.id}`;
-
-  const save = async () => {
-    setBusy(true);
-    try {
-      // flush pending edits, then publish INSIDE the same serialized chain: an edit made while the
-      // publish request is in flight queues behind it instead of racing it on a stale version
-      if (!(await onFlush())) {
-        toast("保存を完了できないため公開設定を変更できません。保存状態を確認してください。", true);
-        setBusy(false);
-        return;
-      }
-      const { workflow: w } = await runSerialized(() => studio.publishWorkflow(workflow.id, visibility, workflow.priceCredits, displayName.trim()));
-      toast(visibility === "public" ? "公開しました。" : "非公開にしました。");
-      onSaved(w);
-    } catch (e: any) {
-      toast(e.message ?? "公開設定を保存できませんでした", true);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="dialog-veil" onClick={onClose}>
-      <div className="dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>公開・共有</h2>
-        <div className="seg">
-          <button className={visibility === "private" ? "active" : ""} onClick={() => setVisibility("private")}>非公開</button>
-          <button className={visibility === "public" ? "active" : ""} onClick={() => setVisibility("public")}>リンクで公開</button>
-        </div>
-        {visibility === "public" && (
-          <>
-            <div role="status" className="muted" style={{ fontSize: 12 }}>
-              <p>{free ? "現在の設定: 無料" : "現在の設定: 有料（旧設定を保持）"}</p>
-              <p>現金での販売設定は準備中です。価格や無料・有料の変更はまだできません。</p>
-              <p>この保存では公開範囲と作者名のみを変更し、既存の販売設定は保持します。</p>
-            </div>
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              公開する作者名（任意）
-              <input className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="未入力なら名前は公開されません" style={{ marginTop: 6 }} maxLength={60} />
-            </label>
-            <div>
-              <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>共有リンク（未ログインにはぼかし表示{!free && "・購入前は内容を非表示"}）</div>
-              <input className="input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
-            </div>
-          </>
-        )}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button className="btn btn-sm" onClick={onClose}>閉じる</button>
-          <button className="btn btn-sm btn-primary" onClick={save} disabled={busy}>{busy ? "保存中…" : "保存"}</button>
-        </div>
-      </div>
     </div>
   );
 }

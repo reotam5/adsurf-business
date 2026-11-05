@@ -24,7 +24,10 @@ import { copyObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
 
 import { assetMediaMetadata, inspectMediaBytes, type ContainedMediaProbe, type MediaKind } from "./media-metadata.js";
-export type NodeStudioDeps = { billing?: BillingService; mediaProbe?: ContainedMediaProbe };
+export type NodeStudioDeps = { billing?: BillingService; mediaProbe?: ContainedMediaProbe;
+  // Cash checkout capability for sale DTOs (node-billing owns the policy/env facts; the
+  // server adapter wires workflowCheckoutCapability). Absent = fail closed unavailable.
+  saleCapability?: () => { enabled: boolean; note?: string | null } };
 export { lookupStudioWorkflow }; // lead wires this into registerNodeBillingRoutes deps
 
 function handleError(reply: FastifyReply, error: unknown) {
@@ -115,6 +118,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   registerAssetLibraryRoutes(app);
   registerAssetReuseRoutes(app);
   const billing = deps.billing ?? unimplementedBilling;
+  const saleCap = () => deps.saleCapability?.() ?? { enabled: false, note: "購入機能はまだ接続されていません。" };
   startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
 
   // Catalog: server-authoritative models/node types. Public metadata only.
@@ -124,7 +128,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
     try {
       const user = await requireUser(req);
       const rows = await db.select().from(studioWorkflows).where(eq(studioWorkflows.ownerId, user.id)).orderBy(desc(studioWorkflows.updatedAt)).limit(100);
-      return { workflows: rows.map(toWorkflowFull) };
+      return { workflows: rows.map((r) => toWorkflowFull(r, saleCap())) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -140,7 +144,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         await guardGraphAssetReferences(tx,user.id,graph,null);
         return tx.insert(studioWorkflows).values({ ownerId: user.id, name, graph }).returning();
       });
-      return { workflow: toWorkflowFull(row) };
+      return { workflow: toWorkflowFull(row, saleCap()) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -176,7 +180,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
           };
         }
       }
-      return { workflow: toWorkflowFull(workflow), uploadAssets };
+      return { workflow: toWorkflowFull(workflow, saleCap()), uploadAssets };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -224,7 +228,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         }
         return rows;
       });
-      return { workflow: toWorkflowFull(updated[0]) };
+      return { workflow: toWorkflowFull(updated[0], saleCap()) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -291,7 +295,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const row = hasAssetRefs
         ? await withStorageQuota(billing, user.id, totalBytes, copyInTransaction)
         : await db.transaction(copyInTransaction);
-      return { workflow: toWorkflowFull(row) };
+      return { workflow: toWorkflowFull(row, saleCap()) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -303,11 +307,25 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (workflow.ownerId !== user.id) throw new StudioError(403, "forbidden", "自分のワークフローのみ公開設定できます。");
       await requireNotSuspended(user.id);
       if (workflow.status === "suspended") throw new StudioError(403, "workflow_suspended", "このワークフローは運営により非公開化されています。");
-      const body = (req.body ?? {}) as { visibility?: unknown; priceCredits?: unknown; displayName?: unknown };
+      const body = (req.body ?? {}) as { visibility?: unknown; priceCredits?: unknown; priceJpy?: unknown; displayName?: unknown };
       const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : null;
       if (!visibility) throw new StudioError(400, "invalid_request", "visibility は public または private です。");
       const priceCredits = body.priceCredits === undefined ? workflow.priceCredits : Number(body.priceCredits);
       if (!Number.isInteger(priceCredits) || priceCredits < 0 || priceCredits > 1_000_000) throw new StudioError(400, "invalid_request", "価格は0以上の整数クレジットです。");
+      // Cash sale price (user 2026-11-04: real money replaces credit purchases).
+      //   priceJpy omitted -> preserve the persisted cash price AND the legacy credit price
+      //   priceJpy = 0     -> explicitly free: clears BOTH cash and legacy credit prices
+      //   priceJpy = N>0   -> cash price N JPY; the legacy credit price is cleared so the
+      //                       workflow can never be bought with credits instead of cash.
+      // A legacy credit price is never auto-converted into cash; only this explicit
+      // seller action sets or clears a cash price. Bounds mirror the schema CHECK.
+      const rawPriceJpy = body.priceJpy;
+      if (rawPriceJpy !== undefined && (typeof rawPriceJpy !== "number" || !Number.isSafeInteger(rawPriceJpy) || rawPriceJpy < 0 || rawPriceJpy > 1_000_000)) {
+        throw new StudioError(400, "invalid_request", "現金価格は0以上1,000,000以下の整数（円）です。");
+      }
+      const cashPriceUpdate = rawPriceJpy === undefined
+        ? {}
+        : { priceJpy: rawPriceJpy as number, priceCredits: 0 };
       // Public creator label is an explicit publish-time choice; the account's
       // real name (users.name) is never serialized publicly and never used as a fallback.
       // displayName semantics (UI contract, 2026-11-04):
@@ -324,15 +342,23 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const displayNameUpdate = rawDisplayName === undefined
         ? {}
         : { creatorDisplayName: sanitizedDisplayName ? sanitizedDisplayName : null };
-      const [row] = await db.update(studioWorkflows).set({
+      // Atomic optimistic concurrency (same contract as the save route): the version
+      // guard is inside the UPDATE, so a concurrent save cannot be overwritten by a
+      // publish that loaded a stale version.
+      const rows = await db.update(studioWorkflows).set({
         // Visibility is not a price edit. Preserve the validated legacy price
         // when hiding a workflow so re-publication never silently makes it free.
-        visibility, priceCredits,
+        // An omitted priceJpy likewise preserves the persisted cash price; an explicit
+        // priceJpy is the only path that changes sale pricing (and clears the legacy
+        // credit price so cash is the sole purchase path).
+        visibility, priceCredits: rawPriceJpy === undefined ? priceCredits : 0,
+        ...cashPriceUpdate,
         ...(visibility === "public" ? displayNameUpdate : {}),
         publishedAt: visibility === "public" ? (workflow.publishedAt ?? new Date()) : workflow.publishedAt,
         version: workflow.version + 1, updatedAt: new Date(),
-      }).where(eq(studioWorkflows.id, workflow.id)).returning();
-      return { workflow: toWorkflowFull(row) };
+      }).where(and(eq(studioWorkflows.id, workflow.id), eq(studioWorkflows.version, workflow.version))).returning();
+      if (!rows.length) throw new StudioError(409, "version_conflict", "他の変更と競合しました。最新の内容を読み込み直してください。");
+      return { workflow: toWorkflowFull(rows[0], saleCap()) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -341,7 +367,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const rows = await db.select().from(studioWorkflows)
         .where(and(eq(studioWorkflows.visibility, "public"), eq(studioWorkflows.status, "active")))
         .orderBy(desc(studioWorkflows.publishedAt)).limit(50);
-      return { workflows: rows.map((r) => toWorkflowRestricted(r)) };
+      return { workflows: rows.map((r) => toWorkflowRestricted(r, saleCap())) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -355,9 +381,9 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const access = await accessFor(session, workflow, billing);
       if (access === "none") throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       if (canRun(access)) {
-        return { workflow: toWorkflowFull(workflow), access: "granted", canCopy: !!session };
+        return { workflow: toWorkflowFull(workflow, saleCap()), access: "granted", canCopy: !!session };
       }
-      return { workflow: toWorkflowRestricted(workflow), access, canCopy: false };
+      return { workflow: toWorkflowRestricted(workflow, saleCap()), access, canCopy: false };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -567,7 +593,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const workflow = await loadWorkflow(req.params.id);
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       const [row] = await db.update(studioWorkflows).set({ status: "suspended", updatedAt: new Date() }).where(eq(studioWorkflows.id, workflow.id)).returning();
-      return { workflow: { ...toWorkflowRestricted(row), status: row.status } };
+      return { workflow: { ...toWorkflowRestricted(row, saleCap()), status: row.status } };
     } catch (e) { return handleError(reply, e); }
   });
 

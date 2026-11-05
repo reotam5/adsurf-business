@@ -13,6 +13,10 @@ export const studioWorkflows = pgTable("studio_workflows", {
   graph: jsonb("graph").notNull().default({ nodes: [], edges: [] }),
   visibility: text("visibility").notNull().default("private"), // private | public
   priceCredits: integer("price_credits").notNull().default(0), // 0 = free
+  // Cash sale price in JPY (user 2026-11-04: real money replaces credit purchases).
+  // NULL = never cash-priced (legacy row) - never converted from price_credits, never
+  // treated as free-or-paid by guessing. 0 = explicitly free; >0 = paid cash price.
+  priceJpy: integer("price_jpy"),
   status: text("status").notNull().default("active"), // active | suspended (operator takedown)
   version: integer("version").notNull().default(1), // optimistic concurrency (expectedVersion on PUT)
   outputEpoch: integer("output_epoch").notNull().default(0), // advances atomically on output publication

@@ -4,6 +4,7 @@ import { Plus, Search, Workflow as WorkflowIcon } from "lucide-react";
 import { studio, type Workflow } from "../api";
 import { OptionMenu } from "../editor/option-menu";
 import { toast } from "../toasts";
+import { saleBadge } from "./shared";
 
 export function LibraryPage() {
   const navigate = useNavigate();
@@ -55,7 +56,7 @@ export function LibraryPage() {
               <div className="flow-meta">
                 <span>{new Date(w.updatedAt).toLocaleDateString("ja-JP")}</span>
                 {w.visibility === "public"
-                  ? <span className={`badge ${w.priceCredits > 0 ? "badge-paid" : "badge-public"}`}>{w.priceCredits > 0 ? "有料・購入準備中" : "公開中"}</span>
+                  ? (() => { const b = saleBadge(w.sale, w.priceCredits); return <span className={`badge ${b.paid ? "badge-paid" : "badge-public"}`}>{b.paid ? `公開中・${b.text}` : "公開中"}</span>; })()
                   : <span className="badge">非公開</span>}
               </div>
             </button>

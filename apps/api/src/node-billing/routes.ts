@@ -14,14 +14,14 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { eq } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { db } from "../db/index.js";
-import { studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalances } from "../db/node-billing-schema.js";
+import { studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalances, studioMoneyOrders } from "../db/node-billing-schema.js";
 import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CREDITS, BILLING_POLICY, stripeLookupKey } from "./catalog.js";
 import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
 import { findTestPriceId, getTestStripe, getTestWebhookSecret } from "./stripe.js";
 import { processStripeEvent, resolveCheckoutSession } from "./webhook.js";
 import { createHash } from "node:crypto";
 import { marketplacePurchaseCapability, requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
-import { beginWorkflowCheckout, workflowCheckoutCapability } from "./money-stripe.js";
+import { beginWorkflowCheckout, isMoneySchemaReady, workflowCheckoutCapability } from "./money-stripe.js";
 import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, hasWorkflowPurchase, listPurchases, purchaseWorkflow } from "./helpers.js";
 
 // Backend injects moderation facts: status is the workflow moderation state and
@@ -172,7 +172,12 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
     const logEvt = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) =>
       (req.log[level] as any)({ ...obj, eventType: event.type }, msg);
     try {
-      const result = await processStripeEvent(client, event, logEvt, { payloadSha256 });
+      // Grant recheck deps for the money fulfillment path (used only when the purchased-version
+      // policy is confirmed; while closed the paid event reconciles without granting).
+      const recheck = deps.lookupWorkflow
+        ? { lookupWorkflow: deps.lookupWorkflow, isUserSuspended: deps.isUserSuspended }
+        : undefined;
+      const result = await processStripeEvent(client, event, logEvt, { payloadSha256, recheck });
       await db.insert(studioBillingStripeEvents)
         .values({ eventId: event.id, type: event.type, livemode: false, outcome: result.outcome, detail: result.detail ?? null })
         .onConflictDoNothing({ target: studioBillingStripeEvents.eventId });
@@ -239,6 +244,27 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
       const r = await beginWorkflowCheckout(client, { userId: user.id, workflow: wf, webUrl });
       return { checkout: { orderId: r.orderId, id: r.sessionId, url: r.url } };
+    } catch (e) { return handleError(reply, e); }
+  });
+
+  // Buyer-facing order status (billing return state). The checkout success/cancel URL
+  // lands on the shared workflow page, which polls this to show the real outcome
+  // (paid / processing / expired) and refresh access. Buyer-only: another user's order
+  // is 404, never leaked. NOT effects-gated (a read of the buyer's own record), but it
+  // FAILS CLOSED pre-migration rather than guessing.
+  app.get("/api/studio/billing/orders/:orderId", async (req: any, reply) => {
+    const user = await requireUser(req, reply); if (!user) return;
+    try {
+      if (!(await isMoneySchemaReady())) {
+        throw new BillingError("money_schema_not_ready", "購入機能はまだ準備中です。", 409);
+      }
+      const orderId = String(req.params.orderId ?? "");
+      const [order] = await db.select().from(studioMoneyOrders).where(eq(studioMoneyOrders.id, orderId));
+      if (!order || order.buyerId !== user.id) {
+        throw new BillingError("order_not_found", "注文が見つかりません。", 404);
+      }
+      const purchased = await hasWorkflowPurchase(user.id, order.workflowId);
+      return { order: { id: order.id, workflowId: order.workflowId, status: order.status, amountMinor: order.priceMinor, currency: order.currency, createdAt: order.createdAt }, purchased };
     } catch (e) { return handleError(reply, e); }
   });
 

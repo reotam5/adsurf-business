@@ -8,6 +8,7 @@ import { signupClientIp } from './studio-signup.js';
 import { registerNodeStudioRoutes } from './node-studio/routes.js';
 import { containedMediaProbeClient } from './node-studio/contained-media-probe-client.js';
 import { registerNodeBillingRoutes } from './node-billing/routes.js';
+import { workflowCheckoutCapability } from './node-billing/money-stripe.js';
 import * as billing from './node-billing/helpers.js';
 import { BillingError } from './node-billing/errors.js';
 import { StudioError } from './node-studio/types.js';
@@ -82,13 +83,17 @@ registerNodeBillingRoutes(app, {
   isUserSuspended: isSuspended,
   lookupWorkflow: async id => {
     const row = await loadWorkflow(id);
-    // Cash price has no persisted source yet. Null is deliberate: never convert
-    // legacy credits to money or label a paid workflow free by guessing.
-    return row ? { id: row.id, ownerId: row.ownerId, name: row.name, version: row.version, priceJpy: null, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status === "active" ? "active" : "suspended", sellerSuspended: await isSuspended(row.ownerId) } : null;
+    // Cash price is the persisted price_jpy column ONLY (DCA cash-price migration).
+    // NULL stays NULL: never convert legacy credits to money or label a paid
+    // workflow free by guessing; the checkout route fails closed on NULL.
+    return row ? { id: row.id, ownerId: row.ownerId, name: row.name, version: row.version, priceJpy: row.priceJpy ?? null, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status === "active" ? "active" : "suspended", sellerSuspended: await isSuspended(row.ownerId) } : null;
   },
 });
 const probeSocket = process.env.STUDIO_CONTAINED_PROBE_SOCKET;
-registerNodeStudioRoutes(app, { billing, ...(probeSocket ? { mediaProbe: containedMediaProbeClient(probeSocket) } : {}) });
+registerNodeStudioRoutes(app, { billing, saleCapability: () => {
+  const c = workflowCheckoutCapability();
+  return { enabled: c.workflowPurchasesEnabled, note: c.workflowPurchaseNote ?? null };
+}, ...(probeSocket ? { mediaProbe: containedMediaProbeClient(probeSocket) } : {}) });
 app.get('/api/health', async () => ({ ok: true, app: 'adsurf-node-studio', version: 'revamp' }));
 app.get('/api/me', async (request, reply) => {
   const session = await auth.api.getSession({ headers: request.headers as Record<string, string> });

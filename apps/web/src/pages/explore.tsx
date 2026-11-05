@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Workflow as WorkflowIcon } from "lucide-react";
 import { studio, type Workflow } from "../api";
+import { saleBadge } from "./shared";
 import { toast } from "../toasts";
 
 export function ExplorePage() {
@@ -30,7 +31,7 @@ export function ExplorePage() {
               <p className="flow-name">{w.name}</p>
               <div className="flow-meta">
                 <span>{w.authorName ?? "作者不明"}</span>
-                {w.priceCredits > 0 ? <span className="badge badge-paid">有料・購入準備中</span> : <span className="badge badge-public">無料</span>}
+                {(() => { const b = saleBadge(w.sale, w.priceCredits); return <span className={`badge ${b.paid ? "badge-paid" : "badge-public"}`}>{b.text}</span>; })()}
               </div>
             </button>
           ))}
