@@ -168,8 +168,8 @@ export function SharedPage() {
               ) : data.access === "anonymous" && paid ? (
                 <>
                   <h2>有料のワークフローです</h2>
-                  <p className="muted" style={{ margin: 0 }}>購入にはログインが必要です。購入前の内容は表示されません。</p>
-                  <button className="btn btn-primary" onClick={() => navigate({ to: "/login", search: { next: `/w/${workflowId}` } })}><LogIn size={14} />ログインして購入へ進む</button>
+                  <p className="muted" style={{ margin: 0 }}>{w.sale?.status === "available" ? "購入にはログインが必要です。購入前の内容は表示されません。" : (w.sale?.note ?? "購入はまだ有効化されていません。購入前の内容は表示されません。")}</p>
+                  <button className="btn btn-primary" onClick={() => navigate({ to: "/login", search: { next: `/w/${workflowId}` } })}><LogIn size={14} />{w.sale?.status === "available" ? "ログインして購入へ進む" : "ログイン"}</button>
                 </>
               ) : data.access === "purchase_required" && w.sale?.mode === "cash" ? (
                 <>

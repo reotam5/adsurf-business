@@ -8,4 +8,4 @@ services:
       STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
       STUDIO_CLEANUP_ENABLED: "0"
   dev-web:
-    image: adsurf-dev-web:dca-cash-closed
+    image: adsurf-dev-web:dca-anon-honest
