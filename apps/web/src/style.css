@@ -424,3 +424,5 @@ a{color:var(--accent);text-decoration:none}
  .anode-prompt{font-size:13px}
 }
 .option-trigger:focus-visible{outline-offset:-2px}
+
+.edge-delete-icon{display:grid;place-items:center;width:44px;height:44px;padding:0}
