@@ -4,10 +4,11 @@ import { useViewport } from '@xyflow/react';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import type { ModelInfo } from '../api';
 import './model-picker.css';
+import { catalogModelPresentation, type ModelPresentation } from './model-presentation';
+export type { ModelPresentation } from './model-presentation';
 
-// Presentation metadata must be supplied from verified catalog data. Absence is
+// Presentation metadata is derived only from verified catalog data. Absence is
 // intentional: model IDs cannot establish quality, speed, cost or provider art.
-export type ModelPresentation = { description?: string; tags?: string[]; iconUrl?: string };
 export type ModelPickerProps = {
   models: ModelInfo[]; value: string; onValueChange: (modelId: string) => void;
   disabled?: boolean; label?: string;
@@ -20,10 +21,11 @@ export function ModelPicker({ models, value, onValueChange, disabled = false, la
   const [sessionRecent, setSessionRecent] = useState<string[]>([]), [active, setActive] = useState<string | null>(null);
   const [bounds, setBounds] = useState({ left: 0, top: 0, width: 300, maxHeight: 300 });
   const trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
+  const metadata = Object.fromEntries(models.map(model => [model.id, presentation[model.id] ?? catalogModelPresentation(model)]));
   const selected = models.find(m => m.id === value);
-  const tags = [...new Set(models.flatMap(m => presentation[m.id]?.tags ?? []))];
+  const tags = [...new Set(models.flatMap(m => metadata[m.id]?.tags ?? []))];
   const q = query.trim().toLocaleLowerCase();
-  const filtered = models.filter(m => (!tag || presentation[m.id]?.tags?.includes(tag)) && (!q || [m.label, m.id, presentation[m.id]?.description, ...(presentation[m.id]?.tags ?? [])].some(v => v?.toLocaleLowerCase().includes(q))));
+  const filtered = models.filter(m => (!tag || metadata[m.id]?.tags?.includes(tag)) && (!q || [m.label, m.id, metadata[m.id]?.description, ...(metadata[m.id]?.tags ?? [])].some(v => v?.toLocaleLowerCase().includes(q))));
   const recent = [...new Set(recentIds ?? sessionRecent)].flatMap(id => { const m = filtered.find(m => m.id === id); return m ? [m] : []; }).slice(0, 3);
   const available = filtered.filter(m => m.executable !== false && !m.disabledReason);
   const close = (focus = true) => { setOpen(false); if (focus) trigger.current?.focus(); };
@@ -74,7 +76,7 @@ export function ModelPicker({ models, value, onValueChange, disabled = false, la
     }
   };
   const row = (m: ModelInfo, section: string) => {
-    const meta = presentation[m.id], blocked = m.executable === false || !!m.disabledReason;
+    const meta = metadata[m.id], blocked = m.executable === false || !!m.disabledReason;
     return <button type="button" key={`${section}:${m.id}`} data-model-index={filtered.indexOf(m)} className={`model-picker-row ${active === m.id ? 'is-active' : ''}`} aria-pressed={value === m.id} disabled={blocked} title={m.disabledReason} onPointerMove={() => setActive(m.id)} onClick={() => choose(m)}>
       <span className="model-picker-icon" aria-hidden="true">{meta?.iconUrl ? <img src={meta.iconUrl} alt="" /> : m.label.slice(0, 1)}</span>
       <span className="model-picker-copy"><span className="model-picker-name">{m.label}{value === m.id && <Check size={12} aria-label="選択中" />}</span><small>{m.disabledReason ?? meta?.description ?? m.id}</small></span>
