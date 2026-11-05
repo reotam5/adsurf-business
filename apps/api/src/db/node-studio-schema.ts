@@ -20,9 +20,15 @@ export const studioWorkflows = pgTable("studio_workflows", {
   status: text("status").notNull().default("active"), // active | suspended (operator takedown)
   version: integer("version").notNull().default(1), // optimistic concurrency (expectedVersion on PUT)
   outputEpoch: integer("output_epoch").notNull().default(0), // advances atomically on output publication
+  entitlementWorkflowId:uuid("entitlement_workflow_id"),
+  importedListingId:uuid("imported_listing_id"),
+  importedFingerprint:text("imported_fingerprint"),
   copiedFromId: uuid("copied_from_id").references((): AnyPgColumn => studioWorkflows.id, { onDelete: "set null" }),
   creatorDisplayName: text("creator_display_name"), // public label chosen at publish; users.name (account real name) is NEVER serialized publicly
   publishedAt: timestamp("published_at"),
+  marketplaceVersion: integer("marketplace_version"),
+  marketplaceFingerprint: text("marketplace_fingerprint"),
+  marketplaceListingId: uuid("marketplace_listing_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -102,6 +108,7 @@ export const studioAssets = pgTable("studio_assets", {
   // Internal immutable historical IDs, intentionally no cascade/set-null FK.
   copiedFromAssetId: uuid("copied_from_asset_id"),
   copiedViaWorkflowId: uuid("copied_via_workflow_id"),
+  entitlementWorkflowId:uuid("entitlement_workflow_id"),
   objectKey: text("object_key").notNull().unique(),
   fileName: text("file_name").notNull(),
   contentType: text("content_type").notNull(),
@@ -152,4 +159,11 @@ export const studioComposeObjectAttempts = pgTable('studio_compose_object_attemp
   sweepFailures: integer('sweep_failures').notNull().default(0),
   sweepError: text('sweep_error'),
   absentConfirmedAt: timestamp('absent_confirmed_at',{withTimezone:true}),
+});
+
+// Immutable publication records. Owner edits never mutate a sold/publication graph.
+export const studioMarketplacePublications=pgTable("studio_marketplace_publications",{
+ id:uuid("id").primaryKey().defaultRandom(),workflowId:uuid("workflow_id").notNull().references(()=>studioWorkflows.id,{onDelete:"cascade"}),
+ publishedVersion:integer("published_version").notNull(),publishedFingerprint:text("published_fingerprint").notNull(),
+ graph:jsonb("graph").notNull(),name:text("name").notNull(),priceJpy:integer("price_jpy"),creatorDisplayName:text("creator_display_name"),publishedAt:timestamp("published_at").notNull().defaultNow(),
 });

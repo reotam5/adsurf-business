@@ -1,3 +1,4 @@
+import{getMarketplaceListing,publishedWorkflow,revokeBuyerCopies}from"./node-studio/marketplace-publications.js";
 import './env.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
@@ -80,9 +81,10 @@ app.setErrorHandler((error, request, reply) => {
   return reply.code(status).send({ error: { code: status === 413 ? 'upload_too_large' : 'request_failed', message: status >= 500 ? '処理に失敗しました。時間をおいてお試しください。' : (err.message ?? '処理に失敗しました。') } });
 });
 registerNodeBillingRoutes(app, {
-  isUserSuspended: isSuspended,
+  isUserSuspended: isSuspended, getMarketplaceListing, revokeBuyerCopies,
   lookupWorkflow: async id => {
-    const row = await loadWorkflow(id);
+    const draft = await loadWorkflow(id);
+    const row=draft?await publishedWorkflow(draft):null;
     // Cash price is the persisted price_jpy column ONLY (DCA cash-price migration).
     // NULL stays NULL: never convert legacy credits to money or label a paid
     // workflow free by guessing; the checkout route fails closed on NULL.

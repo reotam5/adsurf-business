@@ -138,6 +138,8 @@ export type Workflow = {
   visibility: "private" | "public";
   priceCredits: number;
   sale?: WorkflowSale;
+  sourcePublication?:{workflowId:string;listingId:string|null;hasUpdate:boolean}|null;
+  marketplace?:{listingId:string|null;publishedVersion:number|null;publishedFingerprint:string|null;hasUnpublishedChanges:boolean};
   createdAt: string;
   updatedAt: string;
   // server may attach extras on marketplace/shared views (author name, thumbnail)
@@ -221,6 +223,8 @@ export const studio = {
     });
   },
 
+  adminRefunds: () => api<{refunds:Array<{id:string;orderId:string;status:string;failureReason:string|null;updatedAt:string}>}>("/api/studio/billing/admin/refunds"),
+  adminRefund: (orderId:string) => api<{attempt:{status:string};pending?:boolean;copiesRevoked?:number|null}>("/api/studio/billing/admin/refunds",{method:"POST",body:JSON.stringify({orderId})}),
   adminReports: () => api<{ reports: AdminReport[] }>("/api/studio/admin/reports"),
   adminUnpublish: (workflowId: string) =>
     api<unknown>(`/api/studio/admin/workflows/${workflowId}/unpublish`, { method: "POST" }),

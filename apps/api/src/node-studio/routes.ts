@@ -1,3 +1,4 @@
+import{publicationFingerprint,publishedWorkflow}from"./marketplace-publications.js";
 import { registerAssetReuseRoutes } from './asset-reuse-routes.js';
 // /api/studio routes for the node-studio revamp. Registered by the lead's
 // staging entry: registerNodeStudioRoutes(app, { billing }).
@@ -11,9 +12,9 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { studioAssets, studioNodeRuns, studioReports, studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
+import { studioMarketplacePublications, studioAssets, studioNodeRuns, studioReports, studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
 import { users } from "../db/schema.js";
-import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
+import { workflowRequiresPurchase, accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
 import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSeedanceQuoteInput, validateSunoQuoteInput, resolveVoiceQuotePrompt, resolveMentionQuote, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
@@ -109,6 +110,7 @@ async function runDto(run: typeof studioNodeRuns.$inferSelect, retainedPreview=f
 }
 
 async function requireRunAccess(user: SessionUser, workflow: WorkflowRow, billing: BillingService) {
+  if(workflow.ownerId!==user.id&&!isAdminUser(user))throw new StudioError(403,"import_required","公開版をコピーしてから実行してください。");
   const access = await accessFor(user, workflow, billing);
   if (!canRun(access)) throw accessError(access);
   return access;
@@ -128,7 +130,14 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
     try {
       const user = await requireUser(req);
       const rows = await db.select().from(studioWorkflows).where(eq(studioWorkflows.ownerId, user.id)).orderBy(desc(studioWorkflows.updatedAt)).limit(100);
-      return { workflows: rows.map((r) => toWorkflowFull(r, saleCap())) };
+      const result=await Promise.all(rows.map(async r=>{
+        if(r.entitlementWorkflowId&&!(await billing.hasWorkflowPurchase(user.id,r.entitlementWorkflowId)))return null;
+        const dto=toWorkflowFull(r,saleCap());
+        if(!r.copiedFromId)return dto;
+        const source=await loadWorkflow(r.copiedFromId);const publication=source?await publishedWorkflow(source):null;
+        const allowed=publication?canRun(await accessFor(user,publication,billing)):false;
+        return{...dto,sourcePublication:allowed&&publication?{workflowId:publication.id,listingId:publication.marketplaceListingId,hasUpdate:r.importedFingerprint!==publication.marketplaceFingerprint}:null};
+      }));return { workflows: result.filter(Boolean) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -151,7 +160,8 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   app.get("/api/studio/workflows/:id", async (req: any, reply) => {
     try {
       const user = await requireUser(req);
-      const workflow = await loadWorkflow(req.params.id);
+      let workflow = await loadWorkflow(req.params.id);
+      if(workflow&&workflow.ownerId!==user.id&&!isAdminUser(user))workflow=await publishedWorkflow(workflow);
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       const access = await accessFor(user, workflow, billing);
       if (!canView(access)) throw accessError(access); // owner_suspended may view, not run/copy
@@ -191,6 +201,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       if (workflow.ownerId !== user.id) throw new StudioError(403, "forbidden", "自分のワークフローのみ編集できます。");
       await requireNotSuspended(user.id);
+      if(workflow.entitlementWorkflowId&&!(await billing.hasWorkflowPurchase(user.id,workflow.entitlementWorkflowId)))throw accessError("none");
       if (workflow.status !== "active") throw new StudioError(403, "workflow_suspended", "このワークフローは運営により非公開化されています。");
       const body = (req.body ?? {}) as { name?: unknown; graph?: unknown; expectedVersion?: unknown };
       if (!Number.isInteger(body.expectedVersion)) throw new StudioError(400, "invalid_request", "expectedVersion が必要です。");
@@ -206,6 +217,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       // position-only edits - keep their outputs usable.
       // Atomic optimistic concurrency: the version guard is inside the UPDATE.
       const updated = await db.transaction(async (tx) => {
+        if(workflow.entitlementWorkflowId){await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${user.id+":"+workflow.entitlementWorkflowId},0))`);if(!(await billing.hasWorkflowPurchase(user.id,workflow.entitlementWorkflowId)))throw accessError("none");}
         await lockGraphAssetReferences(tx,user.id,workflow.id,graphAssetIds(graph));
         const oldGraph = await lockWorkflowForOutput(tx, workflow.id);
         await guardGraphAssetReferences(tx,user.id,graph,oldGraph);
@@ -236,7 +248,8 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
     try {
       const user = await requireUser(req);
       await requireNotSuspended(user.id);
-      const workflow = await loadWorkflow(req.params.id);
+      let workflow = await loadWorkflow(req.params.id);
+      if(workflow&&workflow.ownerId!==user.id)workflow=await publishedWorkflow(workflow);
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       const access = await accessFor(user, workflow, billing);
       if (!canRun(access)) throw accessError(access); // paid: purchase first; copies carry no royalty (PRD 5.2); suspended workflows cannot be copied (accessFor)
@@ -265,10 +278,15 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       // Same-owner graph copies need no new bytes, lifetime extension or upload policy.
       // Cross-owner copies remain gated because they create retained media objects.
       if(toClone.length && process.env.STUDIO_ASSET_WRITES_ENABLED!=="1")throw new StudioError(503,"asset_writes_disabled","素材の保存・コピーは現在確認中です。");
+      const copyPlan=toClone.length?await billing.getPlanState(user.id):null;
+      const copyExpiresAt=copyPlan?.planKey?null:new Date(Date.now()+30*24*60*60*1000);
       const totalBytes = toClone.reduce((sum, a) => sum + a.sizeBytes, 0);
       // A graph-only copy has no storage/quota dependency. Asset copies still
       // use the existing quota transaction and cannot reach it while disabled.
       const copyInTransaction = async (tx: any) => {
+        const licenseId=workflow.entitlementWorkflowId??(workflow.ownerId!==user.id&&workflowRequiresPurchase(workflow)?workflow.id:null);
+        if(licenseId){if(!(await billing.hasWorkflowPurchase(user.id,licenseId)))throw accessError("none");}
+
         if(!toClone.length){await lockGraphAssetReferences(tx,user.id,null,refs);await guardGraphAssetReferences(tx,user.id,graph,null);}
         else await guardAdmissionAssets(tx,user.id,workflow.id,found,isAdminUser(user));
         for (const node of graph.nodes) {
@@ -283,20 +301,25 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
           const [copied] = await tx.insert(studioAssets).values({
             workflowId: null, runId: null, userId: user.id, kind: asset.kind, source: "upload",
             ...workflowCopyAcquisition(asset.id, workflow.id, new Date()),
+            entitlementWorkflowId:licenseId,
             objectKey: newKey, fileName: asset.fileName, contentType: asset.contentType, sizeBytes: asset.sizeBytes,
-            expiresAt: null, contentSha256: asset.contentSha256, mediaMetadata: asset.mediaMetadata,
+            expiresAt: copyExpiresAt, contentSha256: asset.contentSha256, mediaMetadata: asset.mediaMetadata,
           }).returning();
           node.data.assetId = copied.id;
         }
         const [inserted] = await tx.insert(studioWorkflows).values({
           ownerId: user.id, name: `${workflow.name} (コピー)`.slice(0, 200), graph,
-          visibility: "private", priceCredits: 0, copiedFromId: workflow.id,
+          visibility: "private", priceCredits: 0, copiedFromId: workflow.id, entitlementWorkflowId:workflow.entitlementWorkflowId??(workflow.ownerId!==user.id&&workflowRequiresPurchase(workflow)?workflow.id:null), importedListingId:workflow.marketplaceListingId??null, importedFingerprint:workflow.marketplaceFingerprint??null,
         }).returning();
         return inserted;
       };
-      const row = toClone.length
-        ? await withStorageQuota(billing, user.id, totalBytes, copyInTransaction)
-        : await db.transaction(copyInTransaction);
+      const licenseId=workflow.entitlementWorkflowId??(workflow.ownerId!==user.id&&workflowRequiresPurchase(workflow)?workflow.id:null);
+      const copy=()=>toClone.length?withStorageQuota(billing,user.id,totalBytes,copyInTransaction):db.transaction(copyInTransaction);
+      const row=licenseId?await db.transaction(async licenseTx=>{
+        await licenseTx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${user.id+":"+licenseId},0))`);
+        if(!(await billing.hasWorkflowPurchase(user.id,licenseId)))throw accessError("none");
+        return copy();
+      }):await copy();
       return { workflow: toWorkflowFull(row, saleCap()) };
     } catch (e) { return handleError(reply, e); }
   });
@@ -308,7 +331,9 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       if (workflow.ownerId !== user.id) throw new StudioError(403, "forbidden", "自分のワークフローのみ公開設定できます。");
       await requireNotSuspended(user.id);
+      if(workflow.entitlementWorkflowId&&!(await billing.hasWorkflowPurchase(user.id,workflow.entitlementWorkflowId)))throw accessError("none");
       if (workflow.status === "suspended") throw new StudioError(403, "workflow_suspended", "このワークフローは運営により非公開化されています。");
+      if(workflow.entitlementWorkflowId)throw new StudioError(403,"import_publication_unavailable","購入したワークフローの再公開は現在利用できません。");
       const body = (req.body ?? {}) as { visibility?: unknown; priceCredits?: unknown; priceJpy?: unknown; displayName?: unknown };
       const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : null;
       if (!visibility) throw new StudioError(400, "invalid_request", "visibility は public または private です。");
@@ -347,7 +372,15 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       // Atomic optimistic concurrency (same contract as the save route): the version
       // guard is inside the UPDATE, so a concurrent save cannot be overwritten by a
       // publish that loaded a stale version.
-      const rows = await db.update(studioWorkflows).set({
+      const rows = await db.transaction(async tx=>{
+      const publishState={...workflow,...cashPriceUpdate,...(visibility==="public"?displayNameUpdate:{})};
+      const fingerprint=publicationFingerprint(publishState);
+      let publication:{id:string}|undefined;
+      if(visibility==="public"&&(workflow.marketplaceFingerprint!==fingerprint||!workflow.marketplaceListingId)){
+        [publication]=await tx.insert(studioMarketplacePublications).values({workflowId:workflow.id,publishedVersion:workflow.version, publishedFingerprint:fingerprint,graph:workflow.graph,name:workflow.name,priceJpy:publishState.priceJpy,creatorDisplayName:publishState.creatorDisplayName}).returning({id:studioMarketplacePublications.id});
+      }
+      const updated=await tx.update(studioWorkflows).set({
+        ...(publication?{marketplaceListingId:publication.id,marketplaceVersion:workflow.version,marketplaceFingerprint:fingerprint}:{}),
         // Visibility is not a price edit. Preserve the validated legacy price
         // when hiding a workflow so re-publication never silently makes it free.
         // An omitted priceJpy likewise preserves the persisted cash price; an explicit
@@ -359,7 +392,8 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         publishedAt: visibility === "public" ? (workflow.publishedAt ?? new Date()) : workflow.publishedAt,
         version: workflow.version + 1, updatedAt: new Date(),
       }).where(and(eq(studioWorkflows.id, workflow.id), eq(studioWorkflows.version, workflow.version))).returning();
-      if (!rows.length) throw new StudioError(409, "version_conflict", "他の変更と競合しました。最新の内容を読み込み直してください。");
+      if (!updated.length) throw new StudioError(409, "version_conflict", "他の変更と競合しました。最新の内容を読み込み直してください。");
+      return updated;});
       return { workflow: toWorkflowFull(rows[0], saleCap()) };
     } catch (e) { return handleError(reply, e); }
   });
@@ -369,7 +403,8 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const rows = await db.select().from(studioWorkflows)
         .where(and(eq(studioWorkflows.visibility, "public"), eq(studioWorkflows.status, "active")))
         .orderBy(desc(studioWorkflows.publishedAt)).limit(50);
-      return { workflows: rows.map((r) => toWorkflowRestricted(r, saleCap())) };
+      const published=await Promise.all(rows.map(publishedWorkflow));
+      return { workflows: published.filter((r):r is NonNullable<typeof r>=>!!r).map((r) => toWorkflowRestricted(r, saleCap())) };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -378,7 +413,8 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   app.get("/api/studio/shared/:id", async (req: any, reply) => {
     try {
       const session = await getSessionUser(req);
-      const workflow = await loadWorkflow(req.params.id);
+      let workflow = await loadWorkflow(req.params.id);
+      if(workflow&&workflow.ownerId!==session?.id)workflow=await publishedWorkflow(workflow);
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       const access = await accessFor(session, workflow, billing);
       if (access === "none") throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
@@ -516,9 +552,8 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
     try {
       const user = await requireUser(req);
       await requireNotSuspended(user.id);
-      // Uploads fail closed until free-user upload policy (cap/retention) is
-      // grounded: STUDIO_UPLOADS_ENABLED=1 required. Plan-quota enforcement
-      // below only applies the payments-supplied quota - no invented caps.
+      // Uploaded/copied media follow generated media retention (owner Nov 5):
+      // free/credit-only 30 days, active subscription within its storage quota.
       if (process.env.STUDIO_UPLOADS_ENABLED !== "1") throw new StudioError(503, "uploads_disabled", "アップロード機能は現在準備中です。");
       if (!uploadLimit(user.id)) throw new StudioError(429, "rate_limited", "アップロードが多すぎます。しばらく待ってからお試しください。");
       const file = await req.file();
@@ -529,6 +564,8 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const bytes = await file.toBuffer();
       if (!bytes.length) throw new StudioError(400, "invalid_request", "空のファイルはアップロードできません。");
       if (!matchesMagicBytes(bytes, mimeType)) throw new StudioError(400, "unsupported_type", "ファイル内容が宣言された形式と一致しません。");
+      const uploadPlan=await billing.getPlanState(user.id);
+      const uploadExpiresAt=uploadPlan?.planKey?null:new Date(Date.now()+30*24*60*60*1000);
       await withStorageQuota(billing, user.id, bytes.length, async () => undefined);
       const mediaMetadata = await inspectMediaBytes(bytes, kind as MediaKind, deps.mediaProbe);
       if (mediaMetadata.status !== "verified") throw new StudioError(mediaMetadata.status === "rejected" ? 400 : 503,
@@ -545,7 +582,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
             ...uploadAcquisition(new Date()),
             mediaMetadata, contentSha256: mediaMetadata.sha256,
             objectKey, fileName: String(file.filename ?? `upload.${ext}`).slice(0, 200), contentType: mimeType, sizeBytes: bytes.length,
-            expiresAt: null, // upload retention for free users is not specified in the PRD; uploads route is gated off until policy lands
+            expiresAt: uploadExpiresAt,
           }).returning();
           return inserted;
         });
@@ -554,7 +591,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         await deleteObject(objectKey).catch(() => {});
         throw e;
       }
-      return { asset: { id: row.id, name: row.fileName, mimeType: row.contentType, sizeBytes: row.sizeBytes, url: await signedGetUrl(row.objectKey, 7 * 24 * 3600), expiresAt: null } };
+      return { asset: { id: row.id, name: row.fileName, mimeType: row.contentType, sizeBytes: row.sizeBytes, url: await signedGetUrl(row.objectKey, 7 * 24 * 3600), expiresAt: row.expiresAt?.toISOString() ?? null } };
     } catch (e) { return handleError(reply, e); }
   });
 

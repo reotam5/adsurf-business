@@ -207,7 +207,7 @@ export async function resolveCheckoutSession(client: Stripe, input: {
 export type WebhookOutcome = { outcome: "processed" | "skipped"; detail?: string };
 type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
 
-export async function processStripeEvent(client: Stripe, event: Stripe.Event, log: Log, opts?: { payloadSha256?: string; recheck?: GrantRecheck }): Promise<WebhookOutcome> {
+export async function processStripeEvent(client: Stripe, event: Stripe.Event, log: Log, opts?: { payloadSha256?: string; recheck?: GrantRecheck; copyRevoker?: (tx: unknown, buyerId: string, workflowId: string) => Promise<number> }): Promise<WebhookOutcome> {
   if (event.type === "checkout.session.completed") {
     // Money-owned sessions (workflow cash checkout) are handled first; a session that is
     // not money-owned falls through to the pack/plan intent path unchanged.
@@ -216,7 +216,7 @@ export async function processStripeEvent(client: Stripe, event: Stripe.Event, lo
     return onCheckoutCompleted(client, event, log);
   }
   if (event.type === "charge.refunded" || event.type === "charge.dispute.created") {
-    return onMoneyRefundOrDispute(client, event, opts?.payloadSha256, log);
+    return onMoneyRefundOrDispute(client, event, opts?.payloadSha256, log, opts?.copyRevoker);
   }
   if (event.type === "invoice.paid") return onInvoicePaid(client, event, log);
   if (event.type === "customer.subscription.updated") return onSubscriptionLifecycle(client, event, log, false);

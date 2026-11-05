@@ -1,0 +1,16 @@
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:studio-policy-v9
+    environment:
+      STUDIO_FILES_GENERATED_ONLY: "0"
+      STUDIO_UPLOADS_ENABLED: "1"
+      STUDIO_ASSET_WRITES_ENABLED: "1"
+      STUDIO_CLEANUP_ENABLED: "0"
+      STUDIO_RETENTION_ENABLED: "0"
+      STUDIO_PLAN_LAPSE_RETENTION_ENABLED: "0"
+      STUDIO_COMPOSE_OWNER_SWEEP_ENABLED: "0"
+      STUDIO_BILLING_EFFECTS_ENABLED: "false"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "false"
+      STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
+  dev-web:
+    image: adsurf-dev-web:studio-policy-v9

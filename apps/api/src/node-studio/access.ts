@@ -1,3 +1,4 @@
+import{publicationFingerprint}from"./marketplace-publications.js";
 // Auth/session, admin, suspension and workflow access rules for node-studio.
 // Paid workflows: view/copy/run only after purchase (Reo's 2026-11-04 amendment
 // to PRD sections 4/5.2). Purchase entitlement is READ through the payments
@@ -78,14 +79,17 @@ export function workflowRequiresPurchase(workflow: Pick<WorkflowRow, "priceCredi
 }
 
 export async function accessFor(user: SessionUser | null, workflow: WorkflowRow, billing: BillingService): Promise<AccessLevel> {
-  if (isAdminUser(user)) return "admin"; // moderation keeps full access
+  if (isAdminUser(user)) return "admin";
+  if(user&&workflow.ownerId===user.id&&workflow.entitlementWorkflowId&&!(await billing.hasWorkflowPurchase(user.id,workflow.entitlementWorkflowId)))return "none"; // moderation keeps full access
   if (workflow.status !== "active") {
     // Operator takedown: owner may view but not run/copy/publish; everyone
     // else (including buyers) gets nothing.
     if (user && workflow.ownerId === user.id) return "owner_suspended";
     return "none";
   }
-  if (user && workflow.ownerId === user.id) return "owner";
+  if (user && workflow.ownerId === user.id) {
+    return "owner";
+  }
   if (workflow.visibility !== "public") return "none";
   if (!user) return "anonymous";
   if (workflowRequiresPurchase(workflow) && !(await billing.hasWorkflowPurchase(user.id, workflow.id))) return "purchase_required";
@@ -135,6 +139,7 @@ export function workflowSale(row: Pick<WorkflowRow, "priceCredits" | "priceJpy">
 export function toWorkflowFull(row: WorkflowRow, cap?: SaleCapability | null): WorkflowFull {
   return {
     id: row.id, name: row.name, ownerId: row.ownerId, version: row.version,
+    marketplace: {listingId:row.marketplaceListingId??null,publishedVersion:row.marketplaceVersion??null,publishedFingerprint:row.marketplaceFingerprint??null,hasUnpublishedChanges:row.marketplaceFingerprint!==publicationFingerprint(row)},
     graph: (row.graph as StudioGraph) ?? { nodes: [], edges: [] },
     visibility: row.visibility, priceCredits: row.priceCredits,
     sale: workflowSale(row, cap),

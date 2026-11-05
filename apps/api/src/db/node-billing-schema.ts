@@ -156,6 +156,12 @@ export const studioMoneyOrders = pgTable("studio_money_orders", {
   status: text("status").notNull().default("pending"),
   providerPaymentId: text("provider_payment_id"),
   providerCheckoutSessionId: text("provider_checkout_session_id"),
+  // Publication seam (lead's immutable published snapshot): what the buyer actually
+  // purchased. NULL on legacy/pre-seam orders. Fingerprint binding makes a changed
+  // publication a checkout-binding mismatch, never a silent swap.
+  listingId: uuid("listing_id"),
+  publishedVersion: integer("published_version"),
+  publishedFingerprint: text("published_fingerprint"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -203,4 +209,23 @@ export const studioCreatorCashLedger = pgTable("studio_creator_cash_ledger", {
   operatorTenths: integer("operator_tenths").notNull(),
   currency: text("currency").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // Owner refund policy (user original phonemsg-01M6PWMYSKA6YQP2WF8RHRGW4G 2026-11-05):
+  // an owner-processed refund debits the seller. Set by the idempotent refund applier in
+  // node-billing/refund.ts; held/withdrawable sums exclude rows where this is set.
+  refundedAt: timestamp("refunded_at", { withTimezone: true }),
 });
+
+// Owner-processed full refunds (management view). Durable intent BEFORE any merchant
+// call; status machine in node-billing/refund.ts. One refund per order.
+export const studioMoneyRefundAttempts = pgTable("studio_money_refund_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().unique(), // one full refund per order, ever
+  attemptCount: integer("attempt_count").notNull().default(0), // merchant create calls; ordinal only advances after a DEFINITIVE failure
+  idempotencyKey: text("idempotency_key"), // stored merchant key: unknown-outcome retries reuse it verbatim (never double refund)
+  status: text("status").notNull().default("initiated"), // initiated | pending_unknown | merchant_succeeded | completed | failed
+  providerRefundId: text("provider_refund_id"),
+  failureReason: text("failure_reason"),
+  createdBy: text("created_by").notNull(), // admin user id (owner policy: owner decides refunds)
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("studio_money_refund_attempts_creator_idx").on(t.createdBy)]);

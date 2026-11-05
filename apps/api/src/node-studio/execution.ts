@@ -90,6 +90,25 @@ export async function outputStaleInTransaction(tx: any, workflowId: string, runI
 // Admission after any async input/billing work must not race a save (including
 // edit/revert). An unused authorized ticket has no hold/charge; no provider is
 // dispatched if the saved version changed. User retries from current state.
+async function lockRunLicense(tx:any,workflow:WorkflowRow,userId:string):Promise<void>{
+ if(!workflow.entitlementWorkflowId)return;
+ await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${userId+":"+workflow.entitlementWorkflowId},0))`);
+ if(!billingRef||!(await billingRef.hasWorkflowPurchase(userId,workflow.entitlementWorkflowId)))throw new StudioError(403,"import_license_revoked","購入のアクセス権がありません。");
+}
+// Serialize the irreversible provider admission against refund. A job already
+// accepted by a provider cannot be recalled; later reads stay access-checked.
+export async function withRunLicenseDispatch<T>(run:RunRow,billing:BillingService,fn:()=>Promise<T>):Promise<T>{
+ const [workflow]=await db.select().from(studioWorkflows).where(eq(studioWorkflows.id,run.workflowId)).limit(1);
+ if(!workflow)throw new StudioError(404,"not_found","ワークフローが見つかりません。");
+ if(!workflow.entitlementWorkflowId)return fn();
+ return db.transaction(async tx=>{
+  await lockRunLicense(tx,workflow,run.userId);
+  const [current]=await tx.select({status:studioWorkflows.status}).from(studioWorkflows).where(eq(studioWorkflows.id,workflow.id)).for("share");
+  if(current?.status!=="active")throw new StudioError(403,"import_license_revoked","購入のアクセス権がありません。");
+  return fn();
+ });
+}
+
 async function assertRunWorkflowVersion(tx: any, workflow: WorkflowRow, user:SessionUser): Promise<void> {
   const res: any = await tx.execute(sql`SELECT version, output_epoch, status FROM studio_workflows WHERE id = ${workflow.id} FOR UPDATE`);
   const row = Array.isArray(res) ? res[0] : res?.rows?.[0];
@@ -368,7 +387,7 @@ export async function resolveMentionQuote(user:SessionUser,workflow:WorkflowRow,
  const bound=await resolveRoleBoundAssets(user,workflow,node,graph),inputs=await resolveInputs(user,workflow,node,graph);
  const compiledPrompt=compiledPromptFor(node,inputs.texts,bound.descriptors);
  await db.transaction(async tx=>{
-   await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat()],isAdminUser(user));
+   await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat()],isAdminUser(user));
    await assertRunWorkflowVersion(tx,workflow,user);
  });
  // Quote validation is pure after DB resolution: no URL signing or fetch.
@@ -400,7 +419,7 @@ export async function validateSeedanceQuoteInput(user:SessionUser,workflow:Workf
  const roleAssets=Object.fromEntries(Object.entries(bound.assets).map(([role,rows])=>[role,rows.map(a=>`asset://${a.id}`)]));
  const built=buildSeedanceInput({prompt:compiledPromptFor(node,inputs.texts,bound.descriptors),roleAssets,resolution:str(parameters.resolution),aspectRatio:str(parameters.aspectRatio),duration:parameters.duration!==undefined?Number(parameters.duration):undefined,generateAudio:typeof parameters.generateAudio==="boolean"?parameters.generateAudio:undefined,outputFormat:str(parameters.outputFormat),draft:typeof parameters.draft==="boolean"?parameters.draft:undefined});
  if(!built.ok)throw new StudioError(400,"invalid_parameters",built.message);
- await db.transaction(async tx=>{await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat()],isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);}); return seedanceQuoteContext(workflow,node,bound,inputs.texts);
+ await db.transaction(async tx=>{await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat()],isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);}); return seedanceQuoteContext(workflow,node,bound,inputs.texts);
 }
 
 export async function resolveVoiceQuotePrompt(user: SessionUser, workflow: WorkflowRow, node: StudioNode, graph: StudioGraph): Promise<string> {
@@ -791,7 +810,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
     // Atomic per-user admission (lead API13): the advisory xact lock serializes
     // the inflight check + insert per user, closing the check-then-insert race.
     const inserted = await db.transaction(async (tx) => {
-      await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));
+      await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));
       await assertRunWorkflowVersion(tx, workflow, user);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${user.id + ":studio-compose-inflight"}))`);
       const inflight = await tx.select({ id: studioNodeRuns.id }).from(studioNodeRuns)
@@ -819,7 +838,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   // workflowId/nodeId/modelId/parametersHash must match the stored quote
   // exactly or authorize rejects with 409 quote_mismatch. Holds NO credits.
   // Recheck current admission before ticket authorization; insertion rechecks after async work.
-  await db.transaction(async tx=>{await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);});
+  await db.transaction(async tx=>{await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);});
   const { ticket } = await billing.authorizeGeneration({
     userId: user.id, quoteId, idempotencyKey,
     workflowId: workflow.id, nodeId: normNode.id,
@@ -832,7 +851,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   // row. Only that winner may dispatch to the provider; a concurrent loser
   // re-reads and returns the winner's run - never a second paid task.
   const inserted = await db.transaction(async (tx) => {
-    await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));
+    await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));
     await assertRunWorkflowVersion(tx, workflow, user);
     return tx.insert(studioNodeRuns).values({
     workflowId: workflow.id, nodeId: node.id, userId: user.id, nodeType: node.data.kind,
@@ -851,7 +870,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   if (task.mode === "kie-chat") return run; // executed by the gated runner queue
 
   try {
-    const taskId = await kieCreateTask({ model: task.model, input: task.input });
+    const taskId = await withRunLicenseDispatch(run,billing,()=>kieCreateTask({ model: task.model, input: task.input }));
     const [updated] = await db.update(studioNodeRuns).set({ status: "running", kieTaskId: taskId, updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id)).returning();
     return updated;
   } catch (e: any) {
@@ -891,6 +910,12 @@ export function validateContainedComposeParameters(node: StudioNode): void {
   }
 }
 let billingRef: BillingService; // set by startStudioRunner/pollStudioRuns entry
+export async function retainedOutputLicenseState(tx:any,workflowId:string,userId:string){
+ const [licenseWorkflow]=await tx.select().from(studioWorkflows).where(eq(studioWorkflows.id,workflowId)).limit(1);
+ const graph=await lockWorkflowForOutput(tx,workflowId);
+ const [current]=await tx.select({status:studioWorkflows.status}).from(studioWorkflows).where(eq(studioWorkflows.id,workflowId)).limit(1);
+ return{graph,licenseWorkflow,licenseRevoked:!!licenseWorkflow?.entitlementWorkflowId&&current?.status!=="active"};
+}
 async function storeOutputAsset(run: RunRow, url: string, index: number, expiresAt: Date | null): Promise<void> {
   // Saved-while-running guard: if the node's semantics changed after this run
   // was created, the output is kept (never destructive) but arrives stale so
@@ -905,14 +930,15 @@ async function storeOutputAsset(run: RunRow, url: string, index: number, expires
   await putBytes(objectKey, bytes, contentType);
   try {
     await withStorageQuota(billingRef, run.userId, bytes.length, async (tx) => {
-      const graph = await lockWorkflowForOutput(tx, run.workflowId);
-      const staleOnArrival = await outputStaleInTransaction(tx, run.workflowId, run.id, graph);
+      const licenseState=await retainedOutputLicenseState(tx,run.workflowId,run.userId);
+      const {graph,licenseWorkflow,licenseRevoked}=licenseState;
+      const staleOnArrival=licenseRevoked||await outputStaleInTransaction(tx,run.workflowId,run.id,graph);
       return tx.insert(studioAssets).values({
-        workflowId: run.workflowId, runId: run.id, userId: run.userId,
+        workflowId: run.workflowId, runId: run.id, userId: run.userId, entitlementWorkflowId:licenseWorkflow?.entitlementWorkflowId??null,
         ...generationAcquisition(new Date()),
         kind, source: "generated", stale: staleOnArrival, mediaMetadata, contentSha256: mediaMetadata.sha256,
         objectKey, fileName: `run-${run.id.slice(0, 8)}-${index}.${ext}`, contentType, sizeBytes: bytes.length,
-        expiresAt,
+        expiresAt:licenseRevoked?new Date():expiresAt,
       }).onConflictDoNothing();
     });
   } catch (e) {
@@ -1038,7 +1064,7 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
 // deepseek-v4-1-flash 24/0.5/95 credits per 1M tokens, kie.ai product page
 // 2026-11-04). Missing usage or unqualified model -> pending_usage (never a
 // guessed bill).
-async function runLlmQueue(deps: { billing: BillingService }): Promise<void> {
+export async function runLlmQueue(deps: { billing: BillingService }): Promise<void> {
   if (!studioRunsEnabled()) return; // fail closed: no paid dispatch while disabled
   const queued = await db.select().from(studioNodeRuns)
     .where(and(eq(studioNodeRuns.status, "queued"), eq(studioNodeRuns.nodeType, "llm"), sql`${studioNodeRuns.kieTaskId} is null`))
@@ -1050,7 +1076,7 @@ async function runLlmQueue(deps: { billing: BillingService }): Promise<void> {
     try {
       const snapshot = run.requestSnapshot as { endpoint?: string; providerId?: string; prompt?: string } | null;
       if (!snapshot?.endpoint || !snapshot.providerId || !snapshot.prompt) throw new StudioError(400, "invalid_request", "LLM実行の内容を復元できませんでした。");
-      const { text, usage } = await kieChatCompletion(snapshot.endpoint, snapshot.providerId, snapshot.prompt);
+      const { text, usage } = await withRunLicenseDispatch(run,deps.billing,()=>kieChatCompletion(snapshot.endpoint!, snapshot.providerId!, snapshot.prompt!));
       // Exact per-token charge when both usage and qualified rates exist; else pending_usage.
       const actualKieCredits = usage ? llmCreditsForUsage(snapshot.providerId, usage) : null;
       try {
@@ -1380,13 +1406,16 @@ export async function finalizeComposeRun(
 ): Promise<AssetRow | undefined> {
   let asset: AssetRow | undefined;
   await withStorageQuota(deps.billing, input.userId, input.bytes, async (tx) => {
+    const [licenseWorkflow]=await tx.select().from(studioWorkflows).where(eq(studioWorkflows.id,input.workflowId)).limit(1);
     const graph = await lockWorkflowForOutput(tx, input.workflowId);
+    const [licenseCurrent]=await tx.select({status:studioWorkflows.status}).from(studioWorkflows).where(eq(studioWorkflows.id,input.workflowId)).limit(1);
+    if(licenseWorkflow?.entitlementWorkflowId&&licenseCurrent?.status!=="active")throw new StudioError(403,"import_license_revoked","購入のアクセス権がありません。");
     const lockRes: any = await tx.execute(sql`SELECT id FROM studio_node_runs WHERE id = ${input.runId} AND status = 'running' AND kie_task_id = ${input.lease} AND compose_owner_token = ${input.ownerToken} FOR UPDATE`);
     const locked = Array.isArray(lockRes) ? lockRes[0] : lockRes?.rows?.[0];
     if (!locked) throw new ComposeLeaseLost();
     const staleOnArrival = await outputStaleInTransaction(tx, input.workflowId, input.runId, graph);
     const rows = await tx.insert(studioAssets).values({
-      workflowId: input.workflowId, runId: input.runId, userId: input.userId,
+      workflowId: input.workflowId, runId: input.runId, userId: input.userId, entitlementWorkflowId:licenseWorkflow?.entitlementWorkflowId??null,
       ...generationAcquisition(new Date()),
       kind: input.audioOnly ? "audio" : "video", source: "generated", stale: staleOnArrival, mediaMetadata: input.mediaMetadata ?? null, contentSha256: input.mediaMetadata?.sha256 ?? null,
       objectKey: input.objectKey, fileName: `preview-${input.runId.slice(0, 8)}${input.ext}`, contentType: input.contentType, sizeBytes: input.bytes,
@@ -1645,6 +1674,8 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
   // off live runs) and PROVES ownership (status running + our token). A lost
   // lease aborts before any further side effect.
   const gateLease = async (runId: string, lease: string): Promise<void> => {
+    const [wf]=await db.select().from(studioWorkflows).innerJoin(studioNodeRuns,eq(studioNodeRuns.workflowId,studioWorkflows.id)).where(eq(studioNodeRuns.id,runId)).limit(1);
+    if(wf?.studio_workflows.entitlementWorkflowId&&(!(await deps.billing.hasWorkflowPurchase(wf.studio_node_runs.userId,wf.studio_workflows.entitlementWorkflowId))||wf.studio_workflows.status!=="active"))throw new StudioError(403,"import_license_revoked","購入のアクセス権がありません。");
     await owner.pulse();
     const rows = await db.update(studioNodeRuns).set({ updatedAt: new Date(), composeOwnerHeartbeat: sql`now()` })
       .where(and(eq(studioNodeRuns.id, runId), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease), eq(studioNodeRuns.composeOwnerToken, owner.token)))
@@ -1712,6 +1743,7 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
       void gateLease(run.id, lease).catch(() => ac.abort());
     }, 60_000); // periodic heartbeat across long phases
     try {
+      await gateLease(run.id,lease);
       await requireComposeWorkspace(tmpdir(), COMPOSE_LIMITS.maxOutputBytes);
       workDir = await makeComposeWorkDir(run.id).catch(composeWorkspaceError);
       // Operator attribution for guarded recovery: argv only shows this path,

@@ -2,7 +2,7 @@
 // The caller must derive intent fields from a locked server-side price snapshot.
 import { randomUUID } from 'node:crypto';
 type DB = any;
-export type MoneyIntent = { buyer: string; workflow: string; seller: string; version: number; title: string; priceBasis: string; amount: number; currency: string; exponent: number; key: string; expiresAt: Date };
+export type MoneyIntent = { buyer: string; workflow: string; seller: string; version: number; title: string; priceBasis: string; amount: number; currency: string; exponent: number; key: string; expiresAt: Date; listingId?: string | null; publishedVersion?: number | null; publishedFingerprint?: string | null };
 const fail = (reason: string): never => { throw new Error(reason); };
 function validate(i: MoneyIntent) {
  if (!i.buyer || !i.seller || i.buyer === i.seller || !i.key || i.key.length > 200 || !Number.isSafeInteger(i.amount) || i.amount <= 0 || !Number.isInteger(i.exponent) || i.exponent < 0 || i.exponent > 3 || !/^[A-Z]{3}$/.test(i.currency) || !i.priceBasis || !Number.isInteger(i.version) || i.version < 1 || !(i.expiresAt instanceof Date) || i.expiresAt.getTime() <= Date.now()) fail('invalid_money_intent');
@@ -14,13 +14,16 @@ export async function createMoneyIntent(db: DB, i: MoneyIntent) {
   const [old] = await tx`select * from studio_money_orders where buyer_id=${i.buyer} and idempotency_key=${i.key} for update`;
   if (old) {
    if (old.workflow_id !== i.workflow || old.seller_id !== i.seller || old.workflow_version !== i.version || Number(old.price_minor) !== i.amount || old.currency !== i.currency || old.currency_exponent !== i.exponent || old.price_basis_version !== i.priceBasis) fail('idempotency_binding_mismatch');
+   // Publication binding: a re-published snapshot (fingerprint/version change) is a changed
+   // purchase promise - refuse silent reuse of the old intent.
+   if ((old.listing_id ?? null) !== (i.listingId ?? null) || (old.published_fingerprint ?? null) !== (i.publishedFingerprint ?? null) || (old.published_version ?? null) !== (i.publishedVersion ?? null)) fail('idempotency_binding_mismatch');
    if (old.status !== 'pending' || new Date(old.expires_at).getTime() <= Date.now()) fail('intent_not_reusable');
    return old;
   }
   await tx`update studio_money_orders set status='expired',updated_at=now() where buyer_id=${i.buyer} and workflow_id=${i.workflow} and status='pending' and expires_at<=now()`;
   // Temporary activation guard pending owner refund/repurchase policy, not a permanent product rule.
   if ((await tx`select 1 from studio_money_orders where buyer_id=${i.buyer} and workflow_id=${i.workflow} and status in ('pending','paid','paid_reconcile','disputed','refunded') limit 1`).length || (await tx`select 1 from studio_money_entitlements where buyer_id=${i.buyer} and workflow_id=${i.workflow} limit 1`).length) fail('existing_purchase_or_intent');
-  const [row] = await tx`insert into studio_money_orders(id,buyer_id,workflow_id,seller_id,workflow_version,workflow_title_snapshot,seller_reference_snapshot,price_basis_version,price_minor,currency,currency_exponent,idempotency_key,status,expires_at) values(${randomUUID()},${i.buyer},${i.workflow},${i.seller},${i.version},${i.title},${i.seller},${i.priceBasis},${i.amount},${i.currency},${i.exponent},${i.key},'pending',${i.expiresAt.toISOString()}) returning *`;
+  const [row] = await tx`insert into studio_money_orders(id,buyer_id,workflow_id,seller_id,workflow_version,workflow_title_snapshot,seller_reference_snapshot,price_basis_version,price_minor,currency,currency_exponent,idempotency_key,status,expires_at,listing_id,published_version,published_fingerprint) values(${randomUUID()},${i.buyer},${i.workflow},${i.seller},${i.version},${i.title},${i.seller},${i.priceBasis},${i.amount},${i.currency},${i.exponent},${i.key},'pending',${i.expiresAt.toISOString()},${i.listingId ?? null},${i.publishedVersion ?? null},${i.publishedFingerprint ?? null}) returning *`;
   return row;
  });
 }

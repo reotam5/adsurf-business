@@ -28,6 +28,7 @@ export type WorkflowSale = {
 export type WorkflowFull = {
   id: string; name: string; ownerId: string; version: number;
   graph: StudioGraph; visibility: string; priceCredits: number;
+  marketplace?:{listingId:string|null;publishedVersion:number|null;publishedFingerprint:string|null;hasUnpublishedChanges:boolean};
   sale: WorkflowSale;
   creatorDisplayName: string | null; // public label chosen at publish
   createdAt: string; updatedAt: string;
