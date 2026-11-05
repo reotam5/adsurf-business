@@ -431,3 +431,6 @@ a{color:var(--accent);text-decoration:none}
 .edge-delete-disc{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#008ff4;color:#b6e5ff;pointer-events:none}
 .edge-control .edge-delete-icon:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .edge-control .edge-delete-icon.edge-delete-touch{width:44px;height:44px;background:#008ff41a;outline:1px solid #008ff455;outline-offset:-1px}
+
+/* Empty SFX output band, observed in the Flows reference at 416s. */
+.sound-effect-placeholder{display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:7px 10px;font-size:10px;color:var(--muted);line-height:1.4}

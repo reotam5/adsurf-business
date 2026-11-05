@@ -392,9 +392,10 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             )}
             <ReferenceInputs key={`${data.modelPickerContext}:${data.modelPickerDisabled}`} items={(data.referenceInputs??[]).filter(r=>!(r.valid&&r.mediaType==="text"&&r.role==="prompt_context"))} disabled={data.modelPickerDisabled} onRemove={edgeId=>{const ref=data.referenceInputs?.find(r=>r.edgeId===edgeId);if(ref)nodeCallbacks.onDeleteConnection(edgeId,data.modelPickerContext,{source:ref.sourceId,target:id,role:ref.role});}} />
           </div>
-        ) : media === "audio" && data.outputUrl ? (
+        ) : media === "audio" && (data.outputUrl || data.kind === "sfx") ? (
           <div className="anode-preview compact">
-            <AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} voiceName={data.kind === "voice" ? String((data.parameters as Record<string, unknown> | undefined)?.voice ?? "") || null : null} />
+            {data.outputUrl ? <AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} voiceName={data.kind === "voice" ? String((data.parameters as Record<string, unknown> | undefined)?.voice ?? "") || null : null} /> :
+              <span className="sound-effect-placeholder"><Volume2 size={14} aria-hidden="true"/><span>効果音の生成結果がここに表示されます</span></span>}
           </div>
         ) : data.outputText ? (
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
