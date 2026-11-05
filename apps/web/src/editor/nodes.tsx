@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { memo, useEffect, useRef, useState } from "react";
 import { OptionMenu } from "./option-menu";
-import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
+import { Handle, Position, useUpdateNodeInternals, useViewport, type NodeProps, type Node } from "@xyflow/react";
 import { MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
 import { VideoPlayer } from "./video-player";
 import { AudioPlayer, usePeaks, formatClock } from "./audio-player";
@@ -143,7 +143,7 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
       return (
         <OptionMenu key={k} className="nodrag" title={title} value={current} onChange={(e) => nodeCallbacks.onParamChange(id, k, e.target.value === "" ? undefined : e.target.value)}
           style={required && saved === undefined && def === undefined ? { outline: "2px solid var(--accent)" } : undefined}>
-          {!hasValue && <option value="">{required ? "選択してください" : "自動"}</option>}
+          {!hasValue && <option value="">{required ? "未選択" : "自動"}</option>}
           {opts.map((o) => <option key={String(o)} value={String(o)}>{VALUE_LABEL_JA[String(o)] ?? String(o)}</option>)}
         </OptionMenu>
       );
@@ -210,11 +210,20 @@ const unavailableInput=(role:string)=>role==="reference_videos"?"参照動画は
 
 // Node-local controls remain inline on desktop; narrow screens get a viewport-sized dialog.
 function NodePanel({open,title,onClose,returnFocus,children}:{open:boolean;title:string;onClose:()=>void;returnFocus:()=>void;children:React.ReactNode}) {
+ const {zoom}=useViewport();
+ const nestedEscape = useRef(false);
+ useEffect(()=>{
+  if(!open)return;
+  const capture=(e:KeyboardEvent)=>{if(e.key==="Escape"){nestedEscape.current=!!(e.target as Element)?.closest?.('[role="listbox"],[role="menu"]');setTimeout(()=>{nestedEscape.current=false},0)}};
+  const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!nestedEscape.current){onClose();returnFocus()}};
+  document.addEventListener("keydown",capture,true);document.addEventListener("keydown",escape);
+  return()=>{document.removeEventListener("keydown",capture,true);document.removeEventListener("keydown",escape)};
+ },[open,onClose,returnFocus]);
  const [narrow,setNarrow]=useState(()=>window.matchMedia("(max-width: 699px), (pointer: coarse)").matches);
  useEffect(()=>{const q=window.matchMedia("(max-width: 699px), (pointer: coarse)"),changed=()=>setNarrow(q.matches);q.addEventListener("change",changed);return()=>q.removeEventListener("change",changed)},[]);
  if(!open)return null;
- if(!narrow)return <>{children}</>;
- return <Dialog.Root open onOpenChange={v=>{if(!v)onClose()}}><Dialog.Portal><Dialog.Overlay style={{position:"fixed",inset:0,background:"#0004",zIndex:10010}}/><Dialog.Content className="mobile-node-panel nodrag nopan nowheel" aria-describedby={undefined} onCloseAutoFocus={e=>{e.preventDefault();returnFocus()}} style={{position:"fixed",top:116,maxHeight:"calc(100dvh - 128px)",left:12,right:12,zIndex:10011,maxWidth:520,margin:"0 auto",display:"flex",flexDirection:"column",overflow:"hidden",overscrollBehavior:"contain",touchAction:"pan-y",background:"var(--paper)",color:"var(--ink)",border:"1px solid var(--line)",borderRadius:12,padding:12,boxShadow:"var(--shadow)"}}>
+ if(!narrow&&zoom<1.5)return <>{children}</>;
+ return <Dialog.Root open onOpenChange={v=>{if(!v)onClose()}}><Dialog.Portal><Dialog.Overlay style={{position:"fixed",inset:0,background:"#0004",zIndex:10010}}/><Dialog.Content onEscapeKeyDown={e=>{if(nestedEscape.current)e.preventDefault()}} className="mobile-node-panel nodrag nopan nowheel" aria-describedby={undefined} onCloseAutoFocus={e=>{e.preventDefault();returnFocus()}} style={{position:"fixed",top:116,maxHeight:"calc(100dvh - 128px)",left:12,right:12,zIndex:10011,maxWidth:520,margin:"0 auto",display:"flex",flexDirection:"column",overflow:"hidden",overscrollBehavior:"contain",touchAction:"pan-y",background:"var(--paper)",color:"var(--ink)",border:"1px solid var(--line)",borderRadius:12,padding:12,boxShadow:"var(--shadow)"}}>
  <Dialog.Title style={{fontSize:14,margin:"0 44px 12px 0",flexShrink:0}}>{title}</Dialog.Title><Dialog.Close aria-label="パネルを閉じる" style={{position:"absolute",right:8,top:6,width:44,height:44,border:0,background:"none",color:"var(--ink)",fontSize:20}}>×</Dialog.Close>
  <style>{`.option-menu{z-index:10020}.mobile-node-panel .node-local-inputs,.mobile-node-panel .node-detail-panel{position:static;min-width:0;max-width:none;max-height:none!important;overflow:visible;padding:0;border:0;box-shadow:none}.mobile-node-panel button,.mobile-node-panel input,.mobile-node-panel select{min-height:44px;font-size:13px}.mobile-node-panel .node-detail-heading,.mobile-node-panel .input-role-row>label,.mobile-node-panel .local-connection,.mobile-node-panel .input-role-row p{font-size:13px}.mobile-node-panel .role-tabs button{font-size:12px}.mobile-node-panel .node-detail-heading{display:none}.mobile-node-panel .node-detail-panel{display:flex;flex-direction:column;align-items:stretch}.mobile-node-panel .node-detail-panel input{max-width:100%}`}</style><div className="mobile-node-panel-scroll" style={{overflowY:"auto",minHeight:0,overscrollBehavior:"contain",touchAction:"pan-y"}}>{children}</div>
  </Dialog.Content></Dialog.Portal></Dialog.Root>;
@@ -256,6 +265,11 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const media = mediaOfKind(data.kind);
   const models = data.kind === "preview" ? [] : nodeCallbacks.models.filter((m) => m.kind === data.kind);
   const model = models.find((m) => m.id === data.modelId);
+  // Mirror the existing pre-quote guard; this only exposes its blocked state earlier.
+  const missingSettings = Object.entries(model?.parameters ?? {})
+    .filter(([key, spec]: [string, any]) => spec?.required === true &&
+      (spec.type === "string" ? !String((data.parameters as any)?.[key] ?? "").trim() : (data.parameters as any)?.[key] === undefined))
+    .map(([key]) => PARAM_LABEL_JA[key] ?? "追加設定");
   const status = statusOf(data.run);
   const busy = nodeCallbacks.busyNodes.has(id);
   const runnable = nodeCallbacks.isExecutable(data.kind);
@@ -336,7 +350,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
         ) : null}
         <div className="anode-body">
-          {data.portErrors?.length ? <p className="err-line port-validation" role="status">{[...new Set(data.portErrors.map(reason=>/メタデータが未記録|duration\/fps\/resolution metadata not yet recorded/i.test(reason)?"この入力は現在利用できません。接続を確認してください。":reason))].join(" / ")}</p> : null}
+
           {data.portCaps === null ? <p className="muted" style={{fontSize:10,margin:0}}>入力仕様を確認できません。接続は利用できません。</p> : null}
           <textarea
             className="anode-prompt nodrag"
@@ -348,6 +362,8 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {data.kind === "preview" && (data.run?.status === "failed" || data.run?.composePaused) ? <p className="err-line" role="status">{composeUserMessage(data.run)}</p> : data.run?.status === "failed" && data.run.error ? <p className="err-line">{data.run.error}</p> : null}
           {(data as any).composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{(data as any).composeNotice}</p> : null}
           {data.kind === "preview" && data.run?.status === "queued" ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>合成の開始を待機しています…</p> : null}
+          {!!missingSettings.length&&<p className="run-block-reason" role="status">実行前に{missingSettings.join("・")}を選択してください。</p>}
+          {!!data.portErrors?.length&&<p className="run-block-reason" role="status">実行できません: {[...new Set(data.portErrors.map(reason=>/メタデータが未記録|duration\/fps\/resolution metadata not yet recorded/i.test(reason)?"この入力は現在利用できません。":reason))].join(" / ")}</p>}
           {runnable && (
             <DropdownMenu.Root open={menuOpen} onOpenChange={openMenu}><div className="anode-run nodrag">
               {(data as any).composeNotice && (
@@ -355,7 +371,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
                 // a successful quote clears the notice and Run returns without reload. No ETA promises.
                 <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
               )}
-              <button className="run-btn" disabled={!!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
+              <button className="run-btn" disabled={!!missingSettings.length || !!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
                 title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined)}>
                 {data.run?.composePaused ? "停止中" : busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
               </button>
@@ -390,7 +406,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {allRoles.filter(r=>r.role===(activeRole??allRoles[0]?.role)).map(r=><div className="input-role-row" key={r.role} tabIndex={-1} data-role-explanation={r.role} aria-label={`${roleLabel(r.role)} ${data.portCounts?.[r.role]??0}/${r.max??"制限なし"}${r.enabled===false?` 利用不可 ${unavailableInput(r.role)}`:r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max?" 上限に達しています":!data.connectionSources?.some(x=>r.accepts.includes(x.type))?" 対応する出力ノードがありません":" 接続元を選択"}`}>
           <label htmlFor={`${id}-${r.role}`}>{roleLabel(r.role)} <span>{data.portCounts?.[r.role]??0}/{r.max??"∞"}{r.required?" 必須":""}</span></label>
           {data.incomingConnections?.filter(e=>e.role===r.role||!e.valid).map(e=><div className="local-connection" key={e.id}><span>{e.label}{!e.valid&&<small>用途を確認して接続し直してください</small>}</span><button className="icon-btn" aria-label={`${e.label}の接続を削除`} onClick={()=>nodeCallbacks.onDeleteConnection(e.id)}><Trash2 size={12}/></button></div>)}
-          {r.enabled===false?<p>{unavailableInput(r.role)}</p>:<div className="input-connect-row">{data.connectionSources?.filter(x=>r.accepts.includes(x.type)).map(x=><button key={x.id} data-input-role={r.role} className="btn btn-sm" disabled={r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max} onClick={()=>nodeCallbacks.onConnectInput(x.id,id,r.role)} title={x.preview?`${x.label}: ${x.preview}`:x.label}>{x.label}を接続{x.preview&&<small className="source-preview">{x.preview}</small>}</button>)}{!data.connectionSources?.some(x=>r.accepts.includes(x.type))&&<span className="muted">対応する出力ノードがありません</span>}</div>}
+          {r.role==="last_frame"&&data.modelId==="bytedance/seedance-2-5"&&<p>終了画像には開始画像が必要です。</p>}{r.role==="reference_images"&&data.modelId==="bytedance/seedance-2-5"&&<p>開始・終了画像とは同時に使えません。</p>}{r.enabled===false?<p>{unavailableInput(r.role)}</p>:<div className="input-connect-row">{data.connectionSources?.filter(x=>r.accepts.includes(x.type)).map(x=><button key={x.id} data-input-role={r.role} className="btn btn-sm" disabled={r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max} onClick={()=>nodeCallbacks.onConnectInput(x.id,id,r.role)} title={x.preview?`${x.label}: ${x.preview}`:x.label}>{x.label}を接続{x.preview&&<small className="source-preview">{x.preview}</small>}</button>)}{!data.connectionSources?.some(x=>r.accepts.includes(x.type))&&<span className="muted">対応する出力ノードがありません</span>}</div>}
         </div>)}
       </div></NodePanel>
       <NodePanel open={settingsOpen&&hasAdvancedControls(model)} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 詳細設定`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>detailTriggerRef.current?.focus()}>{model ? <div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">詳細設定<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><ParamControls id={id} model={model} data={data} advanced/></div> : null}</NodePanel>
