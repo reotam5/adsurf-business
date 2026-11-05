@@ -1163,6 +1163,7 @@ async function reconcileBilling(deps: { billing: BillingService }): Promise<void
 // data and workflow records are never touched. Object delete precedes row
 // delete and S3 delete is idempotent, so a failed cycle simply retries.
 async function sweepExpiredAssets(): Promise<void> {
+  if (process.env.STUDIO_CLEANUP_ENABLED !== "1" || process.env.STUDIO_RETENTION_ENABLED !== "1") return;
   if (!studioStorage()) return; // unconfigured storage: nothing is deleted, nothing marked done (the sweep unit logs the skip)
   const rows = await db.select().from(studioAssets)
     .where(and(sql`${studioAssets.expiresAt} is not null`, lt(studioAssets.expiresAt, new Date()))) // app-Date bound: consistent with Date writes under any session TZ
@@ -1251,6 +1252,7 @@ const SWEEP_FAIL_CAP_MS = 15 * 60 * 1000;
 let lastSweepStorageLogAt = 0;
 
 export async function sweepFailedComposeObjects(): Promise<void> {
+  if (process.env.STUDIO_CLEANUP_ENABLED !== "1") return;
   if (!studioStorage()) { // unconfigured storage must never masquerade as a clean pass
     if (Date.now() - lastSweepStorageLogAt > 5 * 60 * 1000) {
       lastSweepStorageLogAt = Date.now();
@@ -1930,6 +1932,7 @@ function cleanupClaim(): ReturnType<typeof postgres> {
 
 let cleanupRunning = false;
 export async function runCleanupSweeps(deps: { billing: BillingService }): Promise<void> {
+  if (process.env.STUDIO_CLEANUP_ENABLED !== "1") return;
   if (cleanupRunning) return;
   cleanupRunning = true;
   const claim = cleanupClaim();
@@ -1968,6 +1971,8 @@ export function startStudioRunner(deps: { billing: BillingService; mediaProbe?: 
   timer.unref?.();
   // Cleanup on its own 30s tick (per-row cadence is gated by next_attempt_at;
   // the tick only re-checks eligibility), fully isolated from the money poll.
-  cleanupTimer = setInterval(() => { void runCleanupSweeps(deps).catch((e) => console.error("studio cleanup cycle failed", e)); }, 30_000);
-  cleanupTimer.unref?.();
+  if (process.env.STUDIO_CLEANUP_ENABLED === "1") {
+    cleanupTimer = setInterval(() => { void runCleanupSweeps(deps).catch((e) => console.error("studio cleanup cycle failed", e)); }, 30_000);
+    cleanupTimer.unref?.();
+  }
 }
