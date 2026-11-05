@@ -36,7 +36,9 @@ import { deleteObject, objectAbsent, putBytes, putComposeBytes, signedGetUrl, st
 import { StudioError, type StudioGraph, type StudioNode } from "./types.js";
 import { COMPOSE_LIMITS, COMPOSE_PER_USER_INFLIGHT, cleanupComposeWorkDir, composeEnabled, makeComposeWorkDir, sweepComposeOrphans, type ComposePlan } from "./compose.js";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, stat, statfs, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { requireComposeWorkspace, composeWorkspaceError } from "./compose-workspace.js";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionUser, WorkflowRow } from "./access.js";
 
@@ -1421,13 +1423,15 @@ async function publishContainedCompose(deps: {billing: BillingService}, run: Run
       // Persist that fact under the current owner fence before any retry budget.
       const quiet=await db.update(studioNodeRuns).set({composeHostQuiescent:true}).where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.status,"running"),eq(studioNodeRuns.kieTaskId,lease),eq(studioNodeRuns.composeOwnerToken,ownerToken))).returning({id:studioNodeRuns.id});
       if(!quiet.length)throw new ComposeLeaseLost();
+      await requireComposeWorkspace(tmpdir(), COMPOSE_LIMITS.maxOutputBytes);
       const fetched = await supervisor.fetch(run.id, lease, outPath);
       if (!("bytes" in fetched)) throw new StudioError(503, "compose_unavailable", "合成結果を取得できませんでした。");
       if (ac.signal.aborted) throw new ComposeLeaseLost();
       await gateLease(); // heartbeat after encode
       const outStat = await stat(outPath);
       if (outStat.size > COMPOSE_LIMITS.maxOutputBytes) throw new StudioError(400, "compose_too_large", "合成結果が上限を超えています。");
-      const body = await readFile(outPath); // bounded by the cap just checked
+      await requireComposeWorkspace(tmpdir(), 0); // recheck reserve after the actual fetch
+      const body = await readFile(outPath); // bounded by the cap just checked; max-size memory remains unqualified
       const mediaMetadata = await inspectMediaBytes(body, "video", mediaProbeRef);
       if (mediaMetadata.status !== "verified") throw new StudioError(503, mediaMetadata.status==="rejected" ? "media_probe_rejected" : "media_probe_unavailable", "合成結果の検証を完了できませんでした。");
       const totalSeconds = mediaMetadata.status === "verified" ? mediaMetadata.durationSeconds! : 0;
@@ -1573,7 +1577,8 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
           .where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.status,"running"),eq(studioNodeRuns.kieTaskId,lease),eq(studioNodeRuns.composeOwnerToken,owner.token)));
       } else if (!("error" in state) && state.state === "succeeded_unfetched" && state.quiescent === true) {
         if(run.composePaused || (run.composePutNextAt && run.composePutNextAt.getTime()>Date.now()))continue; // status failure/TTL still checked above; no automatic cap reset
-        workDir = await makeComposeWorkDir(run.id);
+        await requireComposeWorkspace(tmpdir(), COMPOSE_LIMITS.maxOutputBytes);
+      workDir = await makeComposeWorkDir(run.id).catch(composeWorkspaceError);
         const clips = (run.requestSnapshot as {clips?:unknown[]}|null)?.clips;
         await publishContainedCompose(deps,run,lease,owner.token,join(workDir,"out.mp4"),Array.isArray(clips)?clips.length:0,()=>gateLease(run.id,lease),ac);
       } else {
@@ -1588,7 +1593,14 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
       if(error instanceof StudioError && ["compose_too_large","media_probe_rejected"].includes(error.code)){
         await gateLease(run.id,lease);
         await db.update(studioNodeRuns).set({status:"failed",billingStatus:"none",creditsCharged:0,errorMessage:"合成結果を保存できませんでした。時間をおいてお試しください。",updatedAt:sql`now()`}).where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.composeOwnerToken,owner.token),eq(studioNodeRuns.status,"running")));
-      }else console.error("COMPOSE RECOVERY BLOCKED",{runId:run.id,lease,error:String(error)});
+      }else {
+        if(error instanceof StudioError && error.code==='compose_workspace_unavailable') {
+          await gateLease(run.id,lease);
+          await db.update(studioNodeRuns).set({errorMessage:'compose_workspace_unavailable: '+error.message,updatedAt:sql`now()`})
+            .where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.composeOwnerToken,owner.token),eq(studioNodeRuns.status,'running')));
+        }
+        console.error("COMPOSE RECOVERY BLOCKED",{runId:run.id,lease,errorCode:error instanceof StudioError?error.code:'unknown'});
+      }
     } finally { clearInterval(hb); if(workDir)await cleanupComposeWorkDir(workDir); }
   }
   for (const { run, lease } of queued) {
@@ -1599,7 +1611,8 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
       void gateLease(run.id, lease).catch(() => ac.abort());
     }, 60_000); // periodic heartbeat across long phases
     try {
-      workDir = await makeComposeWorkDir(run.id);
+      await requireComposeWorkspace(tmpdir(), COMPOSE_LIMITS.maxOutputBytes);
+      workDir = await makeComposeWorkDir(run.id).catch(composeWorkspaceError);
       // Operator attribution for guarded recovery: argv only shows this path,
       // so record host/pid/workdir on the run row (stripped from the DTO).
       await db.update(studioNodeRuns)
@@ -1618,10 +1631,7 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
       // budget + margin must fit the tmpdir filesystem. The VPS is small
       // (single-digit GB free); never assume capacity.
       const metaTotal = clipsIn.reduce((sum, c) => sum + (c.assetId ? (byId.get(c.assetId)?.sizeBytes ?? 0) : 0), 0);
-      const fsInfo = await statfs(workDir);
-      const freeBytes = Number(fsInfo.bavail) * Number(fsInfo.bsize);
-      const needBytes = Math.min(metaTotal, COMPOSE_LIMITS.maxInputBytes) + COMPOSE_LIMITS.maxOutputBytes + COMPOSE_LIMITS.diskMarginBytes;
-      if (freeBytes < needBytes) throw new StudioError(503, "compose_unavailable", "サーバのディスク空き容量が不足しています。しばらくしてから再度お試しください。");
+      await requireComposeWorkspace(tmpdir(), Math.min(metaTotal, COMPOSE_LIMITS.maxInputBytes) + COMPOSE_LIMITS.maxOutputBytes);
 
       const supervisorSocket = supervisorSocketFromEnv();
       if (!supervisorSocket || !mediaProbeRef) throw new StudioError(503, "contained_probe_required", "安全なメディア処理環境が利用できません。");
@@ -1645,7 +1655,9 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
         actualBytes += bytes.length;
         if (actualBytes > COMPOSE_LIMITS.maxInputBytes) throw new StudioError(400, "compose_too_large", "合成対象の合計サイズが上限を超えています。");
         const path = join(workDir, randomUUID());
-        await writeFile(path, bytes);
+        await requireComposeWorkspace(tmpdir(), bytes.length + COMPOSE_LIMITS.maxOutputBytes);
+        await writeFile(path, bytes).catch(composeWorkspaceError);
+        await requireComposeWorkspace(tmpdir(), COMPOSE_LIMITS.maxOutputBytes);
         let metadata = assetMediaMetadata(a);
         const digest = createHash("sha256").update(bytes).digest("hex");
         if (a.contentSha256 && a.contentSha256 !== digest) throw new StudioError(400, "media_digest_mismatch", "メディアの内容が一致しません。");
@@ -1858,7 +1870,7 @@ export async function runCleanupSweeps(deps: { billing: BillingService }): Promi
     held = res?.[0]?.ok === true;
     if (!held) return; // another replica owns cleanup this cycle
     for (const unit of [
-      () => sweepComposeOrphans(),       // janitor for orphaned compose temp dirs (studio-compose-* only, bounded 100/cycle)
+      () => sweepComposeOrphans(),       // intentionally no-op: offline quiescence required
       () => sweepFailedComposeObjects(), // legacy deterministic keys
       () => sweepComposeOwnerObjects(), // exact token-key manifests; committed assets excluded
       () => sweepExpiredAssets(),        // studio assets only

@@ -1,5 +1,6 @@
 // API-side contained supervisor transport. No local codec fallback.
 import net from "node:net";
+import { composeWorkspaceError } from "./compose-workspace.js";
 import { open, rm, stat } from "node:fs/promises";
 import {
   encodeMessage, validateSubmitDescriptor, validateJobQuery,
@@ -177,15 +178,15 @@ export class ComposeSupervisorClient {
         const want = (head as { bytes: number }).bytes;
         if (!Number.isSafeInteger(want) || want < 1 || want > SUPERVISOR_LIMITS.maxOutputBytes) throw new Error("result exceeds cap");
         const tmp = destPath + ".fetch-tmp";
-        const fh = await open(tmp, "w", 0o600);
+        const fh = await open(tmp, "w", 0o600).catch(composeWorkspaceError);
         let got = 0;
         try {
-          got = await reader.readPayloadTo(want, async (b) => { await fh.write(b); });
-          await fh.sync();
+          got = await reader.readPayloadTo(want, async (b) => { await fh.write(b).catch(composeWorkspaceError); });
+          await fh.sync().catch(composeWorkspaceError);
         } finally { await fh.close(); }
         if (got !== want) { await rm(tmp, { force: true }); throw new SupervisorUnknownError("fetch", `short result read: ${got} != ${want}`); }
         const { rename } = await import("node:fs/promises");
-        await rename(tmp, destPath);
+        await rename(tmp, destPath).catch(composeWorkspaceError);
         return { bytes: got };
       } finally { sock.destroy(); }
     });

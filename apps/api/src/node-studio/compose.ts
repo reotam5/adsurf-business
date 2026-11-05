@@ -350,18 +350,10 @@ export async function cleanupComposeWorkDir(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true });
 }
 
-// Crash-orphan janitor: only our own prefixed dirs, only older than the TTL. Never a global rm.
-export async function sweepComposeOrphans(now = Date.now()): Promise<number> {
-  let removed = 0;
-  for (const name of await readdir(tmpdir()).catch(() => [] as string[])) {
-    if (removed >= 100) break; // bounded per cycle; leftovers are retried next tick
-    if (!name.startsWith("studio-compose-")) continue;
-    const full = join(tmpdir(), name);
-    const st = await stat(full).catch(() => null);
-    if (st && st.isDirectory() && now - st.mtimeMs > COMPOSE_LIMITS.orphanTtlMs) {
-      await rm(full, { recursive: true, force: true }).catch(() => {});
-      removed++;
-    }
-  }
-  return removed;
+// Online crash-orphan cleanup is disabled: age does not prove quiescence.
+export async function sweepComposeOrphans(_now = Date.now()): Promise<number> {
+  // Persistent workspaces can outlive an API process. Age alone cannot prove
+  // the writer is dead, so no online janitor may remove them. Root-only offline
+  // cleanup requires exact stopped API incarnation + free host lease.
+  return 0;
 }
