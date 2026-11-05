@@ -89,7 +89,7 @@ export type ModelInfo = {
 };
 // Server nodeTypes carry no mediaType; the UI derives media from kind via its own registry.
 export type NodeTypeInfo = { kind: string; label?: string; models?: string[] } & Record<string, unknown>;
-export type Catalog = { capabilityContractVersion?: number; models: ModelInfo[]; nodeTypes: NodeTypeInfo[] };
+export type Catalog = { files?: { reuseEnabled: boolean }; capabilityContractVersion?: number; models: ModelInfo[]; nodeTypes: NodeTypeInfo[] };
 
 export type MediaType = "image" | "video" | "audio" | "text" | "any";
 

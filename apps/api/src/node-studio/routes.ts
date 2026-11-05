@@ -1,3 +1,4 @@
+import { registerAssetReuseRoutes } from './asset-reuse-routes.js';
 // /api/studio routes for the node-studio revamp. Registered by the lead's
 // staging entry: registerNodeStudioRoutes(app, { billing }).
 // Contract: docs/node-studio/coordination.md. Access rules: access.ts.
@@ -112,6 +113,7 @@ async function requireRunAccess(user: SessionUser, workflow: WorkflowRow, billin
 
 export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioDeps = {}) {
   registerAssetLibraryRoutes(app);
+  registerAssetReuseRoutes(app);
   const billing = deps.billing ?? unimplementedBilling;
   startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
 

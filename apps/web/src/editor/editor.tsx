@@ -1,13 +1,14 @@
 import { remapPromptReferences, parsePromptReferences } from "./reference-mentions";
 import { FilesSidebar } from "./files-sidebar";
-import type { FileLibraryLoader, FileLibraryPage } from "./files-library-contract";
+import { FILE_LIBRARY_DRAG_TYPE } from "./files-library-contract";
+import type { FileLibraryAsset, FileLibraryLoader, FileLibraryPage } from "./files-library-contract";
 import { compositionIntent,resolveInputIntent,COMPOSE_AUDIO_PORT,COMPOSE_VIDEO_PORT } from "./composition-port-intent";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, applyNodeChanges, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand , ChevronDown } from "lucide-react";
+import { ArrowLeft, Undo2, Redo2, Share2, Folder, MessageSquarePlus, MousePointer2, Hand , ChevronDown } from "lucide-react";
 import {
   api, studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
 } from "../api";
@@ -212,6 +213,8 @@ function Canvas() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogErr, setCatalogErr] = useState("");
   const [filesOpen,setFilesOpen]=useState(false);
+  const draggedFile=useRef<{asset:FileLibraryAsset;context:string}|null>(null);
+  const reuseSequence=useRef(0);
   const loadFiles=useCallback<FileLibraryLoader>((query,signal)=>api<FileLibraryPage>("/api/studio/assets"+(Object.keys(query).length?"?"+new URLSearchParams(query):""),{signal}),[]);
   useEffect(() => { (window as any).__cat = catalog; }, [catalog]);
   const [nodes, setNodes] = useState<Node[]>([]);
@@ -615,6 +618,20 @@ function Canvas() {
       return {...n,data};
     });
     invalidateConfirm();closeConnectionMenu();nodesRef.current=ns;edgesRef.current=h.edges;setNodes(ns);setEdges(h.edges);scheduleSave(ns,h.edges);
+    // Restored input nodes need fresh server resolution, not a historical URL.
+    // Never revive generated freshness or descendant outputs from Undo.
+    const restoreContext=JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]);
+    for(const n of ns.filter(n=>n.data.kind==="upload"&&n.data.assetId&&!n.data.uploadResolved)){
+      const assetId=String(n.data.assetId);
+      void flushNow().then(saved=>saved?studio.getWorkflow(workflowId):null).then(result=>{
+        if(!authReadyRef.current||publishOpenRef.current||restoreContext!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]))return;
+        const resolved=result?.uploadAssets?.[assetId];
+        if(!resolved||!resolved.url||!["image","video","audio"].includes(resolved.kind))return;
+        const hydrate=(current:Node[])=>current.map(node=>node.id===n.id&&node.data.kind==="upload"&&node.data.assetId===assetId?{...node,data:{...node.data,outputUrl:resolved.url,outputKind:resolved.kind,uploadResolved:true}}:node);
+        nodesRef.current=hydrate(nodesRef.current);setNodes(current=>hydrate(current));
+      }).catch(()=>{});
+    }
+
   };
 
   const undo = () => {
@@ -638,6 +655,7 @@ function Canvas() {
 
   // ---- node callbacks ----
   nodeCallbacks.onChooseUpload = (id: string) => {
+    if(!authReadyRef.current||publishOpenRef.current||!nodesRef.current.some(n=>n.id===id&&n.data.kind==="upload"))return;
     if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
     pendingInputUpload.current = null;
     pendingUploadNode.current = id;
@@ -848,6 +866,10 @@ function Canvas() {
   }, []);
 
   const requestRun = useCallback(async (nodeId: string, scope: "one" | "from" | "till") => {
+    if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current)return;
+    const startContext=quoteGraphContext(userIdRef.current,workflowId,inputOperationEpoch.current,authReadyRef.current,nodesRef.current,edgesRef.current,catalog);
+    const stillCurrent=()=>authReadyRef.current&&!publishOpenRef.current&&!uploadBusyRef.current&&startContext===quoteGraphContext(userIdRef.current,workflowId,inputOperationEpoch.current,authReadyRef.current,nodesRef.current,edgesRef.current,catalog);
+
     const planIds=scopeTargets(nodeId,scope);
     if (planIds.some(id => (nodesRef.current.find(n => n.id === id)?.data.run as Run | undefined)?.composePaused)) { toast("保存処理を停止しています。再実行せずお待ちください。",true); return; }
     const repaired=new Set<string>();
@@ -865,15 +887,17 @@ function Canvas() {
     if (!node) return;
     const d = node.data as FlowNodeData;
     // preview nodes are not executable themselves, but "till" runs their upstream (Flows parity)
-    if (!isRunnable(d.kind) && !(d.kind === "preview" && scope === "till")) return;
+    if (!isRunnable(d.kind) && !(d.kind === "preview" && scope === "till") && !(d.kind === "upload" && scope === "from")) return;
     if (!d.modelId && d.kind !== "preview" && scope === "one") { toast("モデルを選択してください。", true); return; }
 
     // 1. flush pending edits so the quote binds the latest saved graph
     const saved = await flushNow();
     if (!saved) { toast("保存を完了できないため実行できません。保存状態を確認してください。", true); return; }
 
+    if(!stillCurrent())return;
     // 2. quote every target fresh, then show the estimate BEFORE any execution
     const ids = scopeTargets(nodeId, scope);
+    if(!ids.length){toast("接続先に実行対象がありません。",true);return;}
     const items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[] = [];
     let total = 0;
     for (const id of ids) {
@@ -890,6 +914,7 @@ function Canvas() {
           .map(([k]) => k);
         if (missing.length) { toast(`${nd?.label ?? id}: 必須パラメータ（${missing.join(", ")}）を入力してください。`, true); return; }
         const { quote, estimate } = await studio.quoteNode(workflowId, id);
+        if(!stillCurrent())return;
         // local-compose: quote is null, estimate carries providerCredits 0 (ticketless free run)
         items.push({ id, quoteId: quote ? quote.id : null, credits: quote ? quote.credits : (estimate?.providerCredits ?? 0), label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true, basis: estimate?.basis ?? null });
         total += quote ? quote.credits : 0;
@@ -899,7 +924,7 @@ function Canvas() {
         return;
       }
     }
-    setConfirm({ nodeId, scope, items, total });
+    if(stillCurrent())setConfirm({ nodeId, scope, items, total });
   }, [workflowId, flushNow, scopeTargets, catalog, pinComposeNotice]);
 
   const executeConfirmed = useCallback(async () => {
@@ -922,6 +947,12 @@ function Canvas() {
   }, [confirm, runAndWait,catalog]);
 
   nodeCallbacks.onRun = requestRun;
+  nodeCallbacks.onRunAssetFrom=(id,context)=>{
+    if(context!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current])||!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current)return;
+    const source=nodesRef.current.find(n=>n.id===id);
+    if(!source||source.data.kind!=="upload"||!usableMedia(source)||source.data.stale)return;
+    void requestRun(id,"from");
+  };
   nodeCallbacks.isExecutable = isRunnable;
 
   // quotes for hover/menu display (cached; execution always re-quotes fresh above)
@@ -1256,6 +1287,34 @@ function Canvas() {
     }
   }, [catalog, rf, ctx, commit, workflowId]);
 
+  const reuseFile=async(asset:FileLibraryAsset,context:string,point?:{x:number;y:number})=>{
+    const current=()=>authReadyRef.current&&!publishOpenRef.current&&!uploadBusyRef.current&&catalog?.files?.reuseEnabled===true&&workflow?.id===workflowId&&context===JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]);
+    if(!current())return;
+    const token=++reuseSequence.current;
+    const owner=userIdRef.current;
+    try{
+      const result=await api<{asset:{id:string;kind:WireType;name:string;url:string;expiresAt:string|null;previewExpiresAt:string}}>(`/api/studio/assets/${encodeURIComponent(asset.id)}/reuse`,{method:"POST",body:JSON.stringify({workflowId})});
+      if(token!==reuseSequence.current||owner!==userIdRef.current||!current())return;
+      const fresh=result.asset;
+      if(fresh.id!==asset.id||fresh.kind!==asset.kind||!["image","video","audio"].includes(fresh.kind)||!fresh.url||!Number.isFinite(Date.parse(fresh.previewExpiresAt))||Date.parse(fresh.previewExpiresAt)<=Date.now()||(fresh.expiresAt!==null&&(!Number.isFinite(Date.parse(fresh.expiresAt))||Date.parse(fresh.expiresAt)<=Date.now())))throw new Error("ファイルが更新されました。一覧を再読み込みしてください。");
+      const at=point?rf.screenToFlowPosition(point):rf.screenToFlowPosition({x:window.innerWidth/2,y:window.innerHeight/2});
+      const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot(at,"upload",nodesRef.current),data:{label:fresh.name.replace(/\.[^.]+$/,""),kind:"upload",prompt:fresh.name,assetId:fresh.id,outputKind:fresh.kind,outputUrl:fresh.url,uploadResolved:true}};
+      nodesRef.current=[...nodesRef.current,node];commit(nodesRef.current,edgesRef.current);
+      if(window.matchMedia("(max-width:600px)").matches)setFilesOpen(false);
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{if(current())void fitClearingChrome(rf);}));
+    }catch(error:any){if(token===reuseSequence.current&&current())toast(error.message??"ファイルを追加できません。",true);}
+  };
+  const dropLibraryFile=(event:React.DragEvent<HTMLDivElement>)=>{
+    const drag=draggedFile.current;draggedFile.current=null;
+    if(!event.dataTransfer.types.includes(FILE_LIBRARY_DRAG_TYPE))return;
+    event.preventDefault();event.stopPropagation();
+    if(!drag)return;
+    const raw=event.dataTransfer.getData(FILE_LIBRARY_DRAG_TYPE);if(raw.length>1024)return;
+    let payload:any;try{payload=JSON.parse(raw);}catch{return;}
+    if(!payload||Object.keys(payload).length!==3||payload.version!==1||payload.assetId!==drag.asset.id||payload.contextKey!==drag.context)return;
+    void reuseFile(drag.asset,drag.context,{x:event.clientX,y:event.clientY});
+  };
+
   const onPaneContextMenu = useCallback((e: MouseEvent | React.MouseEvent) => {
     e.preventDefault();
     const { x, y } = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -1367,7 +1426,7 @@ function Canvas() {
           <span className="save-state">{saveState === "saving" ? "保存中…" : saveState === "dirty" ? "未保存" : saveState === "error" ? "保存エラー" : "保存済み"}</span>
         </div>
         <div className="editor-group">
-          <button className="btn btn-sm" disabled={!authReady} aria-expanded={filesOpen} onClick={()=>setFilesOpen(v=>!v)}>Files</button>
+          <button className="btn btn-sm" disabled={!authReady} aria-label="ファイル" title="ファイル" aria-expanded={filesOpen} onClick={()=>setFilesOpen(v=>!v)}><Folder size={15}/></button>
           <ZoomMenu />
           <button className="icon-btn" onClick={undo} title="元に戻す"><Undo2 size={15} /></button>
           <button className="icon-btn" onClick={redo} title="やり直す"><Redo2 size={15} /></button>
@@ -1375,7 +1434,7 @@ function Canvas() {
         </div>
       </div>
       <div className="canvas-files-row">
-      <div className="canvas-wrap">
+      <div className="canvas-wrap" onDragOver={event=>{if(event.dataTransfer.types.includes(FILE_LIBRARY_DRAG_TYPE)&&catalog?.files?.reuseEnabled){event.preventDefault();event.dataTransfer.dropEffect="copy";}}} onDrop={dropLibraryFile}>
         <ReactFlow
           nodes={displayNodes}
           edges={displayEdges}
@@ -1451,7 +1510,7 @@ function Canvas() {
         {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>カタログを取得できません: {catalogErr}</div>}
       </div>
 
-      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={false} generatedDropsEnabled={false} uploadDisabledReason="アップロードは現在停止中です。" />}
+      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason="アップロードは現在停止中です。" />}
       </div>
 
       <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />

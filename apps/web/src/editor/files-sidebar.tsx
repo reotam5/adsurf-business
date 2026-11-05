@@ -19,6 +19,7 @@ export type FilesSidebarProps = {
 export function FilesSidebar({ contextKey, loadPage, active, onClose, onSelect, onDragAsset, onUpload, uploadDisabledReason, onHomeMenu, generatedDropsEnabled = false, reuseEnabled = false }: FilesSidebarProps) {
   const library=useFilesLibrary({contextKey,loadPage,active});
   const [searchOpen,setSearchOpen]=useState(false);
+  const [draggingId,setDraggingId]=useState<string|null>(null);
   const [search,setSearch]=useState('');
   const [failedPreviews,setFailedPreviews]=useState<Set<string>>(()=>new Set());
   const searchInput=useRef<HTMLInputElement>(null);
@@ -38,39 +39,39 @@ export function FilesSidebar({ contextKey, loadPage, active, onClose, onSelect, 
     const raw=!reuseEnabled||(asset.source==='generated'&&!generatedDropsEnabled)?null:fileLibraryDragData(asset,contextKey);
     if(!raw){event.preventDefault();return;}
     event.dataTransfer.clearData();event.dataTransfer.setData(FILE_LIBRARY_DRAG_TYPE,raw);event.dataTransfer.effectAllowed='copy';
-    onDragAsset?.(asset);
+    setDraggingId(asset.id);onDragAsset?.(asset);
   };
-  return <aside className="flow-files" aria-label="Files" onKeyDown={event=>{if(event.key==='Delete'||event.key==='Backspace')event.stopPropagation();}}>
-    <header className="flow-files-heading"><h2>Files</h2><div>
-      <button type="button" aria-label="Search files" aria-expanded={searchOpen} onClick={()=>{setSearchOpen(v=>!v);setTimeout(()=>searchInput.current?.focus(),0);}}><Search size={15}/></button>
-      <button type="button" aria-label="Close Files" onClick={onClose}><X size={15}/></button>
+  return <aside className="flow-files" aria-label="ファイル" onKeyDown={event=>{if(event.key==='Delete'||event.key==='Backspace')event.stopPropagation();}}>
+    <header className="flow-files-heading"><h2>ファイル</h2><div>
+      <button type="button" aria-label="ファイルを検索" aria-expanded={searchOpen} onClick={()=>{setSearchOpen(v=>!v);setTimeout(()=>searchInput.current?.focus(),0);}}><Search size={15}/></button>
+      <button type="button" aria-label="ファイルを閉じる" onClick={onClose}><X size={15}/></button>
     </div></header>
-    {searchOpen&&<div className="flow-files-search"><Search size={14}/><input ref={searchInput} aria-label="Search loaded files" placeholder="Search files" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" aria-label="Clear search" onClick={()=>setSearch('')}><X size={13}/></button>}</div>}
-    <div className="flow-files-home"><span>Home</span><div>
+    {searchOpen&&<div className="flow-files-search"><Search size={14}/><input ref={searchInput} aria-label="読み込み済みファイルを検索" placeholder="ファイルを検索" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" aria-label="検索をクリア" onClick={()=>setSearch('')}><X size={13}/></button>}</div>}
+    <div className="flow-files-home"><span>ホーム</span><div>
       <button type="button" aria-label="Upload file" title={uploadDisabledReason??'Upload file'} disabled={!onUpload||!!uploadDisabledReason} onClick={onUpload}><Plus size={15}/></button>
       <button type="button" aria-label="Home menu" disabled={!onHomeMenu} title={!onHomeMenu?'No folder actions available':'Home menu'} onClick={onHomeMenu}><MoreHorizontal size={15}/></button>
     </div></div>
-    <div className="flow-files-owner" aria-label="Showing your own files"><span>+ Owner</span></div>
+    <div className="flow-files-owner" aria-label="自分のファイル"><span>自分のファイル</span></div>
     {!reuseEnabled&&<p className="flow-files-status" role="status">表示のみ。入力としての再利用は確認中です。</p>}
     {searchOpen&&<p className="flow-files-status">読み込み済みのファイルだけを検索します。</p>}
-      {library.assets.some(a=>failedPreviews.has(a.id+':'+a.previewUrl))&&<div className="flow-files-status" role="status">プレビューを読み込めません。<button type="button" onClick={()=>void library.reload()}>Refresh files</button></div>}
+      {library.assets.some(a=>failedPreviews.has(a.id+':'+a.previewUrl))&&<div className="flow-files-status" role="status">プレビューを読み込めません。<button type="button" onClick={()=>void library.reload()}>一覧を更新</button></div>}
     <div className="flow-files-list" aria-busy={library.loading}>
-      {library.error&&<div className="flow-files-status" role="alert"><p>{library.error}</p><button type="button" onClick={()=>void library.reload()}>Refresh files</button></div>}
-      {!library.loading&&!library.error&&!visible.length&&<p className="flow-files-status">{search?'No matching loaded files':'No files yet'}</p>}
+      {library.error&&<div className="flow-files-status" role="alert"><p>{library.error}</p><button type="button" onClick={()=>void library.reload()}>一覧を更新</button></div>}
+      {!library.loading&&!library.error&&!visible.length&&<p className="flow-files-status">{search?'一致するファイルはありません':'ファイルはありません'}</p>}
       {visible.map(asset=>{
         const failed=failedPreviews.has(asset.id+':'+asset.previewUrl);
         const expired=Date.parse(asset.previewExpiresAt)<=clock || (asset.expiresAt!==null&&Date.parse(asset.expiresAt)<=clock);
         const ready=reuseEnabled&&(asset.source!=='generated'||generatedDropsEnabled)&&!!fileLibraryDragData(asset,contextKey);
-        const reason=failed?'プレビューを読み込めません。ファイル一覧を更新してください。':!reuseEnabled?'Files are view-only while input reuse is being verified':expired?'Preview expired. Refresh files.':asset.source==='generated'&&!generatedDropsEnabled?'Generated file reuse is not yet available':asset.unavailableReason??asset.name;
-        return <button type="button" key={asset.id} className="flow-files-row" draggable={ready} aria-disabled={!ready} title={reason}
-          onDragStart={e=>startDrag(e,asset)} onDragEnd={()=>onDragAsset?.(null)} onClick={()=>{if(ready)onSelect?.(asset);}}>
+        const reason=failed?'プレビューを読み込めません。ファイル一覧を更新してください。':!reuseEnabled?'再利用は現在確認中です':expired?'プレビュー期限切れです。 一覧を更新.':asset.source==='generated'&&!generatedDropsEnabled?'生成ファイルの再利用は現在確認中です':asset.unavailableReason??asset.name;
+        return <button type="button" key={asset.id} className={`flow-files-row${draggingId===asset.id?" is-dragging":""}`} draggable={ready} aria-disabled={!ready} title={reason}
+          onDragStart={e=>startDrag(e,asset)} onDragEnd={()=>{setDraggingId(null);onDragAsset?.(null);}} onClick={()=>{if(ready)onSelect?.(asset);}}>
           <span className="flow-files-thumb">{asset.kind==='image'&&!expired&&!failed?<img src={asset.previewUrl} alt="" loading="lazy" draggable={false} onError={()=>setFailedPreviews(previous=>new Set([...previous,asset.id+':'+asset.previewUrl]))}/>:asset.kind==='video'?<Film size={15}/>:asset.kind==='audio'?<AudioLines size={15}/>:<FileImage size={15}/>}</span>
-          <span className="flow-files-name">{asset.name}</span>{(!ready||failed)&&<span className="flow-files-unavailable" aria-label={expired?'Preview expired. Refresh files.':'Not available as current input'}>!</span>}
+          <span className="flow-files-name">{asset.name}</span>{(!ready||failed)&&<span className="flow-files-unavailable" aria-label={expired?'プレビュー期限切れです。 一覧を更新.':'現在の入力には利用できません'}>!</span>}
         </button>;
       })}
-      {library.assets.some(a=>Date.parse(a.previewExpiresAt)<=clock || (a.expiresAt!==null&&Date.parse(a.expiresAt)<=clock))&&<div className="flow-files-status" role="status">Preview expired. <button type="button" onClick={()=>void library.reload()}>Refresh files</button></div>}
-      {library.loading&&<p className="flow-files-status" role="status">Loading files...</p>}
-      {library.nextCursor&&!library.loading&&!library.error&&<button type="button" className="flow-files-more" onClick={()=>void library.loadMore()}>Load more</button>}
+      {library.assets.some(a=>Date.parse(a.previewExpiresAt)<=clock || (a.expiresAt!==null&&Date.parse(a.expiresAt)<=clock))&&<div className="flow-files-status" role="status">プレビュー期限切れです。 <button type="button" onClick={()=>void library.reload()}>一覧を更新</button></div>}
+      {library.loading&&<p className="flow-files-status" role="status">読み込み中…</p>}
+      {library.nextCursor&&!library.loading&&!library.error&&<button type="button" className="flow-files-more" onClick={()=>void library.loadMore()}>さらに読み込む</button>}
     </div>
   </aside>;
 }

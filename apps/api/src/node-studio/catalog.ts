@@ -1,3 +1,4 @@
+import { filesReuseEnabled } from './files-gates.js';
 // Node Studio catalog: node kinds + models. Every entry is grounded:
 // - image models: ../image-models.ts (verified against Kie docs 2026-11-03, in-repo registry)
 // - video: Kie docs OpenAPI https://docs.kie.ai/market/bytedance/seedance-2-5 (fetched 2026-11-04);
@@ -227,6 +228,7 @@ export function nodeTypeDef(kind: string) { return NODE_TYPES.find((t) => t.kind
 export function studioCatalog() {
   return {
     capabilityContractVersion: CAPABILITY_CONTRACT_VERSION,
+    files: { reuseEnabled: filesReuseEnabled() },
     models: STUDIO_MODELS.map((m) => ({
       id: m.id, label: m.label, kind: m.kind, executable: m.executable,
       ...(m.disabledReason ? { disabledReason: m.disabledReason } : {}),

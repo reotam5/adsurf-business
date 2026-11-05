@@ -9,3 +9,11 @@
 .files-open>.editor-topbar{right:calc(clamp(200px,20vw,320px) + 16px)}@media(max-width:600px){.files-open>.editor-topbar{right:216px}}
 .files-open .fab-bar{max-width:calc(100% - 16px)}
 @media(max-width:600px){.files-open>.editor-topbar{right:10px}.files-open>.canvas-files-row{padding-top:112px}.files-open .flow-files{height:100%}}
+
+.flow-files-heading h2,.flow-files-home{font-size:12px}.flow-files-name{font-size:12px}.flow-files-owner>span{font-size:11px}.flow-files-row{min-height:36px}.flow-files-thumb{width:22px;height:22px}.flow-files-heading{height:40px;min-height:40px}.flow-files-heading button,.flow-files-home button{width:30px;height:30px}
+@media(pointer:coarse){.flow-files-heading button,.flow-files-home button{min-width:44px;min-height:44px}.flow-files-heading{min-height:48px}.flow-files-row{min-height:44px}}
+
+.flow-files-row.is-dragging{opacity:.4}
+/* Phone Files is an intentional list posture. Close it to return to the full
+   canvas and all scrollable tools; never leave a useless canvas sliver. */
+@media(max-width:600px){.files-open .canvas-wrap{display:none}.files-open .flow-files{width:100%;flex:1 1 100%;min-width:0}.files-open>.canvas-files-row{padding-left:8px}.files-open .flow-files-list{padding:0 12px 12px}.files-open .flow-files-row{min-height:44px}}

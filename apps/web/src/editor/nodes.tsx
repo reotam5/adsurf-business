@@ -35,6 +35,7 @@ export type StudioNodeType = Node<FlowNodeData & {
   portCounts?: Record<string, number>;
   portBoundRoles?: string[];
   displayLabel?: string;
+  uploadResolved?: boolean;
   portErrors?: string[];
   connectionSources?: {id:string;label:string;type:WireType;preview?:string}[];
   incomingConnections?: {id:string;label:string;role:string;valid:boolean;reason?:string}[];
@@ -75,6 +76,7 @@ export type NodeCallbacks = {
   canUploadInputSource: (targetId:string,role:string,media:WireType) => boolean;
   onCreateInputSource: (targetId:string,role:string,kind:string) => boolean;
   onUploadInputSource: (targetId:string,role:string,media:WireType) => void;
+  onRunAssetFrom?: (id:string,context?:string)=>void;
   onRun: (id: string, scope: "one" | "from" | "till") => void;
   quoteNode: (id: string, opts?: { fresh?: boolean }) => Promise<DisplayQuote | null>;
   quoteScope: (id: string, scope: "from" | "till") => Promise<ScopeInfo>;
@@ -350,11 +352,11 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     return reason;
   })??[])];
   return (
-    <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide composition-node" : data.kind === "sfx" ? " sfx-node" : data.kind === "video" ? " video-node" : ""}`}>
+    <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide composition-node" : data.kind === "sfx" ? " sfx-node" : data.kind === "video" ? " video-node" : data.kind === "upload" && data.uploadResolved ? " asset-node" : ""}`}>
       <div className="anode-label">
         <Icon size={12} />
         <span>{data.displayLabel??data.label??kindLabel(data.kind)}</span>
-        {data.kind==="sfx"?<span className="model sfx-header-controls"><ModelPicker key={data.modelPickerContext} models={models} value={data.modelId??""} disabled={data.modelPickerDisabled} onValueChange={modelId=>nodeCallbacks.onModelChange(id,modelId,data.modelPickerContext??"")} /><button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" aria-label="効果音の詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={12}/></button></span>:data.kind==="preview"?<button ref={compositionTriggerRef} className="composition-detail-trigger icon-btn nodrag" aria-label="合成の設定・入力を開く" aria-expanded={compositionOpen} onClick={()=>setCompositionOpen(v=>!v)}><MoreHorizontal size={12}/></button>:<span className="model">{model?.label ?? ""}</span>}
+        {data.kind==="sfx"?<span className="model sfx-header-controls"><ModelPicker key={data.modelPickerContext} models={models} value={data.modelId??""} disabled={data.modelPickerDisabled} onValueChange={modelId=>nodeCallbacks.onModelChange(id,modelId,data.modelPickerContext??"")} /><button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" aria-label="効果音の詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={12}/></button></span>:data.kind==="preview"?<button ref={compositionTriggerRef} className="composition-detail-trigger icon-btn nodrag" aria-label="合成の設定・入力を開く" aria-expanded={compositionOpen} onClick={()=>setCompositionOpen(v=>!v)}><MoreHorizontal size={12}/></button>:<span className="model">{data.kind==="upload"&&data.uploadResolved?<><button className="asset-replace nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onChooseUpload(id)}>ファイルを変更</button><button ref={detailTriggerRef} className="icon-btn nodrag" aria-label="素材の操作" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)}><MoreHorizontal size={12}/></button></>:model?.label??""}</span>}
         {status && (data.run?.status === "failed" || data.run?.composePaused) && <span role="status">{status.label}</span>}
         {data.stale?<span className="status-dot" role="status" aria-label="前の生成結果・現在の入力には使えません" title="前の生成結果・現在の入力には使えません" style={{background:"#b47e20"}}/>:status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
@@ -391,12 +393,16 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           </div>
         ) : data.kind === "upload" ? (
           <div className="anode-preview">
-            <div style={{ padding: 14 }} aria-busy={!!data.uploadBusy}>
+            {data.uploadResolved&&data.outputUrl?<div className="asset-preview">
+              {data.outputKind==="image"?<img src={data.outputUrl} alt={String(data.prompt??data.label??"")}/>:data.outputKind==="video"?<VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl}/>:data.outputKind==="audio"?<AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl}/>:null}
+              {data.uploadError&&<p role="alert" className="err-line">{String(data.uploadError)}</p>}
+              <button className="asset-run-from nodrag" disabled={data.modelPickerDisabled||!!data.uploadBusy||!!data.stale} onClick={()=>nodeCallbacks.onRunAssetFrom?.(id,data.modelPickerContext)}>ここから実行</button>
+            </div>:<div style={{ padding: 14 }} aria-busy={!!data.uploadBusy}>
               <p role="status">{data.uploadBusy ? "アップロード中…" : data.assetId ? "アップロード済み" : "ファイルを選択してください"}</p>
               <p className="muted" style={{fontSize:11}}>画像・動画・音声 / 1ファイル12 MiBまで</p>
               {data.uploadError ? <p className="err-line" role="alert">{String(data.uploadError)}</p> : null}
               <button className="btn btn-sm nodrag" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onChooseUpload(id)}>{data.uploadBusy ? "アップロード中…" : data.assetId ? "ファイルを変更" : "ファイルを選択"}</button>
-            </div>
+            </div>}
           </div>
         ) : media === "image" || media === "video" ? (
           <div className="anode-preview" style={{position:"relative"}}>
@@ -426,7 +432,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             {data.promptReferences&&<button type="button" className="reference-unbind nodrag" disabled={data.modelPickerDisabled} onClick={()=>nodeCallbacks.onClearMentions(id,data.modelPickerContext)}>参照の紐付けを解除（文章は残す）</button>}
             {!!safeMentions.length&&data.promptReferences?.modelId!==data.modelId&&<p role="status" className="err-line">参照を選んだモデルが変わりました。参照を選び直してください。</p>}
             {data.modelId!=="grok-imagine-image-to-image"&&!!data.referenceInputs?.some(r=>r.mediaType==="image"&&r.role==="reference_images")&&<p className="muted" style={{fontSize:10}}>このモデルの名前付き参照は未対応です。画像入力は接続で渡されます。</p>}
-          </>:data.kind!=="preview"&&<textarea className="anode-prompt nodrag" placeholder={placeholder(data.kind)} value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/>}
+          </>:data.kind!=="preview"&&data.kind!=="upload"&&<textarea className="anode-prompt nodrag" placeholder={placeholder(data.kind)} value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/>}
           {data.kind !== "upload" && data.uploadBusy && <p role="status" className="muted" style={{fontSize:11,margin:0}}>画像をアップロード中…</p>}
           {data.kind !== "upload" && data.uploadError && <p role="alert" className="err-line">{data.uploadError}</p>}
           {data.kind === "text" && <p className="muted" style={{ fontSize: 10, margin: 0 }}>このテキストがそのまま下流の入力になります</p>}
@@ -455,7 +461,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       </div>
 
       </div>
-      {data.kind!=="preview"&&<div className={`anode-strip nodrag${data.kind==="sfx"?" sfx-controls-strip":""}`}>
+      {data.kind!=="preview"&&!(data.kind==="upload"&&data.uploadResolved)&&<div className={`anode-strip nodrag${data.kind==="sfx"?" sfx-controls-strip":""}`}>
         {data.kind!=="sfx" && models.length > 0 && (
           <ModelPicker key={data.modelPickerContext} models={models} value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onValueChange={modelId => nodeCallbacks.onModelChange(id, modelId, data.modelPickerContext ?? "")} />
         )}
@@ -486,7 +492,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {r.role==="last_frame"&&data.modelId==="bytedance/seedance-2-5"&&<p>終了画像には開始画像が必要です。</p>}{r.role==="reference_images"&&data.modelId==="bytedance/seedance-2-5"&&<p>開始・終了画像とは同時に使えません。</p>}{r.enabled===false?<p>{unavailableInput(r.role)}</p>:<div className="input-connect-row">{data.connectionSources?.filter(x=>r.accepts.includes(x.type)).map(x=><button key={x.id} data-input-role={r.role} className="btn btn-sm" disabled={r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max} onClick={()=>nodeCallbacks.onConnectInput(x.id,id,r.role)} title={x.preview?`${x.label}: ${x.preview}`:x.label}>{x.label}を接続{x.preview&&<small className="source-preview">{x.preview}</small>}</button>)}{!data.connectionSources?.some(x=>r.accepts.includes(x.type))&&<span className="muted">対応する出力ノードがありません</span>}</div>}
         </div>)}
       </div></NodePanel>
-      <NodePanel open={settingsOpen&&(data.kind==="sfx"||data.kind==="video"||hasAdvancedControls(model))} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 詳細設定`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">詳細設定<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><>{model?<ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced/>:<p role="status" className="muted">モデルを選択すると詳細設定を確認できます。</p>}</>{(data.kind==="sfx"||data.kind==="video")&&<div className="sfx-detail-actions">{allRoles.length>0&&<button ref={inputTriggerRef} className="btn btn-sm nodrag" onClick={()=>{setSettingsOpen(false);openInputs()}}>入力と接続</button>}<button className="btn btn-sm nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></div>}</div></NodePanel>
+      <NodePanel open={settingsOpen&&(data.kind==="upload"||data.kind==="sfx"||data.kind==="video"||hasAdvancedControls(model))} title={`${data.displayLabel??data.label??kindLabel(data.kind)} ${data.kind==="upload"?"素材の操作":"詳細設定"}`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">{data.kind==="upload"?"素材の操作":"詳細設定"}<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><>{model?<ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced/>:data.kind==="upload"?<><p className="muted">{data.prompt}</p>{data.outputUrl&&<a className="btn btn-sm" href={data.outputDownloadUrl??data.outputUrl} download target="_blank" rel="noreferrer">素材をダウンロード</a>}<button className="btn btn-sm" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></>:<p role="status" className="muted">モデルを選択すると詳細設定を確認できます。</p>}</>{(data.kind==="sfx"||data.kind==="video")&&<div className="sfx-detail-actions">{allRoles.length>0&&<button ref={inputTriggerRef} className="btn btn-sm nodrag" onClick={()=>{setSettingsOpen(false);openInputs()}}>入力と接続</button>}<button className="btn btn-sm nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></div>}</div></NodePanel>
     </div>
   );
 });
