@@ -156,6 +156,7 @@ export type Run = {
   // API v4 run DTO emits both, camelCase
   billingStatus?: "none" | "authorized" | "settled" | "refunded" | "pending_usage" | "reconcile";
   storageBlocked?: boolean;
+  composePaused?: boolean;
   error?: string | null;
   creditsCharged: number;
   // provider_rendered = read back from the provider; derived_token_rates = computed from published

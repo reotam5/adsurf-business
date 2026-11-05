@@ -754,6 +754,7 @@ function Canvas() {
 
   const requestRun = useCallback(async (nodeId: string, scope: "one" | "from" | "till") => {
     const planIds=scopeTargets(nodeId,scope);
+    if (planIds.some(id => (nodesRef.current.find(n => n.id === id)?.data.run as Run | undefined)?.composePaused)) { toast("保存処理を停止しています。再実行せずお待ちください。",true); return; }
     const repaired=new Set<string>();
     for (const id of planIds) {
       const n=nodesRef.current.find(n=>n.id===id);

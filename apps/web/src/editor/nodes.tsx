@@ -68,6 +68,7 @@ export const nodeCallbacks: NodeCallbacks = {
 
 function statusOf(run?: Run | null): { cls: string; label: string } | null {
   if (!run) return null;
+  if (run.composePaused) return {cls:"st-failed",label:"停止中"};
   if (run.storageBlocked) return { cls: "st-failed", label: "容量不足で未保存" }; // charged actual usage only; output could not be stored
   // Refund is claimed ONLY when the server reports billingStatus=refunded; never assumed from failure alone.
   if (run.status === "failed") return { cls: "st-failed", label: run.billingStatus === "refunded" ? "失敗・返却済み" : "失敗" };
@@ -78,6 +79,17 @@ function statusOf(run?: Run | null): { cls: string; label: string } | null {
 
 // Japanese labels for known catalog parameter keys; unknown keys render their raw
 // key (honest - never invent a translation for a parameter we do not know).
+function composeUserMessage(run: Run): string {
+  if (run.composePaused) return "保存処理を停止しています。再実行せずお待ちください。";
+  const code = run.error?.match(/^([a-z][a-z0-9_]*):/)?.[1];
+  if (code === "compose_capacity" || code === "compose_busy") return "サーバーが混み合っているため、合成を開始できませんでした。時間をおいてお試しください。";
+  if (code === "compose_duration_unsupported") return "画像・テキストの表示時間は現在3秒のみ対応しています。合成の設定を確認してください。";
+  if (code === "compose_too_large") return "合成対象が現在の処理上限を超えています。クリップ数やサイズを減らしてください。";
+  if (code === "compose_space_insufficient") return "合成に必要な一時保存領域が不足しています。時間をおいてお試しください。";
+  if (code === "compose_unavailable" || code === "contained_probe_required" || code === "workspace_unavailable") return "合成機能は現在利用できません。時間をおいてお試しください。";
+  return "合成を完了できませんでした。時間をおいてお試しください。";
+}
+
 const PARAM_LABEL_JA: Record<string, string> = {
   generateAudio: "音声を生成", instrumental: "インスト", duration: "長さ（秒）",
   aspect: "アスペクト比", aspectRatio: "アスペクト比", size: "サイズ", resolution: "解像度",
@@ -246,6 +258,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <Icon size={12} />
         <span>{data.displayLabel??data.label??kindLabel(data.kind)}</span>
         <span className="model">{model?.label ?? ""}</span>
+        {status && (data.run?.status === "failed" || data.run?.composePaused) && <span role="status">{status.label}</span>}
         {status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
       <div className="anode-media">
@@ -276,7 +289,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <div className="anode-card">
         {data.kind === "preview" ? (
           <div className="anode-preview">
-            <CompositionPreview id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
+            <CompositionPreview failed={data.run?.status === "failed" || data.run?.composePaused} id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
           </div>
         ) : data.kind === "upload" ? (
           <div className="anode-preview">
@@ -312,7 +325,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             onChange={(e) => nodeCallbacks.onPromptChange(id, e.target.value)}
           />
           {data.kind === "text" && <p className="muted" style={{ fontSize: 10, margin: 0 }}>このテキストがそのまま下流の入力になります</p>}
-          {data.run?.status === "failed" && data.run.error && <p className="err-line">{data.run.error}</p>}
+          {data.kind === "preview" && (data.run?.status === "failed" || data.run?.composePaused) ? <p className="err-line" role="status">{composeUserMessage(data.run)}</p> : data.run?.status === "failed" && data.run.error ? <p className="err-line">{data.run.error}</p> : null}
           {(data as any).composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{(data as any).composeNotice}</p> : null}
           {data.kind === "preview" && data.run?.status === "queued" ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>合成の開始を待機しています…</p> : null}
           {runnable && (
@@ -322,11 +335,11 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
                 // a successful quote clears the notice and Run returns without reload. No ETA promises.
                 <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
               )}
-              <button className="run-btn" disabled={busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
+              <button className="run-btn" disabled={!!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
                 title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined)}>
-                {busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
+                {data.run?.composePaused ? "停止中" : busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
               </button>
-              <button className="run-caret" onClick={openMenu}><ChevronDown size={12} /></button>
+              <button className="run-caret" disabled={!!data.run?.composePaused} onClick={openMenu}><ChevronDown size={12} /></button>
             </div>
           )}
         </div>
@@ -446,7 +459,7 @@ function TrackAudioControl({ url, volume, muted }: { url: string; volume: number
   );
 }
 
-function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloadUrl }: { id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null; outputDownloadUrl?:string|null }) {
+function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloadUrl, failed }: { failed?: boolean; id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null; outputDownloadUrl?:string|null }) {
   const up = upstream ?? [];
   const params = parameters ?? {};
   const explicit = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((x): x is string => typeof x === "string") : [];
@@ -542,7 +555,7 @@ function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloa
         ) : <img src={stage.url ?? undefined} alt="" />
       ) : (
         <span className="muted" style={{ padding: "12px 0", display: "block" }}>
-          {running ? "上流が生成中です…" : anyOutput ? "" : "まだ出力がありません。上流を実行してください。"}
+          {failed ? "合成結果は保存されていません。" : running ? "上流が生成中です…" : anyOutput ? "" : "まだ合成結果がありません。"}
         </span>
       )}
       {(() => {
