@@ -427,7 +427,7 @@ a{color:var(--accent);text-decoration:none}
 
 .edge-delete-icon{display:grid;place-items:center;width:44px;height:44px;padding:0}
 
-.edge-control .edge-delete-icon{display:grid;place-items:center;width:12px;height:12px;padding:0;background:transparent;border:0;border-radius:50%;box-shadow:none}
-.edge-delete-disc{display:grid;place-items:center;width:12px;height:12px;border-radius:50%;background:#008ff4;color:#b6e5ff;pointer-events:none}
+.edge-control .edge-delete-icon{display:grid;place-items:center;width:18px;height:18px;padding:0;background:transparent;border:0;border-radius:50%;box-shadow:none}
+.edge-delete-disc{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#008ff4;color:#b6e5ff;pointer-events:none}
 .edge-control .edge-delete-icon:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .edge-control .edge-delete-icon.edge-delete-touch{width:44px;height:44px;background:#008ff41a;outline:1px solid #008ff455;outline-offset:-1px}
