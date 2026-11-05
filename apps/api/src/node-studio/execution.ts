@@ -19,19 +19,22 @@
 //   keep running while dispatch is disabled.
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { studioAssets, studioNodeRuns, studioWorkflows } from "../db/node-studio-schema.js";
+import { studioComposeObjectAttempts, studioAssets, studioNodeRuns, studioWorkflows } from "../db/node-studio-schema.js";
 import { buildImageTask, validateImageRequest } from "../image-models.js";
+import { assetMediaMetadata, inspectMediaBytes, type ContainedMediaProbe, type MediaMetadata } from "./media-metadata.js";
+import { ComposeSupervisorClient, SupervisorNotAdmittedError, supervisorSocketFromEnv } from "./compose-supervisor-client.js";
 import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
 import { downstreamNodeIds, nodeSemanticHash, parametersHash, upstreamNodeIds } from "./graph.js";
 import { MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, legacyRoleFor, buildSeedanceInput, type WireType, type ModelCapabilities } from "./capabilities.js";
 import { KieRejected, LLM_TOKEN_RATES, downloadProviderFile, kieChatCompletion, kieCreateTask, kieCreditsConsumed, kieOutputUrls, kieTaskInfo, kieTaskState, llmCreditsForUsage, studioRunsEnabled } from "./kie.js";
+import { withComposeOwner, validateComposeDirectUrl, COMPOSE_RECOVERY_GRACE_SECONDS, type ComposeOwner } from "./compose-ownership.js";
 import { hostname } from "node:os";
 import postgres from "postgres";
-import { deleteObject, putBytes, signedGetUrl, studioStorage } from "./storage.js";
+import { deleteObject, objectAbsent, putBytes, putComposeBytes, signedGetUrl, studioStorage } from "./storage.js";
 import { StudioError, type StudioGraph, type StudioNode } from "./types.js";
-import { COMPOSE_LIMITS, COMPOSE_PER_USER_INFLIGHT, cleanupComposeWorkDir, composeEnabled, composeRuntimeAvailable, makeComposeWorkDir, probeInput, runCompose, sweepComposeOrphans, type ComposePlan } from "./compose.js";
+import { COMPOSE_LIMITS, COMPOSE_PER_USER_INFLIGHT, cleanupComposeWorkDir, composeEnabled, makeComposeWorkDir, sweepComposeOrphans, type ComposePlan } from "./compose.js";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, stat, statfs, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -637,7 +640,7 @@ async function resolvePreviewClips(user: SessionUser, workflow: WorkflowRow, nod
 export async function startNodeRun(deps: { billing: BillingService }, opts: { user: SessionUser; workflow: WorkflowRow; graph: StudioGraph; node: StudioNode; quoteId: string | null; idempotencyKey: string }): Promise<RunRow> {
   const { billing } = deps;
   const { user, workflow, graph, node, quoteId, idempotencyKey } = opts;
-  if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
+  if (node.data.kind !== "preview" && !studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
   if (!nodeTypeDef(node.data.kind)?.executable) throw new StudioError(400, "node_not_executable", "このノードは実行対象ではありません。");
   const normNode = normalizeNode(node); // shared defaults: estimate, hash and provider payload all agree
   const isPreview = node.data.kind === "preview";
@@ -650,8 +653,9 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   let paidInputs: { assets: AssetRow[]; texts: string[] } | null = null;
   let roleBound: Record<string, AssetRow[]> | null = null;
   if (isPreview) {
+    validateContainedComposeParameters(normNode);
     if (!composeEnabled()) throw new StudioError(503, "runs_disabled", "合成機能は現在メンテナンス中です。もうしばらくお待ちください。");
-    if (!(await composeRuntimeAvailable())) throw new StudioError(503, "compose_unavailable", "合成機能は現在利用できません。しばらくしてから再度お試しください。");
+    if (!mediaProbeRef || !(containedComposeConfigured())) throw new StudioError(503, "compose_unavailable", "合成機能は現在利用できません。しばらくしてから再度お試しください。");
     if (await composeAdmissionBlocked()) throw new StudioError(503, "compose_recovering", "合成機能は一時的に停止しています。復旧まで今しばらくお待ちください。"); // distinct code: UI can show "recovering", not "unavailable"
     const clips = await resolvePreviewClips(user, workflow, normNode, graph);
     if (!clips.length) throw new StudioError(400, "invalid_parameters", "合成できる上流の出力がありません。先に上流ノードを実行してください。");
@@ -784,6 +788,15 @@ function failureMessage(failMsg: unknown): string {
   return `生成に失敗しました。クレジットは請求されません。${detail ? ` (${detail})` : ""}時間をおいて再生成してください。`;
 }
 
+let mediaProbeRef: ContainedMediaProbe | undefined;
+export function containedComposeConfigured(): boolean { return !!mediaProbeRef && !!supervisorSocketFromEnv(); }
+class ComposeRecoveryRequired extends Error {}
+export function validateContainedComposeParameters(node: StudioNode): void {
+  for (const key of ["imageDurationSeconds", "textDurationSeconds"] as const) {
+    const value = (node.data.parameters as any)?.[key];
+    if (value !== undefined && value !== 3) throw new StudioError(400, "compose_duration_unsupported", "画像・テキストの表示時間は現在3秒のみ対応しています。");
+  }
+}
 let billingRef: BillingService; // set by startStudioRunner/pollStudioRuns entry
 async function storeOutputAsset(run: RunRow, url: string, index: number, expiresAt: Date | null): Promise<void> {
   // Saved-while-running guard: if the node's semantics changed after this run
@@ -792,6 +805,10 @@ async function storeOutputAsset(run: RunRow, url: string, index: number, expires
   const { bytes, contentType } = await downloadProviderFile(url); // SSRF/DoS guarded
   const ext = contentType.includes("jpeg") ? "jpg" : contentType.includes("webp") ? "webp" : contentType.includes("mp4") ? "mp4" : contentType.includes("mpeg") ? "mp3" : contentType.includes("wav") ? "wav" : contentType.includes("png") ? "png" : "bin";
   const objectKey = `studio/${run.workflowId}/${run.id}/${index}.${ext}`;
+  const kind = assetKindFor(run.nodeType);
+  // Paid output bytes are retained even if inspection is unavailable/rejected.
+  // Such assets remain downloadable, but cannot enter a contained composition.
+  const mediaMetadata = await inspectMediaBytes(bytes, kind as "image" | "video" | "audio", mediaProbeRef);
   await putBytes(objectKey, bytes, contentType);
   try {
     await withStorageQuota(billingRef, run.userId, bytes.length, async (tx) => {
@@ -799,13 +816,15 @@ async function storeOutputAsset(run: RunRow, url: string, index: number, expires
       const staleOnArrival = await outputStaleInTransaction(tx, run.workflowId, run.id, graph);
       return tx.insert(studioAssets).values({
         workflowId: run.workflowId, runId: run.id, userId: run.userId,
-        kind: assetKindFor(run.nodeType), source: "generated", stale: staleOnArrival,
+        kind, source: "generated", stale: staleOnArrival, mediaMetadata, contentSha256: mediaMetadata.sha256,
         objectKey, fileName: `run-${run.id.slice(0, 8)}-${index}.${ext}`, contentType, sizeBytes: bytes.length,
         expiresAt,
       }).onConflictDoNothing();
     });
   } catch (e) {
-    await deleteObject(objectKey).catch(() => {});
+    // PUT/transaction may have committed despite a transport error. Preserve
+    // deterministic paid output bytes for retry/reconciliation, never delete
+    // on an ambiguous asset-row outcome.
     throw e;
   }
 }
@@ -853,7 +872,7 @@ export async function publishSucceededRun(run: RunRow, values: Partial<RunRow>):
 
 async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
   const runs = await db.select().from(studioNodeRuns)
-    .where(and(eq(studioNodeRuns.status, "running"), sql`${studioNodeRuns.kieTaskId} is not null`))
+    .where(and(eq(studioNodeRuns.status, "running"), sql`${studioNodeRuns.kieTaskId} is not null`, sql`${studioNodeRuns.nodeType} <> 'preview'`))
     .orderBy(desc(studioNodeRuns.createdAt)).limit(25);
   for (const run of runs) {
     try {
@@ -991,7 +1010,7 @@ async function runLlmQueue(deps: { billing: BillingService }): Promise<void> {
 // Billing follow-through only - no resend, no new paid dispatch.
 async function reconcileUncertainStarts(deps: { billing: BillingService }): Promise<void> {
   const stale = await db.select().from(studioNodeRuns)
-    .where(and(eq(studioNodeRuns.status, "queued"), sql`${studioNodeRuns.nodeType} <> 'llm'`, sql`${studioNodeRuns.kieTaskId} is null`, sql`${studioNodeRuns.createdAt} < now() - interval '15 minutes'`))
+    .where(and(eq(studioNodeRuns.status, "queued"), sql`${studioNodeRuns.nodeType} <> 'llm'`, sql`${studioNodeRuns.nodeType} <> 'preview'`, sql`${studioNodeRuns.kieTaskId} is null`, sql`${studioNodeRuns.createdAt} < now() - interval '15 minutes'`))
     .limit(10);
   for (const run of stale) {
     try {
@@ -1015,7 +1034,7 @@ async function reconcileUncertainStarts(deps: { billing: BillingService }): Prom
 async function reconcileBilling(deps: { billing: BillingService }): Promise<void> {
   // 1) settle retries after transport failure (outcome derived from run state)
   const stuck = await db.select().from(studioNodeRuns)
-    .where(and(eq(studioNodeRuns.billingStatus, "reconcile"), sql`${studioNodeRuns.updatedAt} < now() - interval '1 minute'`))
+    .where(and(eq(studioNodeRuns.billingStatus, "reconcile"), sql`${studioNodeRuns.nodeType} <> 'preview'`, sql`${studioNodeRuns.updatedAt} < now() - interval '1 minute'`))
     .limit(10);
   for (const run of stuck) {
     try {
@@ -1061,7 +1080,7 @@ async function reconcileBilling(deps: { billing: BillingService }): Promise<void
   }
   // 2) pending_usage with a provider task: re-read usage and finish settling.
   const pending = await db.select().from(studioNodeRuns)
-    .where(and(eq(studioNodeRuns.billingStatus, "pending_usage"), sql`${studioNodeRuns.kieTaskId} is not null`, sql`${studioNodeRuns.updatedAt} < now() - interval '5 minutes'`))
+    .where(and(eq(studioNodeRuns.billingStatus, "pending_usage"), sql`${studioNodeRuns.nodeType} <> 'preview'`, sql`${studioNodeRuns.kieTaskId} is not null`, sql`${studioNodeRuns.updatedAt} < now() - interval '5 minutes'`))
     .limit(10);
   for (const run of pending) {
     try {
@@ -1144,7 +1163,7 @@ let lastStuckLogAt = 0;
 export async function composeAdmissionBlocked(): Promise<boolean> {
   const stuckBefore = new Date(Date.now() - (COMPOSE_LIMITS.maxWallClockMs + 5 * 60 * 1000));
   const [stuck] = await db.select({ id: studioNodeRuns.id }).from(studioNodeRuns)
-    .where(and(eq(studioNodeRuns.nodeType, "preview"), eq(studioNodeRuns.status, "running"), lt(studioNodeRuns.updatedAt, stuckBefore))).limit(1);
+    .where(and(eq(studioNodeRuns.nodeType, "preview"), eq(studioNodeRuns.status, "running"), sql`NOT (${studioNodeRuns.composePaused} AND ${studioNodeRuns.composeHostQuiescent})`, lt(studioNodeRuns.updatedAt, stuckBefore))).limit(1);
   return !!stuck;
 }
 
@@ -1258,27 +1277,28 @@ export async function sweepFailedComposeObjects(): Promise<void> {
 export async function finalizeComposeRun(
   deps: { billing: BillingService },
   input: {
-    runId: string; workflowId: string; userId: string; lease: string;
+    runId: string; workflowId: string; userId: string; lease: string; ownerToken: string;
     objectKey: string; ext: string; contentType: string; bytes: number;
-    audioOnly: boolean; clipCount: number; totalSeconds: number; expiresAt: Date | null;
+    audioOnly: boolean; clipCount: number; totalSeconds: number; expiresAt: Date | null; mediaMetadata?: MediaMetadata;
   },
 ): Promise<AssetRow | undefined> {
   let asset: AssetRow | undefined;
   await withStorageQuota(deps.billing, input.userId, input.bytes, async (tx) => {
     const graph = await lockWorkflowForOutput(tx, input.workflowId);
-    const lockRes: any = await tx.execute(sql`SELECT id FROM studio_node_runs WHERE id = ${input.runId} AND status = 'running' AND kie_task_id = ${input.lease} FOR UPDATE`);
+    const lockRes: any = await tx.execute(sql`SELECT id FROM studio_node_runs WHERE id = ${input.runId} AND status = 'running' AND kie_task_id = ${input.lease} AND compose_owner_token = ${input.ownerToken} FOR UPDATE`);
     const locked = Array.isArray(lockRes) ? lockRes[0] : lockRes?.rows?.[0];
     if (!locked) throw new ComposeLeaseLost();
     const staleOnArrival = await outputStaleInTransaction(tx, input.workflowId, input.runId, graph);
     const rows = await tx.insert(studioAssets).values({
       workflowId: input.workflowId, runId: input.runId, userId: input.userId,
-      kind: input.audioOnly ? "audio" : "video", source: "generated", stale: staleOnArrival,
+      kind: input.audioOnly ? "audio" : "video", source: "generated", stale: staleOnArrival, mediaMetadata: input.mediaMetadata ?? null, contentSha256: input.mediaMetadata?.sha256 ?? null,
       objectKey: input.objectKey, fileName: `preview-${input.runId.slice(0, 8)}${input.ext}`, contentType: input.contentType, sizeBytes: input.bytes,
       expiresAt: input.expiresAt,
     }).onConflictDoNothing().returning();
     asset = rows[0];
+    if (!asset) throw new Error("compose asset insert conflict; no terminal success");
     await tx.update(studioNodeRuns).set({
-      status: "succeeded", billingStatus: "none", creditsCharged: 0,
+      status: "succeeded", billingStatus: "none", creditsCharged: 0, errorMessage: null, composePaused:false,
       output: { composed: true, clipCount: input.clipCount, totalSeconds: Math.round(input.totalSeconds * 100) / 100 },
       updatedAt: new Date(),
     }).where(eq(studioNodeRuns.id, input.runId)); // row lock held: state cannot change underfoot
@@ -1290,165 +1310,151 @@ export async function finalizeComposeRun(
   return asset;
 }
 
-async function runComposeQueue(deps: { billing: BillingService }): Promise<void> {
-  if (!composeEnabled()) return; // separate from the paid-dispatch gate
-  if (!(await composeRuntimeAvailable())) return; // runs stay queued until the image ships ffmpeg/ffprobe
-  // FAIL-CLOSED stale admission (lead proposal 2026-11-04): a stuck "running"
-  // preview run BLOCKS global admission until operator recovery with verified
-  // process exit - never auto-released, because a frozen worker could still
-  // be alive and its late writes are unfenceable from the DB alone. Stale
-  // rows are logged for operator action, not flipped.
-  const staleBefore = new Date(Date.now() - (COMPOSE_LIMITS.maxWallClockMs + 5 * 60 * 1000));
-  const stuck = await db.select({ id: studioNodeRuns.id, userId: studioNodeRuns.userId, updatedAt: studioNodeRuns.updatedAt }).from(studioNodeRuns)
-    .where(and(eq(studioNodeRuns.nodeType, "preview"), eq(studioNodeRuns.status, "running"), lt(studioNodeRuns.updatedAt, staleBefore))).limit(1);
-  if (stuck.length && Date.now() - lastStuckLogAt > 5 * 60 * 1000) { // rate-limited operator signal
-    lastStuckLogAt = Date.now();
-    console.error("STUDIO COMPOSE STUCK RUN - admission blocked until operator recovery with verified exit (runbook: verify the worker process is gone on the host, THEN flip the run to failed)", { runId: stuck[0].id, since: stuck[0].updatedAt });
-  }
+// Supervisor detail is diagnostic data, never instructions. Classify only the
+// stable known capacity reason code; unknown/old hosts stay generic.
+function containedComposeFailure(reasonCode?: string): StudioError {
+  return reasonCode === "host_capacity"
+    ? new StudioError(503, "compose_capacity", "サーバーが混み合っているため、合成を開始できませんでした。時間をおいてお試しください。")
+    : new StudioError(503, "compose_failed", "合成を完了できませんでした。時間をおいてお試しください。");
+}
 
-  // Global admission (lead API12): one concurrent composition across ALL API
-  // instances, not per process. pg_try_advisory_xact_lock serializes the
-  // check-and-claim; an already-running preview run is the semaphore row.
-  const admittedId = await db.transaction(async (tx) => {
-    const lockRes: any = await tx.execute(sql`SELECT pg_try_advisory_xact_lock(hashtext('studio-compose-global')) AS ok`);
-    const lockRow = Array.isArray(lockRes) ? lockRes[0] : lockRes?.rows?.[0];
-    if (!lockRow?.ok) return null;
-    const [active] = await tx.select({ id: studioNodeRuns.id }).from(studioNodeRuns)
-      .where(and(eq(studioNodeRuns.nodeType, "preview"), eq(studioNodeRuns.status, "running"))).limit(1);
-    if (active) return null;
-    const [next] = await tx.select({ id: studioNodeRuns.id }).from(studioNodeRuns)
-      .where(and(eq(studioNodeRuns.status, "queued"), eq(studioNodeRuns.nodeType, "preview")))
-      .orderBy(studioNodeRuns.createdAt).limit(1);
-    if (!next) return null;
-    const lease = randomUUID(); // ownership token (kie_task_id is unused on the compose path)
-    const upd = await tx.update(studioNodeRuns).set({ status: "running", kieTaskId: lease, updatedAt: new Date() })
-      .where(and(eq(studioNodeRuns.id, next.id), eq(studioNodeRuns.status, "queued"))).returning({ id: studioNodeRuns.id });
-    return upd.length ? { id: next.id, lease } : null;
-  });
-  const queued: { run: RunRow; lease: string }[] = [];
-  if (admittedId) {
-    const [r] = await db.select().from(studioNodeRuns).where(eq(studioNodeRuns.id, admittedId.id)).limit(1);
-    if (r) queued.push({ run: r, lease: admittedId.lease });
-  }
-  // Fenced lease: every phase heartbeat touches updatedAt (keeps the janitor
-  // off live runs) and PROVES ownership (status running + our token). A lost
-  // lease aborts before any further side effect.
-  const gateLease = async (runId: string, lease: string): Promise<void> => {
-    const rows = await db.update(studioNodeRuns).set({ updatedAt: new Date() })
-      .where(and(eq(studioNodeRuns.id, runId), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease)))
-      .returning({ id: studioNodeRuns.id });
-    if (!rows.length) throw new ComposeLeaseLost();
-  };
-  for (const { run, lease } of queued) {
-    let workDir: string | null = null;
-    const ac = new AbortController(); // lease loss aborts in-flight probe/encode (CPU fence)
-    const hb = setInterval(() => {
-      void gateLease(run.id, lease).catch((err) => { if (err instanceof ComposeLeaseLost) ac.abort(); });
-    }, 60_000); // periodic heartbeat across long phases
+// Bounded orphan cleanup, not a finite late-writer guarantee. Two successful
+// DELETE+HEAD404 passes, one hour apart, retain the manifest for operator audit.
+// Committed output keys are never deleted. No bucket lifecycle is modified.
+let orphanAuditLast="";let orphanAuditAt=0;
+export async function sweepComposeOwnerObjects(): Promise<void> {
+  const counts:any=await db.execute(sql`SELECT count(*) FILTER(WHERE a.sweep_passes<2 AND a.sweep_failures<5 AND a.created_at<now()-interval '1 hour' AND (r.id IS NULL OR r.updated_at<now()-interval '1 hour')) pending_past_grace,
+    count(*) FILTER(WHERE a.sweep_passes<2 AND a.sweep_failures<5 AND (a.created_at>=now()-interval '1 hour' OR (r.id IS NOT NULL AND r.updated_at>=now()-interval '1 hour'))) under_grace,
+    count(*) FILTER(WHERE EXISTS(SELECT 1 FROM studio_compose_operator_alerts q WHERE q.attempt_id=a.id AND q.resolved_at IS NULL)) unresolved_alerts,
+    count(*) FILTER(WHERE a.sweep_passes<2 AND a.sweep_failures<5 AND a.created_at<now()-interval '1 hour' AND (r.id IS NULL OR r.updated_at<now()-interval '1 hour') AND (a.last_sweep_at IS NULL OR a.last_sweep_at<now()-interval '1 hour')) due_now,
+    count(*) FILTER(WHERE a.sweep_passes>=2) historical_two_pass,
+    min(a.created_at) FILTER(WHERE a.sweep_passes<2 AND a.sweep_failures<5) oldest_nonstuck
+    FROM studio_compose_object_attempts a LEFT JOIN studio_node_runs r ON r.id=a.run_id
+    WHERE (r.id IS NULL OR (r.node_type='preview' AND r.status IN ('failed','succeeded'))) AND NOT EXISTS(SELECT 1 FROM studio_assets s WHERE s.object_key=a.object_key)`);
+  const audit=Array.isArray(counts)?counts[0]:counts.rows?.[0];const snapshot=JSON.stringify(audit);
+  if(snapshot!==orphanAuditLast || Date.now()-orphanAuditAt>=3600000){console.error("COMPOSE ORPHAN AUDIT",audit);orphanAuditLast=snapshot;orphanAuditAt=Date.now();}
+  if(process.env.STUDIO_COMPOSE_OWNER_SWEEP_ENABLED!=="1" || !studioStorage())return;
+  const rows:any=await db.execute(sql`SELECT a.id,a.object_key,a.sweep_passes FROM studio_compose_object_attempts a
+    LEFT JOIN studio_node_runs r ON r.id=a.run_id WHERE (r.id IS NULL OR (r.node_type='preview' AND r.status IN ('failed','succeeded')))
+    AND (r.id IS NULL OR r.updated_at<now()-interval '1 hour') AND a.created_at<now()-interval '1 hour'
+    AND a.sweep_passes<2 AND a.sweep_failures<5
+    AND(a.last_sweep_at IS NULL OR a.last_sweep_at<now()-interval '1 hour')
+    AND NOT EXISTS(SELECT 1 FROM studio_assets s WHERE s.object_key=a.object_key)
+    ORDER BY a.last_sweep_at ASC NULLS FIRST LIMIT 5`);
+  const deadline=Date.now()+60_000;
+  for(const row of(Array.isArray(rows)?rows:rows.rows??[])) {
+    if(Date.now()>=deadline || process.env.STUDIO_COMPOSE_OWNER_SWEEP_ENABLED!=="1")break;
+    const claim=randomUUID();
+    const claimed:any=await db.execute(sql`UPDATE studio_compose_object_attempts SET sweep_claim=${claim},last_sweep_at=now()
+      WHERE id=${row.id} AND sweep_passes<2 AND sweep_failures<5
+      AND(last_sweep_at IS NULL OR last_sweep_at<now()-interval '1 hour') RETURNING id,sweep_passes`);
+    const claimRows=Array.isArray(claimed)?claimed:claimed.rows??[];
+    if(!claimRows.length)continue;
+    const passNumber=Number(claimRows[0].sweep_passes)+1;
     try {
-      workDir = await makeComposeWorkDir(run.id);
-      // Operator attribution for guarded recovery: argv only shows this path,
-      // so record host/pid/workdir on the run row (stripped from the DTO).
-      await db.update(studioNodeRuns)
-        .set({ output: { ...(typeof run.output === "object" && run.output ? run.output as object : {}), composeHost: hostname(), composePid: process.pid, composeWorkDir: workDir } })
-        .where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease)));
-      const snapshot = run.requestSnapshot as { mode?: string; audioMode?: "simultaneous" | "sequential"; clips?: PreviewClipSnapshot[] } | null;
-      const clipsIn = Array.isArray(snapshot?.clips) ? snapshot!.clips : [];
-      if (!clipsIn.length) throw new StudioError(400, "invalid_snapshot", "合成スナップショットが空です。");
+      const [asset]=await db.select({id:studioAssets.id}).from(studioAssets).where(eq(studioAssets.objectKey,row.object_key)).limit(1);
+      if(asset)continue;
+      if(process.env.STUDIO_COMPOSE_OWNER_SWEEP_ENABLED!=="1")break;
+      const signal=AbortSignal.timeout(Math.max(1,Math.min(10_000,deadline-Date.now())));
+      const presentBefore=!(await objectAbsent(row.object_key,signal));
+      console.error("COMPOSE ORPHAN PREPASS",{attemptId:row.id,passNumber,presentBefore,latePutSignal:passNumber===2&&presentBefore});
+      if(process.env.STUDIO_COMPOSE_OWNER_SWEEP_ENABLED!=="1")break;
+      await deleteObject(row.object_key,signal);
+      if(process.env.STUDIO_COMPOSE_OWNER_SWEEP_ENABLED!=="1")break;
+      if(!await objectAbsent(row.object_key,signal))throw new Error("orphan still present after DELETE");
+      await db.execute(sql`UPDATE studio_compose_object_attempts SET sweep_passes=sweep_passes+1,absent_confirmed_at=now(),sweep_error=NULL
+        WHERE id=${row.id} AND sweep_claim=${claim}`);
+    } catch(error) {
+      console.error("COMPOSE ORPHAN OPERATOR CHECK",{attemptId:row.id,errorClass:error instanceof Error?error.constructor.name:"unknown"});
+      // Durable operator queue is independent of a log sink. One alert per
+      // exact attempt survives restarts, remains open, and is never auto-reset.
+      await db.transaction(async tx=>{
+        const result:any=await tx.execute(sql`UPDATE studio_compose_object_attempts SET sweep_failures=least(sweep_failures+1,1000000),sweep_error='cleanup unconfirmed; operator check required'
+          WHERE id=${row.id} AND sweep_claim=${claim} RETURNING sweep_failures`);
+        const failures=Number((Array.isArray(result)?result:result.rows??[])[0]?.sweep_failures??0);
+        if(failures>=5)await tx.execute(sql`INSERT INTO studio_compose_operator_alerts(attempt_id,kind)
+          VALUES(${row.id},'orphan_cleanup_stuck') ON CONFLICT(attempt_id) DO NOTHING`);
+      });
+    }
+  }
+}
 
-      const assetIds = clipsIn.map((c) => c.assetId).filter((v): v is string => typeof v === "string");
-      const assetRows = assetIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.id, assetIds)) : [];
-      const byId = new Map(assetRows.map((a) => [a.id, a]));
-      const [wf] = await db.select({ ownerId: studioWorkflows.ownerId }).from(studioWorkflows).where(eq(studioWorkflows.id, run.workflowId)).limit(1);
+class ComposePublicationDeferred extends Error {}
 
-      // Disk headroom BEFORE downloading: inputs (metadata-bounded) + output
-      // budget + margin must fit the tmpdir filesystem. The VPS is small
-      // (single-digit GB free); never assume capacity.
-      const metaTotal = clipsIn.reduce((sum, c) => sum + (c.assetId ? (byId.get(c.assetId)?.sizeBytes ?? 0) : 0), 0);
-      const fsInfo = await statfs(workDir);
-      const freeBytes = Number(fsInfo.bavail) * Number(fsInfo.bsize);
-      const needBytes = Math.min(metaTotal, COMPOSE_LIMITS.maxInputBytes) + COMPOSE_LIMITS.maxOutputBytes + COMPOSE_LIMITS.diskMarginBytes;
-      if (freeBytes < needBytes) throw new StudioError(503, "compose_unavailable", "サーバのディスク空き容量が不足しています。しばらくしてから再度お試しください。");
+// Reserve under the exact owner fence immediately before calling PUT. A crash
+// between reservation and SDK dispatch conservatively consumes budget, never
+// grants an extra write. Unrelated probe/fetch/DB errors do not increment it.
+export async function reserveComposePut(runId:string,lease:string,ownerToken:string):Promise<number> {
+  const result=await db.transaction(async tx=>{
+    const result:any=await tx.execute(sql`SELECT compose_put_limit,compose_host_quiescent,compose_put_attempts,compose_paused,compose_put_next_at,compose_put_next_at>now() AS backoff_active
+      FROM studio_node_runs WHERE id=${runId} AND status='running' AND kie_task_id=${lease} AND compose_owner_token=${ownerToken} FOR UPDATE`);
+    const row=(Array.isArray(result)?result:result.rows??[])[0];if(!row || !row.compose_host_quiescent)throw new ComposeLeaseLost();
+    if(row.compose_paused || Number(row.compose_put_attempts)>=Number(row.compose_put_limit)){
+      await tx.execute(sql`UPDATE studio_node_runs SET compose_paused=true,compose_host_quiescent=true,error_message='保存処理を停止しました。再実行せずお待ちください。' WHERE id=${runId}`);
+      await tx.execute(sql`INSERT INTO studio_compose_run_alerts(run_id,original_run_id,kind)VALUES(${runId},${runId},'compose_put_budget_stopped')ON CONFLICT(original_run_id)DO NOTHING`);
+      return 0;
+    }
+    if(row.backoff_active)throw new ComposePublicationDeferred('PUT backoff');
+    const next=Number(row.compose_put_attempts)+1;
+    await tx.execute(sql`UPDATE studio_node_runs SET compose_put_attempts=${next},compose_put_next_at=NULL WHERE id=${runId}`);
+    return next;
+  });
+  if(!result)throw new ComposePublicationDeferred('PUT budget stopped');
+  return result;
+}
+export async function deferComposePut(runId:string,lease:string,ownerToken:string,attempt:number):Promise<void> {
+  await db.transaction(async tx=>{
+    const result:any=await tx.execute(sql`UPDATE studio_node_runs SET compose_paused=(compose_paused OR compose_put_attempts>=compose_put_limit),
+      compose_host_quiescent=true,compose_put_next_at=now()+make_interval(secs=>${Math.min(900,60*2**Math.max(0,attempt-1))}),
+      error_message=CASE WHEN compose_paused OR compose_put_attempts>=compose_put_limit THEN '保存処理を停止しました。再実行せずお待ちください。' ELSE '保存先への接続を確認しています。再実行せずお待ちください。' END,updated_at=now()
+      WHERE id=${runId} AND status='running' AND kie_task_id=${lease} AND compose_owner_token=${ownerToken} RETURNING id,compose_paused`);
+    if(!(Array.isArray(result)?result:result.rows??[]).length)throw new ComposeLeaseLost();
+    if((Array.isArray(result)?result:result.rows??[])[0]?.compose_paused && (Array.isArray(result)?result:result.rows??[]).length)
+      await tx.execute(sql`INSERT INTO studio_compose_run_alerts(run_id,original_run_id,kind) VALUES(${runId},${runId},'compose_put_budget_stopped') ON CONFLICT(original_run_id) DO UPDATE SET resolved_at=NULL`);
+  });
+}
 
-      type Resolved = { clip: PreviewClipSnapshot; path?: string; probed?: Awaited<ReturnType<typeof probeInput>> };
-      const resolved: Resolved[] = [];
-      let totalBytes = 0;
-      let actualBytes = 0;
-      for (const c of clipsIn) {
-        if (c.kind === "text") { resolved.push({ clip: c }); continue; }
-        const a = c.assetId ? byId.get(c.assetId) : undefined;
-        // Compose-time revalidation mirrors the start-time ACL (caller's own
-        // asset OR the workflow owner's graph-referenced upload), and the
-        // object key must match the start-time snapshot (guards swaps).
-        if (!a || a.stale || a.objectKey !== c.objectKey || (a.userId !== run.userId && a.userId !== wf?.ownerId)) {
-          throw new StudioError(403, "forbidden", "上流アセットが利用できなくなりました。もう一度合成を実行してください。");
-        }
-        totalBytes += a.sizeBytes ?? 0;
-        if (totalBytes > COMPOSE_LIMITS.maxInputBytes) throw new StudioError(400, "compose_too_large", "合成対象の合計サイズが上限を超えています。");
-        const signedUrl = await signedGetUrl(a.objectKey);
-        const { bytes } = await downloadProviderFile(signedUrl, ac.signal); // pinned fetch, SSRF-guarded, lease-abortable
-        actualBytes += bytes.length;
-        if (actualBytes > COMPOSE_LIMITS.maxInputBytes) throw new StudioError(400, "compose_too_large", "合成対象の合計サイズが上限を超えています。");
-        const path = join(workDir, randomUUID());
-        await writeFile(path, bytes);
-        const probed = await probeInput(path, c.kind as "video" | "image" | "audio", ac.signal);
-        resolved.push({ clip: c, path, probed });
-        await gateLease(run.id, lease); // heartbeat per input
-      }
-
-      const visuals = resolved.filter((d) => d.clip.kind !== "audio"); // text renders as title cards
-      const audioOnly = visuals.length === 0;
-      const width = visuals[0]?.probed?.width ?? 1280;
-      const height = visuals[0]?.probed?.height ?? 720;
-      const hasText = clipsIn.some((c) => c.kind === "text");
-      const fontPath = process.env.STUDIO_COMPOSE_FONT ?? null;
-      if (hasText && !fontPath) {
-        // Honest failure, never a silent text-drop.
-        throw new StudioError(500, "compose_unavailable", "テキスト合成にはサーバ側のフォント設定（STUDIO_COMPOSE_FONT）が必要です。");
-      }
-
-      const ext = audioOnly ? ".m4a" : ".mp4";
-      const outPath = join(workDir, `out${ext}`);
-      const plan: ComposePlan = {
-        width, height, fontPath, outPath, audioMode: snapshot?.audioMode === "sequential" ? "sequential" : "simultaneous",
-        clips: resolved.map((d) => ({
-          nodeId: d.clip.nodeId,
-          kind: d.clip.kind,
-          path: d.path,
-          text: d.clip.kind === "text" ? String(d.clip.text ?? "") : undefined,
-          durationSeconds: d.clip.kind === "video" || d.clip.kind === "audio"
-            ? d.probed!.durationSeconds
-            : (typeof d.clip.durationSeconds === "number" ? d.clip.durationSeconds : 3),
-          volume: typeof d.clip.volume === "number" ? d.clip.volume : 1,
-          muted: d.clip.muted === true,
-          width: d.probed?.width,
-          height: d.probed?.height,
-          hasAudio: d.probed?.hasAudio ?? false,
-          demuxer: d.probed?.demuxer,
-        })),
-      };
-      const totalSeconds = audioOnly
-        ? (plan.audioMode === "sequential"
-            ? plan.clips.reduce((sum, c) => sum + c.durationSeconds, 0)
-            : Math.max(...plan.clips.map((c) => c.durationSeconds)))
-        : plan.clips.filter((c) => c.kind !== "audio").reduce((sum, c) => sum + c.durationSeconds, 0);
-
-      await runCompose(workDir, plan, ac.signal);
+async function publishContainedCompose(deps: {billing: BillingService}, run: RunRow, lease: string, ownerToken: string, outPath: string, clipCount: number, gateLease: () => Promise<void>, ac: AbortController): Promise<void> {
+  const supervisor = new ComposeSupervisorClient(supervisorSocketFromEnv()!);
+  const ext = ".mp4";
+      // Both callers reached succeeded_unfetched with exact lease/quiescence.
+      // Persist that fact under the current owner fence before any retry budget.
+      const quiet=await db.update(studioNodeRuns).set({composeHostQuiescent:true}).where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.status,"running"),eq(studioNodeRuns.kieTaskId,lease),eq(studioNodeRuns.composeOwnerToken,ownerToken))).returning({id:studioNodeRuns.id});
+      if(!quiet.length)throw new ComposeLeaseLost();
+      const fetched = await supervisor.fetch(run.id, lease, outPath);
+      if (!("bytes" in fetched)) throw new StudioError(503, "compose_unavailable", "合成結果を取得できませんでした。");
       if (ac.signal.aborted) throw new ComposeLeaseLost();
-      await gateLease(run.id, lease); // heartbeat after encode
+      await gateLease(); // heartbeat after encode
       const outStat = await stat(outPath);
       if (outStat.size > COMPOSE_LIMITS.maxOutputBytes) throw new StudioError(400, "compose_too_large", "合成結果が上限を超えています。");
       const body = await readFile(outPath); // bounded by the cap just checked
-      const contentType = audioOnly ? "audio/mp4" : "video/mp4";
-      const objectKey = `studio/${run.workflowId}/${run.id}/composed${ext}`;
-      await gateLease(run.id, lease); // fence immediately before the object write
+      const mediaMetadata = await inspectMediaBytes(body, "video", mediaProbeRef);
+      if (mediaMetadata.status !== "verified") throw new StudioError(503, mediaMetadata.status==="rejected" ? "media_probe_rejected" : "media_probe_unavailable", "合成結果の検証を完了できませんでした。");
+      const totalSeconds = mediaMetadata.status === "verified" ? mediaMetadata.durationSeconds! : 0;
+      const contentType = "video/mp4";
+      const objectKey = `studio/${run.workflowId}/${run.id}/composed-${ownerToken}${ext}`;
+      // Persist exact PUT manifest under the SAME token fence before external IO.
+      // A paused old process may still PUT later, but only its own object key.
+      await db.transaction(async tx => {
+        const r: any = await tx.execute(sql`SELECT id FROM studio_node_runs WHERE id=${run.id} AND status='running' AND kie_task_id=${lease} AND compose_owner_token=${ownerToken} FOR UPDATE`);
+        if (!(Array.isArray(r) ? r[0] : r?.rows?.[0])) throw new ComposeLeaseLost();
+        await tx.insert(studioComposeObjectAttempts).values({id:randomUUID(),runId:run.id,objectKey}).onConflictDoNothing();
+      });
+      await gateLease(); // fence immediately before the object write
       const up = new AbortController();
       if (ac.signal.aborted) up.abort(); // already fenced before listener attach
       const upTimer = setTimeout(() => up.abort(), 120_000); // bounded upload
       const onLeaseLost = () => up.abort();                  // lease loss cancels the request itself
       ac.signal.addEventListener("abort", onLeaseLost, { once: true });
       try {
-        await putBytes(objectKey, body, contentType, up.signal); // abortSignal cancels the ACTUAL S3 request
+        if(ac.signal.aborted)throw new ComposeLeaseLost();
+        const attempt=await reserveComposePut(run.id,lease,ownerToken);
+        try {await putComposeBytes(objectKey, body, contentType, up.signal);}
+        catch(error:any){
+          if(ac.signal.aborted)throw new ComposeLeaseLost();
+          console.error("COMPOSE PUT FAILED",{runId:run.id,attempt,errorClass:typeof error?.name==="string"?error.name:"unknown",httpStatus:Number.isInteger(error?.$metadata?.httpStatusCode)?error.$metadata.httpStatusCode:null});
+          await deferComposePut(run.id,lease,ownerToken,attempt);throw new ComposePublicationDeferred('storage PUT failed');
+        }
       } finally {
         clearTimeout(upTimer);
         ac.signal.removeEventListener("abort", onLeaseLost);
@@ -1469,17 +1475,287 @@ async function runComposeQueue(deps: { billing: BillingService }): Promise<void>
       let asset: AssetRow | undefined;
       try {
         asset = await finalizeComposeRun(deps, {
-          runId: run.id, workflowId: run.workflowId, userId: run.userId, lease,
+          runId: run.id, workflowId: run.workflowId, userId: run.userId, lease, ownerToken,
           objectKey, ext, contentType, bytes: body.length,
-          audioOnly, clipCount: plan.clips.length, totalSeconds, expiresAt,
+          audioOnly: false, clipCount, totalSeconds, expiresAt, mediaMetadata,
         });
+        // Finalize is already durable. An unknown ack must not demote a
+        // successful run or repeat rendering; supervisor spool TTL owns cleanup.
+        if (asset) await acknowledgeCommittedCompose(run.id, lease).catch(error => console.error("compose ack unknown", run.id, error));
       } catch (err) {
         // Ambiguous outcome: PUT and/or tx may have COMMITTED despite the
         // error. PRESERVE the object; only the aged terminal-state sweep
         // deletes, after confirmed absence + safe age.
         throw err;
       }
+}
+
+async function runComposeQueue(deps: { billing: BillingService }): Promise<void> {
+  if (!composeEnabled() || !containedComposeConfigured()) return;
+  try { validateComposeDirectUrl(process.env.STUDIO_COMPOSE_DIRECT_DATABASE_URL); } catch (configurationError) {
+    console.error("COMPOSE CONFIGURATION BLOCKED: dedicated direct PostgreSQL ownership connection is missing or unsupported; composition admission closed");
+    await db.update(studioNodeRuns).set({errorMessage:"合成環境を確認中です。復旧までお待ちください。"})
+      .where(and(eq(studioNodeRuns.nodeType,"preview"),inArray(studioNodeRuns.status,["queued","running"])));
+    return;
+  }
+  await withComposeOwner(owner => runComposeQueueOwned(deps, owner));
+}
+async function runComposeQueueOwned(deps: { billing: BillingService }, owner: ComposeOwner): Promise<void> {
+  if (!composeEnabled()) return; // separate from the paid-dispatch gate
+  if (!(containedComposeConfigured())) return; // no in-process codec fallback
+  // Fail-closed stale admission: recovery uses a separate API ownership
+  // token and exact immutable host lease. Unknown outcomes are not flipped.
+  const staleBefore = new Date(Date.now() - (COMPOSE_LIMITS.maxWallClockMs + 5 * 60 * 1000));
+  const stuck = await db.select({ id: studioNodeRuns.id, userId: studioNodeRuns.userId, updatedAt: studioNodeRuns.updatedAt }).from(studioNodeRuns)
+    .where(and(eq(studioNodeRuns.nodeType, "preview"), eq(studioNodeRuns.status, "running"), lt(studioNodeRuns.updatedAt, staleBefore))).limit(1);
+  if (stuck.length && Date.now() - lastStuckLogAt > 5 * 60 * 1000) { // rate-limited operator signal
+    lastStuckLogAt = Date.now();
+    console.error("STUDIO COMPOSE RECOVERY PENDING - exact host job/lease must be reconciled; unknown states keep admission closed. Never manually flip failed without verified supervisor quiescence and API ownership fence.", { runId: stuck[0].id, since: stuck[0].updatedAt });
+  }
+
+  // Global admission (lead API12): one concurrent composition across ALL API
+  // instances, not per process. pg_try_advisory_xact_lock serializes the
+  // check-and-claim; an already-running preview run is the semaphore row.
+  const admittedId = await db.transaction(async (tx) => {
+    const lockRes: any = await tx.execute(sql`SELECT pg_try_advisory_xact_lock(hashtext('studio-compose-global')) AS ok`);
+    const lockRow = Array.isArray(lockRes) ? lockRes[0] : lockRes?.rows?.[0];
+    if (!lockRow?.ok) return null;
+    const [active] = await tx.select({ id: studioNodeRuns.id }).from(studioNodeRuns)
+      .where(and(eq(studioNodeRuns.nodeType, "preview"), eq(studioNodeRuns.status, "running"), sql`NOT (${studioNodeRuns.composePaused} AND ${studioNodeRuns.composeHostQuiescent})`)).limit(1);
+    if (active) return null;
+    const [next] = await tx.select({ id: studioNodeRuns.id }).from(studioNodeRuns)
+      .where(and(eq(studioNodeRuns.status, "queued"), eq(studioNodeRuns.nodeType, "preview")))
+      .orderBy(studioNodeRuns.createdAt).limit(1);
+    if (!next) return null;
+    const lease = randomUUID(); // ownership token (kie_task_id is unused on the compose path)
+    const upd = await tx.update(studioNodeRuns).set({ status: "running", kieTaskId: lease, composeOwnerToken: owner.token, composeOwnerHeartbeat: sql`now()`, errorMessage: null, updatedAt: new Date() })
+      .where(and(eq(studioNodeRuns.id, next.id), eq(studioNodeRuns.status, "queued"))).returning({ id: studioNodeRuns.id });
+    return upd.length ? { id: next.id, lease } : null;
+  });
+  const queued: { run: RunRow; lease: string }[] = [];
+  if (admittedId) {
+    const [r] = await db.select().from(studioNodeRuns).where(eq(studioNodeRuns.id, admittedId.id)).limit(1);
+    if (r) queued.push({ run: r, lease: admittedId.lease });
+  }
+  // Fenced lease: every phase heartbeat touches updatedAt (keeps the janitor
+  // off live runs) and PROVES ownership (status running + our token). A lost
+  // lease aborts before any further side effect.
+  const gateLease = async (runId: string, lease: string): Promise<void> => {
+    await owner.pulse();
+    const rows = await db.update(studioNodeRuns).set({ updatedAt: new Date(), composeOwnerHeartbeat: sql`now()` })
+      .where(and(eq(studioNodeRuns.id, runId), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease), eq(studioNodeRuns.composeOwnerToken, owner.token)))
+      .returning({ id: studioNodeRuns.id });
+    if (!rows.length) throw new ComposeLeaseLost();
+  };
+  // Recovery never re-submits host work. The dedicated ownership session is
+  // held before this DB-time CAS changes the API token. Legacy rows without
+  // an API token remain fail-closed for explicit operator migration review.
+  const recovered = await db.update(studioNodeRuns).set({
+    composeOwnerToken: owner.token, composeOwnerHeartbeat: sql`now()`,
+    errorMessage: sql`CASE WHEN compose_paused THEN error_message ELSE '合成結果を確認中です。結果を取得できない場合があります。再実行せず復旧をお待ちください。' END`,
+  }).where(and(eq(studioNodeRuns.nodeType, "preview"), eq(studioNodeRuns.status, "running"),
+    sql`${studioNodeRuns.composeOwnerToken} IS NOT NULL`,
+    sql`${studioNodeRuns.composeOwnerHeartbeat} < now() - make_interval(secs => ${COMPOSE_RECOVERY_GRACE_SECONDS})`
+  )).returning();
+  for (const run of recovered) {
+    const lease = run.kieTaskId;
+    if (!lease) { console.error("COMPOSE RECOVERY BLOCKED missing immutable host lease", run.id); continue; }
+    const supervisor = new ComposeSupervisorClient(supervisorSocketFromEnv()!);
+    const ac = new AbortController(); let workDir: string | null = null;
+    const hb = setInterval(() => { void gateLease(run.id, lease).catch(() => ac.abort()); }, 60_000);
+    try {
+      const state = await supervisor.status(run.id, lease);
+      if (!("error" in state) && state.state === "failed" && state.quiescent === true) {
+        await gateLease(run.id, lease);
+        const failure=containedComposeFailure(state.reasonCode);
+        await db.update(studioNodeRuns).set({status:"failed", billingStatus:"none", creditsCharged:0,composePaused:false,
+          errorMessage:`${failure.code}: ${failure.message}`,updatedAt:sql`now()`})
+          .where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.status,"running"),eq(studioNodeRuns.kieTaskId,lease),eq(studioNodeRuns.composeOwnerToken,owner.token)));
+      } else if (!("error" in state) && state.state === "succeeded_unfetched" && state.quiescent === true) {
+        if(run.composePaused || (run.composePutNextAt && run.composePutNextAt.getTime()>Date.now()))continue; // status failure/TTL still checked above; no automatic cap reset
+        workDir = await makeComposeWorkDir(run.id);
+        const clips = (run.requestSnapshot as {clips?:unknown[]}|null)?.clips;
+        await publishContainedCompose(deps,run,lease,owner.token,join(workDir,"out.mp4"),Array.isArray(clips)?clips.length:0,()=>gateLease(run.id,lease),ac);
+      } else {
+        // Unknown includes never-seen UUIDs and expired/missing spool. The
+        // protocol cannot prove permanent nonadmission, so no timed release.
+        console.error("COMPOSE RECOVERY BLOCKED exact host job/lease",{runId:run.id,lease,state});
+      }
+    } catch (error) {
+      // A lost fetch/probe/PUT/commit remains running. No new host task and
+      // no immediate object deletion. Subsequent recovery checks DB terminal
+      // state first; a committed success is never demoted or re-uploaded.
+      if(error instanceof StudioError && ["compose_too_large","media_probe_rejected"].includes(error.code)){
+        await gateLease(run.id,lease);
+        await db.update(studioNodeRuns).set({status:"failed",billingStatus:"none",creditsCharged:0,errorMessage:"合成結果を保存できませんでした。時間をおいてお試しください。",updatedAt:sql`now()`}).where(and(eq(studioNodeRuns.id,run.id),eq(studioNodeRuns.composeOwnerToken,owner.token),eq(studioNodeRuns.status,"running")));
+      }else console.error("COMPOSE RECOVERY BLOCKED",{runId:run.id,lease,error:String(error)});
+    } finally { clearInterval(hb); if(workDir)await cleanupComposeWorkDir(workDir); }
+  }
+  for (const { run, lease } of queued) {
+    let workDir: string | null = null;
+    let submissionMayOwnWork = false;
+    const ac = new AbortController(); // lease loss aborts downloads/PUT; host work has its own deadline
+    const hb = setInterval(() => {
+      void gateLease(run.id, lease).catch(() => ac.abort());
+    }, 60_000); // periodic heartbeat across long phases
+    try {
+      workDir = await makeComposeWorkDir(run.id);
+      // Operator attribution for guarded recovery: argv only shows this path,
+      // so record host/pid/workdir on the run row (stripped from the DTO).
+      await db.update(studioNodeRuns)
+        .set({ output: { ...(typeof run.output === "object" && run.output ? run.output as object : {}), composeHost: hostname(), composePid: process.pid, composeWorkDir: workDir } })
+        .where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease), eq(studioNodeRuns.composeOwnerToken, owner.token)));
+      const snapshot = run.requestSnapshot as { mode?: string; audioMode?: "simultaneous" | "sequential"; clips?: PreviewClipSnapshot[] } | null;
+      const clipsIn = Array.isArray(snapshot?.clips) ? snapshot!.clips : [];
+      if (!clipsIn.length) throw new StudioError(400, "invalid_snapshot", "合成スナップショットが空です。");
+
+      const assetIds = clipsIn.map((c) => c.assetId).filter((v): v is string => typeof v === "string");
+      const assetRows = assetIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.id, assetIds)) : [];
+      const byId = new Map(assetRows.map((a) => [a.id, a]));
+      const [wf] = await db.select({ ownerId: studioWorkflows.ownerId }).from(studioWorkflows).where(eq(studioWorkflows.id, run.workflowId)).limit(1);
+
+      // Disk headroom BEFORE downloading: inputs (metadata-bounded) + output
+      // budget + margin must fit the tmpdir filesystem. The VPS is small
+      // (single-digit GB free); never assume capacity.
+      const metaTotal = clipsIn.reduce((sum, c) => sum + (c.assetId ? (byId.get(c.assetId)?.sizeBytes ?? 0) : 0), 0);
+      const fsInfo = await statfs(workDir);
+      const freeBytes = Number(fsInfo.bavail) * Number(fsInfo.bsize);
+      const needBytes = Math.min(metaTotal, COMPOSE_LIMITS.maxInputBytes) + COMPOSE_LIMITS.maxOutputBytes + COMPOSE_LIMITS.diskMarginBytes;
+      if (freeBytes < needBytes) throw new StudioError(503, "compose_unavailable", "サーバのディスク空き容量が不足しています。しばらくしてから再度お試しください。");
+
+      const supervisorSocket = supervisorSocketFromEnv();
+      if (!supervisorSocket || !mediaProbeRef) throw new StudioError(503, "contained_probe_required", "安全なメディア処理環境が利用できません。");
+      type Resolved = { clip: PreviewClipSnapshot; path?: string; probed?: { durationSeconds: number; width?: number; height?: number; hasAudio: boolean } };
+      const resolved: Resolved[] = [];
+      let totalBytes = 0;
+      let actualBytes = 0;
+      for (const c of clipsIn) {
+        if (c.kind === "text") { resolved.push({ clip: c }); continue; }
+        const a = c.assetId ? byId.get(c.assetId) : undefined;
+        // Compose-time revalidation mirrors the start-time ACL (caller's own
+        // asset OR the workflow owner's graph-referenced upload), and the
+        // object key must match the start-time snapshot (guards swaps).
+        if (!a || a.stale || a.objectKey !== c.objectKey || (a.userId !== run.userId && a.userId !== wf?.ownerId)) {
+          throw new StudioError(403, "forbidden", "上流アセットが利用できなくなりました。もう一度合成を実行してください。");
+        }
+        totalBytes += a.sizeBytes ?? 0;
+        if (totalBytes > COMPOSE_LIMITS.maxInputBytes) throw new StudioError(400, "compose_too_large", "合成対象の合計サイズが上限を超えています。");
+        const signedUrl = await signedGetUrl(a.objectKey);
+        const { bytes } = await downloadProviderFile(signedUrl, ac.signal); // pinned fetch, SSRF-guarded, lease-abortable
+        actualBytes += bytes.length;
+        if (actualBytes > COMPOSE_LIMITS.maxInputBytes) throw new StudioError(400, "compose_too_large", "合成対象の合計サイズが上限を超えています。");
+        const path = join(workDir, randomUUID());
+        await writeFile(path, bytes);
+        let metadata = assetMediaMetadata(a);
+        const digest = createHash("sha256").update(bytes).digest("hex");
+        if (a.contentSha256 && a.contentSha256 !== digest) throw new StudioError(400, "media_digest_mismatch", "メディアの内容が一致しません。");
+        if (metadata?.status === "rejected") throw new StudioError(400, "media_probe_rejected", "このメディアは処理できません。");
+        if (metadata?.status !== "verified") {
+          const retried = await inspectMediaBytes(bytes, c.kind as "video" | "audio" | "image", mediaProbeRef);
+          if (bytes.length === a.sizeBytes) {
+            await db.update(studioAssets).set({ mediaMetadata: retried, contentSha256: digest })
+              .where(and(eq(studioAssets.id, a.id), eq(studioAssets.objectKey, a.objectKey), eq(studioAssets.sizeBytes, bytes.length),
+                a.contentSha256 ? eq(studioAssets.contentSha256, a.contentSha256) : isNull(studioAssets.contentSha256)));
+          }
+          if (retried.status === "rejected") throw new StudioError(400, "media_probe_rejected", "このメディアは処理できません。");
+          if (retried.status !== "verified") throw new StudioError(503, "media_probe_unavailable", "メディアを確認できません。時間をおいて新しく実行してください。");
+          metadata = retried;
+        }
+        if (metadata.sha256 !== digest || metadata.byteLength !== bytes.length || metadata.kind !== c.kind)
+          throw new StudioError(400, "media_digest_mismatch", "メディアの内容が一致しません。");
+        const probed = { durationSeconds: metadata.durationSeconds ?? 3, width: metadata.width ?? undefined,
+          height: metadata.height ?? undefined, hasAudio: metadata.hasAudio };
+        resolved.push({ clip: c, path, probed });
+        await gateLease(run.id, lease); // heartbeat per input
+      }
+
+      if (clipsIn.some(c => (c.kind === "image" || c.kind === "text") && c.durationSeconds !== undefined && c.durationSeconds !== null && c.durationSeconds !== 3))
+        throw new StudioError(400, "compose_duration_unsupported", "画像・テキストの表示時間は現在3秒のみ対応しています。");
+      const visuals = resolved.filter((d) => d.clip.kind !== "audio"); // text renders as title cards
+      const audioOnly = visuals.length === 0;
+      const width = visuals[0]?.probed?.width ?? 1280;
+      const height = visuals[0]?.probed?.height ?? 720;
+      // Font is fixed in the immutable codec image at /fonts/compose.ttf.
+      const fontPath = null;
+      const ext = audioOnly ? ".m4a" : ".mp4";
+      const outPath = join(workDir, `out${ext}`);
+      const plan: ComposePlan = {
+        width, height, fontPath, outPath, audioMode: snapshot?.audioMode === "sequential" ? "sequential" : "simultaneous",
+        clips: resolved.map((d) => ({
+          nodeId: d.clip.nodeId,
+          kind: d.clip.kind,
+          path: d.path,
+          text: d.clip.kind === "text" ? String(d.clip.text ?? "") : undefined,
+          durationSeconds: d.clip.kind === "video" || d.clip.kind === "audio"
+            ? d.probed!.durationSeconds
+            : 3, // immutable worker v1 uses fixed 3s image/title cards
+          volume: typeof d.clip.volume === "number" ? d.clip.volume : 1,
+          muted: d.clip.muted === true,
+          width: d.probed?.width,
+          height: d.probed?.height,
+          hasAudio: d.probed?.hasAudio ?? false,
+
+        })),
+      };
+      const totalSeconds = audioOnly
+        ? (plan.audioMode === "sequential"
+            ? plan.clips.reduce((sum, c) => sum + c.durationSeconds, 0)
+            : Math.max(...plan.clips.map((c) => c.durationSeconds)))
+        : plan.clips.filter((c) => c.kind !== "audio").reduce((sum, c) => sum + c.durationSeconds, 0);
+
+      if (audioOnly) throw new StudioError(503, "compose_unavailable", "音声のみの合成は現在確認中です。");
+      const supervisor = new ComposeSupervisorClient(supervisorSocket);
+      const media = resolved.filter(d => d.clip.kind !== "text");
+      const descriptor = { op: "submit" as const, version: 1 as const, jobUuid: run.id, leaseUuid: lease,
+        width, height, audioMode: plan.audioMode ?? "simultaneous", outputSeconds: totalSeconds,
+        clips: resolved.map(d => d.clip.kind === "text" ? { kind: "text" as const, text: String(d.clip.text ?? "") }
+          : { kind: d.clip.kind as "video" | "image" | "audio", slot: media.indexOf(d), volume: d.clip.volume ?? 1, muted: d.clip.muted ?? false }),
+        inputs: await Promise.all(media.map(async (d, slot) => ({ slot, bytes: (await stat(d.path!)).size }))) };
+      await gateLease(run.id, lease);
+      submissionMayOwnWork = true; // transport loss can occur after host admission
+      let submitted;
+      try { submitted = await supervisor.submit(descriptor, media.map((d, slot) => ({ slot, path: d.path! }))); }
+      catch (e) {
+        if (e instanceof SupervisorNotAdmittedError) { submissionMayOwnWork = false; throw new StudioError(503, "compose_unavailable", "合成環境に接続できません。時間をおいて新しく実行してください。"); }
+        // Reconcile only this identity. Unknown includes partially staged jobs;
+        // never resubmit with another lease and never free the DB semaphore.
+        try { submitted = await supervisor.status(run.id, lease); }
+        catch { throw new ComposeRecoveryRequired("supervisor submission outcome unknown"); }
+      }
+      if (!("error" in submitted) && ["busy", "stuck", "rejected"].includes(submitted.state)) {
+        submissionMayOwnWork = false; // explicit refusal, no accepted work
+        throw new StudioError(503, submitted.state === "busy" ? "compose_busy" : submitted.state === "stuck" ? "compose_recovering" : "compose_rejected",
+          submitted.state === "busy" ? "合成処理が混み合っています。完了後に新しく実行してください。" : "合成環境を確認中です。");
+      }
+      if (!("error" in submitted) && submitted.state === "failed" && submitted.quiescent === true) { submissionMayOwnWork = false; throw containedComposeFailure(submitted.reasonCode); }
+      if ("error" in submitted || !["accepted", "staged", "running", "succeeded_unfetched"].includes(submitted.state))
+        throw new ComposeRecoveryRequired("supervisor identity requires recovery");
+      const deadline = Date.now() + COMPOSE_LIMITS.maxWallClockMs;
+      while (true) {
+        if (ac.signal.aborted) throw new ComposeLeaseLost();
+        const state = await supervisor.status(run.id, lease);
+        if (!("error" in state) && state.state === "succeeded_unfetched" && state.quiescent === true) { submissionMayOwnWork = false; break; }
+        if (!("error" in state) && state.state === "failed" && state.quiescent === true) { submissionMayOwnWork = false; throw containedComposeFailure(state.reasonCode); }
+        if ("error" in state || !["staged", "running", "failed", "succeeded_unfetched"].includes(state.state) || Date.now() > deadline)
+          throw new ComposeRecoveryRequired("supervisor terminal/unknown state requires cleanup confirmation");
+        await new Promise(r => setTimeout(r, 2000));
+      }
+      submissionMayOwnWork = true; // retained spool/ambiguous publication needs recovery
+      await publishContainedCompose(deps, run, lease, owner.token, outPath, plan.clips.length, () => gateLease(run.id, lease), ac);
+      submissionMayOwnWork = false;
     } catch (e: any) {
+      if(e instanceof ComposePublicationDeferred)continue;
+      if(e instanceof StudioError && ["compose_too_large","media_probe_rejected"].includes(e.code))submissionMayOwnWork=false;
+      if (submissionMayOwnWork) {
+        // Host maximum: 600s staging, <=2400s encode, <=90s output
+        // probe, plus bounded Docker cleanup. No cancel/kill claim is made.
+        // Keep DB running/semaphore held until an operator verifies this exact
+        // job/lease is quiescent and reconciles its durable result. No retry.
+        console.error("STUDIO COMPOSE RECOVERY REQUIRED", { runId: run.id, lease, error: String(e) });
+        await db.update(studioNodeRuns).set({ errorMessage: "合成結果を確認中です。再実行せず復旧をお待ちください。", updatedAt: new Date() })
+          .where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease), eq(studioNodeRuns.composeOwnerToken, owner.token)));
+        continue;
+      }
       if (e instanceof ComposeLeaseLost) {
         // Another owner fenced us out (janitor/new lease): leave the row to them.
         console.error("studio compose lease lost", { runId: run.id });
@@ -1489,12 +1765,51 @@ async function runComposeQueue(deps: { billing: BillingService }): Promise<void>
       const message = String(e?.message ?? e).slice(0, 500);
       console.error("studio compose failed", { runId: run.id, err: message });
       await db.update(studioNodeRuns).set({
-        status: "failed", errorMessage: failureMessage(message), billingStatus: "none",
+        status: "failed", errorMessage: e instanceof StudioError ? `${e.code}: ${message}` : "合成に失敗しました。時間をおいて新しく実行してください。", billingStatus: "none",
         updatedAt: new Date(),
-      }).where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease))); // fenced: the UPDATE waits behind any pending tx row lock, then re-evaluates WHERE - a concurrently COMMITTED success is observed (no match, no false failure flip). Real-PG interleaving proof remains OPEN (lead-owned).
+      }).where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.kieTaskId, lease), eq(studioNodeRuns.composeOwnerToken, owner.token))); // fenced: the UPDATE waits behind any pending tx row lock, then re-evaluates WHERE - a concurrently COMMITTED success is observed (no match, no false failure flip). Real-PG interleaving proof remains OPEN (lead-owned).
     } finally {
       clearInterval(hb);
       if (workDir) await cleanupComposeWorkDir(workDir);
+    }
+  }
+}
+
+// Durable success is never demoted by a lost ACK. Retry only the exact stored
+// job/lease, after the asset transaction committed. No submit or billing here.
+async function acknowledgeCommittedCompose(runId: string, lease: string): Promise<void> {
+  const socket = supervisorSocketFromEnv();
+  if (!socket) return;
+  const reply = await new ComposeSupervisorClient(socket).ack(runId, lease);
+  if ("error" in reply || reply.state !== "ok") throw new Error("compose ACK not confirmed");
+  await db.update(studioNodeRuns).set({ composeAckedAt: new Date(), composeAckError:null, composeAckFailures:0,composeAckNextAt:null })
+    .where(and(eq(studioNodeRuns.id, runId), eq(studioNodeRuns.status,"succeeded"),eq(studioNodeRuns.kieTaskId,lease)));
+}
+async function reconcileCommittedComposeAcks(): Promise<void> {
+  if (!composeEnabled() || !supervisorSocketFromEnv()) return;
+  const rows = await db.select({id:studioNodeRuns.id,lease:studioNodeRuns.kieTaskId})
+    .from(studioNodeRuns).where(and(eq(studioNodeRuns.nodeType,"preview"),eq(studioNodeRuns.status,"succeeded"),
+      isNull(studioNodeRuns.composeAckedAt),sql`${studioNodeRuns.kieTaskId} IS NOT NULL`,
+      or(isNull(studioNodeRuns.composeAckNextAt),sql`${studioNodeRuns.composeAckNextAt} < now()`),
+      or(isNull(studioNodeRuns.composeAckAttemptedAt),sql`${studioNodeRuns.composeAckAttemptedAt} < now()-interval '60 seconds'`),
+      sql`EXISTS(SELECT 1 FROM studio_assets a WHERE a.run_id=${studioNodeRuns.id})`))
+    .orderBy(sql`${studioNodeRuns.composeAckAttemptedAt} ASC NULLS FIRST`).limit(5);
+  for (const r of rows) {
+    // DB-time compare-and-set before I/O bounds retries across replicas.
+    const ackClaim = randomUUID();
+    const claimed = await db.update(studioNodeRuns).set({composeAckAttemptedAt:sql`now()`,composeAckClaim:ackClaim})
+      .where(and(eq(studioNodeRuns.id,r.id),isNull(studioNodeRuns.composeAckedAt),
+        or(isNull(studioNodeRuns.composeAckNextAt),sql`${studioNodeRuns.composeAckNextAt} < now()`),
+        or(isNull(studioNodeRuns.composeAckAttemptedAt),sql`${studioNodeRuns.composeAckAttemptedAt} < now()-interval '60 seconds'`))).returning({id:studioNodeRuns.id,attemptedAt:studioNodeRuns.composeAckAttemptedAt});
+    if (!claimed.length) continue;
+    try { await acknowledgeCommittedCompose(r.id,r.lease!); }
+    catch (error) {
+      console.error("compose committed ACK pending",r.id,error);
+      await db.update(studioNodeRuns).set({
+        composeAckFailures:sql`least(${studioNodeRuns.composeAckFailures}+1,1000000)`,
+        composeAckError:"ACK outcome unknown; durable output preserved",
+        composeAckNextAt:sql`now()+least(60*power(2,least(${studioNodeRuns.composeAckFailures},4)),900)*interval '1 second'`,
+      }).where(and(eq(studioNodeRuns.id,r.id),isNull(studioNodeRuns.composeAckedAt),eq(studioNodeRuns.composeAckClaim,ackClaim)));
     }
   }
 }
@@ -1503,6 +1818,7 @@ export async function pollStudioRuns(deps: { billing: BillingService }): Promise
   if (polling) return;
   polling = true;
   try {
+    try { await reconcileCommittedComposeAcks(); } catch(error) {console.error("compose ACK reconciliation unavailable",error);} // must never skip billing follow-through
     await runLlmQueue(deps);          // paid dispatch: internally gated
     await runComposeQueue(deps);      // free local composition: internally gated
     await pollKieTasks(deps);         // provider status read + settle
@@ -1543,7 +1859,8 @@ export async function runCleanupSweeps(deps: { billing: BillingService }): Promi
     if (!held) return; // another replica owns cleanup this cycle
     for (const unit of [
       () => sweepComposeOrphans(),       // janitor for orphaned compose temp dirs (studio-compose-* only, bounded 100/cycle)
-      () => sweepFailedComposeObjects(), // reconcile objects owned by never-committed runs
+      () => sweepFailedComposeObjects(), // legacy deterministic keys
+      () => sweepComposeOwnerObjects(), // exact token-key manifests; committed assets excluded
       () => sweepExpiredAssets(),        // studio assets only
       () => applyPlanLapseRetention(deps), // prospective 30-day rule on lapse
     ]) {
@@ -1561,7 +1878,8 @@ export async function runCleanupSweeps(deps: { billing: BillingService }): Promi
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let cleanupTimer: ReturnType<typeof setInterval> | null = null;
-export function startStudioRunner(deps: { billing: BillingService }): void {
+export function startStudioRunner(deps: { billing: BillingService; mediaProbe?: ContainedMediaProbe }): void {
+  mediaProbeRef = deps.mediaProbe;
   billingRef = deps.billing;
   if (timer) return;
   if (process.env.STUDIO_BACKGROUND_ENABLED !== "1") return; // lead gates the whole loop for the first candidate

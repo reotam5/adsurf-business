@@ -37,6 +37,21 @@ export const studioNodeRuns = pgTable("studio_node_runs", {
   ticketId: text("ticket_id"), // BillingService execution ticket
   status: text("status").notNull().default("queued"), // queued | running | succeeded | failed
   kieTaskId: text("kie_task_id"),
+  // API finalizer ownership is independent of the immutable host job lease.
+  composePutLimit: integer("compose_put_limit").notNull().default(5),
+  composeResumeCount: integer("compose_resume_count").notNull().default(0),
+  composePutAttempts: integer("compose_put_attempts").notNull().default(0),
+  composePutNextAt: timestamp("compose_put_next_at",{withTimezone:true}),
+  composePaused: boolean("compose_paused").notNull().default(false),
+  composeHostQuiescent: boolean("compose_host_quiescent").notNull().default(false),
+  composeAckClaim: uuid("compose_ack_claim"),
+  composeAckFailures: integer("compose_ack_failures").notNull().default(0),
+  composeAckError: text("compose_ack_error"),
+  composeAckNextAt: timestamp("compose_ack_next_at", { withTimezone: true }),
+  composeAckedAt: timestamp("compose_acked_at", { withTimezone: true }),
+  composeAckAttemptedAt: timestamp("compose_ack_attempted_at", { withTimezone: true }),
+  composeOwnerToken: uuid("compose_owner_token"),
+  composeOwnerHeartbeat: timestamp("compose_owner_heartbeat", { withTimezone: true }),
   kieCreditsConsumed: text("kie_credits_consumed"), // provider credits as reported (may be fractional); text preserves precision
   // Where kieCreditsConsumed came from: "provider_rendered" (recordInfo creditsConsumed readback)
   // or "derived_token_rates" (LLM: published per-token rates x response usage; NOT provider-rendered).
@@ -81,6 +96,8 @@ export const studioAssets = pgTable("studio_assets", {
   fileName: text("file_name").notNull(),
   contentType: text("content_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
+  contentSha256: text("content_sha256"),
+  mediaMetadata: jsonb("media_metadata"),
   stale: boolean("stale").notNull().default(false), // downstream of a re-run; output is kept, never overwritten
   expiresAt: timestamp("expires_at"), // 30-day retention for free/credit-only users; null while a storage plan is active
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -110,4 +127,19 @@ export const studioUserSuspensions = pgTable("studio_user_suspensions", {
   reason: text("reason").notNull(),
   suspendedBy: text("suspended_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Exact owner-specific PUT manifest. Two confirmed cleanup passes are bounded;
+// rows remain observable because arbitrary late writes cannot be ruled out.
+export const studioComposeObjectAttempts = pgTable('studio_compose_object_attempts', {
+  id: uuid('id').primaryKey(), // exact attempt manifest; objectKey uniquely binds run+owner
+  runId: uuid('run_id').references(()=>studioNodeRuns.id,{onDelete:'set null'}),
+  objectKey: text('object_key').notNull().unique(),
+  createdAt: timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+  lastSweepAt: timestamp('last_sweep_at',{withTimezone:true}),
+  sweepClaim: uuid('sweep_claim'),
+  sweepPasses: integer('sweep_passes').notNull().default(0),
+  sweepFailures: integer('sweep_failures').notNull().default(0),
+  sweepError: text('sweep_error'),
+  absentConfirmedAt: timestamp('absent_confirmed_at',{withTimezone:true}),
 });

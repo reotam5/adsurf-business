@@ -6,6 +6,7 @@ import rawBody from 'fastify-raw-body';
 import { auth } from './auth.js';
 import { signupClientIp } from './studio-signup.js';
 import { registerNodeStudioRoutes } from './node-studio/routes.js';
+import { containedMediaProbeClient } from './node-studio/contained-media-probe-client.js';
 import { registerNodeBillingRoutes } from './node-billing/routes.js';
 import * as billing from './node-billing/helpers.js';
 import { BillingError } from './node-billing/errors.js';
@@ -84,7 +85,8 @@ registerNodeBillingRoutes(app, {
     return row ? { id: row.id, ownerId: row.ownerId, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status === "active" ? "active" : "suspended", sellerSuspended: await isSuspended(row.ownerId) } : null;
   },
 });
-registerNodeStudioRoutes(app, { billing });
+const probeSocket = process.env.STUDIO_CONTAINED_PROBE_SOCKET;
+registerNodeStudioRoutes(app, { billing, ...(probeSocket ? { mediaProbe: containedMediaProbeClient(probeSocket) } : {}) });
 app.get('/api/health', async () => ({ ok: true, app: 'adsurf-node-studio', version: 'revamp' }));
 app.get('/api/me', async (request, reply) => {
   const session = await auth.api.getSession({ headers: request.headers as Record<string, string> });

@@ -245,7 +245,13 @@ function httpsGetBuffer(target: VerifiedTarget, signal?: AbortSignal): Promise<{
       method: "GET",
       timeout: 120000,
       // Pin the DNS answer we verified: the socket dials target.address, never re-resolving.
-      lookup: (_h, _o, cb) => cb(null, target.address, isIP(target.address) as 4 | 6),
+      lookup: (_h, options, cb) => {
+        // Current Node asks custom lookup for all addresses under auto-family
+        // selection. Return the same single verified IP in the requested shape.
+        const family = isIP(target.address) as 4 | 6;
+        if ((options as { all?: boolean }).all) (cb as any)(null, [{ address: target.address, family }]);
+        else cb(null, target.address, family);
+      },
     });
     const onAbort = () => req.destroy(new Error("download aborted: lease lost"));
     if (signal) signal.addEventListener("abort", onAbort, { once: true }); // pre-abort already returned above

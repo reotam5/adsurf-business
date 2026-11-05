@@ -12,13 +12,15 @@ import { users } from "../db/schema.js";
 import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
-import { composeAdmissionBlocked, validateSunoQuoteInput, resolveVoiceQuotePrompt, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
-import { composeEnabled, composeRuntimeAvailable } from "./compose.js";
+import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSunoQuoteInput, resolveVoiceQuotePrompt, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { composeEnabled } from "./compose.js";
+import { studioRunsEnabled } from "./kie.js";
 import { changedNodeIds, validateGraph } from "./graph.js";
 import { copyObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
 
-export type NodeStudioDeps = { billing?: BillingService };
+import { assetMediaMetadata, inspectMediaBytes, type ContainedMediaProbe, type MediaKind } from "./media-metadata.js";
+export type NodeStudioDeps = { billing?: BillingService; mediaProbe?: ContainedMediaProbe };
 export { lookupStudioWorkflow }; // lead wires this into registerNodeBillingRoutes deps
 
 function handleError(reply: FastifyReply, error: unknown) {
@@ -99,7 +101,7 @@ async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> 
   if (rows.length) {
     const assets = [];
     for (const a of rows) {
-      assets.push({ id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes, stale: a.stale || !current, url: await signedGetUrl(a.objectKey, 3600), expiresAt: a.expiresAt?.toISOString() ?? null });
+      assets.push({ id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes, mediaMetadata: assetMediaMetadata(a), stale: a.stale || !current, url: await signedGetUrl(a.objectKey, 3600), downloadUrl: await signedGetUrl(a.objectKey, 3600, `asset-${a.id.slice(0,8)}.${a.contentType === "video/mp4" ? "mp4" : a.contentType === "image/png" ? "png" : a.contentType === "image/jpeg" ? "jpg" : a.contentType === "image/webp" ? "webp" : a.contentType === "image/gif" ? "gif" : a.contentType === "audio/ogg" ? "ogg" : a.contentType === "audio/aac" ? "aac" : a.contentType === "audio/mp4" ? "m4a" : a.contentType === "audio/mpeg" ? "mp3" : a.contentType === "audio/wav" ? "wav" : "bin"}`), expiresAt: a.expiresAt?.toISOString() ?? null });
     }
     output = { ...(typeof output === "object" && output ? output as object : {}), assets };
   }
@@ -107,7 +109,7 @@ async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> 
     id: run.id, workflowId: run.workflowId, nodeId: run.nodeId, status: run.status as RunDto["status"],
     stale: !current, output, error: run.errorMessage ?? undefined, creditsCharged: run.creditsCharged,
     createdAt: run.createdAt.toISOString(), modelId: run.modelId, usagePending: run.usagePending, kieCreditsProvenance: run.kieCreditsProvenance ?? null,
-    billingStatus: run.billingStatus, storageBlocked: run.storageBlocked,
+    billingStatus: run.billingStatus, storageBlocked: run.storageBlocked, composePaused: run.composePaused,
   };
 }
 
@@ -119,7 +121,7 @@ async function requireRunAccess(user: SessionUser, workflow: WorkflowRow, billin
 
 export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioDeps = {}) {
   const billing = deps.billing ?? unimplementedBilling;
-  startStudioRunner({ billing });
+  startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
 
   // Catalog: server-authoritative models/node types. Public metadata only.
   app.get("/api/studio/catalog", async () => studioCatalog());
@@ -163,14 +165,14 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const graphUploadRefs = new Set<string>(
         graphNodes.filter((n) => n.data?.kind === "upload" && typeof n.data?.assetId === "string").map((n) => n.data.assetId as string),
       );
-      const uploadAssets: Record<string, { id: string; kind: string; name: string; mimeType: string; sizeBytes: number; url?: string }> = {};
+      const uploadAssets: Record<string, { id: string; kind: string; name: string; mimeType: string; sizeBytes: number; mediaMetadata?: unknown; url?: string }> = {};
       if (graphUploadRefs.size) {
         const rows = await db.select().from(studioAssets).where(inArray(studioAssets.id, [...graphUploadRefs]));
         for (const a of rows) {
           if (a.stale) continue;
           if (a.userId !== user.id && !(a.userId === workflow.ownerId && graphUploadRefs.has(a.id))) continue;
           uploadAssets[a.id] = {
-            id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes,
+            id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes, mediaMetadata: assetMediaMetadata(a),
             ...(canRun(access) ? { url: await signedGetUrl(a.objectKey, 3600) } : {}),
           };
         }
@@ -275,7 +277,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
           const [copied] = await tx.insert(studioAssets).values({
             workflowId: null, runId: null, userId: user.id, kind: asset.kind, source: "upload",
             objectKey: newKey, fileName: asset.fileName, contentType: asset.contentType, sizeBytes: asset.sizeBytes,
-            expiresAt: null,
+            expiresAt: null, contentSha256: asset.contentSha256, mediaMetadata: asset.mediaMetadata,
           }).returning();
           node.data.assetId = copied.id;
         }
@@ -397,12 +399,14 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const estimate = model.estimateProviderCredits?.(normNode.data.parameters ?? {}, effectivePrompt) ?? null;
       if (!estimate) throw new StudioError(400, "estimate_unavailable", "このモデルの料金見積もりは未確認のため、実行前のクレジット表示を用意できません。価格の確認後に有効化します。");
       if (model.execution === "local-compose") {
+        validateContainedComposeParameters(normNode);
         // Free local composition (payments ruling 2026-11-04): no quote, no
         // ticket, no charge - bypass quoteGeneration/authorize/settle entirely.
-        if (!composeEnabled() || !(await composeRuntimeAvailable())) throw new StudioError(503, "compose_unavailable", "合成機能は現在利用できません。しばらくしてから再度お試しください。");
+        if (!deps.mediaProbe || !composeEnabled() || !(containedComposeConfigured())) throw new StudioError(503, "compose_unavailable", "合成機能は現在利用できません。しばらくしてから再度お試しください。");
         if (await composeAdmissionBlocked()) throw new StudioError(503, "compose_recovering", "合成機能は一時的に停止しています。復旧まで今しばらくお待ちください。"); // honest busy: never queue-forever
         return { quote: null, estimate: { providerCredits: 0, exact: true, source: estimate.source, basis: estimate.basis ?? null } };
       }
+      if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
       const { quote } = await billing.quoteGeneration({
         userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
         providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined),
@@ -490,6 +494,10 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const bytes = await file.toBuffer();
       if (!bytes.length) throw new StudioError(400, "invalid_request", "空のファイルはアップロードできません。");
       if (!matchesMagicBytes(bytes, mimeType)) throw new StudioError(400, "unsupported_type", "ファイル内容が宣言された形式と一致しません。");
+      await withStorageQuota(billing, user.id, bytes.length, async () => undefined);
+      const mediaMetadata = await inspectMediaBytes(bytes, kind as MediaKind, deps.mediaProbe);
+      if (mediaMetadata.status !== "verified") throw new StudioError(mediaMetadata.status === "rejected" ? 400 : 503,
+        mediaMetadata.status === "rejected" ? "media_probe_rejected" : "media_probe_unavailable", "メディアの検証を完了できませんでした。");
       const ext = mimeType.split("/")[1].replace("jpeg", "jpg");
       const id = randomUUID();
       const objectKey = `studio-uploads/${user.id}/${id}.${ext}`;
@@ -499,6 +507,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         row = await withStorageQuota(billing, user.id, bytes.length, async (tx) => {
           const [inserted] = await tx.insert(studioAssets).values({
             workflowId: null, runId: null, userId: user.id, kind, source: "upload",
+            mediaMetadata, contentSha256: mediaMetadata.sha256,
             objectKey, fileName: String(file.filename ?? `upload.${ext}`).slice(0, 200), contentType: mimeType, sizeBytes: bytes.length,
             expiresAt: null, // upload retention for free users is not specified in the PRD; uploads route is gated off until policy lands
           }).returning();
@@ -511,6 +520,17 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       }
       return { asset: { id: row.id, name: row.fileName, mimeType: row.contentType, sizeBytes: row.sizeBytes, url: await signedGetUrl(row.objectKey, 7 * 24 * 3600), expiresAt: null } };
     } catch (e) { return handleError(reply, e); }
+  });
+
+  // Internal operator queue. No object keys or storage credentials are exposed.
+  app.get("/api/studio/admin/compose-alerts", async (req:any,reply)=>{
+    try {
+      requireAdmin(await requireUser(req));
+      const result:any=await db.execute(sql`SELECT q.attempt_id,q.kind,q.created_at,a.run_id,a.sweep_failures,a.sweep_passes,a.sweep_error
+        FROM studio_compose_operator_alerts q JOIN studio_compose_object_attempts a ON a.id=q.attempt_id
+        WHERE q.resolved_at IS NULL ORDER BY q.created_at ASC LIMIT 100`);
+      return {alerts:Array.isArray(result)?result:result.rows??[]};
+    }catch(e){return handleError(reply,e);}
   });
 
   // Operator moderation (PRD 4/7.2). Admin policy = grounded existing ADMIN_EMAILS rule.
