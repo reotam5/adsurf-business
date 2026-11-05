@@ -13,7 +13,7 @@ export function LibraryPage() {
   const [query, setQuery] = useState("");
   const [visibility, setVisibility] = useState("all");
   const [sort, setSort] = useState("recent");
-  const visible = (workflows ?? []).filter(w => w.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) && (visibility === "all" || w.visibility === visibility)).sort((a,b) => sort === "name" ? a.name.localeCompare(b.name,"ja") : Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+  const visible = (workflows ?? []).filter(w => w.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) && (visibility === "all" || (visibility==="updates"?w.sourcePublication?.hasUpdate:w.visibility === visibility))).sort((a,b) => sort === "name" ? a.name.localeCompare(b.name,"ja") : Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
 
   useEffect(() => {
     studio.listWorkflows()
@@ -42,7 +42,7 @@ export function LibraryPage() {
         <button className="btn btn-primary" onClick={create} disabled={creating}><Plus size={15} />新規ワークフロー</button>
       </div>
       <div className="library-search"><Search size={16}/><input aria-label="ワークフローを検索" placeholder="ワークフローを検索…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      <div className="library-filters"><OptionMenu title="公開範囲" value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="all">公開範囲: すべて</option><option value="private">非公開</option><option value="public">公開中</option></OptionMenu><OptionMenu title="並び替え" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">更新日時順</option><option value="name">名前順</option></OptionMenu></div>
+      <div className="library-filters"><OptionMenu title="公開範囲" value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="all">公開範囲: すべて</option><option value="private">非公開</option><option value="public">公開中</option><option value="updates">更新あり</option></OptionMenu><OptionMenu title="並び替え" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">更新日時順</option><option value="name">名前順</option></OptionMenu></div>
       {workflows === null ? (
         <p className="muted">読み込み中…</p>
       ) : workflows.length === 0 ? (
@@ -53,6 +53,7 @@ export function LibraryPage() {
             <button key={w.id} className="flow-card" onClick={() => navigate({ to: "/studio/$workflowId", params: { workflowId: w.id } })}>
               <div className="flow-thumb">{w.thumbnailUrl ? <img src={w.thumbnailUrl} alt="" /> : <WorkflowIcon size={28} />}</div>
               <p className="flow-name">{w.name}</p>
+              {w.sourcePublication?.hasUpdate&&<span className="badge" role="button" tabIndex={0} onClick={e=>{e.stopPropagation();navigate({to:"/w/$workflowId",params:{workflowId:w.sourcePublication!.workflowId}})}} onKeyDown={e=>{if(e.key==="Enter"){e.stopPropagation();navigate({to:"/w/$workflowId",params:{workflowId:w.sourcePublication!.workflowId}})}}}>更新あり・最新版を別コピーで取得</span>}
               <div className="flow-meta">
                 <span>{new Date(w.updatedAt).toLocaleDateString("ja-JP")}</span>
                 {w.visibility === "public"

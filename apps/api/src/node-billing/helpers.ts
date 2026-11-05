@@ -321,7 +321,7 @@ export async function getCreatorEarnings(userId: string) {
   // DCA cash accrual (80/20 cash, separate from the credit-era balance above). Exact
   // tenths of a yen; never merged with credit earnings. Pre-migration (42P01) the cash
   // totals report as absent (null), never zero-claimed.
-  let cash: { cashTenthsJpy: number | null; cashEntries: unknown[] | null } = { cashTenthsJpy: null, cashEntries: null };
+  let cash: { cashTenthsJpy: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: Date | string | null; cashEntries: unknown[] | null } = { cashTenthsJpy: null, cashEntries: null };
   try {
     const cashEntries = await db.select().from(studioCreatorCashLedger)
       .where(eq(studioCreatorCashLedger.creatorId, userId)).orderBy(desc(studioCreatorCashLedger.createdAt)).limit(50);
@@ -329,11 +329,36 @@ export async function getCreatorEarnings(userId: string) {
     // from the capped history window (lead integration finding 2026-11-05). PG SUM(int4)
     // returns int8, exact. Reject values outside the JSON number safe-integer range;
     // never silently round a creator cash balance. No float money math.
-    const [tot] = await db.select({ total: sql<string>`coalesce(sum(${studioCreatorCashLedger.creatorTenths}), 0)::bigint` })
-      .from(studioCreatorCashLedger).where(eq(studioCreatorCashLedger.creatorId, userId));
+    // Owner policy (user original phonemsg-01M6PWMYSKA6YQP2WF8RHRGW4G): sellers cannot
+    // cash out until 2 weeks after the sale; a refund debits the seller (refunded rows
+    // excluded from every bucket). Buckets computed in SQL over ALL owned rows, same
+    // exactness rule as the all-time total. refunded_at is added by the additive refund
+    // migration; pre-migration this whole cash block reports absent via the 42703 catch.
+    const [tot] = await db.select({
+      total: sql<string>`coalesce(sum(${studioCreatorCashLedger.creatorTenths}), 0)::bigint`,
+      held: sql<string>`coalesce(sum(case when ${studioCreatorCashLedger.refundedAt} is null and ${studioCreatorCashLedger.createdAt} > now() - interval '14 days' then ${studioCreatorCashLedger.creatorTenths} else 0 end), 0)::bigint`,
+      withdrawable: sql<string>`coalesce(sum(case when ${studioCreatorCashLedger.refundedAt} is null and ${studioCreatorCashLedger.createdAt} <= now() - interval '14 days' then ${studioCreatorCashLedger.creatorTenths} else 0 end), 0)::bigint`,
+      nextRelease: sql<string>`min(case when ${studioCreatorCashLedger.refundedAt} is null and ${studioCreatorCashLedger.createdAt} > now() - interval '14 days' then ${studioCreatorCashLedger.createdAt} + interval '14 days' end)`,
+    }).from(studioCreatorCashLedger).where(eq(studioCreatorCashLedger.creatorId, userId));
     const exactTotal = BigInt(tot?.total ?? 0);
-    if (exactTotal < 0n || exactTotal > BigInt(Number.MAX_SAFE_INTEGER)) throw new BillingError("creator_cash_total_out_of_range", "売上残高を正確に表示できません。", 503);
-    cash = { cashTenthsJpy: Number(exactTotal), cashEntries };
+    const exactHeld = BigInt(tot?.held ?? 0);
+    const exactWithdrawable = BigInt(tot?.withdrawable ?? 0);
+    for (const v of [exactTotal, exactHeld, exactWithdrawable]) {
+      if (v < 0n || v > BigInt(Number.MAX_SAFE_INTEGER)) throw new BillingError("creator_cash_total_out_of_range", "売上残高を正確に表示できません。", 503);
+    }
+    // All-time total excludes refunded rows: a refunded sale is no longer earnings.
+    const exactNet = exactTotal - (await (async () => {
+      const [r] = await db.select({ t: sql<string>`coalesce(sum(case when ${studioCreatorCashLedger.refundedAt} is not null then ${studioCreatorCashLedger.creatorTenths} else 0 end), 0)::bigint` })
+        .from(studioCreatorCashLedger).where(eq(studioCreatorCashLedger.creatorId, userId));
+      return BigInt(r?.t ?? 0);
+    })());
+    cash = {
+      cashTenthsJpy: Number(exactNet),
+      cashHeldTenthsJpy: Number(exactHeld),
+      cashWithdrawableTenthsJpy: Number(exactWithdrawable),
+      cashNextReleaseAt: tot?.nextRelease ?? null,
+      cashEntries,
+    };
   } catch (e: any) {
     if (pgSchemaErrorCode(e) !== "42P01" && pgSchemaErrorCode(e) !== "42703") throw e;
   }

@@ -44,12 +44,24 @@ export const BILLING_POLICY = {
   workflowCashCurrency: "JPY",
   workflowCashCurrencyConfirmed: true,
   creatorCashShareConfirmed: true,
-  moneyPurchasedVersionPolicyConfirmed: false,
-  // Cash-purchase refund/revocation policy: UNSET (main 2026-11-05). Checkout must NOT be
-  // activatable before the applicable refund/revocation policy is grounded; part of the
-  // purchase-readiness gate.
-  moneyRefundRevocationPolicyConfirmed: false,
-  workflowCashRefunds: "unset" as string,
+  // Purchased-version policy: SETTLED by user original phonemsg-01M6PWXWXK0SRJKYAGAXE3XXK2
+  // (iMessage, +16046189817, 2026-11-05 3:23 PM, cash thread): the buyer's copy is
+  // unaffected by seller updates; purchase once entitles importing the LATEST published
+  // version as ANOTHER copy on demand (app-store model); buyers can see which owned
+  // workflows have updates. Entitlement is therefore WORKFLOW-LEVEL (never version-pinned):
+  // the stored workflowVersion records what was published at purchase; re-import of any
+  // later published version is a copy operation gated by this same entitlement row.
+  moneyPurchasedVersionPolicyConfirmed: true,
+  // Refund/revocation policy: SETTLED by user original phonemsg-01M6PWMYSKA6YQP2WF8RHRGW4G
+  // (iMessage, +16046189817, 2026-11-05 3:18 PM, cash thread): the owner decides each
+  // refund in the management view; refund window 1 week; sellers cannot cash out until
+  // 2 weeks after the sale; a processed refund debits the seller's balance and the buyer
+  // loses access. Execution lives in node-billing/refund.ts (full refunds only, durable
+  // intent, merchant-verified, fail-closed). Flags confirm POLICY ONLY - actual checkout
+  // activation still requires the Stripe effects env gate, lead publication integration,
+  // and qualified actual proofs.
+  moneyRefundRevocationPolicyConfirmed: true,
+  workflowCashRefunds: "owner_decided_full_refund_1w_window_debit_seller_revoke_buyer" as string,
   workflowCashMigration: "unset" as string,
 };
 

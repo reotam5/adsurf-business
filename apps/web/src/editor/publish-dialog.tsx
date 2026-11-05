@@ -55,6 +55,7 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
     <div className="dialog-veil" onClick={onClose}>
       <div className="dialog" onClick={(e) => e.stopPropagation()}>
         <h2>公開・共有</h2>
+        {workflow.marketplace?.listingId&&workflow.marketplace.hasUnpublishedChanges&&<p role="status">現在の編集内容はマーケットプレイスの公開版と異なります。更新を公開するまで公開版は変わりません。</p>}
         <div className="seg">
           <button className={visibility === "private" ? "active" : ""} onClick={() => setVisibility("private")}>非公開</button>
           <button className={visibility === "public" ? "active" : ""} onClick={() => setVisibility("public")}>リンクで公開</button>
@@ -110,7 +111,7 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
         )}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button className="btn btn-sm" onClick={onClose}>閉じる</button>
-          <button className="btn btn-sm btn-primary" onClick={save} disabled={busy || !priceValid}>{busy ? "保存中…" : "保存"}</button>
+          <button className="btn btn-sm btn-primary" onClick={save} disabled={busy || !priceValid}>{busy ? "保存中…" : workflow.marketplace?.listingId&&workflow.marketplace.hasUnpublishedChanges&&visibility==="public" ? "更新を公開" : "保存"}</button>
         </div>
       </div>
     </div>

@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { marketplacePurchaseCapability, requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
 import { beginWorkflowCheckout, isMoneySchemaReady, workflowCheckoutCapability } from "./money-stripe.js";
 import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, hasWorkflowPurchase, listPurchases, purchaseWorkflow } from "./helpers.js";
+import { listRefundAttempts, processAdminRefund } from "./refund.js";
 
 // Backend injects moderation facts: status is the workflow moderation state and
 // sellerSuspended reflects the studio_user_suspensions table. Billing never reads the
@@ -36,6 +37,8 @@ type WorkflowLookup = (workflowId: string) => Promise<{
   // while the backend workflow row has no cash price column, the workflow-checkout route
   // fails closed (workflow_price_unavailable) instead of deriving money from credits.
   priceJpy?: number | null; name?: string | null; version?: number | null;
+  // Publication binding fields, filled from deps.getMarketplaceListing when wired.
+  listingId?: string | null; publishedVersion?: number | null; publishedFingerprint?: string | null;
 } | null>;
 // isUserSuspended is REQUIRED (security 2026-11-04): registration throws without it, so
 // suspension gating can never be silently absent on money routes.
@@ -44,6 +47,15 @@ type WorkflowLookup = (workflowId: string) => Promise<{
 export type NodeBillingDeps = {
   lookupWorkflow?: WorkflowLookup; isUserSuspended: (userId: string) => Promise<boolean>;
   getStripeClient?: typeof getTestStripe; getWebhookSecret?: typeof getTestWebhookSecret;
+  // Lead-lane seam (optional, lead v3 contract): on refund effects, suspend copies the
+  // buyer already imported from the workflow. Runs INSIDE the refund transaction (tx
+  // threaded) - atomic with the seller debit + order flip. Unwired => copiesRevoked
+  // reported null (unknown), never claimed.
+  revokeBuyerCopies?: (tx: unknown, buyerId: string, workflowId: string) => Promise<number>;
+  // Lead publication seam (optional): the marketplace listing a buyer actually sees
+  // (immutable published snapshot). When wired, cash checkout prices and binds the order
+  // to THIS row (priceJpy/publishedVersion/publishedFingerprint), never the seller draft.
+  getMarketplaceListing?: (workflowId: string) => Promise<{ listingId: string; priceJpy: number | null; publishedVersion: number; publishedAt: Date; publishedFingerprint: string } | null>;
 };
 
 async function rejectSuspended(deps: NodeBillingDeps, userId: string) {
@@ -61,6 +73,23 @@ async function requireUser(req: any, reply: FastifyReply): Promise<{ id: string 
     return null;
   }
   return session.user as { id: string };
+}
+
+// Operator policy mirrors node-studio/access.ts (ADMIN_EMAILS env, owner default). Kept
+// local so node-billing stays self-contained.
+const adminEmails = new Set((process.env.ADMIN_EMAILS ?? "reotamai5@gmail.com").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
+async function requireAdminUser(req: any, reply: FastifyReply): Promise<{ id: string } | null> {
+  const session = await auth.api.getSession({ headers: req.headers });
+  const u = session?.user as { id: string; email?: string } | undefined;
+  if (!u?.id) {
+    reply.code(401).send({ error: { code: "unauthorized", message: "ログインが必要です。" } });
+    return null;
+  }
+  if (!adminEmails.has(String(u.email ?? "").trim().toLowerCase())) {
+    reply.code(403).send({ error: { code: "forbidden", message: "管理者権限がありません。" } });
+    return null;
+  }
+  return { id: u.id };
 }
 
 function handleError(reply: FastifyReply, error: unknown) {
@@ -177,7 +206,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const recheck = deps.lookupWorkflow
         ? { lookupWorkflow: deps.lookupWorkflow, isUserSuspended: deps.isUserSuspended }
         : undefined;
-      const result = await processStripeEvent(client, event, logEvt, { payloadSha256, recheck });
+      const result = await processStripeEvent(client, event, logEvt, { payloadSha256, recheck, copyRevoker: deps.revokeBuyerCopies });
       await db.insert(studioBillingStripeEvents)
         .values({ eventId: event.id, type: event.type, livemode: false, outcome: result.outcome, detail: result.detail ?? null })
         .onConflictDoNothing({ target: studioBillingStripeEvents.eventId });
@@ -235,6 +264,20 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       if (!wf || wf.visibility !== "public") throw new BillingError("workflow_not_found", "ワークフローが見つかりません。", 404);
       if (wf.status !== "active" || wf.sellerSuspended) {
         throw new BillingError("workflow_unavailable", "このワークフローは現在購入できません。", 409);
+      }
+      // Publication seam (lead v3): when wired, the purchase binds to the immutable
+      // published snapshot - its price, its version, its fingerprint. A seller draft edit
+      // or re-publish after checkout begin is a binding mismatch, never a silent swap.
+      // A public workflow without a publication fails closed (lead: owner must publish).
+      if(!deps.getMarketplaceListing||!deps.revokeBuyerCopies)throw new BillingError("workflow_integration_unwired","公開版・アクセス取り消しの接続を確認できません。",503);
+      if (deps.getMarketplaceListing) {
+        const listing = await deps.getMarketplaceListing(workflowId);
+        if (!listing) throw new BillingError("workflow_not_published", "このワークフローはまだマーケットに公開されていません。", 409);
+        wf.priceJpy = listing.priceJpy;
+        wf.version = listing.publishedVersion;
+        wf.listingId = listing.listingId;
+        wf.publishedVersion = listing.publishedVersion;
+        wf.publishedFingerprint = listing.publishedFingerprint;
       }
       if (wf.ownerId === user.id) throw new BillingError("self_purchase", "自分のワークフローは購入できません。", 409);
       if (await hasWorkflowPurchase(user.id, wf.id)) {
@@ -323,7 +366,33 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
     } catch (e) { return handleError(reply, e); }
   });
 
+  // Owner-processed FULL refund (management view). Policy: user original
+  // phonemsg-01M6PWMYSKA6YQP2WF8RHRGW4G - owner decides; 1-week window; debit seller
+  // balance + revoke buyer access. Execution: node-billing/refund.ts (durable intent,
+  // merchant success first, idempotent local effects, pending states reported honestly).
+  // On staging the merchant client is the test-mode fixture: a completed refund proves
+  // the FLOW ONLY, never that real money moved.
+  app.post("/api/studio/billing/admin/refunds", async (req: any, reply) => {
+    const user = await requireAdminUser(req, reply); if (!user) return;
+    try {
+      requireEffectsEnabled();
+      const orderId = String(req.body?.orderId ?? "");
+      if (!orderId) throw new BillingError("invalid_request", "orderId が必要です。", 400);
+      const client = await (deps.getStripeClient ?? getTestStripe)();
+      const r = await processAdminRefund(client, { orderId, adminUserId: user.id }, deps.revokeBuyerCopies);
+      return r;
+    } catch (e) { return handleError(reply, e); }
+  });
+
+  // Management view: refund attempts (durable states, incl. pending/failed honesty).
+  app.get("/api/studio/billing/admin/refunds", async (req: any, reply) => {
+    const user = await requireAdminUser(req, reply); if (!user) return;
+    return { refunds: await listRefundAttempts() };
+  });
+
   // Payouts: truthfully disabled on staging (no transfers, no rounding/threshold policy chosen).
+  // When ever enabled: ONLY withdrawable cash (held = within the owner-settled 2-week
+  // cashout hold; see getCreatorEarnings cash fields) may be paid out.
   app.post("/api/studio/billing/creator/payouts", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
     return reply.code(503).send({ error: { code: "payouts_disabled_on_staging", message: "ステージングでは作者への支払いは実行できません。" } });
