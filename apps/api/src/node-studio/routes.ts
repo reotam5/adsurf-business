@@ -4,7 +4,7 @@ import { registerAssetReuseRoutes } from './asset-reuse-routes.js';
 // Contract: docs/node-studio/coordination.md. Access rules: access.ts.
 // Money paths go through the injected BillingService only (node-billing owns
 // ledger/purchases); this module never imports payment code.
-import { graphAssetIds, lockGraphAssetReferences, guardGraphAssetReferences, currentGeneratedReferences } from "./graph-asset-references.js";
+import { graphAssetIds, lockGraphAssetReferences, guardGraphAssetReferences, guardAdmissionAssets, currentGeneratedReferences } from "./graph-asset-references.js";
 import { registerAssetLibraryRoutes } from "./asset-library-routes.js";
 import { uploadAcquisition, workflowCopyAcquisition } from "./asset-provenance.js";
 import { randomUUID } from "node:crypto";
@@ -248,10 +248,6 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const graph: StudioGraph = JSON.parse(JSON.stringify(sourceGraph));
       // Classify every node, not its visible kind. Even malformed/non-UUID refs
       // are storage-bearing and must not slip through the disabled-storage lane.
-      const hasAssetRefs = graph.nodes.some((n) => n.data?.assetId !== undefined && n.data.assetId !== "");
-      if (hasAssetRefs && process.env.STUDIO_ASSET_WRITES_ENABLED !== "1") {
-        throw new StudioError(503, "asset_writes_disabled", "素材の保存・コピーは現在確認中です。");
-      }
       // Missing references fail the copy explicitly - never a silent paid-content loss.
       const refs = graph.nodes.map((n) => n.data?.assetId).filter((v): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v));
       const found = refs.length ? await db.select().from(studioAssets).where(inArray(studioAssets.id, [...new Set(refs)])) : [];
@@ -264,11 +260,17 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       for (const a of found) {
         if (a.userId !== user.id && a.userId !== workflow.ownerId) throw new StudioError(403, "forbidden", "コピー元のアセット参照が不正です。");
       }
+      if(graph.nodes.some(n=>n.data?.assetId!==undefined&&n.data.assetId!==""&&(typeof n.data.assetId!=="string"||!byId.has(n.data.assetId)))) throw new StudioError(400,"copy_refs_unavailable","参照アセットを確認できないためコピーできません。");
       const toClone = found.filter((a) => a.userId !== user.id);
+      // Same-owner graph copies need no new bytes, lifetime extension or upload policy.
+      // Cross-owner copies remain gated because they create retained media objects.
+      if(toClone.length && process.env.STUDIO_ASSET_WRITES_ENABLED!=="1")throw new StudioError(503,"asset_writes_disabled","素材の保存・コピーは現在確認中です。");
       const totalBytes = toClone.reduce((sum, a) => sum + a.sizeBytes, 0);
       // A graph-only copy has no storage/quota dependency. Asset copies still
       // use the existing quota transaction and cannot reach it while disabled.
       const copyInTransaction = async (tx: any) => {
+        if(!toClone.length){await lockGraphAssetReferences(tx,user.id,null,refs);await guardGraphAssetReferences(tx,user.id,graph,null);}
+        else await guardAdmissionAssets(tx,user.id,workflow.id,found,isAdminUser(user));
         for (const node of graph.nodes) {
           const refId = node.data?.assetId;
           if (!refId) continue;
@@ -292,7 +294,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         }).returning();
         return inserted;
       };
-      const row = hasAssetRefs
+      const row = toClone.length
         ? await withStorageQuota(billing, user.id, totalBytes, copyInTransaction)
         : await db.transaction(copyInTransaction);
       return { workflow: toWorkflowFull(row, saleCap()) };
