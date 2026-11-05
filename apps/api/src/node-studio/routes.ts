@@ -84,7 +84,7 @@ const UPLOAD_TYPES: Record<string, string> = {
   "video/mp4": "video", "audio/mpeg": "audio", "audio/wav": "audio", "audio/ogg": "audio", "audio/aac": "audio", "audio/mp4": "audio",
 };
 
-async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> {
+async function runDto(run: typeof studioNodeRuns.$inferSelect, retainedPreview=false): Promise<RunDto> {
   // Poll/start may hold a pre-save row; re-read durable invalidation so a
   // concurrent edit/revert cannot mask the monotonic invalidated flag.
   const [persisted] = await db.select().from(studioNodeRuns).where(eq(studioNodeRuns.id, run.id)).limit(1);
@@ -97,10 +97,14 @@ async function runDto(run: typeof studioNodeRuns.$inferSelect): Promise<RunDto> 
     const { composeSweepDone, composeSweepCheckedAt, composeHost, composePid, composeWorkDir, ...rest } = output as Record<string, unknown>;
     output = rest;
   }
+  // Retained media requires a surviving, unexpired asset row. Never resurrect
+  // swept media from legacy output JSON after its asset row was removed.
+  if(retainedPreview&&output&&typeof output==="object"){const {assets,...rest}=output as Record<string,unknown>;output=rest;}
   const rows = await db.select().from(studioAssets).where(eq(studioAssets.runId, run.id));
   if (rows.length) {
     const assets = [];
     for (const a of rows) {
+      if(retainedPreview&&a.expiresAt&&a.expiresAt.getTime()<=Date.now())continue;
       assets.push({ id: a.id, kind: a.kind, name: a.fileName, mimeType: a.contentType, sizeBytes: a.sizeBytes, mediaMetadata: assetMediaMetadata(a), stale: a.stale || !current, url: await signedGetUrl(a.objectKey, 3600), downloadUrl: await signedGetUrl(a.objectKey, 3600, `asset-${a.id.slice(0,8)}.${a.contentType === "video/mp4" ? "mp4" : a.contentType === "image/png" ? "png" : a.contentType === "image/jpeg" ? "jpg" : a.contentType === "image/webp" ? "webp" : a.contentType === "image/gif" ? "gif" : a.contentType === "audio/ogg" ? "ogg" : a.contentType === "audio/aac" ? "aac" : a.contentType === "audio/mp4" ? "m4a" : a.contentType === "audio/mpeg" ? "mp3" : a.contentType === "audio/wav" ? "wav" : "bin"}`), expiresAt: a.expiresAt?.toISOString() ?? null });
     }
     output = { ...(typeof output === "object" && output ? output as object : {}), assets };
@@ -169,6 +173,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (graphUploadRefs.size) {
         const rows = await db.select().from(studioAssets).where(inArray(studioAssets.id, [...graphUploadRefs]));
         for (const a of rows) {
+
           if (a.stale) continue;
           if (a.userId !== user.id && !(a.userId === workflow.ownerId && graphUploadRefs.has(a.id))) continue;
           uploadAssets[a.id] = {
@@ -459,21 +464,23 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const rows = await db.select().from(studioNodeRuns)
         .where(scoped ? eq(studioNodeRuns.workflowId, workflow.id) : and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.userId, user.id)))
         .orderBy(desc(studioNodeRuns.createdAt)).limit(500);
-      // Canvas-restore currency (same rule as execution resolvers): only the
-      // latest run whose node still exists with the SAME kind and SAME
-      // semantic identity (kind/model/prompt/parameters/assetId/bindings) it
-      // was created from is returned. An obsolete run - e.g. a generation run
-      // on a node id since reused for an upload node, or a pre-edit run after
-      // a save - is never offered for restore, so it cannot override the
-      // authoritative uploadAssets metadata or resurrect stale outputs.
+      // Restore the latest eligible same-kind run as history, even after edits.
+      // runDto independently marks semantic mismatch/invalidation stale; execution
+      // input resolvers still require current currency. Never restore across a
+      // removed node or a reused node id whose kind has changed (notably upload).
       const graph = workflow.graph as StudioGraph;
       const nodesById = new Map((graph.nodes ?? []).map((n) => [n.id, n]));
       const latestByNode = new Map<string, typeof rows[number]>();
       for (const run of rows) if (!latestByNode.has(run.nodeId)) latestByNode.set(run.nodeId, run);
       const runs = [];
       for (const run of latestByNode.values()) {
-        if (!runCurrentForNode(graph, nodesById.get(run.nodeId), run)) continue;
-        runs.push(await runDto(run));
+        const node=nodesById.get(run.nodeId);
+        if (!node || node.data.kind!==run.nodeType) continue;
+        const current=runCurrentForNode(graph,node,run);
+        if(!current&&(run.status!=="succeeded"||(node.data.modelId??null)!==(run.modelId??null)))continue;
+        const dto=await runDto(run,!current);
+        if(!current&&!(dto.output as any)?.text&&!(dto.output as any)?.assets?.length)continue;
+        runs.push(dto);
       }
       return { runs };
     } catch (e) { return handleError(reply, e); }

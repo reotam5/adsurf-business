@@ -1,3 +1,4 @@
+import { compositionIntent,resolveInputIntent,COMPOSE_AUDIO_PORT,COMPOSE_VIDEO_PORT } from "./composition-port-intent";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, applyNodeChanges, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
@@ -14,7 +15,9 @@ import { PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
 import { authClient } from "../auth";
 
-type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; suggestMedia?: string } | null;
+import { connectionChoices, inputConnectionChoices, connectionEndPoint, type ConnectionChoice } from "./connection-menu-plan";
+
+type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; toNodeId?:string; toRole?:string; targetModel?:string; choiceKind?:string; session?:string; suggestMedia?: WireType; sourceModel?:string; operationEpoch?:number; workflow?:string; userId?:string|null } | null;
 type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
 
 // Sort object keys only. Array order and every persisted graph value remain significant.
@@ -78,7 +81,7 @@ const KIND_H: Record<string, number> = {
 type Rect = { x: number; y: number; w: number; h: number };
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP;
 
-function freeSpot(prefer: { x: number; y: number }, kind: string, existing: Node[]): { x: number; y: number } {
+function freeSpot(prefer: { x: number; y: number }, kind: string, existing: Node[], maxX=Infinity): { x: number; y: number } {
   const rects: Rect[] = existing.map((n) => ({
     x: n.position.x,
     y: n.position.y,
@@ -93,7 +96,7 @@ function freeSpot(prefer: { x: number; y: number }, kind: string, existing: Node
     for (let dy = 0; dy <= ring; dy++) {
       for (const dx of [ring - dy, -(ring - dy)]) {
         const c: Rect = { x: prefer.x + dx * stepX, y: prefer.y + dy * (KIND_H[kind] ?? 340) + dy * GAP, w: cand.w, h: cand.h };
-        if (!rects.some((r) => overlaps(c, r))) return { x: c.x, y: c.y };
+        if (c.x<=maxX&&!rects.some((r) => overlaps(c, r))) return { x: c.x, y: c.y };
       }
     }
   }
@@ -259,7 +262,10 @@ function Canvas() {
   const historyIdx = useRef(-1);
   const lastHistPush = useRef(0);
   const histTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingFrom = useRef<{ nodeId: string; media: string } | null>(null);
+  const usedConnectionMenu=useRef<string|null>(null);
+  const activeConnectionMenu=useRef<string|null>(null);
+  const closeConnectionMenu=()=>{activeConnectionMenu.current=null;setCtx(null);};
+  const pendingFrom = useRef<{ nodeId: string; media: string; targetRole?:string; workflow:string; userId:string|null|undefined; operationEpoch:number; sourceModel:string } | null>(null);
   const uploadBusyRef = useRef(false);
   const [uploadStatus, setUploadStatus] = useState<Record<string, {busy:boolean;error?:string}>>({});
   const pendingUploadNode = useRef<string | null>(null);
@@ -294,7 +300,7 @@ function Canvas() {
   const authReady = authResolved && !!userId;
   const authReadyRef = useRef(authReady);
   authReadyRef.current = authReady;
-  useEffect(()=>()=>{inputOperationEpoch.current+=1;pendingInputUpload.current=null;},[workflowId,userId]);
+  useEffect(()=>{closeConnectionMenu();return()=>{inputOperationEpoch.current+=1;pendingInputUpload.current=null;pendingFrom.current=null;activeConnectionMenu.current=null;};},[workflowId,userId,catalog]);
   const draftKeyFor = (uid: string, wfId: string) => `adsurf.unsavedDraft.${uid}.${wfId}`;
   const [draft, setDraft] = useState<{ key: string; name: string; graph: Graph; baseVersion: number; savedAt: string; raw: string } | null>(null);
   // One snap object per edit, shared by dirtySnap and pendingSnap: an ack of an older save can never clear a newer edit.
@@ -567,11 +573,11 @@ function Canvas() {
       historyIdx.current = history.current.length - 1;
       lastHistPush.current = Date.now();
     };
-    if (!throttle) { if (histTimer.current) clearTimeout(histTimer.current); doPush(); return; }
+    if (!throttle) { if (histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;} doPush(); return; }
     if (Date.now() - lastHistPush.current > 1500) doPush();
     else {
       if (histTimer.current) clearTimeout(histTimer.current);
-      histTimer.current = setTimeout(doPush, 1500);
+      histTimer.current = setTimeout(()=>{histTimer.current=null;doPush();}, 1500);
     }
   }, []);
 
@@ -584,23 +590,40 @@ function Canvas() {
     scheduleSave(ns, es);
   }, [pushHistory, scheduleSave, invalidateConfirm]);
 
+  const restoreHistory = (h:{nodes:Node[];edges:Edge[]}) => {
+    if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;}
+    const current=nodesRef.current,es=edgesRef.current;
+    const signature=(n:Node,edges:Edge[])=>{const d=n.data;return canonicalDraftValue([{kind:d.kind,modelId:d.modelId??null,prompt:d.prompt??"",parameters:d.parameters??{},assetId:d.assetId??null},edges.filter(e=>e.target===n.id).map(e=>[e.source,e.sourceHandle??null,e.targetHandle??null])]);};
+    const changed=h.nodes.filter(n=>{const old=current.find(x=>x.id===n.id);return !old||signature(old,es)!==signature(n,h.edges);});
+    const affected=new Set(changed.flatMap(n=>[n.id,...related(n.id,[...es,...h.edges],"down")]));
+    const runtimeKeys=["run","outputUrl","outputDownloadUrl","outputKind","outputText","stale","runReadError","uploadResolved"];
+    const ns=h.nodes.map(n=>{const now=current.find(x=>x.id===n.id);const data={...n.data};if(now)for(const key of runtimeKeys)data[key]=now.data[key];
+      if(data.kind==="upload"&&(!now||now.data.assetId!==data.assetId)){data.outputUrl=null;data.outputDownloadUrl=null;data.outputKind=null;data.uploadResolved=false;}
+      // History restores graph edits, never output currency. Server invalidation
+      // is monotonic until a new run; Undo must not resurrect an old fresh flag.
+      if(affected.has(n.id)&&(data.outputUrl||data.outputText))data.stale=true;
+      return {...n,data};
+    });
+    invalidateConfirm();closeConnectionMenu();nodesRef.current=ns;edgesRef.current=h.edges;setNodes(ns);setEdges(h.edges);scheduleSave(ns,h.edges);
+  };
+
   const undo = () => {
     if (uploadBusyRef.current) return;
     if (!authReadyRef.current) return;
+    if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;pushHistory(nodesRef.current,edgesRef.current);}
     if (historyIdx.current <= 0) return;
     historyIdx.current -= 1;
     const h = history.current[historyIdx.current];
-    setNodes(h.nodes); setEdges(h.edges);
-    scheduleSave(h.nodes, h.edges);
+    restoreHistory(h);
   };
   const redo = () => {
     if (uploadBusyRef.current) return;
     if (!authReadyRef.current) return;
+    if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;pushHistory(nodesRef.current,edgesRef.current);return;}
     if (historyIdx.current >= history.current.length - 1) return;
     historyIdx.current += 1;
     const h = history.current[historyIdx.current];
-    setNodes(h.nodes); setEdges(h.edges);
-    scheduleSave(h.nodes, h.edges);
+    restoreHistory(h);
   };
 
   // ---- node callbacks ----
@@ -663,10 +686,10 @@ function Canvas() {
 
   nodeCallbacks.onDelete = useCallback((id: string) => {
     if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
-    const ns = nodesRef.current.filter((n) => n.id !== id);
+    const ns = markDownstreamStale(id,nodesRef.current,edgesRef.current).filter((n) => n.id !== id);
     const es = edgesRef.current.filter((e) => e.source !== id && e.target !== id);
     commit(ns, es);
-  }, [commit]);
+  }, [commit,markDownstreamStale]);
 
   // ---- run execution: quote -> visible estimate -> confirm -> sequential topo runs ----
   const setNodeRun = useCallback((id: string, patch: Record<string, unknown>) => {
@@ -931,38 +954,40 @@ function Canvas() {
     if (uploadBusyRef.current && changes.some(c => c.type === "remove")) return;
     if (!authReadyRef.current) changes = changes.filter((c) => c.type === "select"); // selection only before auth settles
     if (publishOpenRef.current && changes.some((c) => c.type === "remove")) return; // Delete/Backspace during publish
-    setNodes((ns) => {
-      const next = applyNodeChanges(changes, ns);
-      if (changes.some((c) => c.type === "position" && c.dragging === false)) { pushHistory(next, edgesRef.current); scheduleSave(next, edgesRef.current); }
-      if (changes.some((c) => c.type === "remove")) {
-        const es = edgesRef.current.filter((e) => next.some((n) => n.id === e.source) && next.some((n) => n.id === e.target));
-        setEdges(es);
-        invalidateConfirm();
-        pushHistory(next, es); scheduleSave(next, es);
-      }
-      return next;
-    });
-  }, [pushHistory, scheduleSave, invalidateConfirm]);
+    let next=applyNodeChanges(changes,nodesRef.current);
+    if(changes.some(c=>c.type==="remove")){
+      for(const c of changes.filter(c=>c.type==="remove"))next=markDownstreamStale(c.id,next,edgesRef.current);
+      const es=edgesRef.current.filter(e=>next.some(n=>n.id===e.source)&&next.some(n=>n.id===e.target));
+      nodesRef.current=next;edgesRef.current=es;commit(next,es);
+    }else{
+      nodesRef.current=next;setNodes(next);
+      if(changes.some(c=>c.type==="position"&&c.dragging===false)){pushHistory(next,edgesRef.current);scheduleSave(next,edgesRef.current);}
+    }
+  }, [commit,pushHistory,scheduleSave,markDownstreamStale]);
 
   const onEdgesChange = useCallback((changes: any[]) => {
     if (!authReadyRef.current) changes = changes.filter((c) => c.type === "select");
     if (publishOpenRef.current && changes.some((c) => c.type === "remove")) return;
-    setEdges((es) => {
-      let next = es;
-      for (const c of changes) {
-        if (c.type === "select") next = next.map((e) => e.id === c.id ? { ...e, selected: c.selected } : e);
-        if (c.type === "remove") next = next.filter((e) => e.id !== c.id);
-      }
-      if (changes.some((c) => c.type === "remove")) { invalidateConfirm(); pushHistory(nodesRef.current, next); scheduleSave(nodesRef.current, next); }
-      return next;
-    });
-  }, [pushHistory, scheduleSave, invalidateConfirm]);
+    const es=edgesRef.current;
+    let next=es;
+    for(const c of changes){if(c.type==="select")next=next.map(e=>e.id===c.id?{...e,selected:c.selected}:e);if(c.type==="remove")next=next.filter(e=>e.id!==c.id);}
+    if(changes.some(c=>c.type==="remove")){
+      let ns=nodesRef.current;for(const e of es.filter(e=>changes.some(c=>c.type==="remove"&&c.id===e.id)))ns=markSelfAndDownstreamStale(e.target,ns);
+      nodesRef.current=ns;edgesRef.current=next;commit(ns,next);
+    }else{edgesRef.current=next;setEdges(next);}
+
+  }, [commit,markSelfAndDownstreamStale]);
 
   // All entry paths use the same model-role validator. Invalid existing edges
   // remain in the graph and are shown explicitly, never silently dropped.
   const onConnect = useCallback((conn: Connection) => {
     if (!authReadyRef.current || publishOpenRef.current || !conn.source || !conn.target) return;
-    const test = { ...conn, id: `e-${newId()}` } as Edge;
+    const target=nodesRef.current.find(n=>n.id===conn.target);
+    if(!target)return;
+    const intent=conn.targetHandle?resolveInputIntent(target,conn.targetHandle,catalog?.models??[]):null;
+    if(compositionIntent(conn.targetHandle)&&(!intent||!conn.sourceHandle||!intent.accepts.includes(conn.sourceHandle as WireType))){toast("入力と出力の種類が合いません。",true);return;}
+    const normalized=intent?{...conn,targetHandle:intent.role}:conn;
+    const test = { ...normalized, id: `e-${newId()}` } as Edge;
     const check = checkEdges(nodesRef.current, [...edgesRef.current, test], catalog?.models ?? []);
     const result = check.find(c=>c.edge.id===test.id)!;
     if (!result.valid || check.some(c=>!c.valid && edgesRef.current.some(e=>e.id===c.edge.id) && checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]).find(x=>x.edge.id===c.edge.id)?.valid)) {
@@ -1049,50 +1074,78 @@ function Canvas() {
   };
 
   const onConnectStart: OnConnectStart = useCallback((_e, params) => {
+    pendingFrom.current=null;closeConnectionMenu();
+    if (!authReadyRef.current||publishOpenRef.current)return;
     if (params?.nodeId && params.handleType === "source") {
-      const n = nodesRef.current.find((x) => x.id === params.nodeId);
-      const media = n ? outputType(n, catalog?.models ?? []) : null;
-      if (!media) return;
-      pendingFrom.current = { nodeId: params.nodeId, media };
+      const n=nodesRef.current.find(x=>x.id===params.nodeId),media=n?outputType(n,catalog?.models??[]):null;
+      if(media)pendingFrom.current={nodeId:params.nodeId,media,workflow:workflowId,userId:userIdRef.current,operationEpoch:inputOperationEpoch.current,sourceModel:String(n?.data.modelId??"")};
+    }else if(params?.nodeId&&params.handleType==="target"&&params.handleId){
+      const n=nodesRef.current.find(x=>x.id===params.nodeId),role=n?resolveInputIntent(n,params.handleId,catalog?.models??[]):null;
+      if(role&&role.accepts.length===1)pendingFrom.current={nodeId:params.nodeId,media:role.accepts[0],targetRole:params.handleId,workflow:workflowId,userId:userIdRef.current,operationEpoch:inputOperationEpoch.current,sourceModel:String(n?.data.modelId??"")};
     }
-  }, [catalog]);
+  },[catalog,workflowId]);
+  const onConnectEnd: OnConnectEnd = useCallback(event=>{
+    const from=pendingFrom.current;pendingFrom.current=null;
+    if(!from||!authReadyRef.current||publishOpenRef.current||from.workflow!==workflowId||from.userId!==userIdRef.current||from.operationEpoch!==inputOperationEpoch.current)return;
+    const point=connectionEndPoint(event);if(!point)return;
+    for(const control of document.querySelectorAll(".editor-topbar,.fab-bar,.react-flow__controls,[role=dialog],[role=menu]")){
+      const r=control.getBoundingClientRect();if(point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom)return;
+    }
+    const hit=document.elementFromPoint(point.x,point.y);
+    if(!hit?.classList?.contains("react-flow__pane"))return;
+    const source=nodesRef.current.find(n=>n.id===from.nodeId);
+    if(!source||String(source.data.modelId??"")!==from.sourceModel)return;
+    if(from.targetRole){const role=resolveInputIntent(source,from.targetRole,catalog?.models??[]);if(!role||role.accepts.length!==1||role.accepts[0]!==from.media)return;}
+    else if(outputType(source,catalog?.models??[])!==from.media)return;
+    const flow=rf.screenToFlowPosition(point);
+    const session=newId();activeConnectionMenu.current=session;
+    setCtx({session,x:point.x,y:point.y,flowX:flow.x,flowY:flow.y,fromNodeId:from.targetRole?undefined:from.nodeId,toNodeId:from.targetRole?from.nodeId:undefined,toRole:from.targetRole,targetModel:from.targetRole?from.sourceModel:undefined,suggestMedia:from.media as WireType,sourceModel:String(source.data.modelId??""),operationEpoch:inputOperationEpoch.current,workflow:workflowId,userId:userIdRef.current});
+  },[catalog,rf,workflowId]);
 
-  const onConnectEnd: OnConnectEnd = useCallback((event) => {
-    const from = pendingFrom.current;
-    pendingFrom.current = null;
-    if (!from) return;
-    const target = (event.target as HTMLElement).closest(".react-flow__node");
-    if (target) return;
-    const { x, y } = rf.screenToFlowPosition({ x: (event as MouseEvent).clientX, y: (event as MouseEvent).clientY });
-    setCtx({ x: (event as MouseEvent).clientX, y: (event as MouseEvent).clientY, flowX: x, flowY: y, fromNodeId: from.nodeId, suggestMedia: from.media });
-  }, [rf]);
-
-  const addNode = useCallback((kind: string, at?: { x: number; y: number }) => {
+  const addNode = useCallback((kind: string, at?: { x: number; y: number }, choice?:ConnectionChoice) => {
+    if(!authReadyRef.current||publishOpenRef.current)return;
     if (kind === "upload" && uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
     // The first node has no spatial relationship to preserve. Give it a stable
     // graph origin, not the screen-space palette button's right-edge anchor.
     // Initial framing centers the measured node and repeats on hard reload.
     const prefer = nodesRef.current.length === 0 ? { x: 0, y: 0 } : at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    const reverseTarget=ctx?.toNodeId?nodesRef.current.find(n=>n.id===ctx.toNodeId):null;
+    const placement=reverseTarget?{x:Math.min(prefer.x-NODE_W,reverseTarget.position.x-NODE_W-GAP),y:prefer.y}:prefer;
     const defaults = catalog?.models.filter((m) => m.kind === kind);
     const node: Node = {
       id: `n-${newId()}`,
       type: "studio",
-      position: freeSpot(prefer, kind, nodesRef.current),
-      data: { label: kindLabel(kind), kind, modelId: defaults?.[0]?.id, prompt: "" },
+      position: freeSpot(placement, kind, nodesRef.current,reverseTarget?reverseTarget.position.x-NODE_W-GAP:Infinity),
+      data: { label: kindLabel(kind), kind, modelId: choice?.modelId??defaults?.[0]?.id, prompt: "" },
     };
     let es = edgesRef.current;
-    const ns = [...nodesRef.current, node];
-    if (ctx?.fromNodeId && ctx.suggestMedia) {
-      const caps = capabilities(node, catalog?.models ?? []);
-      const roles = caps?.inputs.filter(r=>r.enabled!==false&&r.accepts.includes(ctx.suggestMedia as any)) ?? [];
-      // A chooser cannot invent a role when a model has several image inputs.
-      if (roles.length === 1) {
-        const e = {id:`e-${newId()}`,source:ctx.fromNodeId,target:node.id,sourceHandle:ctx.suggestMedia,targetHandle:roles[0].role};
-        const c=checkEdges(ns,[...es,e],catalog?.models??[]).find(c=>c.edge.id===e.id);
-        if(c?.valid) es=[...es,c.edge];
-      } else if (roles.length > 1) toast("入力の用途を選んで接続してください。");
+    let ns = [...nodesRef.current, node];
+    if(ctx?.toNodeId&&ctx.toRole&&ctx.suggestMedia){
+      if(!ctx.session||usedConnectionMenu.current===ctx.session||activeConnectionMenu.current!==ctx.session)return;
+      const target=nodesRef.current.find(n=>n.id===ctx.toNodeId),role=target?resolveInputIntent(target,ctx.toRole,catalog?.models??[]):null;
+      const valid=choice&&inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]).find(c=>c.key===choice.key);
+      if(!choice||!valid||ctx.workflow!==workflowId||ctx.userId!==userIdRef.current||ctx.operationEpoch!==inputOperationEpoch.current||!target||String(target.data.modelId??"")!==ctx.targetModel||!role||role.accepts.length!==1||role.accepts[0]!==choice.wire){toast("入力の条件が変わりました。もう一度ドラッグしてください。",true);return;}
+      const edge:Edge={id:`e-${newId()}`,source:node.id,target:target.id,sourceHandle:choice.wire,targetHandle:role.role};
+      const old=checkEdges(nodesRef.current,es,catalog?.models??[]),checks=checkEdges(ns,[...es,edge],catalog?.models??[]),result=checks.find(c=>c.edge.id===edge.id);
+      if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid))){toast(result?.reason??"入力の条件を確認してください。",true);return;}
+      es=[...es,result.edge];
+      ns=markSelfAndDownstreamStale(target.id,ns);
+      usedConnectionMenu.current=ctx.session;
     }
-    setCtx(null);
+    if (ctx?.fromNodeId && ctx.suggestMedia) {
+      const fail=(reason:string)=>{toast(reason,true);};
+      if(!ctx.session||usedConnectionMenu.current===ctx.session||activeConnectionMenu.current!==ctx.session)return;
+      if(!choice||ctx.workflow!==workflowId||ctx.userId!==userIdRef.current||ctx.operationEpoch!==inputOperationEpoch.current){fail("接続先が変わりました。もう一度ドラッグしてください。");return;}
+      const source=nodesRef.current.find(n=>n.id===ctx.fromNodeId);
+      const validChoice=connectionChoices(ctx.suggestMedia,catalog?.models??[]).find(c=>c.key===choice.key);
+      if(!source||String(source.data.modelId??"")!==ctx.sourceModel||outputType(source,catalog?.models??[])!==ctx.suggestMedia||!validChoice||validChoice.modelId!==choice.modelId||validChoice.role!==choice.role){fail("接続の条件が変わりました。もう一度選んでください。");return;}
+      const edge:Edge={id:`e-${newId()}`,source:source.id,target:node.id,sourceHandle:choice.wire,targetHandle:choice.role};
+      const old=checkEdges(nodesRef.current,es,catalog?.models??[]),checks=checkEdges(ns,[...es,edge],catalog?.models??[]),result=checks.find(c=>c.edge.id===edge.id);
+      if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid))){fail(result?.reason??"接続の条件を確認してください。");return;}
+      es=[...es,result.edge];
+      usedConnectionMenu.current=ctx.session; // Consume synchronously, before React can render away a double selection.
+    }
+    closeConnectionMenu();
     commit(ns, es);
     // Reveal only this new card after measurement. Keep zoom and do not override a
     // viewport gesture made while React is mounting/measuring the node.
@@ -1123,11 +1176,12 @@ function Canvas() {
       pendingUploadNode.current = node.id;
       setTimeout(() => fileInput.current?.click(), 50);
     }
-  }, [catalog, rf, ctx, commit]);
+  }, [catalog, rf, ctx, commit, workflowId]);
 
   const onPaneContextMenu = useCallback((e: MouseEvent | React.MouseEvent) => {
     e.preventDefault();
     const { x, y } = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    activeConnectionMenu.current=null;
     setCtx({ x: e.clientX, y: e.clientY, flowX: x, flowY: y });
   }, [rf]);
 
@@ -1162,20 +1216,22 @@ function Canvas() {
       const error = "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。";
       setUploadStatus(s => ({...s,[targetId]:{busy:false,error}})); toast(error,true); return;
     }
+    const uploadStart={workflow:workflowId,userId:userIdRef.current,epoch:epoch.current,operationEpoch:inputOperationEpoch.current,assetId:nodesRef.current.find(n=>n.id===targetId)?.data.assetId};
     uploadBusyRef.current = true;
     setUploadStatus(s => ({...s,[targetId]:{busy:true}}));
     try {
       const { asset } = await studio.upload(file);
+      if(!authReadyRef.current||publishOpenRef.current||uploadStart.workflow!==workflowId||uploadStart.userId!==userIdRef.current||uploadStart.epoch!==epoch.current||uploadStart.operationEpoch!==inputOperationEpoch.current)throw new Error("アップロード中に編集先が変わりました。保存済みファイルは未接続です。");
+      const currentUpload=nodesRef.current.find(n=>n.id===targetId);
+      if(currentUpload?.data.assetId!==uploadStart.assetId||!asset.id||!asset.url||!["image","video","audio"].includes(asset.mimeType.split("/")[0]))throw new Error("ファイルまたは入力が変わりました。保存済みファイルは未接続です。");
       if (!nodesRef.current.some(n => n.id === targetId && n.data.kind === "upload")) {
         const error = "アップロード先が変更されたため、ファイルを接続できませんでした。保存済みファイルの確認が必要です。";
         setUploadStatus(s => ({...s,[targetId]:{busy:false,error}}));
         toast(error,true); return;
       }
-      setNodes((ns) => {
-        const next = ns.map((n) => n.id === targetId ? { ...n, data: { ...n.data, assetId: asset.id, outputUrl: asset.url, outputKind: asset.mimeType.split("/")[0], uploadResolved: true, prompt: asset.name } } : n);
-        scheduleSave(next, edgesRef.current);
-        return next;
-      });
+      const next=nodesRef.current.map(n=>n.id===targetId?{...n,data:{...n.data,assetId:asset.id,outputUrl:asset.url,outputKind:asset.mimeType.split("/")[0],uploadResolved:true,prompt:asset.name}}:n);
+      const marked=markDownstreamStale(targetId,next,edgesRef.current);
+      nodesRef.current=marked;commit(marked,edgesRef.current);
       setUploadStatus(s => ({...s,[targetId]:{busy:false}}));
       toast("アップロードしました。");
     } catch (e: any) {
@@ -1188,7 +1244,7 @@ function Canvas() {
   // Pending-edge cancel: Escape dismisses the compatible-node chooser (and the
   // right-click Add menu) without creating anything.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setCtx(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { pendingFrom.current=null;closeConnectionMenu(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
@@ -1198,11 +1254,7 @@ function Canvas() {
   if (!workflow) return <div className="auth-wrap"><span className="muted">読み込み中…</span></div>;
 
   const palette = PALETTE_ORDER.filter((k) => !catalog || catalog.nodeTypes.length === 0 || catalog.nodeTypes.some((t) => t.kind === k));
-  const suggested = ctx?.suggestMedia
-    ? palette.filter(k => {
-        const model = catalog?.models.find(m=>m.kind===k);
-        return model?.capabilities?.inputs.some(r=>r.enabled!==false&&r.accepts.includes(ctx.suggestMedia as any));
-      }) : palette;
+  const typedChoices=ctx?.suggestMedia?(ctx.toNodeId?inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]):connectionChoices(ctx.suggestMedia,catalog?.models??[])):[];
   // Human labels are matched on cards and choices; stable id sort is only an internal tie-breaker.
   const labels=new Map<string,string>();
   const groups=new Map<string,Node[]>();
@@ -1215,13 +1267,14 @@ function Canvas() {
     const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
+    if(n.data.kind==="preview"&&n.data.modelId==="local/ffmpeg-compose")for(const c of incoming.filter(c=>c.valid&&c.edge.targetHandle==="clips")){const key=c.edge.sourceHandle==="audio"?COMPOSE_AUDIO_PORT:c.edge.sourceHandle==="video"?COMPOSE_VIDEO_PORT:null;if(key)counts[key]=(counts[key]??0)+1;}
     return {...n,data:{...n.data,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,uploadError:uploadStatus[n.id]?.error,upstream:(n.data.upstream as UpstreamItem[]|undefined)?.map(u=>({...u,label:labels.get(u.id)??u.label})),portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
       connectionSources:nodes.filter(x=>x.id!==n.id).flatMap(x=>{const type=outputType(x,catalog?.models??[]);return type?[{id:x.id,label:labels.get(x.id)??kindLabel((x.data as FlowNodeData).kind),type,preview:String(x.data.prompt??x.data.outputText??"").replace(/\s+/g," ").trim().slice(0,48)}]:[];}),
       incomingConnections:incoming.map(c=>({id:c.edge.id,label:labels.get(c.edge.source)??"ノード",role:c.edge.targetHandle??"用途未設定",valid:c.valid,reason:c.reason})),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });
-  const displayEdges=edgeChecks.map(c=>({...c.edge,type:"connection",ariaLabel:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`,data:{...c.edge.data,invalid:!c.valid,description:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2.5}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
+  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.valid&&c.edge.targetHandle==="clips"&&nodes.some(n=>n.id===c.edge.target&&n.data.kind==="preview"&&n.data.modelId==="local/ffmpeg-compose")?(c.edge.sourceHandle==="audio"?COMPOSE_AUDIO_PORT:c.edge.sourceHandle==="video"?COMPOSE_VIDEO_PORT:c.edge.targetHandle):c.edge.targetHandle,type:"connection",ariaLabel:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`,data:{...c.edge.data,invalid:!c.valid,description:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2.5}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
 
   return (
     <div className="editor-root">
@@ -1245,6 +1298,17 @@ function Canvas() {
           edges={displayEdges}
           nodeTypes={nodeTypes}
           edgeTypes={connectionEdgeTypes}
+          onBeforeDelete={async ({nodes:removedNodes,edges:removedEdges})=>{
+            if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current)return false;
+            if(!removedNodes.length&&!removedEdges.length)return false;
+            const ids=new Set(removedNodes.map(n=>n.id)),edgeIds=new Set(removedEdges.map(e=>e.id));
+            let ns=nodesRef.current;
+            for(const id of ids)ns=markDownstreamStale(id,ns,edgesRef.current);
+            for(const e of edgesRef.current.filter(e=>edgeIds.has(e.id)))ns=markSelfAndDownstreamStale(e.target,ns);
+            ns=ns.filter(n=>!ids.has(n.id));
+            const es=edgesRef.current.filter(e=>!edgeIds.has(e.id)&&!ids.has(e.source)&&!ids.has(e.target));
+            commit(ns,es);return false; // one graph/history transaction, not separate node/edge removals
+          }}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
@@ -1253,7 +1317,7 @@ function Canvas() {
           connectionLineStyle={{ strokeDasharray: "6 4", strokeWidth: 2 }}
           onMoveStart={() => { userMoved.current = true; }}
           onPaneContextMenu={onPaneContextMenu}
-          onPaneClick={() => setCtx(null)}
+          onPaneClick={closeConnectionMenu}
           panOnDrag={mode === "pan" ? true : [1, 2]}
           selectionOnDrag={mode === "select"}
           onInit={(rfi) => { zoomBus.rf = rfi; }}
@@ -1269,7 +1333,7 @@ function Canvas() {
             <div className="empty-flow-start">
               <MessageSquarePlus size={18}/><span>最初のノードを追加して、制作を始める</span>
               <button className="btn btn-sm" onClick={() => addNode("upload")}>添付</button>
-              <button className="empty-flow-add" aria-label="ノードを選ぶ" onClick={(e) => { const r=e.currentTarget.getBoundingClientRect();const p=rf.screenToFlowPosition({x:r.x,y:r.y});setCtx({x:r.x,y:r.y-340,flowX:p?.x??0,flowY:p?.y??0}); }}>＋</button>
+              <button className="empty-flow-add" aria-label="ノードを選ぶ" onClick={(e) => { const r=e.currentTarget.getBoundingClientRect();const p=rf.screenToFlowPosition({x:r.x,y:r.y});activeConnectionMenu.current=null;setCtx({x:r.x,y:r.y-340,flowX:p?.x??0,flowY:p?.y??0}); }}>＋</button>
             </div>
           </div>
         )}
@@ -1289,20 +1353,14 @@ function Canvas() {
 
         {ctx && (
           <>
-            <button style={{ position: "fixed", inset: 0, zIndex: 39, background: "none", border: "none", cursor: "default" }} onClick={() => setCtx(null)} aria-hidden />
-            <div className="ctx-menu" style={{ left: Math.max(8, Math.min(ctx.x, window.innerWidth - 248)), top: Math.max(8, Math.min(ctx.y, window.innerHeight - 340)) }}>
+            <button style={{ position: "fixed", inset: 0, zIndex: 39, background: "none", border: "none", cursor: "default" }} onClick={closeConnectionMenu} aria-hidden />
+            <div className="ctx-menu" style={{ left: Math.max(8, Math.min(ctx.x, window.innerWidth - 336)), width: Math.min(328,window.innerWidth-16), maxHeight: Math.max(0,window.innerHeight-24-Math.max(8,Math.min(ctx.y,window.innerHeight-340))), overflowY:"auto", top: Math.max(8, Math.min(ctx.y, window.innerHeight - 340)) }}>
               <div className="ctx-title">{ctx.suggestMedia ? "次のノードを追加" : "ノードを追加"}</div>
-              {suggested.map((k) => { const I = kindIcon(k); return (
-                <button key={k} className="ctx-item" onClick={() => addNode(k, { x: ctx.flowX, y: ctx.flowY })}><I size={15} />{kindLabel(k)}</button>
-              ); })}
-              {ctx.suggestMedia && suggested.length < palette.length && (
-                <>
-                  <div className="ctx-sep" />
-                  {palette.filter((k) => !suggested.includes(k)).map((k) => { const I = kindIcon(k); return (
-                    <button key={k} className="ctx-item muted" onClick={() => addNode(k, { x: ctx.flowX, y: ctx.flowY })}><I size={15} />{kindLabel(k)}</button>
-                  ); })}
-                </>
-              )}
+              {ctx.suggestMedia ? <>
+                {ctx.choiceKind&&<button className="ctx-item" onClick={()=>setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:undefined}:current)}>‹ ノードの種類</button>}
+                {ctx.choiceKind?typedChoices.filter(c=>c.kind===ctx.choiceKind).map(choice=>{const I=kindIcon(choice.kind);return <button key={choice.key} className="ctx-item" style={{whiteSpace:"normal",textAlign:"left"}} onClick={()=>addNode(choice.kind,{x:ctx.flowX,y:ctx.flowY},choice)}><I size={15}/>{choice.label}</button>}):[...new Set(typedChoices.map(c=>c.kind))].map(kind=>{const choices=typedChoices.filter(c=>c.kind===kind),I=kindIcon(kind),label=kind==="image"&&ctx.suggestMedia==="image"&&!ctx.toNodeId?"画像を編集":kindLabel(kind);return <button key={kind} className="ctx-item" onClick={()=>{if(choices.length===1)addNode(kind,{x:ctx.flowX,y:ctx.flowY},choices[0]);else setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:kind}:current);}}><I size={15}/>{label}{choices.length>1?" ›":""}</button>})}
+                {!typedChoices.length&&<div role="status" className="muted" style={{padding:12}}>この出力から作成できるノードはありません。既存ノードの入力へ接続してください。</div>}
+              </> : palette.map(k=>{const I=kindIcon(k);return <button key={k} className="ctx-item" onClick={()=>addNode(k,{x:ctx.flowX,y:ctx.flowY})}><I size={15}/>{kindLabel(k)}</button>})}
             </div>
           </>
         )}

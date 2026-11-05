@@ -1,3 +1,4 @@
+import { COMPOSE_AUDIO_PORT, COMPOSE_VIDEO_PORT } from "./composition-port-intent";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { memo, useEffect, useRef, useState } from "react";
@@ -255,6 +256,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const closeInputs=()=>{setInputsOpen(false);inputTriggerRef.current?.focus();};
   const openPortInput=(role:string,element:HTMLElement)=>{
     if(data.uploadBusy)return;
+    if(role===COMPOSE_AUDIO_PORT||role===COMPOSE_VIDEO_PORT){openInputs("clips");return;}
     const spec=data.portCaps?.inputs.find(r=>r.role===role);
     const occupied=(data.portCounts?.[role]??0)>0||data.incomingConnections?.some(e=>e.role===role||!e.valid);
     if(spec?.enabled!==false&&spec?.accepts.length===1&&spec.accepts[0]==="image"&&!occupied){
@@ -270,7 +272,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const [scopeInfo, setScopeInfo] = useState<{ from: ScopeInfo; till: ScopeInfo }>({ from: null, till: null });
   const showUnavailable = false;
   const allRoles=data.portCaps?.inputs??[];
-  const roles=allRoles.filter(r=>r.enabled!==false||showUnavailable||data.portBoundRoles?.includes(r.role));
+  const realRoles=allRoles.filter(r=>r.enabled!==false||showUnavailable||data.portBoundRoles?.includes(r.role));
+  const composeClips=data.kind==="preview"&&data.modelId==="local/ffmpeg-compose"?realRoles.find(r=>r.role==="clips"&&r.enabled!==false):null;
+  const roles=composeClips?[...realRoles,...(["video","audio"] as const).filter(type=>composeClips.accepts.includes(type)).map(type=>({...composeClips,role:type==="video"?COMPOSE_VIDEO_PORT:COMPOSE_AUDIO_PORT,accepts:[type],required:false,min:0,max:null}))]:realRoles;
 
   const updateInternals = useUpdateNodeInternals();
   useEffect(()=>{updateInternals(id);},[inputsOpen,activeRole,updateInternals,id]);
@@ -310,26 +314,27 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <span>{data.displayLabel??data.label??kindLabel(data.kind)}</span>
         <span className="model">{model?.label ?? ""}</span>
         {status && (data.run?.status === "failed" || data.run?.composePaused) && <span role="status">{status.label}</span>}
-        {status && <span className={`status-dot ${status.cls}`} title={status.label} />}
+        {data.stale?<span className="status-dot" role="status" aria-label="前の生成結果・現在の入力には使えません" title="前の生成結果・現在の入力には使えません" style={{background:"#b47e20"}}/>:status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
       <div className="anode-media">
         <div className="anode-badges" role="status" style={{pointerEvents:"none"}}>
-          {data.stale && <span className="stale-tag">要再生成</span>}
+
           {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title="状態を確認できません。再読み込みして確認してください">状態不明・要確認: 再読み込みしてください</span>}
         </div>
         {data.portCaps ? roles.map((r) => {
           const P = PortIcon(r.accepts.length === 1 ? r.accepts[0] : null);
           const count = data.portCounts?.[r.role] ?? 0;
+          const virtual=r.role===COMPOSE_AUDIO_PORT||r.role===COMPOSE_VIDEO_PORT;
           const unavailable = r.enabled === false;
           return <Handle isConnectable={!unavailable} key={r.role} id={r.role} type="target" position={Position.Left}
             className={`port role-port t-${r.accepts.length === 1 ? r.accepts[0] : "any"}`}
-            tabIndex={0} role="button" aria-label={`${roleLabel(r.role)} 入力 ${count}/${r.max??"制限なし"}${unavailable?" 現在利用不可":""}。Enterで入力メニューを開く`}
+            tabIndex={0} role="button" aria-label={`${(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} 入力 ${virtual?`${count}件・クリップと合計上限を共有`:`${count}/${r.max??"制限なし"}`}${unavailable?" 現在利用不可":""}。Enterで入力メニューを開く`}
             onPointerDown={e=>{handlePress.current={role:r.role,x:e.clientX,y:e.clientY};}}
             onClick={e=>{const press=handlePress.current;handlePress.current=null;if(press?.role===r.role&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<6){e.stopPropagation();openPortInput(r.role,e.currentTarget);}}}
             onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();openPortInput(r.role,e.currentTarget);}}}
             style={r.accepts.includes("text") ? {top:"auto",bottom:26} : {top:"auto",bottom:72+(roles.filter(x=>!x.accepts.includes("text")).length-1-roles.filter(x=>!x.accepts.includes("text")).indexOf(r))*28}}
-            title={`${roleLabel(r.role)}: ${r.accepts.join("/")} (${count}/${r.max ?? "制限なし"})${r.required ? "・必須" : ""}${unavailable ? `・${unavailableInput(r.role)}` : ""}`}>
-            <P size={11} /><span className="port-role-label">{roleLabel(r.role)} {count}/{r.max ?? "∞"}{r.required ? " *" : ""}{unavailable ? "・検証準備中" : ""}</span>
+            title={`${(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))}: ${r.accepts.join("/")} (${virtual?`${count}件・クリップと合計上限を共有`:`${count}/${r.max ?? "制限なし"}`})${r.required ? "・必須" : ""}${unavailable ? `・${unavailableInput(r.role)}` : ""}`}>
+            <P size={11} /><span className="port-role-label" style={composeClips?{left:"auto",right:"calc(100% + 9px)"}:undefined}>{(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} {virtual?`${count}件`: `${count}/${r.max ?? "∞"}`}{r.required ? " *" : ""}{unavailable ? "・検証準備中" : ""}</span>
           </Handle>;
         }) : data.portCaps === undefined && data.kind !== "text" && data.kind !== "upload" ? <Handle type="target" position={Position.Left} className="port t-any" isConnectable={false}><CircleHelp size={12}/></Handle> : null}
         {data.invalidTargetHandles?.map((h,i)=><Handle key={`invalid-target-${h}`} id={h??undefined} type="target" position={Position.Left} isConnectable={false} className="port invalid-port" style={{top:34+i*28}} title="旧接続: 入力の用途を確認して接続し直してください"><CircleHelp size={12}/></Handle>)}
@@ -337,7 +342,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <Handle id={data.portCaps === undefined ? undefined : data.portOutput ?? "unknown"} type="source" position={Position.Right}
           isConnectable={!!data.portOutput} style={{top:18}} className={`port t-${data.portOutput ?? "any"}`}
           title={data.portOutput ? `出力: ${data.portOutput}` : "出力の種類は未確認です"}><OutIcon size={12} /></Handle>
-        <div className="anode-card">
+        <div className="anode-card" style={composeClips?{paddingLeft:24}:undefined}>
         {data.kind === "preview" ? (
           <div className="anode-preview">
             <CompositionPreview failed={data.run?.status === "failed" || data.run?.composePaused} id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
@@ -367,6 +372,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
         ) : null}
         <div className="anode-body">
+          {data.stale && <p className="stale-tag" role="status" style={{position:"static",whiteSpace:"normal",fontSize:11,lineHeight:1.5,margin:"0 0 8px",padding:"6px 8px",display:"block"}}>前の生成結果・現在の入力には使えません {(data.run as (Run & {modelId?:string})|undefined)?.modelId??"モデル情報なし"} {data.run?.createdAt?new Date(data.run.createdAt).toLocaleString("ja-JP"):""}</p>}
 
           {data.portCaps === null ? <p className="muted" style={{fontSize:10,margin:0}}>入力仕様を確認できません。接続は利用できません。</p> : null}
           <textarea
@@ -429,9 +435,10 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         onCloseAutoFocus={event=>{event.preventDefault();inputPortRef.current?.focus()}}/>}
       <NodePanel open={inputsOpen} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 入力と接続`} onClose={closeInputs} returnFocus={()=>inputTriggerRef.current?.focus()}><div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
         <div className="node-detail-heading"><span>{data.displayLabel??data.label??kindLabel(data.kind)} の接続</span><button className="icon-btn" aria-label="入力一覧を閉じる" onClick={closeInputs}>×</button></div>
-        <div className="role-tabs">{allRoles.map(r=><button key={r.role} className={(activeRole??allRoles[0]?.role)===r.role?"active":""} onClick={()=>{setActiveRole(r.role);}}>{roleLabel(r.role)} <small>{data.portCounts?.[r.role]??0}/{r.max??"∞"}</small></button>)}</div>
-        {allRoles.filter(r=>r.role===(activeRole??allRoles[0]?.role)).map(r=><div className="input-role-row" key={r.role} tabIndex={-1} data-role-explanation={r.role} aria-label={`${roleLabel(r.role)} ${data.portCounts?.[r.role]??0}/${r.max??"制限なし"}${r.enabled===false?` 利用不可 ${unavailableInput(r.role)}`:r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max?" 上限に達しています":!data.connectionSources?.some(x=>r.accepts.includes(x.type))?" 対応する出力ノードがありません":" 接続元を選択"}`}>
-          <label htmlFor={`${id}-${r.role}`}>{roleLabel(r.role)} <span>{data.portCounts?.[r.role]??0}/{r.max??"∞"}{r.required?" 必須":""}</span></label>
+        <div className="role-tabs">{allRoles.map(r=><button key={r.role} className={(activeRole??allRoles[0]?.role)===r.role?"active":""} onClick={()=>{setActiveRole(r.role);}}>{(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} <small>{data.portCounts?.[r.role]??0}/{r.max??"∞"}</small></button>)}</div>
+        {allRoles.filter(r=>r.role===(activeRole??allRoles[0]?.role)).map(r=><div className="input-role-row" key={r.role} tabIndex={-1} data-role-explanation={r.role} aria-label={`${(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} ${data.portCounts?.[r.role]??0}/${r.max??"制限なし"}${r.enabled===false?` 利用不可 ${unavailableInput(r.role)}`:r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max?" 上限に達しています":!data.connectionSources?.some(x=>r.accepts.includes(x.type))?" 対応する出力ノードがありません":" 接続元を選択"}`}>
+          {composeClips&&r.role==="clips"&&<p>動画・音声ポートと同じクリップ入力です。画像・テキストや旧接続もここで管理します。合計 {r.max??"制限なし"} 件まで。</p>}
+          <label htmlFor={`${id}-${r.role}`}>{(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} <span>{data.portCounts?.[r.role]??0}/{r.max??"∞"}{r.required?" 必須":""}</span></label>
           {data.incomingConnections?.filter(e=>e.role===r.role||!e.valid).map(e=><div className="local-connection" key={e.id}><span>{e.label}{!e.valid&&<small>用途を確認して接続し直してください</small>}</span><button className="icon-btn" aria-label={`${e.label}の接続を削除`} onClick={()=>nodeCallbacks.onDeleteConnection(e.id)}><Trash2 size={12}/></button></div>)}
           {r.role==="last_frame"&&data.modelId==="bytedance/seedance-2-5"&&<p>終了画像には開始画像が必要です。</p>}{r.role==="reference_images"&&data.modelId==="bytedance/seedance-2-5"&&<p>開始・終了画像とは同時に使えません。</p>}{r.enabled===false?<p>{unavailableInput(r.role)}</p>:<div className="input-connect-row">{data.connectionSources?.filter(x=>r.accepts.includes(x.type)).map(x=><button key={x.id} data-input-role={r.role} className="btn btn-sm" disabled={r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max} onClick={()=>nodeCallbacks.onConnectInput(x.id,id,r.role)} title={x.preview?`${x.label}: ${x.preview}`:x.label}>{x.label}を接続{x.preview&&<small className="source-preview">{x.preview}</small>}</button>)}{!data.connectionSources?.some(x=>r.accepts.includes(x.type))&&<span className="muted">対応する出力ノードがありません</span>}</div>}
         </div>)}
