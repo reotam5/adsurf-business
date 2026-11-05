@@ -13,10 +13,10 @@
 }
 
 /* Empty state: native-matched diagonal soft stripes over the preview surface. */
-.gso:not(.gso-has-prev) {
+.gso:not(.gso-has-prev):not(.gso-has-media) {
   background-image: repeating-linear-gradient(
     45deg,
-    color-mix(in srgb, var(--ink, #242321) 4%, transparent) 0 10px,
+    color-mix(in srgb, var(--ink, #242321) 1.5%, transparent) 0 10px,
     transparent 10px 23px
   );
 }
@@ -80,7 +80,7 @@
   width: 30px;
   height: 3px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ink, #242321) 14%, transparent);
+  background: color-mix(in srgb, var(--ink, #242321) 11.5%, transparent);
   overflow: hidden;
   flex: none;
 }
@@ -131,3 +131,5 @@
     opacity: 0.55;
   }
 }
+
+.gso:not(.gso-has-prev):not(.gso-has-media){mask-image:linear-gradient(to bottom,#000,transparent)}

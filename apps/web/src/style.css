@@ -564,3 +564,16 @@ a{color:var(--accent);text-decoration:none}
 
 /* Keep Image Run at the prompt row right, even when a full-width error precedes it. */
 .image-node .anode-body>.anode-run{grid-column:2;justify-self:end}
+
+/* Keep Run right-aligned when validation rows span the node body. */
+.voice-node .anode-body>.anode-run{grid-column:2;justify-self:end}
+/* Match the neighboring prompt text inset while retaining the editable overlay. */
+.image-node .reference-prompt-paint,.image-node .reference-prompt textarea{padding-left:0;padding-right:0}
+
+.anode-run.is-busy .run-btn:disabled{opacity:1;background:#242424;color:#fff}
+.video-node .anode-preview:has(.gso) .reference-inputs{bottom:auto;top:69%}
+.voice-node .anode-body>.anode-prompt{grid-column:1/-1}
+.video-node .anode-preview:has(.gso) .reference-tile{border-radius:4px;border:1px solid #fff}
+.video-node .anode-preview:has(.gso) .reference-tile img{border-radius:3px}
+/* Reference output centers sit outside the card; inputs are unchanged. */
+.image-node .anode-media>.react-flow__handle.source,.video-node .anode-media>.react-flow__handle.source,.voice-node .anode-media>.react-flow__handle.source,.sfx-node .anode-media>.react-flow__handle.source,.asset-node:not(.asset-square-node) .anode-media>.react-flow__handle.source{right:-13px}
