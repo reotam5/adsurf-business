@@ -947,6 +947,7 @@ function Canvas() {
   }, [catalog,commit,markDownstreamStale,invalidateConfirm]);
 
   nodeCallbacks.onFocusNode = id => {
+    if(window.matchMedia("(max-width: 699px), (pointer: coarse)").matches)return; // Responsive node controls use a viewport dialog, not canvas zoom.
     const n=nodesRef.current.find(x=>x.id===id),canvas=document.querySelector(".canvas-wrap");
     if(!n||!canvas)return;
     const rect=canvas.getBoundingClientRect(),w=n.measured?.width??340;
