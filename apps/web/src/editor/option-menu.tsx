@@ -1,0 +1,8 @@
+import { Children, isValidElement, type ReactNode, type CSSProperties } from "react";
+import * as Select from "@radix-ui/react-select";
+import { Check, ChevronDown } from "lucide-react";
+export function OptionMenu({value,onChange,children,title,className="",style,disabled}:{value:string;onChange:(e:{target:{value:string}})=>void;children:ReactNode;title?:string;className?:string;style?:CSSProperties;disabled?:boolean}){
+ const options=Children.toArray(children).filter(isValidElement).map(e=>e.props as {value:string|number;children:ReactNode;disabled?:boolean});
+ const selected=options.find(o=>String(o.value)===value);
+ return <Select.Root value={value===""?"__empty__":value} onValueChange={v=>onChange({target:{value:v==="__empty__"?"":v}})} disabled={disabled}><Select.Trigger className={`option-trigger nodrag ${className}`} aria-label={title??"選択"} title={title} style={style}><Select.Value>{selected?.children??"選択してください"}</Select.Value><Select.Icon><ChevronDown size={12}/></Select.Icon></Select.Trigger><Select.Portal><Select.Content className="option-menu nodrag nopan nowheel" onKeyDown={e=>{e.stopPropagation();}} position="popper" sideOffset={5} collisionPadding={12}><Select.ScrollUpButton>⌃</Select.ScrollUpButton><Select.Viewport>{options.map(o=><Select.Item className="option-item" value={String(o.value)===""?"__empty__":String(o.value)} key={String(o.value)} disabled={o.disabled}><Select.ItemText>{o.children}</Select.ItemText><Select.ItemIndicator><Check size={12}/></Select.ItemIndicator></Select.Item>)}</Select.Viewport><Select.ScrollDownButton>⌄</Select.ScrollDownButton></Select.Content></Select.Portal></Select.Root>;
+}

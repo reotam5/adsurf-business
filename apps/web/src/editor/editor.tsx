@@ -6,8 +6,9 @@ import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand
 import {
   studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
 } from "../api";
-import { nodeIdentity, nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
-import { capabilities, outputType, checkEdges, nodePortErrors } from "./model-ports";
+import { connectionEdgeTypes } from "./connection-edge";
+import { nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
+import { roleLabel, capabilities, outputType, checkEdges, nodePortErrors } from "./model-ports";
 import { PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
 import { authClient } from "../auth";
@@ -934,6 +935,18 @@ function Canvas() {
     commit(ns,es);
   }, [catalog,commit,markDownstreamStale,invalidateConfirm]);
 
+  nodeCallbacks.onFocusNode = id => {
+    const n=nodesRef.current.find(x=>x.id===id),canvas=document.querySelector(".canvas-wrap");
+    if(!n||!canvas)return;
+    const rect=canvas.getBoundingClientRect(),w=n.measured?.width??340;
+    const zoom=Math.min(1,Math.max(.85,(rect.width-32)/w));
+    const height=(n.measured?.height??340)+270;
+    const current=rf.getViewport();
+    const top=window.innerWidth<700?120:75;
+    const left=n.position.x*current.zoom+current.x, y=n.position.y*current.zoom+current.y;
+    if(current.zoom<.85||left<16||left+w*current.zoom>rect.width-16||y<top||y+height*current.zoom>rect.height-90)
+      void rf.setViewport({zoom,x:rect.width/2-(n.position.x+w/2)*zoom,y:top-n.position.y*zoom},{duration:180});
+  };
   nodeCallbacks.onConnectInput = (source,target,role) => {
     const n=nodesRef.current.find(x=>x.id===source);
     const type=n?outputType(n,catalog?.models??[]):null;
@@ -1064,19 +1077,25 @@ function Canvas() {
         const model = catalog?.models.find(m=>m.kind===k);
         return model?.capabilities?.inputs.some(r=>r.enabled!==false&&r.accepts.includes(ctx.suggestMedia as any));
       }) : palette;
+  // Human labels are matched on cards and choices; stable id sort is only an internal tie-breaker.
+  const labels=new Map<string,string>();
+  const groups=new Map<string,Node[]>();
+  for(const n of nodes){const label=(n.data as FlowNodeData).label||kindLabel((n.data as FlowNodeData).kind);groups.set(label,[...(groups.get(label)??[]),n]);}
+  const usedNames=new Set(groups.keys());
+  for(const[label,group]of groups)group.sort((a,b)=>a.id.localeCompare(b.id)).forEach((n,i)=>{let name=label;if(group.length>1){let suffix=i+1;do{name=`${label} · ${suffix++}`;}while(usedNames.has(name));usedNames.add(name);}labels.set(n.id,name);});
   const edgeChecks = checkEdges(nodes,edges,catalog?.models??[]);
   const displayNodes = nodes.map(n=>{
     const caps=capabilities(n,catalog?.models??[]);
     const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
-    return {...n,data:{...n.data,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes),
-      connectionSources:nodes.filter(x=>x.id!==n.id).flatMap(x=>{const type=outputType(x,catalog?.models??[]);return type?[{id:x.id,label:nodeIdentity(x.id,(x.data as FlowNodeData).label||kindLabel((x.data as FlowNodeData).kind)),type}]:[];}),
-      incomingConnections:incoming.map(c=>({id:c.edge.id,label:nodeIdentity(c.edge.source,(nodes.find(x=>x.id===c.edge.source)?.data as FlowNodeData|undefined)?.label??"ノード"),role:c.edge.targetHandle??"用途未設定",valid:c.valid,reason:c.reason})),
+    return {...n,data:{...n.data,displayLabel:labels.get(n.id),upstream:(n.data.upstream as UpstreamItem[]|undefined)?.map(u=>({...u,label:labels.get(u.id)??u.label})),portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes),
+      connectionSources:nodes.filter(x=>x.id!==n.id).flatMap(x=>{const type=outputType(x,catalog?.models??[]);return type?[{id:x.id,label:labels.get(x.id)??kindLabel((x.data as FlowNodeData).kind),type,preview:String(x.data.prompt??x.data.outputText??"").replace(/\s+/g," ").trim().slice(0,48)}]:[];}),
+      incomingConnections:incoming.map(c=>({id:c.edge.id,label:labels.get(c.edge.source)??"ノード",role:c.edge.targetHandle??"用途未設定",valid:c.valid,reason:c.reason})),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });
-  const displayEdges=edgeChecks.map(c=>({...c.edge,style:c.valid?c.edge.style:{stroke:"var(--red)",strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
+  const displayEdges=edgeChecks.map(c=>({...c.edge,type:"connection",ariaLabel:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`,data:{...c.edge.data,description:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`},style:c.valid?c.edge.style:{stroke:"var(--red)",strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
 
   return (
     <div className="editor-root">
@@ -1099,6 +1118,7 @@ function Canvas() {
           nodes={displayNodes}
           edges={displayEdges}
           nodeTypes={nodeTypes}
+          edgeTypes={connectionEdgeTypes}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
