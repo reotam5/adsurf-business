@@ -10,7 +10,7 @@ import { assetMediaMetadata } from './media-metadata.js';
 import { signedGetUrl } from './storage.js';
 import { StudioError, studioErrorBody } from './types.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-import { filesReuseEnabled } from './files-gates.js';
+import { filesReuseEnabled, filesGeneratedOnly } from './files-gates.js';
 // Descriptor admission only: never copies bytes, prolongs expiry, grants rights,
 // writes a graph, invokes a probe/provider, or trusts a library-page URL.
 export function registerAssetReuseRoutes(app:FastifyInstance):void{
@@ -27,7 +27,7 @@ export function registerAssetReuseRoutes(app:FastifyInstance):void{
     if(!target||target.status!=='active')throw new StudioError(403,'forbidden','このワークフローには追加できません。');
     const rows=await tx.select().from(studioAssets).where(and(eq(studioAssets.id,req.params.id),eq(studioAssets.userId,user.id))).for('share');
     const asset=rows[0];
-    if(!asset||!acquisitionEligibleForLibrary(asset)||!['image','video','audio'].includes(asset.kind))throw new StudioError(400,'bad_reference','参照アセットが利用できません。');
+    if(!asset||(filesGeneratedOnly()&&asset.source!=='generated')||!acquisitionEligibleForLibrary(asset)||!['image','video','audio'].includes(asset.kind))throw new StudioError(400,'bad_reference','参照アセットが利用できません。');
     await guardOwnedAssetReferences(user.id,[asset.id],{loadAssets:async()=>rows,generatedCurrent:assets=>currentGeneratedReferences(tx,user.id,assets)});
     return asset;
    });

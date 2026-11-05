@@ -1,3 +1,4 @@
+import { filesGeneratedOnly } from './files-gates.js';
 import { libraryAcquisitionScope } from './asset-provenance-query.js';
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
@@ -25,7 +26,7 @@ export function registerAssetLibraryRoutes(app: FastifyInstance): void {
       // UUID cursor resolves through the SAME owner + source + lifetime scope.
       // Compare DB timestamps directly: JS millisecond truncation must not skip
       // same-millisecond records whose DB creation times have microseconds.
-      const scope = and(libraryAcquisitionScope(),eq(studioAssets.userId, user.id), inArray(studioAssets.kind, ['image', 'video', 'audio']), inArray(studioAssets.source, ['upload', 'generated']), or(isNull(studioAssets.expiresAt), gt(studioAssets.expiresAt, now)), query.source ? eq(studioAssets.source, query.source) : undefined);
+      const scope = and(libraryAcquisitionScope(filesGeneratedOnly()),eq(studioAssets.userId, user.id), inArray(studioAssets.kind, ['image', 'video', 'audio']), inArray(studioAssets.source, ['upload', 'generated']), or(isNull(studioAssets.expiresAt), gt(studioAssets.expiresAt, now)), query.source ? eq(studioAssets.source, query.source) : undefined);
       if (query.cursor) {
         const [cursor] = await db.select({ id: studioAssets.id }).from(studioAssets).where(and(scope, eq(studioAssets.id, query.cursor))).limit(1);
         if (!cursor) throw new StudioError(400, 'invalid_asset_query', 'ファイル一覧を更新してください。');
