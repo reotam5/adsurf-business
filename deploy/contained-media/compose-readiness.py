@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only on-host readiness checks. Never signs in, calls provider or starts jobs."""
-import json,os,stat,subprocess
+import argparse,json,os,stat,subprocess
+parser=argparse.ArgumentParser();parser.add_argument("--manual-generation",action="store_true");args=parser.parse_args()
 from urllib.parse import urlsplit
 
 def run(*args):return subprocess.check_output(args,text=True).strip()
@@ -22,5 +23,8 @@ free=os.statvfs('/').f_bavail*os.statvfs('/').f_frsize
 minimum=4*1024**3+3*512*1024**2
 checks['minimum_disk_admission']=free>=minimum
 for gate in ['RUNS','RUNNER','BACKGROUND','UPLOADS','ASSET_WRITES','COMPOSE','FILES_LIBRARY','FILES_REUSE','RETENTION','PLAN_LAPSE_RETENTION','MARKETPLACE_PURCHASES']:
- checks[gate+'_off']=e.get('STUDIO_'+gate+'_ENABLED')=='0'
+ expected='1' if args.manual_generation and gate in ('RUNS','BACKGROUND','COMPOSE') else '0'
+ checks[gate+'_expected']=e.get('STUDIO_'+gate+'_ENABLED')==expected
 print(json.dumps({'checks':checks,'availableBytes':free,'minimumDiskRequiredBytes':minimum,'minimumShortfallBytes':max(0,minimum-free),'note':'minimum excludes new build growth and safety allowance; exact source input sizes increase it'},indent=2))
+
+raise SystemExit(0 if all(checks.values()) else 1)
