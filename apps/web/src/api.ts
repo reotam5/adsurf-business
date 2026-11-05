@@ -141,7 +141,7 @@ export type Quote = { id: string; credits: number; kieCredits: number; expiresAt
 // estimate for TTS - NOT a guaranteed upper bound). Surface verbatim when present; never paraphrase
 // it into a promise.
 export type QuoteEstimate = { providerCredits: number; exact: boolean; source: string; basis?: string | null };
-export type RunAsset = { id: string; url: string; kind: string; mimeType: string; sizeBytes: number; stale?: boolean; expiresAt?: string | null };
+export type RunAsset = { id: string; url: string; downloadUrl?: string; kind: string; mimeType: string; sizeBytes: number; stale?: boolean; expiresAt?: string | null };
 export type Run = {
   stale?: boolean;
   id: string;

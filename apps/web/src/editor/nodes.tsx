@@ -29,6 +29,7 @@ export type StudioNodeType = Node<FlowNodeData & {
   run?: Run | null;
   stale?: boolean;
   outputUrl?: string | null;
+  outputDownloadUrl?: string | null;
   outputText?: string | null;
   upstream?: UpstreamItem[];
   __upSig?: string;
@@ -272,7 +273,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <div className="anode-card">
         {data.kind === "preview" ? (
           <div className="anode-preview">
-            <CompositionPreview id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} />
+            <CompositionPreview id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
           </div>
         ) : data.kind === "upload" ? (
           <div className="anode-preview">
@@ -281,7 +282,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         ) : media === "image" || media === "video" ? (
           <div className="anode-preview">
             {data.outputUrl ? (
-              media === "image" ? <img src={data.outputUrl} alt="" /> : <VideoPlayer url={data.outputUrl}/>
+              media === "image" ? <img src={data.outputUrl} alt="" /> : <VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl}/>
             ) : (
               <span className="generation-placeholder"><Icon size={17}/><span>生成結果がここに表示されます</span></span>
             )}
@@ -346,7 +347,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {model && <ParamControls id={id} model={model} data={data} />}
         <span style={{ flex: 1 }} />
         {data.outputUrl && (
-          <a className="icon-btn nodrag" href={data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード"><Download size={14} /></a>
+          <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード" aria-label={media === "video" ? "動画をダウンロード" : "出力をダウンロード"}><Download size={14} /></a>
         )}
         {allRoles.length>0&&<button ref={inputTriggerRef} className="input-list-btn nodrag" onClick={()=>inputsOpen?closeInputs():openInputs()} aria-expanded={inputsOpen}>接続</button>}
         <button className="icon-btn nodrag" title="詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={14}/></button>
@@ -437,7 +438,7 @@ function TrackAudioControl({ url, volume, muted }: { url: string; volume: number
   );
 }
 
-function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null }) {
+function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloadUrl }: { id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null; outputDownloadUrl?:string|null }) {
   const up = upstream ?? [];
   const params = parameters ?? {};
   const explicit = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((x): x is string => typeof x === "string") : [];
@@ -529,7 +530,7 @@ function CompositionPreview({ id, upstream, parameters, outputUrl }: { id: strin
     <div className="comp">
       {stage ? (
         stage.media === "video" ? (
-          <VideoPlayer key={`stage:${stage.id}`} url={stage.url??""} volume={own?1:Math.max(0,Math.min(1,volumes[stage.id]??1))} muted={own?false:!!muted[stage.id]} onPosition={setStagePos}/>
+          <VideoPlayer key={`stage:${stage.id}`} url={stage.url??""} downloadUrl={own?outputDownloadUrl:null} volume={own?1:Math.max(0,Math.min(1,volumes[stage.id]??1))} muted={own?false:!!muted[stage.id]} onPosition={setStagePos}/>
         ) : <img src={stage.url ?? undefined} alt="" />
       ) : (
         <span className="muted" style={{ padding: "12px 0", display: "block" }}>

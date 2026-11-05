@@ -3,7 +3,7 @@ import { Play, Pause, Volume2, VolumeX, Maximize, Download } from "lucide-react"
 import { formatClock } from "./audio-player";
 
 // Controls reflect only the actual loaded video, never a planned composition.
-export function VideoPlayer({url,volume=1,muted=false,onPosition}:{url:string;volume?:number;muted?:boolean;onPosition?:(p:{t:number;d:number})=>void}) {
+export function VideoPlayer({url,downloadUrl,volume=1,muted=false,onPosition}:{url:string;downloadUrl?:string|null;volume?:number;muted?:boolean;onPosition?:(p:{t:number;d:number})=>void}) {
   const video=useRef<HTMLVideoElement>(null);
   const box=useRef<HTMLDivElement>(null);
   const generation=useRef(0);
@@ -33,7 +33,7 @@ export function VideoPlayer({url,volume=1,muted=false,onPosition}:{url:string;vo
       <input aria-label="動画の再生位置" title="再生位置" type="range" min={0} max={duration||1} step={0.01} value={Math.min(time,duration||1)} disabled={!duration} onChange={e=>{if(video.current){video.current.currentTime=Number(e.target.value);update();}}}/>
       <button aria-label={quiet?"動画のミュート解除":"動画をミュート"} onClick={()=>{if(video.current)video.current.muted=!quiet;}}>{quiet?<VolumeX size={13}/>:<Volume2 size={13}/>}</button>
       <input className="vid-volume" aria-label="動画の再生音量" type="range" min={0} max={1} step={0.01} value={level} onChange={e=>{if(video.current)video.current.volume=Number(e.target.value);}}/>
-      <a href={url} download target="_blank" rel="noreferrer" aria-label="動画をダウンロード"><Download size={13}/></a>
+      <a href={downloadUrl ?? url} download target="_blank" rel="noreferrer" aria-label="動画をダウンロード"><Download size={13}/></a>
       <button aria-label="動画を全画面表示" onClick={()=>{const el=video.current;const token=generation.current;const target=box.current;if(target?.requestFullscreen)void target.requestFullscreen().catch(()=>{if(current(el)&&generation.current===token)setFullscreenError(true);});else if(current(el))setFullscreenError(true);}}><Maximize size={13}/></button>
     </div>
     {fullscreenError&&<div className="vid-error" role="status">全画面表示を開始できませんでした。</div>}

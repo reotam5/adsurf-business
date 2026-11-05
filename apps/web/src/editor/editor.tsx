@@ -458,7 +458,7 @@ function Canvas() {
         const run = latest.get(n.id);
         // The run list is authoritative for current output currency. Always
         // clear prior runtime state before overlaying only the returned run.
-        const extra: Record<string, unknown> = {run:null,outputUrl:null,outputKind:null,outputText:null,stale:false,runReadError:null,uploadResolved:false};
+        const extra: Record<string, unknown> = {run:null,outputUrl:null,outputDownloadUrl:null,outputKind:null,outputText:null,stale:false,runReadError:null,uploadResolved:false};
         if (n.data.kind === "upload") {
           extra.outputKind=null; extra.outputUrl=null; extra.uploadResolved=false;
           const asset=n.data.assetId ? w.uploadAssets?.[n.data.assetId] : undefined;
@@ -473,7 +473,7 @@ function Canvas() {
           extra.stale=run.stale===true;
           if (run.status === "succeeded") {
             const asset = run.output?.assets?.[0];
-            if (asset) { extra.outputUrl = asset.url; extra.outputKind = asset.kind; if (asset.stale) extra.stale = true; }
+            if (asset) { extra.outputUrl = asset.url; extra.outputDownloadUrl = asset.downloadUrl ?? null; extra.outputKind = asset.kind; if (asset.stale) extra.stale = true; }
             if (run.output?.text) extra.outputText = run.output.text;
           }
         }
@@ -647,6 +647,7 @@ function Canvas() {
       setNodeRun(nodeId, {
         run, runReadError: null, stale: run.stale===true || !!asset?.stale,
         outputUrl: asset?.url ?? null,
+        outputDownloadUrl: asset?.downloadUrl ?? null,
         outputKind: asset?.kind ?? null,
         outputText: run.output?.text ?? null,
       });
