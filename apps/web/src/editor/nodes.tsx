@@ -419,7 +419,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {hasAdvancedControls(model)&&<button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={14}/></button>}
         <button className="icon-btn nodrag anode-del" title="削除" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>
-      {addInputRole&&inputPortRef.current&&<EmptyImageInputMenu anchorRect={inputPortRef.current.getBoundingClientRect()} open
+      {addInputRole&&inputPortRef.current&&<EmptyImageInputMenu anchorElement={inputPortRef.current} open
         onOpenChange={next=>{if(!next){setAddInputRole(null);setInputAddError(null)}}}
         canGenerate={nodeCallbacks.getInputSourceKinds(id,addInputRole).includes("image")} canUpload={nodeCallbacks.canUploadInputSource(id,addInputRole,"image")}
         onGenerate={()=>{const created=nodeCallbacks.onCreateInputSource(id,addInputRole,"image");if(created){setInputAddError(null);setAddInputRole(null)}else{setInputAddError("現在の状態では画像生成を追加できません。下の接続ボタンから既存ノードを選ぶこともできます。")}return created}}

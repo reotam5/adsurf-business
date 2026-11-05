@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import "./empty-image-input-menu.css";
@@ -8,9 +8,9 @@ import "./empty-image-input-menu.css";
  * nodes, changes connections, chooses models, uploads, quotes, or runs providers.
  * Connected-input management and advanced settings are deliberately out of scope.
  */
-export function EmptyImageInputMenu({ anchorRect, open, onOpenChange, canGenerate,
+export function EmptyImageInputMenu({ anchorElement, open, onOpenChange, canGenerate,
   canUpload, onGenerate, onUpload, onCloseAutoFocus, onUnavailable, feedback }: {
-  anchorRect: {left:number;top:number;width:number;height:number};
+  anchorElement: HTMLElement;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   canGenerate: boolean;
@@ -21,12 +21,30 @@ export function EmptyImageInputMenu({ anchorRect, open, onOpenChange, canGenerat
   onUpload: () => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
+  const [anchorRect,setAnchorRect]=useState(()=>anchorElement.getBoundingClientRect());
+  const closeRef=useRef(onOpenChange);closeRef.current=onOpenChange;
+  // Follow the real port during delayed ReactFlow pan/focus and viewport changes.
+  // Portal coordinates must stay in the same client coordinate space as the port.
+  useLayoutEffect(()=>{
+    if(!open)return;
+    let frame=0,active=true;
+    const measure=()=>{
+      if(!active)return;
+      if(!anchorElement.isConnected){closeRef.current(false);return;}
+      const next=anchorElement.getBoundingClientRect();
+      if(!Number.isFinite(next.left)||!Number.isFinite(next.top)||next.width<=0||next.height<=0){closeRef.current(false);return;}
+      setAnchorRect(old=>old.left===next.left&&old.top===next.top&&old.width===next.width&&old.height===next.height?old:next);
+      frame=requestAnimationFrame(measure);
+    };
+    measure();
+    return()=>{active=false;cancelAnimationFrame(frame)};
+  },[open,anchorElement]);
   useEffect(()=>{if(open&&!canGenerate&&!canUpload)onUnavailable()},[open,canGenerate,canUpload]);
   return <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
     {createPortal(<DropdownMenu.Trigger asChild><span aria-hidden="true" style={{position:"fixed",pointerEvents:"none",left:anchorRect.left,top:anchorRect.top,width:anchorRect.width,height:anchorRect.height}}/></DropdownMenu.Trigger>,document.body)}
     <DropdownMenu.Portal>
       <DropdownMenu.Content className="empty-image-input-menu nodrag nopan nowheel"
-        side="left" align="start" sideOffset={10} collisionPadding={12}
+        side="left" align="start" sideOffset={10} collisionPadding={12} updatePositionStrategy="always"
         onCloseAutoFocus={onCloseAutoFocus}
         onPointerDown={event => event.stopPropagation()}
         onKeyDown={event => event.stopPropagation()}>
