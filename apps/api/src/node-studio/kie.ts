@@ -89,7 +89,8 @@ const LLM_TOKEN_CEILING = (() => {
 
 // KIE credits owed for a call with known token usage, per the owner rate table.
 // DERIVED amount (published rates x self-reported usage), NOT a provider-rendered
-// credit total - KIE's chat response carries no creditsConsumed field. Null when
+// credit total. Some Responses examples include credits_consumed; its units and
+// precedence are not established here. Keep existing token-derived billing. Null when
 // the model has no qualified rates. Exact integer arithmetic: rates are scaled
 // to integers (x2 for the 0.5 cached rate) over 2,000,000 so no precision is lost
 // to arbitrary rounding (1 cached token = 0.0000005 credits exactly).
@@ -131,13 +132,45 @@ export function parseLlmUsage(u: any): LlmUsage | null {
 // responses-style: input_tokens/output_tokens + input_tokens_details.cached_tokens).
 // Usage missing from the response -> null -> caller settles pending_usage.
 export async function kieChatCompletion(endpoint: string, providerId: string, prompt: string): Promise<{ text: string; usage: LlmUsage | null }> {
-  const response = await fetch(`${endpoint}/chat/completions`, {
+  // Only this exact model has a qualified Responses schema. Other model adapters
+  // retain their existing wire format; this does not enable dormant models.
+  const responses = providerId === "deepseek-v4-1-flash";
+  const response = await fetch(`${endpoint}/${responses ? "responses" : "chat/completions"}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await kieKey()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: providerId, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify(responses ? { model: providerId, input: prompt, stream: false }
+      : { model: providerId, messages: [{ role: "user", content: prompt }] }),
     signal: AbortSignal.timeout(120000),
   });
   const data: any = await response.json().catch(() => ({}));
+  if (responses) {
+    // KIE documents HTTP-200 error envelopes as well as error objects.
+    // A server failure has unknown acceptance, not a definite refusal.
+    const bodyCode = typeof data?.code === "number" ? data.code
+      : typeof data?.code === "string" && /^\d{3}$/.test(data.code) ? Number(data.code) : undefined;
+    if (response.status >= 500 || (bodyCode !== undefined && bodyCode >= 500))
+      throw new Error("LLMサービスの応答を確認できませんでした");
+    if (data?.code !== undefined && bodyCode === undefined)
+      throw new Error("LLMサービスの応答コードが不正です");
+    if (!response.ok || data?.error || (bodyCode !== undefined && bodyCode !== 200))
+      throw new KieRejected(`LLM呼び出しに失敗しました: ${String(data?.error?.message ?? data?.msg ?? response.statusText).slice(0, 200)}`);
+    // No reasoning, function-call arguments or partial output is published as text.
+    if (data?.status !== "completed" || !Array.isArray(data?.output))
+      throw new Error("LLMの完了した応答を確認できませんでした");
+    const texts: string[] = [];
+    for (const item of data.output) {
+      if (item?.type !== "message" || item.role !== "assistant") continue;
+      if (item.status !== "completed") throw new Error("LLMの応答に未完了のメッセージがあります");
+      if (!Array.isArray(item.content)) throw new Error("LLMの応答形式が不正です");
+      for (const part of item.content) if (part?.type === "output_text") {
+        if (typeof part.text !== "string") throw new Error("LLMの応答テキストが不正です");
+        texts.push(part.text);
+      }
+    }
+    const text = texts.join("");
+    if (!text.trim()) throw new Error("LLMの応答が空でした");
+    return { text, usage: parseLlmUsage(data?.usage) };
+  }
   if (!response.ok) throw new KieRejected(`LLM呼び出しに失敗しました: ${String(data?.error?.message ?? response.statusText).slice(0, 200)}`);
   const text = String(data?.choices?.[0]?.message?.content ?? "");
   if (!text) throw new Error("LLMの応答が空でした");
