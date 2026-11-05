@@ -15,7 +15,7 @@ export function AdminPage() {
   const refund=async()=>{
     if(busy||!orderId.trim())return;
     if(!window.confirm("注文 "+orderId.trim()+" を全額返金します。成功後は作者の売上を差し引き、購入者のアクセスを取り消します。実行しますか？"))return;
-    setBusy(true);try{const r=await studio.adminRefund(orderId.trim());setRefundStatus(r.attempt.status==="completed"?"全額返金とアクセス取り消しが完了しました。":r.pending?"返金の結果を確認中です。完了ではありません。":"返金状態: "+r.attempt.status);setRefunds((await studio.adminRefunds()).refunds)}catch(e:any){setRefundStatus(e.message)}finally{setBusy(false)}
+    setBusy(true);try{const r=await studio.adminRefund(orderId.trim());setRefundStatus(r.attempt.status==="completed"?"全額返金とアクセス取り消しが完了しました。":r.pending?"返金の結果を確認中です。完了ではありません。":"返金状態: "+r.attempt.status);}catch(e:any){setRefundStatus(e.message)}finally{try{setRefunds((await studio.adminRefunds()).refunds)}catch{/* Keep the immediate action result if the list refresh fails. */}setBusy(false)}
   };
 
   const unpublish = async (id: string) => {
