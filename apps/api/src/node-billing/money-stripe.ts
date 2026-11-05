@@ -139,7 +139,7 @@ export function workflowCheckoutCapability() {
   const enabled = process.env.STUDIO_BILLING_EFFECTS_ENABLED === "true" && workflowPurchaseReady();
   return {
     workflowPurchasesEnabled: enabled,
-    ...(enabled ? {} : { workflowPurchaseNote: "ワークフローの現金購入は条件が未確定のため、まだ有効化されていません。" }),
+    ...(enabled ? {} : { workflowPurchaseNote: "ワークフローの現金購入は、現在この環境では利用できません。" }),
   };
 }
 
