@@ -374,6 +374,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       // publish that loaded a stale version.
       const rows = await db.transaction(async tx=>{
       const publishState={...workflow,...cashPriceUpdate,...(visibility==="public"?displayNameUpdate:{})};
+      if(visibility==="public"&&publishState.priceJpy==null&&publishState.priceCredits>0)throw new StudioError(409,"legacy_price_requires_choice","無料または現金価格を選択してから公開してください。");
       const fingerprint=publicationFingerprint(publishState);
       let publication:{id:string}|undefined;
       if(visibility==="public"&&(workflow.marketplaceFingerprint!==fingerprint||!workflow.marketplaceListingId)){

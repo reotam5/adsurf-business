@@ -8,7 +8,7 @@ export async function getMarketplaceListing(workflowId:string){const rows=await 
 export async function publishedWorkflow(row:WorkflowRow):Promise<WorkflowRow|null>{
  if(row.visibility!=="public"||!row.marketplaceListingId)return null;
  const[p]=await db.select().from(studioMarketplacePublications).where(and(eq(studioMarketplacePublications.id,row.marketplaceListingId),eq(studioMarketplacePublications.workflowId,row.id))).limit(1);
- if(!p)return null;
+ if(!p||(p.priceJpy==null&&row.priceCredits>0))return null;
  return{...row,graph:p.graph,name:p.name,priceJpy:p.priceJpy,priceCredits:0,creatorDisplayName:p.creatorDisplayName,version:p.publishedVersion,publishedAt:p.publishedAt};
 }
 
