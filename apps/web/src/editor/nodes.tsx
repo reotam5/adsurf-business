@@ -390,7 +390,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             ) : (
               <span className="generation-placeholder"><Icon size={17}/><span>生成結果がここに表示されます</span></span>
             )}
-            <ReferenceInputs key={`${data.modelPickerContext}:${data.modelPickerDisabled}`} items={data.referenceInputs??[]} disabled={data.modelPickerDisabled} onRemove={edgeId=>{const ref=data.referenceInputs?.find(r=>r.edgeId===edgeId);if(ref)nodeCallbacks.onDeleteConnection(edgeId,data.modelPickerContext,{source:ref.sourceId,target:id,role:ref.role});}} />
+            <ReferenceInputs key={`${data.modelPickerContext}:${data.modelPickerDisabled}`} items={(data.referenceInputs??[]).filter(r=>!(r.valid&&r.mediaType==="text"&&r.role==="prompt_context"))} disabled={data.modelPickerDisabled} onRemove={edgeId=>{const ref=data.referenceInputs?.find(r=>r.edgeId===edgeId);if(ref)nodeCallbacks.onDeleteConnection(edgeId,data.modelPickerContext,{source:ref.sourceId,target:id,role:ref.role});}} />
           </div>
         ) : media === "audio" && data.outputUrl ? (
           <div className="anode-preview compact">
@@ -405,11 +405,11 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {data.portCaps === null ? <p className="muted" style={{fontSize:10,margin:0}}>入力仕様を確認できません。接続は利用できません。</p> : null}
           {!!data.connectedText?.length&&<ConnectedTextContext items={data.connectedText}/>}
           {data.kind==="image"?<>
-            <ReferencePrompt key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} value={data.prompt??""} onChange={prompt=>nodeCallbacks.onPromptChange(id,prompt)} items={data.referenceInputs??[]} mentions={safeMentions} disabled={data.modelPickerDisabled} placeholder={placeholder(data.kind)} onMentionSelect={data.modelId==="grok-imagine-image-to-image"?(selection,range)=>nodeCallbacks.onMentionSelect(id,selection,range,data.modelPickerContext,{modelId:data.modelId??"",prompt:data.prompt??""}):undefined}/>
+            <ReferencePrompt key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} value={data.prompt??""} onChange={prompt=>nodeCallbacks.onPromptChange(id,prompt)} items={(data.referenceInputs??[]).filter(r=>r.mediaType==="image"&&r.role==="reference_images")} mentions={safeMentions} disabled={data.modelPickerDisabled} placeholder={placeholder(data.kind)} onMentionSelect={data.modelId==="grok-imagine-image-to-image"?(selection,range)=>nodeCallbacks.onMentionSelect(id,selection,range,data.modelPickerContext,{modelId:data.modelId??"",prompt:data.prompt??""}):undefined}/>
             {invalidMentionMetadata&&<p role="alert" className="err-line">参照の紐付けを確認できません。文章を残したまま紐付けを解除して保存できます。</p>}
             {data.promptReferences&&<button type="button" className="reference-unbind nodrag" disabled={data.modelPickerDisabled} onClick={()=>nodeCallbacks.onClearMentions(id,data.modelPickerContext)}>参照の紐付けを解除（文章は残す）</button>}
             {!!safeMentions.length&&data.promptReferences?.modelId!==data.modelId&&<p role="status" className="err-line">参照を選んだモデルが変わりました。参照を選び直してください。</p>}
-            {data.modelId!=="grok-imagine-image-to-image"&&!!data.referenceInputs?.length&&<p className="muted" style={{fontSize:10}}>このモデルの名前付き参照は未対応です。画像入力は接続で渡されます。</p>}
+            {data.modelId!=="grok-imagine-image-to-image"&&!!data.referenceInputs?.some(r=>r.mediaType==="image"&&r.role==="reference_images")&&<p className="muted" style={{fontSize:10}}>このモデルの名前付き参照は未対応です。画像入力は接続で渡されます。</p>}
           </>:<textarea className="anode-prompt nodrag" placeholder={placeholder(data.kind)} value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/>}
           {data.kind !== "upload" && data.uploadBusy && <p role="status" className="muted" style={{fontSize:11,margin:0}}>画像をアップロード中…</p>}
           {data.kind !== "upload" && data.uploadError && <p role="alert" className="err-line">{data.uploadError}</p>}
