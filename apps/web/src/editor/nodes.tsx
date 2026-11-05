@@ -8,9 +8,9 @@ import { parsePromptReferences } from "./reference-mentions";
 import { ReferenceInputs, ReferencePrompt, type ReferenceInput, type ReferenceSelection } from "./reference-inputs";
 import { ModelPicker } from "./model-picker";
 import { Handle, Position, useUpdateNodeInternals, useViewport, type NodeProps, type Node } from "@xyflow/react";
-import { MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, Download, Play, Pause, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
+import { MoreHorizontal, ChevronDown, Download, Trash2, Volume2, Repeat2, Settings2 } from "lucide-react";
 import { VideoPlayer } from "./video-player";
-import { AudioPlayer, usePeaks, formatClock } from "./audio-player";
+import { AudioPlayer } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
 import { roleLabel } from "./model-ports";
 import { Image as ImageIcon, Video as VideoIcon, AudioLines, Type as TextIcon, CircleHelp } from "lucide-react";
@@ -63,6 +63,7 @@ export type ScopeInfo = { credits: number; count: number;until:number } | null;
 type ScopeDisplay = {status:"loading"}|{status:"unavailable"}|{status:"ready";info:NonNullable<ScopeInfo>};
 export type NodeCallbacks = {
   onChooseUpload: (id: string) => void;
+  onRename: (id:string,label:string,context?:string)=>void;
   onPromptChange: (id: string, prompt: string) => void;
   onClearMentions:(id:string,context?:string)=>void;
   onMentionSelect:(id:string,selection:ReferenceSelection,range:{start:number;end:number},context:string|undefined,origin:{modelId:string;prompt:string})=>void;
@@ -87,7 +88,7 @@ export type NodeCallbacks = {
 };
 
 export const nodeCallbacks: NodeCallbacks = {
-  onChooseUpload: () => {}, onFocusNode: () => {}, onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
+  onRename:()=>{}, onChooseUpload: () => {}, onFocusNode: () => {}, onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
   onConnectInput: () => {}, onDeleteConnection: () => {},
   canUploadInputSource: () => false, getInputSourceKinds: () => [], onCreateInputSource: () => false, onUploadInputSource: () => {},
   onClearMentions:()=>{},
@@ -161,9 +162,9 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
     const spec = params[k] as any;
     const saved = (data.parameters as any)?.[k];
     if(!advanced&&model.id==="elevenlabs/sound-effect-v2"){
-      if(k==="loop"&&spec?.type==="boolean")return <OptionMenu key={k} hideFieldLabel title="ループ" value={saved===undefined?"":String(saved)} disabled={data.modelPickerDisabled} onChange={e=>change(k,e.target.value===""?undefined:e.target.value==="true")}><option value="">ループ 未指定</option><option value="false">ループ オフ</option><option value="true">ループ オン</option></OptionMenu>;
+      if(k==="loop"&&spec?.type==="boolean")return <OptionMenu key={k} hideFieldLabel title="ループ" value={saved===undefined&&spec.default===false?"false":saved===undefined?"":String(saved)} disabled={data.modelPickerDisabled} onChange={e=>change(k,e.target.value===""?undefined:e.target.value==="true")}><option value="">未指定</option><option value="false"><Repeat2 size={10}/> オフ</option><option value="true"><Repeat2 size={10}/> オン</option></OptionMenu>;
       if(k==="durationSeconds"&&spec?.min===0.5&&spec?.max===22&&spec?.step===0.1)return <OptionMenu key={k} hideFieldLabel title="長さ" value={saved===undefined?"":String(saved)} disabled={data.modelPickerDisabled} onChange={e=>change(k,e.target.value===""?undefined:Number(e.target.value))}><option value="">自動</option>{Array.from({length:216},(_,i)=>(i+5)/10).map(v=><option key={v} value={v}>{v}秒</option>)}</OptionMenu>;
-      if(k==="promptInfluence"&&spec?.min===0&&spec?.max===1&&spec?.step===0.01)return <OptionMenu key={k} hideFieldLabel title="プロンプト忠実度" value={String(saved??spec.default??0.3)} disabled={data.modelPickerDisabled} onChange={e=>change(k,Number(e.target.value))}>{Array.from({length:101},(_,i)=><option key={i} value={i/100}>{i}%</option>)}</OptionMenu>;
+      if(k==="promptInfluence"&&spec?.min===0&&spec?.max===1&&spec?.step===0.01)return <OptionMenu key={k} hideFieldLabel title="プロンプト忠実度" value={String(saved??spec.default??0.3)} disabled={data.modelPickerDisabled} onChange={e=>change(k,Number(e.target.value))}>{Array.from({length:101},(_,i)=><option key={i} value={i/100}><Settings2 size={10}/> {i}%</option>)}</OptionMenu>;
     }
     const required = spec && typeof spec === "object" && spec.required === true;
     const title = required ? `${labelJa(k)}（必須）` : labelJa(k);
@@ -269,9 +270,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   if(data.promptReferences){try{safeMentions=parsePromptReferences(data.promptReferences,data.prompt??"").mentions;}catch{invalidMentionMetadata=true;}}
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
-  const [compositionOpen,setCompositionOpen]=useState(false);
-  const compositionTriggerRef=useRef<HTMLButtonElement>(null);
-  useEffect(()=>{setCompositionOpen(false)},[data.modelPickerContext,data.modelPickerDisabled]);
+  const [rename,setRename]=useState<{value:string;context?:string}|null>(null);
+  useEffect(()=>setRename(null),[data.modelPickerContext,data.modelPickerDisabled]);
+  const finishRename=()=>{if(rename&&rename.context===data.modelPickerContext&&!data.modelPickerDisabled){const value=rename.value.trim();if(value&&value!==data.label)nodeCallbacks.onRename(id,value,rename.context);}setRename(null);};
   const [inputsOpen,setInputsOpen]=useState(false);
   const [inputAddError,setInputAddError]=useState<string|null>(null);
   const [addInputRole,setAddInputRole]=useState<string|null>(null);
@@ -281,12 +282,19 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const detailTriggerRef=useRef<HTMLButtonElement>(null);
   const handlePress=useRef<{role:string;x:number;y:number}|null>(null);
   const inputTriggerRef=useRef<HTMLButtonElement>(null);
+  const titleRef=useRef<HTMLSpanElement>(null);
+  const titleHold=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const titlePoint=useRef<{x:number;y:number}|null>(null);
+  const clearTitleHold=()=>{if(titleHold.current)clearTimeout(titleHold.current);titleHold.current=null;titlePoint.current=null;};
+  useEffect(()=>()=>clearTitleHold(),[]);
+  useEffect(()=>{clearTitleHold();setSettingsOpen(false);setInputsOpen(false);},[data.modelPickerContext,data.modelPickerDisabled]);
+  const returnInputFocus=()=>{if(data.kind==="sfx"||data.kind==="text")titleRef.current?.focus();else if(data.kind==="video")detailTriggerRef.current?.focus();else inputTriggerRef.current?.focus();};
   useEffect(()=>{
     if(!inputsOpen)return;
     const bound=()=>{const el=inputsRef.current;if(!el)return;const r=el.getBoundingClientRect();const scale=r.width/el.offsetWidth||1;const toolbar=document.querySelector(".fab-bar")?.getBoundingClientRect();const bottom=Math.min(window.innerHeight-16,toolbar?.top??window.innerHeight)-12;el.style.maxHeight=`${Math.max(90,Math.min(270,(bottom-r.top)/scale))}px`;};
     const timer=setTimeout(bound,250);window.addEventListener("resize",bound);return()=>{clearTimeout(timer);window.removeEventListener("resize",bound);};
   },[inputsOpen,activeRole]);
-  const closeInputs=()=>{setInputsOpen(false);if(data.kind==="sfx")detailTriggerRef.current?.focus();else if(data.kind==="preview")compositionTriggerRef.current?.focus();else if(data.kind==="video")detailTriggerRef.current?.focus();else inputTriggerRef.current?.focus();};
+  const closeInputs=()=>{setInputsOpen(false);returnInputFocus();};
   const openPortInput=(role:string,element:HTMLElement)=>{
     if(data.uploadBusy)return;
     if(role===COMPOSE_AUDIO_PORT||role===COMPOSE_VIDEO_PORT){openInputs("clips");return;}
@@ -351,14 +359,30 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     if(data.kind==="preview")return reason.replace(/の出力が必要です。先に生成またはアップロードしてください。$/,"の出力が必要です。生成またはアップロードしてください。").replace("クリップを1件以上接続してください","クリップを接続してください");
     return reason;
   })??[])];
+  const renderRun=()=>runnable ? (
+            <DropdownMenu.Root open={menuOpen} onOpenChange={openMenu}><div className="anode-run nodrag">
+              {(data as any).composeNotice && (
+                // separate ENABLED recheck next to the disabled Run: retries a FRESH quote;
+                // a successful quote clears the notice and Run returns without reload. No ETA promises.
+                <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
+              )}
+              <button className="run-btn" disabled={!!missingSettings.length || !!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
+                title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null&&hoverCost.until>Date.now() ? `この実行には ${hoverCost?.credits} クレジットかかります（見積もり）` : undefined)}>
+                {data.run?.composePaused ? "停止中" : busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null&&hoverCost.until>Date.now() ? `実行（${hoverCost?.credits} cr）` : "実行"}
+              </button>
+              <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={`${data.label||kindLabel(data.kind)}の実行方法`} disabled={!!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
+            </div><DropdownMenu.Portal><DropdownMenu.Content className={`option-menu nodrag nopan nowheel${data.kind==="sfx"?" sfx-run-menu":""}`} side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e=>e.stopPropagation()} style={{minWidth:data.kind==="sfx"?150:260,width:data.kind==="sfx"?180:undefined,maxWidth:"calc(100vw - 24px)",fontSize:12,maxHeight:"calc(100vh - 24px)",overflowY:"auto"}}>
+              {([['one','このノードだけ実行',hoverCost!==null&&hoverCost.until>Date.now()?`${hoverCost?.credits} クレジット`:"このノードのみ再生成します"],['from','ここから実行',scopeDetail("from")],['till','ここまで実行',scopeDetail("till")]] as const).filter(([scope])=>data.kind!=="sfx"||scope!=="one").map(([scope,label,detail])=><DropdownMenu.Item className="option-item" key={scope} onSelect={()=>{setMenuOpen(false);nodeCallbacks.onRun(id,scope)}} style={{display:"flex",flexDirection:"column",alignItems:"flex-start",textAlign:"left",gap:3,minHeight:52,padding:"10px 12px",borderRadius:5,cursor:"pointer",outlineOffset:-2}}><span style={{fontWeight:600}}>{label}</span>{data.kind==="sfx"&&scope!=="one"&&<small className="run-scope-description" style={{fontSize:11,color:"var(--muted)"}}>{scope==="from"?"このノードと、その先につながる実行対象を実行します。":"接続元から、このノードまでの実行対象を実行します。"}</small>}<small className="run-scope-quote" style={{fontSize:11,color:"var(--muted)"}}>{detail}</small></DropdownMenu.Item>)}
+            </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
+          ) : null;
   return (
-    <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? " wide composition-node" : data.kind === "sfx" ? " sfx-node" : data.kind === "video" ? " video-node" : data.kind === "upload" && data.uploadResolved ? " asset-node" : ""}`}>
+    <div className={`anode${selected ? " selected" : ""}${data.kind === "preview" ? ` wide composition-node${data.outputUrl?" composition-filled":" composition-empty"}` : data.kind === "sfx" ? " sfx-node" : data.kind === "text" ? " text-node" : data.kind === "image" ? " image-node" : data.kind === "video" ? " video-node" : data.kind === "upload" && data.uploadResolved ? " asset-node" : ""}`}>
       <div className="anode-label">
         <Icon size={12} />
-        <span>{data.displayLabel??data.label??kindLabel(data.kind)}</span>
-        {data.kind==="sfx"?<span className="model sfx-header-controls"><ModelPicker key={data.modelPickerContext} models={models} value={data.modelId??""} disabled={data.modelPickerDisabled} onValueChange={modelId=>nodeCallbacks.onModelChange(id,modelId,data.modelPickerContext??"")} /><button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" aria-label="効果音の詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={12}/></button></span>:data.kind==="preview"?<button ref={compositionTriggerRef} className="composition-detail-trigger icon-btn nodrag" aria-label="合成の設定・入力を開く" aria-expanded={compositionOpen} onClick={()=>setCompositionOpen(v=>!v)}><MoreHorizontal size={12}/></button>:<span className="model">{data.kind==="upload"&&data.uploadResolved?<><button className="asset-replace nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onChooseUpload(id)}>ファイルを変更</button><button ref={detailTriggerRef} className="icon-btn nodrag" aria-label="素材の操作" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)}><MoreHorizontal size={12}/></button></>:model?.label??""}</span>}
+        {data.kind==="sfx"&&rename?<input className="node-rename nodrag nopan" autoFocus maxLength={200} aria-label="効果音の名前" value={rename.value} onFocus={e=>e.currentTarget.select()} onChange={e=>setRename({...rename,value:e.target.value})} onBlur={finishRename} onKeyDown={e=>{e.stopPropagation();if(e.key==="Enter"){e.preventDefault();finishRename();}if(e.key==="Escape"){e.preventDefault();setRename(null);}}}/>:<span ref={(data.kind==="sfx"||data.kind==="text")?titleRef:undefined} onContextMenu={(data.kind==="sfx"||data.kind==="text")?e=>{e.preventDefault();e.stopPropagation();setSettingsOpen(true);}:undefined} onPointerDown={(data.kind==="sfx"||data.kind==="text")?e=>{if(e.pointerType==="touch"){clearTitleHold();titlePoint.current={x:e.clientX,y:e.clientY};titleHold.current=setTimeout(()=>{setSettingsOpen(true);clearTitleHold();},600);}}:undefined} onPointerUp={clearTitleHold} onPointerCancel={clearTitleHold} onPointerMove={e=>{if(titlePoint.current&&Math.hypot(e.clientX-titlePoint.current.x,e.clientY-titlePoint.current.y)>6)clearTitleHold();}} className={(data.kind==="sfx"||data.kind==="text")?"renameable-node-title":undefined} data-rename-hint={data.kind==="sfx"?"ダブルクリックで名前を変更":undefined} tabIndex={data.kind==="sfx"||data.kind==="text"?0:undefined} role={data.kind==="sfx"||data.kind==="text"?"button":undefined} aria-label={data.kind==="text"?"テキストの操作":data.kind==="sfx"?`${data.label??kindLabel(data.kind)} の名前を変更`:undefined} onKeyDown={data.kind==="sfx"||data.kind==="text"?e=>{if(e.key==="ContextMenu"||e.key==="F10"&&e.shiftKey){e.preventDefault();e.stopPropagation();setSettingsOpen(true);return;}if(data.kind==="sfx"&&(e.key==="Enter"||e.key==="F2")){e.preventDefault();e.stopPropagation();if(!data.modelPickerDisabled)setRename({value:data.label??kindLabel(data.kind),context:data.modelPickerContext});}}:undefined} onDoubleClick={data.kind==="sfx"?e=>{e.stopPropagation();if(!data.modelPickerDisabled)setRename({value:data.label??kindLabel(data.kind),context:data.modelPickerContext});}:undefined}>{data.displayLabel??data.label??kindLabel(data.kind)}</span>}
+        {data.kind==="sfx"?<span className="model sfx-header-controls">{models.length===1&&model?<span>{model.id==="elevenlabs/sound-effect-v2"?"Eleven SFX":model.label}</span>:models.length>1?<ModelPicker key={data.modelPickerContext} models={models} value={data.modelId??""} disabled={data.modelPickerDisabled} onValueChange={modelId=>nodeCallbacks.onModelChange(id,modelId,data.modelPickerContext??"")} />:<span>{model?.label??"モデル未選択"}</span>}</span>:data.kind==="preview"?null:<span className="model">{data.kind==="upload"&&data.uploadResolved?<><button className="asset-replace nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onChooseUpload(id)}>ファイルを変更</button><button ref={detailTriggerRef} className="icon-btn nodrag" aria-label="素材の操作" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)}><MoreHorizontal size={12}/></button></>:model?.label??""}</span>}
         {status && (data.run?.status === "failed" || data.run?.composePaused) && <span role="status">{status.label}</span>}
-        {data.stale?<span className="status-dot" role="status" aria-label="前の生成結果・現在の入力には使えません" title="前の生成結果・現在の入力には使えません" style={{background:"#b47e20"}}/>:status && <span className={`status-dot ${status.cls}`} title={status.label} />}
+        {data.stale?<span className="status-dot" role="status" aria-label="前の生成結果・現在の入力には使えません" title="前の生成結果・現在の入力には使えません" style={{background:"#b47e20"}}/>:status && (data.kind!=="preview"||status.cls!=="st-succeeded") && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
       <div className="anode-media">
         <div className="anode-badges" role="status" style={{pointerEvents:"none"}}>
@@ -389,14 +413,15 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <div className="anode-card" style={composeClips?{paddingLeft:24}:undefined}>
         {data.kind === "preview" ? (
           <div className="anode-preview">
-            <CompositionPreview key={`${data.modelPickerContext}:${data.modelPickerDisabled}`} context={data.modelPickerContext} modelId={data.modelId} disabled={data.modelPickerDisabled} inspectorOpen={compositionOpen} onInspectorClose={()=>setCompositionOpen(false)} returnInspectorFocus={()=>compositionTriggerRef.current?.focus()} extras={<div className="composition-extra-controls"><label>合成メモ（任意）<textarea className="anode-prompt nodrag" aria-label="合成メモ（任意）" placeholder="合成メモ（任意）…" value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/></label>{allRoles.length>0&&<button className="btn btn-sm" onClick={()=>{setCompositionOpen(false);openInputs()}}>入力と接続</button>}{data.outputUrl&&<a className="btn btn-sm" href={data.outputDownloadUrl??data.outputUrl} download target="_blank" rel="noreferrer">合成結果をダウンロード</a>}<button className="btn btn-sm" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></div>} failed={data.run?.status === "failed" || data.run?.composePaused} id={id} upstream={data.upstream} parameters={data.parameters as Record<string, unknown> | undefined} outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} />
+            <CompositionPreview outputUrl={typeof data.outputUrl === "string" ? data.outputUrl : null} outputDownloadUrl={typeof data.outputDownloadUrl === "string" ? data.outputDownloadUrl : null} failed={data.run?.status === "failed" || data.run?.composePaused} running={busy}/>
+            {renderRun()}
           </div>
         ) : data.kind === "upload" ? (
           <div className="anode-preview">
-            {data.uploadResolved&&data.outputUrl?<div className="asset-preview">
-              {data.outputKind==="image"?<img src={data.outputUrl} alt={String(data.prompt??data.label??"")}/>:data.outputKind==="video"?<VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl}/>:data.outputKind==="audio"?<AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl}/>:null}
+            {data.uploadResolved&&data.outputUrl?<div className={`asset-preview asset-preview-${data.outputKind??"unknown"}`}>
+              {data.outputKind==="image"?<img src={data.outputUrl} alt={String(data.prompt??data.label??"")}/>:data.outputKind==="video"?<VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} mediaAction={<button className="asset-run-from nodrag" disabled={data.modelPickerDisabled||!!data.uploadBusy||!!data.stale} onClick={()=>nodeCallbacks.onRunAssetFrom?.(id,data.modelPickerContext)}>ここから実行</button>}/>:data.outputKind==="audio"?<AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl}/>:null}
               {data.uploadError&&<p role="alert" className="err-line">{String(data.uploadError)}</p>}
-              <button className="asset-run-from nodrag" disabled={data.modelPickerDisabled||!!data.uploadBusy||!!data.stale} onClick={()=>nodeCallbacks.onRunAssetFrom?.(id,data.modelPickerContext)}>ここから実行</button>
+              {data.outputKind!=="video"&&<button className="asset-run-from nodrag" disabled={data.modelPickerDisabled||!!data.uploadBusy||!!data.stale} onClick={()=>nodeCallbacks.onRunAssetFrom?.(id,data.modelPickerContext)}>ここから実行</button>}
             </div>:<div style={{ padding: 14 }} aria-busy={!!data.uploadBusy}>
               <p role="status">{data.uploadBusy ? "アップロード中…" : data.assetId ? "アップロード済み" : "ファイルを選択してください"}</p>
               <p className="muted" style={{fontSize:11}}>画像・動画・音声 / 1ファイル12 MiBまで</p>
@@ -435,33 +460,18 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           </>:data.kind!=="preview"&&data.kind!=="upload"&&<textarea className="anode-prompt nodrag" placeholder={placeholder(data.kind)} value={data.prompt??""} onChange={e=>nodeCallbacks.onPromptChange(id,e.target.value)}/>}
           {data.kind !== "upload" && data.uploadBusy && <p role="status" className="muted" style={{fontSize:11,margin:0}}>画像をアップロード中…</p>}
           {data.kind !== "upload" && data.uploadError && <p role="alert" className="err-line">{data.uploadError}</p>}
-          {data.kind === "text" && <p className="muted" style={{ fontSize: 10, margin: 0 }}>このテキストがそのまま下流の入力になります</p>}
+
           {data.kind === "preview" && (data.run?.status === "failed" || data.run?.composePaused) ? <p className="err-line" role="status">{composeUserMessage(data.run)}</p> : data.run?.status === "failed" && data.run.error ? <p className="err-line">{data.run.error}</p> : null}
           {(data as any).composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{(data as any).composeNotice}</p> : null}
           {data.kind === "preview" && data.run?.status === "queued" ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>合成の開始を待機しています…</p> : null}
           {!!missingSettings.length&&<p className="run-block-reason" role="status">実行前に{missingSettings.join("・")}を選択してください。</p>}
           {!!data.portErrors?.length&&<p className="run-block-reason" role="status">{data.kind==="preview"?"実行不可: ":"実行できません: "}{displayPortErrors.join(" / ")}</p>}
-          {runnable && (
-            <DropdownMenu.Root open={menuOpen} onOpenChange={openMenu}><div className="anode-run nodrag">
-              {(data as any).composeNotice && (
-                // separate ENABLED recheck next to the disabled Run: retries a FRESH quote;
-                // a successful quote clears the notice and Run returns without reload. No ETA promises.
-                <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
-              )}
-              <button className="run-btn" disabled={!!missingSettings.length || !!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
-                title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null&&hoverCost.until>Date.now() ? `この実行には ${hoverCost?.credits} クレジットかかります（見積もり）` : undefined)}>
-                {data.run?.composePaused ? "停止中" : busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null&&hoverCost.until>Date.now() ? `実行（${hoverCost?.credits} cr）` : "実行"}
-              </button>
-              <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={`${data.label||kindLabel(data.kind)}の実行方法`} disabled={!!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
-            </div><DropdownMenu.Portal><DropdownMenu.Content className={`option-menu nodrag nopan nowheel${data.kind==="sfx"?" sfx-run-menu":""}`} side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e=>e.stopPropagation()} style={{minWidth:data.kind==="sfx"?150:260,width:data.kind==="sfx"?180:undefined,maxWidth:"calc(100vw - 24px)",fontSize:12,maxHeight:"calc(100vh - 24px)",overflowY:"auto"}}>
-              {([['one','このノードだけ実行',hoverCost!==null&&hoverCost.until>Date.now()?`${hoverCost?.credits} クレジット`:"このノードのみ再生成します"],['from','ここから実行',scopeDetail("from")],['till','ここまで実行',scopeDetail("till")]] as const).filter(([scope])=>data.kind!=="sfx"||scope!=="one").map(([scope,label,detail])=><DropdownMenu.Item className="option-item" key={scope} onSelect={()=>{setMenuOpen(false);nodeCallbacks.onRun(id,scope)}} style={{display:"flex",flexDirection:"column",alignItems:"flex-start",textAlign:"left",gap:3,minHeight:52,padding:"10px 12px",borderRadius:5,cursor:"pointer",outlineOffset:-2}}><span style={{fontWeight:600}}>{label}</span>{data.kind==="sfx"&&scope!=="one"&&<small className="run-scope-description" style={{fontSize:11,color:"var(--muted)"}}>{scope==="from"?"このノードと、その先につながる実行対象を実行します。":"接続元から、このノードまでの実行対象を実行します。"}</small>}<small className="run-scope-quote" style={{fontSize:11,color:"var(--muted)"}}>{detail}</small></DropdownMenu.Item>)}
-            </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
-          )}
+          {data.kind==="text"?<button className="run-btn text-run-from nodrag" disabled={!!data.modelPickerDisabled||busy} onClick={()=>nodeCallbacks.onRun(id,"from")}>ここから実行</button>:data.kind!=="preview"&&renderRun()}
         </div>
       </div>
 
       </div>
-      {data.kind!=="preview"&&!(data.kind==="upload"&&data.uploadResolved)&&<div className={`anode-strip nodrag${data.kind==="sfx"?" sfx-controls-strip":""}`}>
+      {data.kind!=="preview"&&data.kind!=="text"&&!(data.kind==="upload"&&data.uploadResolved)&&<div className={`anode-strip nodrag${data.kind==="sfx"?" sfx-controls-strip":""}`}>
         {data.kind!=="sfx" && models.length > 0 && (
           <ModelPicker key={data.modelPickerContext} models={models} value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onValueChange={modelId => nodeCallbacks.onModelChange(id, modelId, data.modelPickerContext ?? "")} />
         )}
@@ -482,7 +492,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         onUnavailable={()=>setInputAddError("現在の状態では新しい画像を追加できません。下の接続ボタンから既存ノードを選ぶこともできます。")}
         onUpload={()=>{nodeCallbacks.onUploadInputSource(id,addInputRole,"image");setAddInputRole(null)}}
         onCloseAutoFocus={event=>{event.preventDefault();inputPortRef.current?.focus()}}/>}
-      <NodePanel open={inputsOpen} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 入力と接続`} onClose={closeInputs} returnFocus={()=>{if(data.kind==="sfx")detailTriggerRef.current?.focus();else if(data.kind==="preview")compositionTriggerRef.current?.focus();else if(data.kind==="video")detailTriggerRef.current?.focus();else inputTriggerRef.current?.focus()}}><div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
+      <NodePanel open={inputsOpen} title={`${data.displayLabel??data.label??kindLabel(data.kind)} 入力と接続`} onClose={closeInputs} returnFocus={returnInputFocus}><div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
         <div className="node-detail-heading"><span>{data.displayLabel??data.label??kindLabel(data.kind)} の接続</span><button className="icon-btn" aria-label="入力一覧を閉じる" onClick={closeInputs}>×</button></div>
         <div className="role-tabs">{allRoles.map(r=><button key={r.role} className={(activeRole??allRoles[0]?.role)===r.role?"active":""} onClick={()=>{setActiveRole(r.role);}}>{(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} <small>{data.portCounts?.[r.role]??0}/{r.max??"∞"}</small></button>)}</div>
         {allRoles.filter(r=>r.role===(activeRole??allRoles[0]?.role)).map(r=><div className="input-role-row" key={r.role} tabIndex={-1} data-role-explanation={r.role} aria-label={`${(r.role===COMPOSE_AUDIO_PORT?"音声":r.role===COMPOSE_VIDEO_PORT?"動画":roleLabel(r.role))} ${data.portCounts?.[r.role]??0}/${r.max??"制限なし"}${r.enabled===false?` 利用不可 ${unavailableInput(r.role)}`:r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max?" 上限に達しています":!data.connectionSources?.some(x=>r.accepts.includes(x.type))?" 対応する出力ノードがありません":" 接続元を選択"}`}>
@@ -492,301 +502,15 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {r.role==="last_frame"&&data.modelId==="bytedance/seedance-2-5"&&<p>終了画像には開始画像が必要です。</p>}{r.role==="reference_images"&&data.modelId==="bytedance/seedance-2-5"&&<p>開始・終了画像とは同時に使えません。</p>}{r.enabled===false?<p>{unavailableInput(r.role)}</p>:<div className="input-connect-row">{data.connectionSources?.filter(x=>r.accepts.includes(x.type)).map(x=><button key={x.id} data-input-role={r.role} className="btn btn-sm" disabled={r.max!==null&&(data.portCounts?.[r.role]??0)>=r.max} onClick={()=>nodeCallbacks.onConnectInput(x.id,id,r.role)} title={x.preview?`${x.label}: ${x.preview}`:x.label}>{x.label}を接続{x.preview&&<small className="source-preview">{x.preview}</small>}</button>)}{!data.connectionSources?.some(x=>r.accepts.includes(x.type))&&<span className="muted">対応する出力ノードがありません</span>}</div>}
         </div>)}
       </div></NodePanel>
-      <NodePanel open={settingsOpen&&(data.kind==="upload"||data.kind==="sfx"||data.kind==="video"||hasAdvancedControls(model))} title={`${data.displayLabel??data.label??kindLabel(data.kind)} ${data.kind==="upload"?"素材の操作":"詳細設定"}`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">{data.kind==="upload"?"素材の操作":"詳細設定"}<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><>{model?<ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced/>:data.kind==="upload"?<><p className="muted">{data.prompt}</p>{data.outputUrl&&<a className="btn btn-sm" href={data.outputDownloadUrl??data.outputUrl} download target="_blank" rel="noreferrer">素材をダウンロード</a>}<button className="btn btn-sm" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></>:<p role="status" className="muted">モデルを選択すると詳細設定を確認できます。</p>}</>{(data.kind==="sfx"||data.kind==="video")&&<div className="sfx-detail-actions">{allRoles.length>0&&<button ref={inputTriggerRef} className="btn btn-sm nodrag" onClick={()=>{setSettingsOpen(false);openInputs()}}>入力と接続</button>}<button className="btn btn-sm nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></div>}</div></NodePanel>
+      <NodePanel open={settingsOpen&&(data.kind==="text"||data.kind==="upload"||data.kind==="sfx"||data.kind==="video"||hasAdvancedControls(model))} title={`${data.displayLabel??data.label??kindLabel(data.kind)} ${data.kind==="upload"?"素材の操作":"詳細設定"}`} onClose={()=>setSettingsOpen(false)} returnFocus={()=>data.kind==="sfx"||data.kind==="text"?titleRef.current?.focus():detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();setSettingsOpen(false);if(data.kind==="sfx"||data.kind==="text")titleRef.current?.focus();else detailTriggerRef.current?.focus()}}}><div className="node-detail-heading">{data.kind==="upload"?"素材の操作":"詳細設定"}<button className="icon-btn" onClick={()=>setSettingsOpen(false)} aria-label="閉じる">×</button></div><>{model?<ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced/>:data.kind==="upload"?<><p className="muted">{data.prompt}</p>{data.outputUrl&&<a className="btn btn-sm" href={data.outputDownloadUrl??data.outputUrl} download target="_blank" rel="noreferrer">素材をダウンロード</a>}<button className="btn btn-sm" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></>:data.kind==="text"?null:<p role="status" className="muted">モデルを選択すると詳細設定を確認できます。</p>}</>{(data.kind==="video"||data.kind==="sfx"||data.kind==="text")&&<div className="sfx-detail-actions">{allRoles.length>0&&<button ref={inputTriggerRef} className="btn btn-sm nodrag" onClick={()=>{setSettingsOpen(false);openInputs()}}>入力と接続</button>}<button className="btn btn-sm nodrag" disabled={!!data.uploadBusy||data.modelPickerDisabled} onClick={()=>nodeCallbacks.onDelete(id)}>ノードを削除</button></div>}</div></NodePanel>
     </div>
   );
 });
 
-// Composition preview (API v12 "local/ffmpeg-compose" contract). Definition keys persisted in
-// the preview node's parameters and read verbatim by the server composer:
-//   clipOrder: string[] (ranked order; unranked upstream keeps connection order - the editor
-//     materializes the full list so display and compose always agree),
-//   clipVolume: Record<nodeId, 0..1>, clipMuted: Record<nodeId, boolean> (audio AND video's
-//     embedded audio),
-//   imageDurationSeconds / textDurationSeconds: GLOBAL still durations (0.5-60, default 3),
-//   audioMode: "simultaneous" (default: all audio mixed from t=0, trimmed to the visual sum)
-//     or "sequential" (audio clips concatenated in order).
-// Semantics verified in the API v12 source: visual clips (video/image/text) concat in order;
-// text renders as title cards (drawtext); nested preview nodes and uploads without an asset
-// contribute nothing and are labeled as such here. Before this node's own run succeeds, the
-// stage shows the first upstream visual for reference only (individual playback, never a fake
-// composite); after a compose, the stage shows this node's actual composed output.
-// Track row waveform: REAL peaks from the actual audio bytes (same decode as the
-// node-level player), never random placeholder bars.
-function TrackWave({ url, played }: { url: string; played: number }) {
-  const { status, peaks } = usePeaks(url, 24);
-  if (status === "error") return <span className="comp-wave err" title="波形を読み込めませんでした" />;
-  const bars = peaks ?? new Float32Array(24);
-  return (
-    <span className={`comp-wave${status === "loading" ? " loading" : ""}`} aria-hidden>
-      {Array.from(bars).map((v, i) => (
-        <span key={i} className={`comp-wave-bar${i / bars.length <= played ? " played" : ""}`} style={{ height: `${Math.max(15, Math.round(v * 100))}%` }} />
-      ))}
-    </span>
-  );
-}
-
-// Per-clip audio control WITHOUT the native browser audio chrome (which collapses to a
-// 3-dot menu at compact widths): play/pause + live time, honoring the clip's volume/mute.
-function TrackAudioControl({ url, volume, muted }: { url: string; volume: number; muted: boolean }) {
-  const ref = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
-  const [playError, setPlayError] = useState(false);
-  useEffect(() => {
-    const el = new Audio();
-    el.preload = "metadata";
-    el.src = url;
-    el.ontimeupdate = () => setTime(el.currentTime);
-    el.onended = () => { setPlaying(false); setTime(0); };
-    el.onpause = () => setPlaying(false);
-    el.onplay = () => { setPlaying(true); setPlayError(false); };
-    el.onerror = () => { setPlaying(false); setPlayError(true); };
-    // URL replacement resets playback state (time/duration/error) for the new asset.
-    setTime(0);
-    setPlaying(false);
-    setPlayError(false);
-    ref.current = el;
-    return () => { el.ontimeupdate = null; el.onended = null; el.onpause = null; el.onplay = null; el.onerror = null; el.pause(); el.removeAttribute("src"); el.load(); ref.current = null; };
-  }, [url]);
-  useEffect(() => {
-    const el = ref.current;
-    if (el) { el.volume = Math.max(0, Math.min(1, volume)); el.muted = muted; }
-  }, [volume, muted]);
-  return (
-    <span className="comp-audio-ctl">
-      <button className="comp-move nodrag" aria-label={playing ? "一時停止" : "再生"} onClick={() => {
-        const el = ref.current;
-        if (!el) return;
-        if (el.paused) { setPlayError(false); void el.play().catch(() => { setPlaying(false); setPlayError(true); }); }
-        else el.pause();
-      }}>{playing ? <Pause size={11} /> : <Play size={11} />}</button>
-      <TrackWave url={url} played={(() => { const el = ref.current; const d = el && Number.isFinite(el.duration) ? el.duration : 0; return d > 0 ? time / d : 0; })()} />
-      <span className="comp-audio-time">{formatClock(time)}</span>
-      {playError ? <span className="comp-audio-time" style={{ color: "var(--red)" }}>再生不可</span> : null}
-    </span>
-  );
-}
-
-function CompositionPreview({ context, modelId, disabled, id, upstream, parameters, outputUrl, outputDownloadUrl, failed, inspectorOpen,onInspectorClose,returnInspectorFocus,extras }: {inspectorOpen:boolean;onInspectorClose:()=>void;returnInspectorFocus:()=>void;extras:React.ReactNode; context?:string; modelId?:string; disabled?:boolean; failed?: boolean; id: string; upstream?: UpstreamItem[]; parameters?: Record<string, unknown>; outputUrl?: string | null; outputDownloadUrl?:string|null }) {
-  const up = upstream ?? [];
-  const params = parameters ?? {};
-  const explicit = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((x): x is string => typeof x === "string") : [];
-  const rank = (nid: string) => { const i = explicit.indexOf(nid); return i === -1 ? Number.MAX_SAFE_INTEGER : i; };
-  const ordered = [...up].sort((a, b) => rank(a.id) - rank(b.id));
-  const volumes = (params.clipVolume ?? {}) as Record<string, number>;
-  const muted = (params.clipMuted ?? {}) as Record<string, boolean>;
-  const imageSec = typeof params.imageDurationSeconds === "number" && Number.isFinite(params.imageDurationSeconds) ? Math.min(60, Math.max(0.5, params.imageDurationSeconds)) : 3;
-  const textSec = typeof params.textDurationSeconds === "number" && Number.isFinite(params.textDurationSeconds) ? Math.min(60, Math.max(0.5, params.textDurationSeconds)) : 3;
-  const audioMode = params.audioMode === "sequential" ? "sequential" : "simultaneous";
-  const setSeconds = (key: "imageDurationSeconds" | "textDurationSeconds", v: number) => {
-    if (!Number.isFinite(v)) return;
-    nodeCallbacks.onParamChange(id, key, Math.min(60, Math.max(0.5, v)), context,modelId);
-  };
-  const move = (nid: string, dir: -1 | 1) => {
-    const ids = ordered.map((u) => u.id);
-    const i = ids.indexOf(nid);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    nodeCallbacks.onParamChange(id, "clipOrder", ids, context,modelId);
-  };
-  const setVolume = (nid: string, v: number) => nodeCallbacks.onParamChange(id, "clipVolume", { ...volumes, [nid]: v }, context,modelId);
-  const setMuted = (nid: string, m: boolean) => nodeCallbacks.onParamChange(id, "clipMuted", { ...muted, [nid]: m }, context,modelId);
-  // REAL media durations probed from the actual files (metadata only) - never estimated.
-  // Still clips (image/text) use the configured global seconds; unknown = duration stays undefined.
-  const [mediaDur, setMediaDur] = useState<Record<string, number>>({});
-  const probedUrl = useRef<Record<string, string>>({});
-  const [probeState, setProbeState] = useState<Record<string, "loading" | "unavailable">>({});
-  const [probeNonce, setProbeNonce] = useState(0);
-  // Stage playback position -> ruler playhead. The stage previews ONE source clip
-  // (individual playback, never a fake composite), so the playhead is clamped to
-  // that clip's own segment of the planned timeline.
-  const [stagePos, setStagePos] = useState<{ t: number; d: number } | null>(null);
-  const probeKey = `${probeNonce}:` + ordered.filter((u) => u.media === "video" || u.media === "audio").map((u) => `${u.id}:${u.url ?? ""}`).join("|");
-  useEffect(() => {
-    let live = true;
-    const media = ordered.filter((u) => u.media === "video" || u.media === "audio");
-    const valid = new Map(media.filter((u) => u.url).map((u) => [u.id, u.url]));
-    // Removal and replacement both invalidate cached seconds, including null/empty URLs.
-    setMediaDur((m) => Object.fromEntries(Object.entries(m).filter(([id]) => valid.has(id) && probedUrl.current[id] === valid.get(id))));
-    const states: Record<string, "loading" | "unavailable"> = {};
-    for (const u of media) {
-      if (!u.url) states[u.id] = "unavailable";
-      else if (probedUrl.current[u.id] !== u.url || mediaDur[u.id] === undefined) states[u.id] = "loading";
-    }
-    setProbeState(states);
-    const elements: HTMLMediaElement[] = [];
-    for (const u of media) {
-      if (!u.url) { delete probedUrl.current[u.id]; continue; }
-      if (mediaDur[u.id] !== undefined && probedUrl.current[u.id] === u.url) continue;
-      const url = u.url;
-      const el = document.createElement(u.media === "video" ? "video" : "audio");
-      elements.push(el);
-      el.preload = "metadata";
-      const unavailable = () => { if (live) {
-        setMediaDur((m) => { const n = { ...m }; delete n[u.id]; return n; });
-        setProbeState((m) => ({ ...m, [u.id]: "unavailable" }));
-      } };
-      el.onerror = unavailable;
-      el.onloadedmetadata = () => {
-        if (!live) return;
-        if (!Number.isFinite(el.duration) || el.duration <= 0) { unavailable(); return; }
-        probedUrl.current[u.id] = url;
-        setMediaDur((m) => ({ ...m, [u.id]: el.duration }));
-        setProbeState((m) => { const n = { ...m }; delete n[u.id]; return n; });
-      };
-      el.src = url;
-    }
-    return () => { live = false; for (const el of elements) { el.onloadedmetadata = null; el.onerror = null; el.removeAttribute("src"); el.load(); } };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [probeKey]);
-  // duration of a visual clip on the composed timeline (undefined = not yet probed)
-  const visualDur = (u: UpstreamItem): number | undefined =>
-    u.media === "video" ? mediaDur[u.id] : u.media === "image" ? imageSec : u.media === "audio" ? undefined : textSec;
-  const own = typeof outputUrl === "string" && outputUrl ? outputUrl : null;
-  // First clip in the ORDERED visual sequence (clipOrder) - not "first video": the stage
-  // must show the same clip the composed timeline starts with (lead-found ordering bug).
-  const stage = own ? { id: "__own__", media: "video" as const, url: own } : ordered.find((u) => (u.media === "video" || u.media === "image") && u.url) ?? null;
-  const running = up.some((u) => u.running);
-  const tracks = [
-    { label: "映像", items: ordered.filter((u) => u.media === "video" || u.media === "image") },
-    { label: "音声", items: ordered.filter((u) => u.media === "audio") },
-    { label: "テキスト", items: ordered.filter((u) => u.media !== "video" && u.media !== "image" && u.media !== "audio") },
-  ].filter((t) => t.items.length);
-  return (
-    <div className="comp">
-      {stage ? (
-        stage.media === "video" ? (
-          <VideoPlayer key={`stage:${stage.id}`} url={stage.url??""} downloadUrl={own?outputDownloadUrl:null} volume={own?1:Math.max(0,Math.min(1,volumes[stage.id]??1))} muted={own?false:!!muted[stage.id]} onPosition={setStagePos}/>
-        ) : <img src={stage.url ?? undefined} alt="" />
-      ) : (
-        <span className="muted comp-stage-empty" style={{ padding: "12px 0", display: "block" }}>
-          <VideoIcon size={16} aria-hidden="true"/>
-          {failed ? "合成結果は保存されていません。" : running ? "上流が生成中です…" : "まだ合成結果がありません。"}
-        </span>
-      )}
-      <NodePanel forceDialog open={inspectorOpen} title="合成の設定・入力" onClose={onInspectorClose} returnFocus={returnInspectorFocus}><div className="comp-inspector nodrag">
-      {(() => {
-        // Honest timecode ruler: only real durations (probed metadata or configured still
-        // seconds). Hidden while any visual clip's duration is unknown - never estimated.
-        const timeline = ordered.filter((u) => u.media !== "audio");
-        const durs = timeline.map((u) => visualDur(u));
-        if (!timeline.length || !durs.every((d) => typeof d === "number" && (d as number) > 0)) return null;
-        const total = durs.reduce((a, b) => (a ?? 0) + (b ?? 0), 0) ?? 0;
-        if (total <= 0) return null;
-        const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((v) => total / v <= 12) ?? 120;
-        const fmt = (sec: number) => `${Math.floor(sec / 60)}:${(sec % 60).toFixed(sec % 1 ? 1 : 0).padStart(sec % 1 ? 4 : 2, "0")}`;
-        const ticks: number[] = [];
-        for (let t = 0; t <= total + 1e-6; t += step) ticks.push(t);
-        // Playhead: composed output maps onto the whole ruler; a single-source stage
-        // preview maps onto only that clip's own segment (never implying combined playback).
-        let playheadFrac: number | null = null;
-        if (stage && stagePos && stagePos.d > 0) {
-          if (own) {
-            playheadFrac = Math.min(1, stagePos.t / Math.max(1e-6, total));
-          } else {
-            const si = timeline.findIndex((u) => u.id === stage.id);
-            if (si >= 0) {
-              const before = durs.slice(0, si).reduce((a, b) => (a ?? 0) + (b ?? 0), 0) ?? 0;
-              const segDur = (durs[si] ?? 0) as number;
-              playheadFrac = (before + Math.min(stagePos.t, segDur)) / total;
-            }
-          }
-        }
-        return (
-          <div className="comp-ruler">
-            {ticks.map((t, i) => <span key={t} className={`comp-ruler-tick${i === ticks.length - 1 ? " end" : ""}`} style={{ left: `${(t / total) * 100}%` }}>{fmt(t)}</span>)}
-            {playheadFrac !== null && <span className="comp-playhead" style={{ left: `${playheadFrac * 100}%` }} aria-hidden />}
-          </div>
-        );
-      })()}
-      <details className="comp-options nodrag"><summary>合成の設定</summary><div className="comp-def-row nodrag">
-        <label title="画像クリップ1枚あたりの表示時間（全体設定）">画像
-          <span>3秒（現在対応）</span>
-          {params.imageDurationSeconds !== undefined && params.imageDurationSeconds !== 3 && <span role="status" className="err-line">保存済みの値: {String(params.imageDurationSeconds)}秒（現在未対応） <button disabled={disabled} className="btn btn-sm nodrag" onClick={() => setSeconds("imageDurationSeconds", 3)}>3秒に変更</button></span>}
-        </label>
-        <label title="テキスト（タイトルカード）1件あたりの表示時間（全体設定）">テキスト
-          <span>3秒（現在対応）</span>
-          {params.textDurationSeconds !== undefined && params.textDurationSeconds !== 3 && <span role="status" className="err-line">保存済みの値: {String(params.textDurationSeconds)}秒（現在未対応） <button disabled={disabled} className="btn btn-sm nodrag" onClick={() => setSeconds("textDurationSeconds", 3)}>3秒に変更</button></span>}
-        </label>
-        <label title="同時: すべての音声を先頭からミックス（映像の合計時間に合わせる） / 順次: 音声クリップを順番に連結">音声
-          <OptionMenu key={context} disabled={disabled} title="合成の音声モード" value={audioMode} onChange={(e) => nodeCallbacks.onParamChange(id, "audioMode", e.target.value, context,modelId)}>
-            <option value="simultaneous">同時にミックス</option>
-            <option value="sequential">順番に連結</option>
-          </OptionMenu>
-        </label>
-        <button disabled={disabled} className="comp-reload nodrag" title="各クリップの実際の長さを読み直します" onClick={() => { setMediaDur({}); probedUrl.current = {}; setProbeNonce((n) => n + 1); }}>
-          <RefreshCw size={11} /> 再読み込み
-        </button>
-      </div></details>
-      <div className="comp-tracks">
-        {tracks.map((t) => (
-          <div key={t.label} className="comp-track">
-            <span className="comp-track-label">{t.label}</span>
-            <div className="comp-track-items">
-              {t.items.map((u) => {
-                const excluded = u.kind === "preview" || (u.kind === "upload" && !u.url);
-                return (
-                <details key={u.id} aria-label={`${nodeIdentity(u.id,u.label)} クリップ設定`} className={`comp-chip${u.stale ? " stale" : ""}${u.media === "audio" ? " audio" : ""}`} title={`${u.label}${u.stale ? "（要再生成）" : ""}${excluded ? "（合成に含まれません）" : ""}`}>
-                  <summary className="comp-clip-summary"><span className="comp-clip-color"/><span>{nodeIdentity(u.id,u.label)}{u.stale?"・要再生成":""}{excluded?"・対象外":""}</span><small>{u.media==="audio"?(mediaDur[u.id]!==undefined?`${Math.round(mediaDur[u.id]*10)/10}秒`:probeState[u.id]==="unavailable"?"長さ不明":"確認中"):(visualDur(u)!==undefined?`${Math.round(visualDur(u)!*10)/10}秒`:"長さ不明")}</small></summary>
-                  <div className="comp-clip-controls">
-                  {u.media === "audio" ? (
-                    <>
-                      <span className="chip-row">
-                        <button className="comp-move nodrag" aria-label="前へ" disabled={disabled||ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
-                        <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}{excluded ? "・合成に含まれません" : ""}{mediaDur[u.id] !== undefined ? `・${Math.round(mediaDur[u.id] * 10) / 10}秒` : probeState[u.id] === "loading" ? "・長さを確認中" : probeState[u.id] === "unavailable" ? "・長さ不明" : ""}</span>
-                        <button className="comp-move nodrag" aria-label="後ろへ" disabled={disabled||ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
-                      </span>
-                      <span className="chip-row">
-                        {u.url ? <TrackAudioControl url={u.url} volume={Math.max(0, Math.min(1, volumes[u.id] ?? 1))} muted={!!muted[u.id]} /> : null}
-                        {u.url ? (
-                          <>
-                            <button disabled={disabled} className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
-                            <input disabled={disabled} className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
-                              onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
-                          </>
-                        ) : null}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <button className="comp-move nodrag" aria-label="前へ" disabled={disabled||ordered.findIndex((x) => x.id === u.id) === 0} onClick={() => move(u.id, -1)}><ChevronLeft size={11} /></button>
-                      {u.media === "video" && u.url ? <video className="comp-thumb" src={u.url} muted playsInline preload="metadata" /> : null}
-                      {u.media === "image" && u.url ? <img className="comp-thumb" src={u.url} alt="" /> : null}
-                      {u.media !== "video" && u.media !== "image" ? <span className="comp-thumb text-swatch">{(u.text ?? u.label).slice(0, 2)}</span> : null}
-                      {u.media === "video" && u.url ? (
-                        <>
-                          <button disabled={disabled} className="comp-move nodrag" aria-label={muted[u.id] ? "ミュート解除" : "ミュート"} title="動画の音声" onClick={() => setMuted(u.id, !muted[u.id])}>{muted[u.id] ? <VolumeX size={11} /> : <Volume2 size={11} />}</button>
-                          <input disabled={disabled} className="nodrag" type="range" min={0} max={100} value={Math.round((volumes[u.id] ?? 1) * 100)} style={{ width: 52 }} title={`音量 ${Math.round((volumes[u.id] ?? 1) * 100)}%`}
-                            onChange={(e) => setVolume(u.id, Number(e.target.value) / 100)} />
-                        </>
-                      ) : null}
-                      <span className="comp-chip-label">{u.text ? u.text.slice(0, 24) : u.label}{u.stale ? "・要再生成" : ""}{excluded ? "・合成に含まれません" : ""}{(() => { const d = visualDur(u); return d !== undefined ? `・${Math.round(d * 10) / 10}秒` : probeState[u.id] === "loading" ? "・長さを確認中" : probeState[u.id] === "unavailable" ? "・長さ不明" : ""; })()}</span>
-                      <button className="comp-move nodrag" aria-label="後ろへ" disabled={disabled||ordered.findIndex((x) => x.id === u.id) === ordered.length - 1} onClick={() => move(u.id, 1)}><ChevronRight size={11} /></button>
-                    </>
-                  )}
-                  </div>
-                </details>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="muted" style={{ fontSize: 10, margin: "2px 8px 6px", lineHeight: 1.5 }}>
-        {own
-          ? "このノードの合成済み出力です。順序・秒数・音量を変更すると「要再生成」になり、再実行で作り直します。"
-          : "表示は上流の最初の映像・画像です（合成前の参考・個別再生）。実行すると、映像は順番に連結、テキストはタイトルカード、音声は上の設定どおりに合成されます（無料のローカル合成）。"}
-      </p>
-      {extras}</div></NodePanel>
-      {ordered.some((u) => u.url && probeState[u.id] === "unavailable") ? (
-        <p className="muted" role="status" style={{ fontSize: 10, margin: "2px 8px 6px", lineHeight: 1.5 }}>
-          {ordered.filter((u) => u.url && probeState[u.id] === "unavailable").map((u) => u.label).join("、")}: 長さ不明。メディアを読み込めません。再読み込みで確認できます。
-        </p>
-      ) : null}
-    </div>
-  );
+// Native reference432-434: result-only 16:9 surface. Persisted server composition
+// parameters remain intact; the unobserved custom mixer/inspector is not a product surface.
+function CompositionPreview({outputUrl,outputDownloadUrl,failed,running}:{outputUrl:string|null;outputDownloadUrl:string|null;failed?:boolean;running?:boolean}) {
+ return <div className="comp">{outputUrl?<VideoPlayer url={outputUrl} downloadUrl={outputDownloadUrl} overlay/>:<span className="muted comp-stage-empty"><VideoIcon size={16} aria-hidden="true"/>{failed?"合成結果は保存されていません。":running?"合成中…":"生成結果がここに表示されます"}</span>}</div>;
 }
 
 function placeholder(kind: string): string {

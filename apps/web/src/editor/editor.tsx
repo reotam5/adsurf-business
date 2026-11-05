@@ -680,6 +680,13 @@ function Canvas() {
     });
   }, [markDownstreamStale]);
 
+  nodeCallbacks.onRename=(id,label,context)=>{
+    if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current||context!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]))return;
+    const value=label.trim().slice(0,200);if(!value||!nodesRef.current.some(n=>n.id===id&&n.data.kind==="sfx"))return;
+    const next=nodesRef.current.map(n=>n.id===id?{...n,data:{...n.data,label:value}}:n);
+    nodesRef.current=next;pushHistory(next,edgesRef.current);scheduleSave(next,edgesRef.current);setNodes(next);
+  };
+
   nodeCallbacks.onPromptChange = useCallback((id: string, prompt: string) => {
     setNodes((ns) => {
       const next = markSelfAndDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, prompt, ...(n.data.promptReferences?{promptReferences:remapPromptReferences(String(n.data.prompt??""),prompt,n.data.promptReferences as any)}:{}) } } : n));
@@ -887,7 +894,7 @@ function Canvas() {
     if (!node) return;
     const d = node.data as FlowNodeData;
     // preview nodes are not executable themselves, but "till" runs their upstream (Flows parity)
-    if (!isRunnable(d.kind) && !(d.kind === "preview" && scope === "till") && !(d.kind === "upload" && scope === "from")) return;
+    if (!isRunnable(d.kind) && !(d.kind === "preview" && scope === "till") && !(["upload","text"].includes(d.kind) && scope === "from")) return;
     if (!d.modelId && d.kind !== "preview" && scope === "one") { toast("モデルを選択してください。", true); return; }
 
     // 1. flush pending edits so the quote binds the latest saved graph
@@ -1298,7 +1305,7 @@ function Canvas() {
       const fresh=result.asset;
       if(fresh.id!==asset.id||fresh.kind!==asset.kind||!["image","video","audio"].includes(fresh.kind)||!fresh.url||!Number.isFinite(Date.parse(fresh.previewExpiresAt))||Date.parse(fresh.previewExpiresAt)<=Date.now()||(fresh.expiresAt!==null&&(!Number.isFinite(Date.parse(fresh.expiresAt))||Date.parse(fresh.expiresAt)<=Date.now())))throw new Error("ファイルが更新されました。一覧を再読み込みしてください。");
       const at=point?rf.screenToFlowPosition(point):rf.screenToFlowPosition({x:window.innerWidth/2,y:window.innerHeight/2});
-      const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot(at,"upload",nodesRef.current),data:{label:fresh.name.replace(/\.[^.]+$/,""),kind:"upload",prompt:fresh.name,assetId:fresh.id,outputKind:fresh.kind,outputUrl:fresh.url,uploadResolved:true}};
+      const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot(at,"upload",nodesRef.current),data:{label:(fresh.name.replace(/\.[^.]+$/,"")||fresh.name||kindLabel("upload")),kind:"upload",prompt:fresh.name,assetId:fresh.id,outputKind:fresh.kind,outputUrl:fresh.url,uploadResolved:true}};
       nodesRef.current=[...nodesRef.current,node];commit(nodesRef.current,edgesRef.current);
       if(window.matchMedia("(max-width:600px)").matches)setFilesOpen(false);
       requestAnimationFrame(()=>requestAnimationFrame(()=>{if(current())void fitClearingChrome(rf);}));
@@ -1337,7 +1344,7 @@ function Canvas() {
         if(!authReadyRef.current||publishOpenRef.current||inputIntent.operationEpoch!==inputOperationEpoch.current||inputIntent.userId!==userIdRef.current||inputIntent.workflow!==workflowId||inputIntent.epoch!==epoch.current)throw new Error("アップロード中に編集先が変わりました。保存済みファイルは未接続です。");
         const input=inputRole(inputIntent.target,inputIntent.role);
         if(!uploadInputEligible(inputIntent.target,inputIntent.role,inputIntent.media)||!input||!asset.id||!asset.url||asset.mimeType.split("/")[0]!==inputIntent.media)throw new Error("入力またはファイル種類が変わったため、保存済みファイルは未接続です。");
-        const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot({x:input.target.position.x-460,y:input.target.position.y},"upload",nodesRef.current),data:{label:kindLabel("upload"),kind:"upload",prompt:asset.name,assetId:asset.id,outputKind:inputIntent.media,outputUrl:asset.url,uploadResolved:true}};
+        const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot({x:input.target.position.x-460,y:input.target.position.y},"upload",nodesRef.current),data:{label:(asset.name.replace(/\.[^.]+$/,"")||asset.name||kindLabel("upload")),kind:"upload",prompt:asset.name,assetId:asset.id,outputKind:inputIntent.media,outputUrl:asset.url,uploadResolved:true}};
         const ns=[...nodesRef.current,node],edge:Edge={id:`e-${newId()}`,source:node.id,target:inputIntent.target,sourceHandle:inputIntent.media,targetHandle:inputIntent.role};
         const checks=checkEdges(ns,[...edgesRef.current,edge],catalog?.models??[]),old=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]),result=checks.find(c=>c.edge.id===edge.id);
         if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid)))throw new Error("入力の接続条件が変わったため、保存済みファイルは未接続です。");
@@ -1366,7 +1373,7 @@ function Canvas() {
         setUploadStatus(s => ({...s,[targetId]:{busy:false,error}}));
         toast(error,true); return;
       }
-      const next=nodesRef.current.map(n=>n.id===targetId?{...n,data:{...n.data,assetId:asset.id,outputUrl:asset.url,outputKind:asset.mimeType.split("/")[0],uploadResolved:true,prompt:asset.name}}:n);
+      const next=nodesRef.current.map(n=>n.id===targetId?{...n,data:{...n.data,label:(asset.name.replace(/\.[^.]+$/,"")||asset.name||kindLabel("upload")),assetId:asset.id,outputUrl:asset.url,outputKind:asset.mimeType.split("/")[0],uploadResolved:true,prompt:asset.name}}:n);
       const marked=markDownstreamStale(targetId,next,edgesRef.current);
       nodesRef.current=marked;commit(marked,edgesRef.current);
       setUploadStatus(s => ({...s,[targetId]:{busy:false}}));
