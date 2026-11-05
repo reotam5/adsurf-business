@@ -1,3 +1,4 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { memo, useEffect, useRef, useState } from "react";
 import { OptionMenu } from "./option-menu";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
@@ -243,8 +244,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     if (busy) return;
     nodeCallbacks.quoteNode(id).then((c) => setHoverCost(c));
   };
-  const openMenu = () => {
-    const next = !menuOpen;
+  const openMenu = (next:boolean) => {
     setMenuOpen(next);
     if (next) {
       nodeCallbacks.quoteScope(id, "from").then((info) => setScopeInfo((s) => ({ ...s, from: info })));
@@ -329,7 +329,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {(data as any).composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{(data as any).composeNotice}</p> : null}
           {data.kind === "preview" && data.run?.status === "queued" ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>合成の開始を待機しています…</p> : null}
           {runnable && (
-            <div className="anode-run nodrag">
+            <DropdownMenu.Root open={menuOpen} onOpenChange={openMenu}><div className="anode-run nodrag">
               {(data as any).composeNotice && (
                 // separate ENABLED recheck next to the disabled Run: retries a FRESH quote;
                 // a successful quote clears the notice and Run returns without reload. No ETA promises.
@@ -339,24 +339,14 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
                 title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null ? `この実行には ${hoverCost} クレジットかかります（見積もり）` : undefined)}>
                 {data.run?.composePaused ? "停止中" : busy ? "生成中…" : modelDisabled(model) ? "価格確認中" : hoverCost !== null ? `実行（${hoverCost} cr）` : "実行"}
               </button>
-              <button className="run-caret" disabled={!!data.run?.composePaused} onClick={openMenu}><ChevronDown size={12} /></button>
-            </div>
+              <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={`${data.label||kindLabel(data.kind)}の実行方法`} disabled={!!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
+            </div><DropdownMenu.Portal><DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e=>e.stopPropagation()} style={{minWidth:260,maxWidth:"calc(100vw - 24px)",fontSize:12,maxHeight:"calc(100vh - 24px)",overflowY:"auto"}}>
+              {([['one','このノードだけ実行',hoverCost!==null?`${hoverCost} クレジット`:"このノードのみ再生成します"],['from','ここから実行',scopeInfo.from?`${scopeInfo.from.credits} クレジット・${scopeInfo.from.count} ノード`:"このノードと下流をまとめて実行"],['till','ここまで実行',scopeInfo.till?`${scopeInfo.till.credits} クレジット・${scopeInfo.till.count} ノード`:"上流とこのノードをまとめて実行"]] as const).map(([scope,label,detail])=><DropdownMenu.Item className="option-item" key={scope} onSelect={()=>{setMenuOpen(false);nodeCallbacks.onRun(id,scope)}} style={{display:"flex",flexDirection:"column",alignItems:"flex-start",textAlign:"left",gap:3,minHeight:52,padding:"10px 12px",borderRadius:5,cursor:"pointer",outlineOffset:-2}}><span style={{fontWeight:600}}>{label}</span><small style={{fontSize:11,color:"var(--muted)"}}>{detail}</small></DropdownMenu.Item>)}
+            </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
           )}
         </div>
       </div>
-        {menuOpen && (
-          // Overlay lives OUTSIDE .anode-card: the card clips overflow, and a menu
-          // rendered inside it truncates on compact (audio/text) bodies. Anchored
-          // to the non-clipping media wrapper instead.
-          <>
-            <button style={{ position: "fixed", inset: 0, zIndex: 29, background: "none", border: "none", cursor: "default" }} onClick={() => setMenuOpen(false)} aria-hidden />
-            <div className="run-menu">
-              <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "one"); }}>このノードだけ実行<small>{hoverCost !== null ? `${hoverCost} クレジット` : "このノードのみ再生成します"}</small></button>
-              <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "from"); }}>ここから実行<small>{scopeInfo.from ? `${scopeInfo.from.credits} クレジット・${scopeInfo.from.count} ノード` : "このノードと下流をまとめて実行"}</small></button>
-              <button onClick={() => { setMenuOpen(false); nodeCallbacks.onRun(id, "till"); }}>ここまで実行<small>{scopeInfo.till ? `${scopeInfo.till.credits} クレジット・${scopeInfo.till.count} ノード` : "上流とこのノードをまとめて実行"}</small></button>
-            </div>
-          </>
-        )}
+
       </div>
       <div className="anode-strip nodrag">
         {models.length > 0 && (
