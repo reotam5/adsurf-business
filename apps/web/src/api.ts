@@ -265,7 +265,7 @@ export type BillingCatalog = {
   workflowPurchaseNote?: string;
 };
 export type CreatorEarnings = {
-  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; entries?: unknown[] };
+  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; entries?: unknown[]; cashTenthsJpy?: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: string | null };
 };
 export const billing = {
   balance: () => api<BillingBalance>("/api/studio/billing/balance"),
