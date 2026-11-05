@@ -66,6 +66,17 @@ export async function lookupStudioWorkflow(workflowId: string) {
 
 export type AccessLevel = "owner" | "owner_suspended" | "admin" | "granted" | "purchase_required" | "anonymous" | "none";
 
+// No cash column is read or inferred here. This defensive contract preserves
+// legacy paid access when cash facts are absent/null, and never treats a future
+// positive or invalid cash price as free. A persisted cash source needs its own
+// reviewed migration/DTO wiring before activation.
+export function workflowRequiresPurchase(workflow: Pick<WorkflowRow, "priceCredits"> & { priceJpy?: number | null }): boolean {
+  if (workflow.priceCredits > 0) return true;
+  const cash = workflow.priceJpy;
+  if (cash === undefined || cash === null) return false;
+  return !Number.isSafeInteger(cash) || cash < 0 || cash > 0;
+}
+
 export async function accessFor(user: SessionUser | null, workflow: WorkflowRow, billing: BillingService): Promise<AccessLevel> {
   if (isAdminUser(user)) return "admin"; // moderation keeps full access
   if (workflow.status !== "active") {
@@ -77,7 +88,7 @@ export async function accessFor(user: SessionUser | null, workflow: WorkflowRow,
   if (user && workflow.ownerId === user.id) return "owner";
   if (workflow.visibility !== "public") return "none";
   if (!user) return "anonymous";
-  if (workflow.priceCredits > 0 && !(await billing.hasWorkflowPurchase(user.id, workflow.id))) return "purchase_required";
+  if (workflowRequiresPurchase(workflow) && !(await billing.hasWorkflowPurchase(user.id, workflow.id))) return "purchase_required";
   return "granted";
 }
 

@@ -82,7 +82,9 @@ registerNodeBillingRoutes(app, {
   isUserSuspended: isSuspended,
   lookupWorkflow: async id => {
     const row = await loadWorkflow(id);
-    return row ? { id: row.id, ownerId: row.ownerId, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status === "active" ? "active" : "suspended", sellerSuspended: await isSuspended(row.ownerId) } : null;
+    // Cash price has no persisted source yet. Null is deliberate: never convert
+    // legacy credits to money or label a paid workflow free by guessing.
+    return row ? { id: row.id, ownerId: row.ownerId, name: row.name, version: row.version, priceJpy: null, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status === "active" ? "active" : "suspended", sellerSuspended: await isSuspended(row.ownerId) } : null;
   },
 });
 const probeSocket = process.env.STUDIO_CONTAINED_PROBE_SOCKET;
