@@ -1,6 +1,6 @@
 services:
   dev-api:
-    image: adsurf-dev-studio-api:legacy-publication-guard
+    image: adsurf-dev-studio-api:publication-media-pin
     environment:
       STUDIO_FILES_GENERATED_ONLY: "0"
       STUDIO_UPLOADS_ENABLED: "1"

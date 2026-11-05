@@ -21,7 +21,7 @@ import { validateContainedComposeParameters, containedComposeConfigured, compose
 import { composeEnabled } from "./compose.js";
 import { studioRunsEnabled } from "./kie.js";
 import { changedNodeIds, validateGraph } from "./graph.js";
-import { copyObject, putBytes, signedGetUrl } from "./storage.js";
+import { copyObject, deleteObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
 
 import { assetMediaMetadata, inspectMediaBytes, type ContainedMediaProbe, type MediaKind } from "./media-metadata.js";
@@ -372,13 +372,37 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       // Atomic optimistic concurrency (same contract as the save route): the version
       // guard is inside the UPDATE, so a concurrent save cannot be overwritten by a
       // publish that loaded a stale version.
-      const rows = await db.transaction(async tx=>{
+      const draftRefs=graphAssetIds(workflow.graph as StudioGraph);
+      const draftAssets=visibility==="public"&&draftRefs.length?await db.select().from(studioAssets).where(inArray(studioAssets.id,draftRefs)):[];
+      const candidateFingerprint=publicationFingerprint({...workflow,...cashPriceUpdate,...(visibility==="public"?displayNameUpdate:{})});
+      const needsPublication=visibility==="public"&&(workflow.marketplaceFingerprint!==candidateFingerprint||!workflow.marketplaceListingId);
+      const generatedRefs=needsPublication?draftAssets.filter(a=>a.source==="generated"):[];
+      const createdPublicationObjects:string[]=[];
+      const publishTransaction=async(tx:any)=>{
       const publishState={...workflow,...cashPriceUpdate,...(visibility==="public"?displayNameUpdate:{})};
       if(visibility==="public"&&publishState.priceJpy==null&&publishState.priceCredits>0)throw new StudioError(409,"legacy_price_requires_choice","無料または現金価格を選択してから公開してください。");
       const fingerprint=publicationFingerprint(publishState);
       let publication:{id:string}|undefined;
       if(visibility==="public"&&(workflow.marketplaceFingerprint!==fingerprint||!workflow.marketplaceListingId)){
-        [publication]=await tx.insert(studioMarketplacePublications).values({workflowId:workflow.id,publishedVersion:workflow.version, publishedFingerprint:fingerprint,graph:workflow.graph,name:workflow.name,priceJpy:publishState.priceJpy,creatorDisplayName:publishState.creatorDisplayName}).returning({id:studioMarketplacePublications.id});
+        const snapshotGraph:StudioGraph=JSON.parse(JSON.stringify(workflow.graph));
+        if(generatedRefs.length){
+          if(process.env.STUDIO_ASSET_WRITES_ENABLED!=="1")throw new StudioError(503,"asset_writes_disabled","素材の保存・コピーは現在確認中です。");
+          await guardAdmissionAssets(tx,user.id,workflow.id,draftAssets,false);
+          const pinned=new Map<string,string>();
+          for(const asset of generatedRefs){
+            if(asset.userId!==user.id||asset.entitlementWorkflowId)throw new StudioError(403,"forbidden","公開元の素材を確認できません。");
+            const key=`studio-publications/${user.id}/${randomUUID()}.${asset.objectKey.split(".").pop()??"bin"}`;
+            createdPublicationObjects.push(key);
+            await copyObject(asset.objectKey,key);
+            const [copy]=await tx.insert(studioAssets).values({userId:user.id,workflowId:null,runId:null,source:"upload",kind:asset.kind,
+              ...workflowCopyAcquisition(asset.id,workflow.id,new Date()),entitlementWorkflowId:asset.entitlementWorkflowId,
+              objectKey:key,fileName:asset.fileName,contentType:asset.contentType,sizeBytes:asset.sizeBytes,
+              contentSha256:asset.contentSha256,mediaMetadata:asset.mediaMetadata,expiresAt:asset.expiresAt}).returning();
+            pinned.set(asset.id,copy.id);
+          }
+          for(const node of snapshotGraph.nodes)if(node.data.assetId&&pinned.has(node.data.assetId))node.data.assetId=pinned.get(node.data.assetId)!;
+        }
+        [publication]=await tx.insert(studioMarketplacePublications).values({workflowId:workflow.id,publishedVersion:workflow.version, publishedFingerprint:fingerprint,graph:snapshotGraph,name:workflow.name,priceJpy:publishState.priceJpy,creatorDisplayName:publishState.creatorDisplayName}).returning({id:studioMarketplacePublications.id});
       }
       const updated=await tx.update(studioWorkflows).set({
         ...(publication?{marketplaceListingId:publication.id,marketplaceVersion:workflow.version,marketplaceFingerprint:fingerprint}:{}),
@@ -394,7 +418,20 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         version: workflow.version + 1, updatedAt: new Date(),
       }).where(and(eq(studioWorkflows.id, workflow.id), eq(studioWorkflows.version, workflow.version))).returning();
       if (!updated.length) throw new StudioError(409, "version_conflict", "他の変更と競合しました。最新の内容を読み込み直してください。");
-      return updated;});
+      return updated;};
+      let rows:WorkflowRow[];
+      let callbackRejected=false;
+      const checkedPublish=async(tx:any)=>{try{return await publishTransaction(tx);}catch(error){callbackRejected=true;throw error;}};
+      try { rows=generatedRefs.length?await withStorageQuota(billing,user.id,generatedRefs.reduce((n,a)=>n+a.sizeBytes,0),checkedPublish):await db.transaction(checkedPublish); }
+      catch(error){
+        // The callback rejecting means COMMIT was never attempted. Any error
+        // after callback return has unknown commit outcome: retain bytes.
+        for(const key of createdPublicationObjects){
+          if(!callbackRejected){req.log.error({key},"publication outcome unknown; bytes retained for reconciliation");continue;}
+          try{await deleteObject(key);}catch{req.log.error({key},"publication rollback cleanup unresolved; bytes retained");}
+        }
+        throw error;
+      }
       return { workflow: toWorkflowFull(rows[0], saleCap()) };
     } catch (e) { return handleError(reply, e); }
   });
