@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Plus, Search, Workflow as WorkflowIcon } from "lucide-react";
 import { studio, type Workflow } from "../api";
+import { OptionMenu } from "../editor/option-menu";
 import { toast } from "../toasts";
 
 export function LibraryPage() {
@@ -40,7 +41,7 @@ export function LibraryPage() {
         <button className="btn btn-primary" onClick={create} disabled={creating}><Plus size={15} />新規ワークフロー</button>
       </div>
       <div className="library-search"><Search size={16}/><input aria-label="ワークフローを検索" placeholder="ワークフローを検索…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      <div className="library-filters"><select aria-label="公開範囲" value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="all">公開範囲: すべて</option><option value="private">非公開</option><option value="public">公開中</option></select><select aria-label="並び替え" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">更新日時順</option><option value="name">名前順</option></select></div>
+      <div className="library-filters"><OptionMenu title="公開範囲" value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="all">公開範囲: すべて</option><option value="private">非公開</option><option value="public">公開中</option></OptionMenu><OptionMenu title="並び替え" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">更新日時順</option><option value="name">名前順</option></OptionMenu></div>
       {workflows === null ? (
         <p className="muted">読み込み中…</p>
       ) : workflows.length === 0 ? (

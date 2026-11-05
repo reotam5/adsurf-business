@@ -567,7 +567,7 @@ function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloa
         const total = durs.reduce((a, b) => (a ?? 0) + (b ?? 0), 0) ?? 0;
         if (total <= 0) return null;
         const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((v) => total / v <= 12) ?? 120;
-        const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+        const fmt = (sec: number) => `${Math.floor(sec / 60)}:${(sec % 60).toFixed(sec % 1 ? 1 : 0).padStart(sec % 1 ? 4 : 2, "0")}`;
         const ticks: number[] = [];
         for (let t = 0; t <= total + 1e-6; t += step) ticks.push(t);
         // Playhead: composed output maps onto the whole ruler; a single-source stage
