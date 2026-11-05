@@ -109,7 +109,7 @@ export function WaveformBars({ peaks, played, onSeek, onSeekBy, duration, curren
   );
 }
 
-export function AudioPlayer({ url, voiceName, compact }: { url: string; voiceName?: string | null; compact?: boolean }) {
+export function AudioPlayer({ url, downloadUrl, voiceName, compact }: { url: string; downloadUrl?: string | null; voiceName?: string | null; compact?: boolean }) {
   const { status, peaks, retry } = usePeaks(url);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -187,7 +187,7 @@ export function AudioPlayer({ url, voiceName, compact }: { url: string; voiceNam
         {/* ONE persistent slider element across loading/ready: swapping the element
             on decode completion would drop focus (and pending keyboard interaction). */}
         <WaveformBars peaks={status === "loading" ? null : peaks} played={duration > 0 ? time / duration : 0} onSeek={seek} onSeekBy={seekBy} duration={duration} currentTime={time} />
-        <a className="icon-btn nodrag" href={url} download target="_blank" rel="noreferrer" title="ダウンロード"><Download size={13} /></a>
+        <a className="icon-btn nodrag" href={downloadUrl ?? url} download target="_blank" rel="noreferrer" title="ダウンロード"><Download size={13} /></a>
         <div className="au-more-wrap">
           <button ref={moreRef} className="icon-btn nodrag" aria-label="その他" onClick={openMenu}><MoreHorizontal size={13} /></button>
           {menuOpen && anchor && createPortal(
@@ -200,7 +200,7 @@ export function AudioPlayer({ url, voiceName, compact }: { url: string; voiceNam
                 left: Math.max(8, Math.min(anchor.x - 200, window.innerWidth - 216)),
                 top: Math.max(8, Math.min(anchor.y + 6, window.innerHeight - 100)),
               }}>
-                <a className="ctx-item" href={url} download target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)}><Download size={14} />ダウンロード</a>
+                <a className="ctx-item" href={downloadUrl ?? url} download target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)}><Download size={14} />ダウンロード</a>
                 <a className="ctx-item" href={url} target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)}><MoreHorizontal size={14} />新しいタブで開く</a>
               </div>
             </>,

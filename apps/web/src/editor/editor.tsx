@@ -4,7 +4,7 @@ import "@xyflow/react/dist/style.css";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Undo2, Redo2, Share2, MessageSquarePlus, MousePointer2, Hand , ChevronDown } from "lucide-react";
 import {
-  studio, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
+  studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type Run, type Workflow, StudioError,
 } from "../api";
 import { connectionEdgeTypes } from "./connection-edge";
 import { nodeTypes, nodeCallbacks, type UpstreamItem } from "./nodes";
@@ -256,8 +256,16 @@ function Canvas() {
   const lastHistPush = useRef(0);
   const histTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingFrom = useRef<{ nodeId: string; media: string } | null>(null);
+  const uploadBusyRef = useRef(false);
+  const [uploadStatus, setUploadStatus] = useState<Record<string, {busy:boolean;error?:string}>>({});
   const pendingUploadNode = useRef<string | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    const input = fileInput.current;
+    const cancel = () => { pendingUploadNode.current = null; };
+    input?.addEventListener("cancel", cancel);
+    return () => input?.removeEventListener("cancel", cancel);
+  }, [workflow]);
 
   // ---- serialized autosave queue: one in flight, coalesced, version-guarded ----
   const saveChain = useRef<Promise<void>>(Promise.resolve());
@@ -419,18 +427,13 @@ function Canvas() {
             };
           });
         const sig = JSON.stringify(up);
-        // Materialize the full clipOrder so the displayed order IS the composed order
-        // (server falls back to spatial order when clipOrder is absent - never leave that ambiguous).
-        const params = (d.parameters ?? {}) as Record<string, unknown>;
-        const storedOrder = Array.isArray(params.clipOrder) ? (params.clipOrder as unknown[]).filter((v): v is string => typeof v === "string") : [];
-        const ranked = storedOrder.filter((sid) => up.some((u) => u.id === sid));
-        const desired = [...ranked, ...up.map((u) => u.id).filter((uid) => !ranked.includes(uid))];
-        const orderChanged = JSON.stringify(desired) !== JSON.stringify(storedOrder);
-        if (d.__upSig === sig && !orderChanged) return n;
+        // Hydration is runtime-only. Never rewrite the saved graph on read.
+        // Missing/unranked clips use stable incoming-edge order on client and API;
+        // explicit reorder controls persist clipOrder through onParamChange.
+        if (d.__upSig === sig) return n;
         changed = true;
-        return { ...n, data: { ...d, __upSig: sig, upstream: up, parameters: { ...params, clipOrder: desired } } };
+        return { ...n, data: { ...d, __upSig: sig, upstream: up } };
       });
-      if (changed) queueMicrotask(() => scheduleSave(next, edgesRef.current));
       return changed ? next : ns;
     });
   }, [nodes, edges]);
@@ -558,6 +561,7 @@ function Canvas() {
   }, [pushHistory, scheduleSave, invalidateConfirm]);
 
   const undo = () => {
+    if (uploadBusyRef.current) return;
     if (!authReadyRef.current) return;
     if (historyIdx.current <= 0) return;
     historyIdx.current -= 1;
@@ -566,6 +570,7 @@ function Canvas() {
     scheduleSave(h.nodes, h.edges);
   };
   const redo = () => {
+    if (uploadBusyRef.current) return;
     if (!authReadyRef.current) return;
     if (historyIdx.current >= history.current.length - 1) return;
     historyIdx.current += 1;
@@ -575,6 +580,11 @@ function Canvas() {
   };
 
   // ---- node callbacks ----
+  nodeCallbacks.onChooseUpload = (id: string) => {
+    if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
+    pendingUploadNode.current = id;
+    fileInput.current?.click();
+  };
   nodeCallbacks.models = useMemo(() => catalog?.models ?? [], [catalog]);
   nodeCallbacks.busyNodes = busyNodes;
   nodeCallbacks.hasInput = useCallback((id: string) => edgesRef.current.some((e) => e.target === id), []);
@@ -627,6 +637,7 @@ function Canvas() {
   }, [markSelfAndDownstreamStale, pushHistory, scheduleSave]);
 
   nodeCallbacks.onDelete = useCallback((id: string) => {
+    if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
     const ns = nodesRef.current.filter((n) => n.id !== id);
     const es = edgesRef.current.filter((e) => e.source !== id && e.target !== id);
     commit(ns, es);
@@ -891,6 +902,7 @@ function Canvas() {
 
   // ---- canvas interactions ----
   const onNodesChange = useCallback((changes: any[]) => {
+    if (uploadBusyRef.current && changes.some(c => c.type === "remove")) return;
     if (!authReadyRef.current) changes = changes.filter((c) => c.type === "select"); // selection only before auth settles
     if (publishOpenRef.current && changes.some((c) => c.type === "remove")) return; // Delete/Backspace during publish
     setNodes((ns) => {
@@ -982,6 +994,7 @@ function Canvas() {
   }, [rf]);
 
   const addNode = useCallback((kind: string, at?: { x: number; y: number }) => {
+    if (kind === "upload" && uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
     // The first node has no spatial relationship to preserve. Give it a stable
     // graph origin, not the screen-space palette button's right-edge anchor.
     // Initial framing centers the measured node and repeats on hard reload.
@@ -1032,6 +1045,7 @@ function Canvas() {
     };
     requestAnimationFrame(() => requestAnimationFrame(reveal));
     if (kind === "upload") {
+      toast(STUDIO_UPLOAD_LIMIT_LABEL);
       pendingUploadNode.current = node.id;
       setTimeout(() => fileInput.current?.click(), 50);
     }
@@ -1046,18 +1060,32 @@ function Canvas() {
   const onUploadFile = async (file: File | undefined) => {
     const targetId = pendingUploadNode.current;
     pendingUploadNode.current = null;
-    if (!file || !targetId) return;
+    if (!file || !targetId || uploadBusyRef.current) return;
+    if (file.size > STUDIO_UPLOAD_MAX_BYTES) {
+      const error = "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。";
+      setUploadStatus(s => ({...s,[targetId]:{busy:false,error}})); toast(error,true); return;
+    }
+    uploadBusyRef.current = true;
+    setUploadStatus(s => ({...s,[targetId]:{busy:true}}));
     try {
       const { asset } = await studio.upload(file);
+      if (!nodesRef.current.some(n => n.id === targetId && n.data.kind === "upload")) {
+        const error = "アップロード先が変更されたため、ファイルを接続できませんでした。保存済みファイルの確認が必要です。";
+        setUploadStatus(s => ({...s,[targetId]:{busy:false,error}}));
+        toast(error,true); return;
+      }
       setNodes((ns) => {
         const next = ns.map((n) => n.id === targetId ? { ...n, data: { ...n.data, assetId: asset.id, outputUrl: asset.url, outputKind: asset.mimeType.split("/")[0], uploadResolved: true, prompt: asset.name } } : n);
         scheduleSave(next, edgesRef.current);
         return next;
       });
+      setUploadStatus(s => ({...s,[targetId]:{busy:false}}));
       toast("アップロードしました。");
     } catch (e: any) {
-      toast(e.message ?? "アップロードに失敗しました", true);
-    }
+      const error = e.message ?? "アップロードに失敗しました";
+      setUploadStatus(s => ({...s,[targetId]:{busy:false,error}}));
+      toast(error, true);
+    } finally { uploadBusyRef.current = false; }
   };
 
   // Pending-edge cancel: Escape dismisses the compatible-node chooser (and the
@@ -1090,7 +1118,7 @@ function Canvas() {
     const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
-    return {...n,data:{...n.data,displayLabel:labels.get(n.id),upstream:(n.data.upstream as UpstreamItem[]|undefined)?.map(u=>({...u,label:labels.get(u.id)??u.label})),portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes),
+    return {...n,data:{...n.data,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,uploadError:uploadStatus[n.id]?.error,upstream:(n.data.upstream as UpstreamItem[]|undefined)?.map(u=>({...u,label:labels.get(u.id)??u.label})),portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes),
       connectionSources:nodes.filter(x=>x.id!==n.id).flatMap(x=>{const type=outputType(x,catalog?.models??[]);return type?[{id:x.id,label:labels.get(x.id)??kindLabel((x.data as FlowNodeData).kind),type,preview:String(x.data.prompt??x.data.outputText??"").replace(/\s+/g," ").trim().slice(0,48)}]:[];}),
       incomingConnections:incoming.map(c=>({id:c.edge.id,label:labels.get(c.edge.source)??"ノード",role:c.edge.targetHandle??"用途未設定",valid:c.valid,reason:c.reason})),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],

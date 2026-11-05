@@ -16,6 +16,8 @@ export type UpstreamItem = {
 };
 
 export type StudioNodeType = Node<FlowNodeData & {
+  uploadBusy?: boolean;
+  uploadError?: string;
   portCaps?: ModelCapabilities | null;
   portOutput?: WireType | null;
   portCounts?: Record<string, number>;
@@ -40,6 +42,7 @@ export function nodeIdentity(_id:string,label:string):string { return label; }
 
 export type ScopeInfo = { credits: number; count: number } | null;
 export type NodeCallbacks = {
+  onChooseUpload: (id: string) => void;
   onPromptChange: (id: string, prompt: string) => void;
   onModelChange: (id: string, modelId: string) => void;
   onParamChange: (id: string, key: string, value: unknown) => void;
@@ -57,7 +60,7 @@ export type NodeCallbacks = {
 };
 
 export const nodeCallbacks: NodeCallbacks = {
-  onFocusNode: () => {}, onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
+  onChooseUpload: () => {}, onFocusNode: () => {}, onPromptChange: () => {}, onModelChange: () => {}, onParamChange: () => {}, onDelete: () => {}, onRun: () => {},
   onConnectInput: () => {}, onDeleteConnection: () => {},
   quoteNode: async () => null, quoteScope: async () => null, isExecutable: () => false,
   models: [], busyNodes: new Set(), hasInput: () => false,
@@ -246,9 +249,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {status && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
       <div className="anode-media">
-        <div className="anode-badges">
+        <div className="anode-badges" role="status" style={{pointerEvents:"none"}}>
           {data.stale && <span className="stale-tag">要再生成</span>}
-          {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title="状態を確認できません。再読み込みして確認してください">状態不明・要確認</span>}
+          {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title="状態を確認できません。再読み込みして確認してください">状態不明・要確認: 再読み込みしてください</span>}
         </div>
         {data.portCaps ? roles.map((r) => {
           const P = PortIcon(r.accepts.length === 1 ? r.accepts[0] : null);
@@ -277,7 +280,12 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           </div>
         ) : data.kind === "upload" ? (
           <div className="anode-preview">
-            <span style={{ padding: 14 }}>{data.assetId ? "アップロード済み" : "ファイルを選択してください"}</span>
+            <div style={{ padding: 14 }} aria-busy={!!data.uploadBusy}>
+              <p role="status">{data.uploadBusy ? "アップロード中…" : data.assetId ? "アップロード済み" : "ファイルを選択してください"}</p>
+              <p className="muted" style={{fontSize:11}}>画像・動画・音声 / 1ファイル12 MiBまで</p>
+              {data.uploadError ? <p className="err-line" role="alert">{String(data.uploadError)}</p> : null}
+              <button className="btn btn-sm nodrag" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onChooseUpload(id)}>{data.uploadBusy ? "アップロード中…" : data.assetId ? "ファイルを変更" : "ファイルを選択"}</button>
+            </div>
           </div>
         ) : media === "image" || media === "video" ? (
           <div className="anode-preview">
@@ -289,7 +297,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           </div>
         ) : media === "audio" && data.outputUrl ? (
           <div className="anode-preview compact">
-            <AudioPlayer url={data.outputUrl} voiceName={data.kind === "voice" ? String((data.parameters as Record<string, unknown> | undefined)?.voice ?? "") || null : null} />
+            <AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} voiceName={data.kind === "voice" ? String((data.parameters as Record<string, unknown> | undefined)?.voice ?? "") || null : null} />
           </div>
         ) : data.outputText ? (
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
@@ -351,7 +359,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         )}
         {allRoles.length>0&&<button ref={inputTriggerRef} className="input-list-btn nodrag" onClick={()=>inputsOpen?closeInputs():openInputs()} aria-expanded={inputsOpen}>接続</button>}
         <button className="icon-btn nodrag" title="詳細設定" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen}><MoreHorizontal size={14}/></button>
-        <button className="icon-btn nodrag anode-del" title="削除" onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
+        <button className="icon-btn nodrag anode-del" title="削除" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>
       {inputsOpen&&<div ref={inputsRef} className="node-local-inputs nodrag nowheel" role="region" tabIndex={-1} aria-label={`${nodeIdentity(id,data.label||kindLabel(data.kind))} 入力と接続`} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeInputs();}}}>
         <div className="node-detail-heading"><span>{data.displayLabel??data.label??kindLabel(data.kind)} の接続</span><button className="icon-btn" aria-label="入力一覧を閉じる" onClick={closeInputs}>×</button></div>
@@ -573,10 +581,12 @@ function CompositionPreview({ id, upstream, parameters, outputUrl, outputDownloa
       })()}
       <details className="comp-options nodrag"><summary>合成の設定</summary><div className="comp-def-row nodrag">
         <label title="画像クリップ1枚あたりの表示時間（全体設定）">画像
-          <input type="number" min={0.5} max={60} step={0.5} value={imageSec} onChange={(e) => setSeconds("imageDurationSeconds", Number(e.target.value))} />秒
+          <span>3秒（現在対応）</span>
+          {params.imageDurationSeconds !== undefined && params.imageDurationSeconds !== 3 && <span role="status" className="err-line">保存済みの値: {String(params.imageDurationSeconds)}秒（現在未対応） <button className="btn btn-sm nodrag" onClick={() => setSeconds("imageDurationSeconds", 3)}>3秒に変更</button></span>}
         </label>
         <label title="テキスト（タイトルカード）1件あたりの表示時間（全体設定）">テキスト
-          <input type="number" min={0.5} max={60} step={0.5} value={textSec} onChange={(e) => setSeconds("textDurationSeconds", Number(e.target.value))} />秒
+          <span>3秒（現在対応）</span>
+          {params.textDurationSeconds !== undefined && params.textDurationSeconds !== 3 && <span role="status" className="err-line">保存済みの値: {String(params.textDurationSeconds)}秒（現在未対応） <button className="btn btn-sm nodrag" onClick={() => setSeconds("textDurationSeconds", 3)}>3秒に変更</button></span>}
         </label>
         <label title="同時: すべての音声を先頭からミックス（映像の合計時間に合わせる） / 順次: 音声クリップを順番に連結">音声
           <OptionMenu title="合成の音声モード" value={audioMode} onChange={(e) => nodeCallbacks.onParamChange(id, "audioMode", e.target.value)}>

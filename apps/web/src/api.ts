@@ -13,6 +13,9 @@ export class StudioError extends Error {
   }
 }
 
+export const STUDIO_UPLOAD_MAX_BYTES = 12 * 1024 * 1024;
+export const STUDIO_UPLOAD_LIMIT_LABEL = "1ファイル12 MiBまで";
+
 const BASE = import.meta.env.VITE_API_URL || "";
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -199,9 +202,13 @@ export const studio = {
     api<{ report: { id: string; status: string } }>(`/api/studio/shared/${id}/report`, { method: "POST", body: JSON.stringify({ reason }) }),
 
   upload: (file: File) => {
+    if (file.size > STUDIO_UPLOAD_MAX_BYTES) return Promise.reject(new StudioError(413, "upload_too_large", "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。"));
     const fd = new FormData();
     fd.append("file", file);
-    return api<{ asset: Asset }>("/api/studio/uploads", { method: "POST", body: fd });
+    return api<{ asset: Asset }>("/api/studio/uploads", { method: "POST", body: fd }).catch((error: unknown) => {
+      if (error instanceof StudioError && (error.status === 413 || error.code === "upload_too_large")) throw new StudioError(413, "upload_too_large", "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。");
+      throw error;
+    });
   },
 
   adminReports: () => api<{ reports: AdminReport[] }>("/api/studio/admin/reports"),
