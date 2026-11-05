@@ -651,6 +651,7 @@ function CompositionPreview({ context, modelId, disabled, id, upstream, paramete
         ) : <img src={stage.url ?? undefined} alt="" />
       ) : (
         <span className="muted comp-stage-empty" style={{ padding: "12px 0", display: "block" }}>
+          <VideoIcon size={16} aria-hidden="true"/>
           {failed ? "合成結果は保存されていません。" : running ? "上流が生成中です…" : "まだ合成結果がありません。"}
         </span>
       )}

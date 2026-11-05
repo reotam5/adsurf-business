@@ -473,3 +473,8 @@ a{color:var(--accent);text-decoration:none}
 .composition-node .anode-run{margin-left:auto;align-self:flex-end}
 
 .composition-node .anode-run{grid-column:2}
+
+/* Relative card anatomy observed within reference416: SFX/Composition ~3:4 Video. */
+.sfx-node,.composition-node.wide{width:256px}
+.composition-node .comp-stage-empty{flex-direction:column;gap:8px;min-height:150px;font-size:10px}
+@media(max-width:699px){.sfx-node .sfx-controls-strip .option-trigger{min-height:44px;min-width:44px;font-size:12px}.sfx-header-controls .icon-btn{min-width:44px;min-height:44px}.sfx-header-controls .node-model-select{min-height:44px;max-width:180px}.sfx-node .sfx-controls-strip{max-width:100%;flex-wrap:wrap}.sfx-node .parameter-controls{flex-wrap:wrap}}
