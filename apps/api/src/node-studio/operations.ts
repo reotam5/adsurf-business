@@ -270,8 +270,9 @@ export function buildOperationInput(modelId: string, roleUrls: Record<string, st
       input.audio_setting = str(parameters.audioSetting) ?? "auto";
       const extend = bool(parameters.promptExtend);
       input.prompt_extend = extend ?? true;
-      // nsfw_checker is never sent (see module comment): provider default
-      // false is the owner's approved posture; the API ignore-lists it anyway.
+      // nsfw_checker is never sent: official schema (docs.kie.ai/market/wan/2-7-videoedit,
+      // verified live 2026-11-06) lists it optional, default false = no additional
+      // filtering; the provider default already matches the owner's posture.
       return input;
     }
     default: throw new StudioError(400, "invalid_model", "未対応のモデルです。");

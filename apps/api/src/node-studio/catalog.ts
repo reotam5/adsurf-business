@@ -314,8 +314,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     id: "wan/2-7-videoedit",
     label: "WAN 2.7 動画編集",
     kind: "video" as const,
-    executable: false,
-    disabledReason: "モデレーション設定の確認中のため現在利用できません。",
+    executable: true, // moderation blocker resolved 2026-11-06: official schema https://docs.kie.ai/market/wan/2-7-videoedit lists nsfw_checker (optional, default false = no additional filtering); provider default matches the owner's demonstrated no-extra-filter posture (phonemsg-01M6HV7FFKCG0JAYV9BQY89CTA, grok scope). Payload never sends nsfw_checker, so default false applies.
     execution: "kie-task" as const,
     capabilities: MODEL_CAPABILITIES["wan/2-7-videoedit"],
     parameters: {
