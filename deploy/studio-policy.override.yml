@@ -1,6 +1,6 @@
 services:
   dev-api:
-    image: adsurf-dev-studio-api:publication-media-pin
+    image: adsurf-dev-studio-api:sha-3d63936
     environment:
       STUDIO_FILES_GENERATED_ONLY: "0"
       STUDIO_UPLOADS_ENABLED: "1"
@@ -13,4 +13,4 @@ services:
       STUDIO_BILLING_WEBHOOK_ENABLED: "false"
       STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
   dev-web:
-    image: adsurf-dev-web:qualified-678b36b
+    image: adsurf-dev-web:sha-3d63936
