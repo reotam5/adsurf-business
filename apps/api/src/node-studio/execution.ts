@@ -953,7 +953,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   if (task.mode === "kie-chat") return run; // executed by the gated runner queue
 
   try {
-    const taskId = await withRunLicenseDispatch(run,billing,()=>providerFor(studioModel(task.model)!).createTask({ model: task.model, input: task.input }));
+    const taskId = await withRunLicenseDispatch(run,billing,()=>providerFor(studioModel(run.modelId ?? "")!).createTask({ model: task.model, input: task.input }));
     const [updated] = await db.update(studioNodeRuns).set({ status: "running", kieTaskId: taskId, updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id)).returning();
     return updated;
   } catch (e: any) {
