@@ -1,6 +1,6 @@
 services:
   dev-api:
-    image: adsurf-dev-studio-api:sha-3d63936
+    image: adsurf-dev-studio-api:sha-507175c
     user: "10001:10001"
     environment:
       STUDIO_FILES_GENERATED_ONLY: "0"
@@ -22,4 +22,4 @@ services:
     volumes:
       - /run/adsurf-dev-media:/media-runtime
   dev-web:
-    image: adsurf-dev-web:sha-008a30d
+    image: adsurf-dev-web:sha-507175c
