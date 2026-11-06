@@ -133,3 +133,22 @@
 }
 
 .gso:not(.gso-has-prev):not(.gso-has-media){mask-image:linear-gradient(to bottom,#000,transparent)}
+
+/* Shared shimmer sweep while a generation is queued/running (image+video). */
+.gso-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg,
+    transparent 32%,
+    color-mix(in srgb, var(--paper, #ffffff) 55%, transparent) 50%,
+    transparent 68%);
+  background-size: 220% 100%;
+  animation: gso-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes gso-shimmer {
+  from { background-position: 180% 0; }
+  to { background-position: -80% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gso-shimmer { animation: none; }
+}

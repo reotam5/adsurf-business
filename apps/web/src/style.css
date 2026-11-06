@@ -111,7 +111,7 @@ a{color:var(--accent);text-decoration:none}
 .anode-preview audio{width:92%;margin:10px 0}
 .anode-preview.compact{min-height:0}
 .anode-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
-.anode-prompt{width:100%;border:none;background:none;resize:none;font-size:13px;min-height:38px}
+.anode-prompt{width:100%;border:none;background:none;resize:none;font-size:13px;min-height:38px;max-height:260px;overflow-y:auto;field-sizing:content}
 .anode-prompt:focus{outline:none}
 .anode-foot{display:flex;align-items:center;gap:6px;padding:8px 12px;border-top:1px solid var(--line);flex-wrap:wrap;position:relative}
 .anode-foot select{border:1px solid var(--line);border-radius:7px;background:var(--paper);font-size:11px;padding:3px 6px;max-width:140px}
@@ -576,3 +576,6 @@ a{color:var(--accent);text-decoration:none}
 .video-node .anode-preview:has(.gso) .reference-tile img{border-radius:3px}
 /* Reference output centers sit outside the card; inputs are unchanged. */
 .image-node .anode-media>.react-flow__handle.source,.video-node .anode-media>.react-flow__handle.source,.voice-node .anode-media>.react-flow__handle.source,.sfx-node .anode-media>.react-flow__handle.source,.asset-node:not(.asset-square-node) .anode-media>.react-flow__handle.source{right:-13px}
+
+/* Aspect-ratio-shaped node media area: generated media fills the ratio box. */
+.anode-preview.ratio-locked img,.anode-preview.ratio-locked video{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover}
