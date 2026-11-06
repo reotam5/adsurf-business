@@ -314,7 +314,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     id: "wan/2-7-videoedit",
     label: "WAN 2.7 動画編集",
     kind: "video" as const,
-    executable: true, // moderation blocker resolved 2026-11-06: official schema https://docs.kie.ai/market/wan/2-7-videoedit lists nsfw_checker (optional, default false = no additional filtering); provider default matches the owner's demonstrated no-extra-filter posture (phonemsg-01M6HV7FFKCG0JAYV9BQY89CTA, grok scope). Payload never sends nsfw_checker, so default false applies.
+    executable: true, // moderation blocker resolved 2026-11-06: official schema https://docs.kie.ai/market/wan/2-7-videoedit (verified live) lists nsfw_checker as optional, default false = no additional content filtering. The payload never sends nsfw_checker, so the provider default applies. Rates qualified (16/24 credits per second, owner page 2026-11-05); settle bills actual usage.
     execution: "kie-task" as const,
     capabilities: MODEL_CAPABILITIES["wan/2-7-videoedit"],
     parameters: {
@@ -338,7 +338,16 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     execution: "kie-chat" as const,
     capabilities: LLM_MODEL_CAPABILITIES,
     parameters: { prompt: { maxChars: 20000 } },
-    estimateProviderCredits: () => null as null, // exact per-token owner rates now qualified for deepseek-v4-1-flash (24 input / 0.5 cached-input / 95 output credits per 1M tokens, https://kie.ai/deepseek-v4-1-Flash, 2026-11-04; re-verified live 2026-11-05 in the official pricing table https://kie.ai/pricing rows "DeepSeek V4.1 Flash, Chat, {Input 24 / Cached Input 0.5 / Output 95} per million tokens") and settle bills exact usage from the response usage object (see kie.ts LLM_TOKEN_RATES). A PRE-RUN estimate stays unavailable: output length is unknowable beforehand and this provider model does not support max_output_tokens (same page), so any number would be an invented guess. Other LLM models (codex endpoint) are disabled + unrated.
+    // Usage-based display (2026-11-06): exact per-token owner rates are qualified (input 24 /
+    // cached-input 0.5 / output 95 credits per 1M tokens, https://kie.ai/deepseek-v4-1-Flash,
+    // re-verified live 2026-11-05 in https://kie.ai/pricing) and settle bills exact usage from
+    // the provider response usage object (see kie.ts LLM_TOKEN_RATES). A pre-run TOTAL stays
+    // unknowable: output length is unpredictable and this provider model does not support
+    // max_output_tokens, so any total would be an invented number. The 0-credit usage-based
+    // ticket + basis code usage_based_token_rates render the rate card (実費精算) in the
+    // confirm dialog instead of a misleading 約0; admission follows the no-reservations
+    // billing rule (actual usage settled post-run; new runs blocked only while balance < 0).
+    estimateProviderCredits: () => ({ providerCredits: 0, exact: false, source: "https://kie.ai/deepseek-v4-1-Flash", basis: "usage_based_token_rates" }),
   })),
 ];
 
