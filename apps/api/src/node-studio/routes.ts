@@ -20,7 +20,7 @@ import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalo
 import { isOperationModel } from "./operations.js";
 import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSeedanceQuoteInput, validateOperationQuoteInput, validateSunoQuoteInput, resolveVoiceQuotePrompt, resolveMentionQuote, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
 import { composeEnabled } from "./compose.js";
-import { studioRunsEnabled } from "./kie.js";
+import { studioRunsEnabled } from "./providers/registry.js";
 import { changedNodeIds, validateGraph } from "./graph.js";
 import { copyObject, deleteObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";

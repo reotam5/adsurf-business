@@ -1,9 +1,7 @@
-import { remapPromptReferences, parsePromptReferences } from "./reference-mentions";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { FilesSidebar } from "./files-sidebar";
 import { FILE_LIBRARY_DRAG_TYPE } from "./files-library-contract";
 import type { FileLibraryAsset, FileLibraryLoader, FileLibraryPage } from "./files-library-contract";
-import { compositionIntent,resolveInputIntent,COMPOSE_AUDIO_PORT,COMPOSE_VIDEO_PORT } from "./composition-port-intent";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, applyNodeChanges, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
@@ -14,9 +12,9 @@ import {
   api, studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
 } from "../api";
 import { connectionEdgeTypes } from "./connection-edge";
-import { nodeTypes, nodeCallbacks, type UpstreamItem,type DisplayQuote } from "./nodes";
-import { requiredParamMissing, roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors } from "./model-ports";
-import { PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
+import { nodeTypes, nodeCallbacks, type DisplayQuote } from "./nodes";
+import { requiredParamMissing, roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors, inputIntent } from "./model-ports";
+import { PALETTE_ORDER, kindIcon, kindLabel } from "./node-definition";
 import { toast } from "../toasts";
 import { authClient } from "../auth";
 
@@ -34,7 +32,7 @@ function canonicalDraftValue(value: unknown): string {
 }
 
 function quoteGraphContext(userId:string|null|undefined,workflowId:string,operation:number,authReady:boolean,nodes:Node[],edges:Edge[],catalog:Catalog|null):string {
- return JSON.stringify([userId,workflowId,operation,authReady,catalog?.models.map(m=>[m.id,m.kind,m.executable,m.disabledReason,m.parameters,m.capabilities]),catalog?.nodeTypes,nodes.map(n=>[n.id,n.data.kind,n.data.modelId,n.data.prompt,n.data.parameters,n.data.promptReferences,n.data.assetId,n.data.outputText,n.data.stale,n.data.runReadError,(n.data.run as Run|undefined)?.id,(n.data.run as Run|undefined)?.status,(n.data.run as Run|undefined)?.stale,(n.data.run as Run|undefined)?.output,n.data.uploadResolved]),edges.map(e=>[e.id,e.source,e.target,e.sourceHandle,e.targetHandle])]);
+ return JSON.stringify([userId,workflowId,operation,authReady,catalog?.models.map(m=>[m.id,m.kind,m.executable,m.disabledReason,m.parameters,m.capabilities]),catalog?.nodeTypes,nodes.map(n=>[n.id,n.data.kind,n.data.modelId,n.data.prompt,n.data.parameters,n.data.assetId,n.data.outputText,n.data.stale,n.data.runReadError,(n.data.run as Run|undefined)?.id,(n.data.run as Run|undefined)?.status,(n.data.run as Run|undefined)?.stale,(n.data.run as Run|undefined)?.output,n.data.uploadResolved]),edges.map(e=>[e.id,e.source,e.target,e.sourceHandle,e.targetHandle])]);
 }
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -116,11 +114,10 @@ function freeSpot(prefer: { x: number; y: number }, kind: string, existing: Node
 }
 
 function stripRuntime(d: FlowNodeData & Record<string, unknown>): FlowNodeData {
-  const { label, kind, modelId, prompt, promptReferences, parameters, assetId } = d;
+  const { label, kind, modelId, prompt, parameters, assetId } = d;
   const out: FlowNodeData = { label, kind };
   if (modelId) out.modelId = modelId;
   if (prompt) out.prompt = prompt;
-  if (promptReferences) out.promptReferences=promptReferences;
   if (parameters) out.parameters = parameters;
   if (assetId) out.assetId = assetId;
   return out;
@@ -285,12 +282,11 @@ function Canvas() {
   const uploadBusyRef = useRef(false);
   const [uploadStatus, setUploadStatus] = useState<Record<string, {busy:boolean;error?:string}>>({});
   const pendingUploadNode = useRef<string | null>(null);
-  const pendingInputUpload = useRef<{target:string;role:string;media:WireType;workflow:string;epoch:number;operationEpoch:number;userId:string|null}|null>(null);
   const inputOperationEpoch = useRef(0);
   const fileInput = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     const input = fileInput.current;
-    const cancel = () => { pendingUploadNode.current = null; pendingInputUpload.current = null; };
+    const cancel = () => { pendingUploadNode.current = null; };
     input?.addEventListener("cancel", cancel);
     return () => input?.removeEventListener("cancel", cancel);
   }, [workflow]);
@@ -316,7 +312,7 @@ function Canvas() {
   const authReady = authResolved && !!userId;
   const authReadyRef = useRef(authReady);
   authReadyRef.current = authReady;
-  useEffect(()=>{closeConnectionMenu();return()=>{inputOperationEpoch.current+=1;pendingInputUpload.current=null;pendingFrom.current=null;activeConnectionMenu.current=null;};},[workflowId,userId,catalog]);
+  useEffect(()=>{closeConnectionMenu();return()=>{inputOperationEpoch.current+=1;pendingFrom.current=null;activeConnectionMenu.current=null;};},[workflowId,userId,catalog]);
   const draftKeyFor = (uid: string, wfId: string) => `adsurf.unsavedDraft.${uid}.${wfId}`;
   const [draft, setDraft] = useState<{ key: string; name: string; graph: Graph; baseVersion: number; savedAt: string; raw: string } | null>(null);
   // One snap object per edit, shared by dirtySnap and pendingSnap: an ack of an older save can never clear a newer edit.
@@ -433,42 +429,6 @@ function Canvas() {
     });
   }, []);
 
-  // ---- composition preview: mirror connected upstream outputs into preview node data ----
-  // Runtime-only (stripRuntime drops it on save). Recomputed on any node/edge change, guarded by a
-  // content signature so the effect never loops.
-  useEffect(() => {
-    setNodes((ns) => {
-      let changed = false;
-      const next = ns.map((n) => {
-        const d = n.data as FlowNodeData & { outputUrl?: string | null; outputText?: string | null; stale?: boolean; run?: Run | null; upstream?: UpstreamItem[]; __upSig?: string };
-        if (d.kind !== "preview") return n;
-        // Direct inputs only (matches the API compose contract), deduplicated by source id
-        // keeping first-occurrence edge order - duplicate edges must not double a clip.
-        const seenSrc = new Set<string>();
-        const up: UpstreamItem[] = edges
-          .filter((e) => e.target === n.id)
-          .filter((e) => { if (seenSrc.has(e.source)) return false; seenSrc.add(e.source); return true; })
-          .map((e) => ns.find((x) => x.id === e.source))
-          .filter((x): x is Node => !!x)
-          .map((x) => {
-            const xd = x.data as FlowNodeData & { outputUrl?: string | null; outputText?: string | null; stale?: boolean; run?: Run | null };
-            return {
-              id: x.id, label: xd.label, kind: xd.kind, media: mediaOfKind(xd.kind),
-              url: xd.outputUrl ?? null, text: xd.outputText ?? null,
-              stale: !!xd.stale, running: xd.run?.status === "running" || xd.run?.status === "queued",
-            };
-          });
-        const sig = JSON.stringify(up);
-        // Hydration is runtime-only. Never rewrite the saved graph on read.
-        // Missing/unranked clips use stable incoming-edge order on client and API;
-        // explicit reorder controls persist clipOrder through onParamChange.
-        if (d.__upSig === sig) return n;
-        changed = true;
-        return { ...n, data: { ...d, __upSig: sig, upstream: up } };
-      });
-      return changed ? next : ns;
-    });
-  }, [nodes, edges]);
 
   // ---- load (workflow + catalog + latest runs for output restore) ----
   useEffect(() => {
@@ -616,7 +576,7 @@ function Canvas() {
   const restoreHistory = (h:{nodes:Node[];edges:Edge[]}) => {
     if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;}
     const current=nodesRef.current,es=edgesRef.current;
-    const signature=(n:Node,edges:Edge[])=>{const d=n.data;return canonicalDraftValue([{kind:d.kind,modelId:d.modelId??null,prompt:d.prompt??"",...((d.promptReferences as FlowNodeData["promptReferences"])?.mentions.length?{promptReferences:d.promptReferences}:{}),parameters:d.parameters??{},assetId:d.assetId??null},edges.filter(e=>e.target===n.id).map(e=>[e.source,e.sourceHandle??null,e.targetHandle??null])]);};
+    const signature=(n:Node,edges:Edge[])=>{const d=n.data;return canonicalDraftValue([{kind:d.kind,modelId:d.modelId??null,prompt:d.prompt??"",parameters:d.parameters??{},assetId:d.assetId??null},edges.filter(e=>e.target===n.id).map(e=>[e.source,e.sourceHandle??null,e.targetHandle??null])]);};
     const changed=h.nodes.filter(n=>{const old=current.find(x=>x.id===n.id);return !old||signature(old,es)!==signature(n,h.edges);});
     const affected=new Set(changed.flatMap(n=>[n.id,...related(n.id,[...es,...h.edges],"down")]));
     const runtimeKeys=["run","outputUrl","outputDownloadUrl","outputKind","outputText","stale","runReadError","uploadResolved"];
@@ -667,13 +627,11 @@ function Canvas() {
   nodeCallbacks.onChooseUpload = (id: string) => {
     if(!authReadyRef.current||publishOpenRef.current||!nodesRef.current.some(n=>n.id===id&&n.data.kind==="upload"))return;
     if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
-    pendingInputUpload.current = null;
     pendingUploadNode.current = id;
     fileInput.current?.click();
   };
   nodeCallbacks.models = useMemo(() => catalog?.models ?? [], [catalog]);
   nodeCallbacks.busyNodes = busyNodes;
-  nodeCallbacks.hasInput = useCallback((id: string) => edgesRef.current.some((e) => e.target === id), []);
 
   const markDownstreamStale = useCallback((id: string, ns: Node[], es: Edge[]) => {
     const down = new Set(related(id, es, "down"));
@@ -692,52 +650,20 @@ function Canvas() {
 
   nodeCallbacks.onRename=(id,label,context)=>{
     if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current||context!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]))return;
-    const value=label.trim().slice(0,200);if(!value||!nodesRef.current.some(n=>n.id===id&&n.data.kind==="sfx"))return;
+    const value=label.trim().slice(0,200);if(!value||!nodesRef.current.some(n=>n.id===id))return;
     const next=nodesRef.current.map(n=>n.id===id?{...n,data:{...n.data,label:value}}:n);
     nodesRef.current=next;pushHistory(next,edgesRef.current);scheduleSave(next,edgesRef.current);setNodes(next);
   };
 
   nodeCallbacks.onPromptChange = useCallback((id: string, prompt: string) => {
     setNodes((ns) => {
-      const next = markSelfAndDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, prompt, ...(n.data.promptReferences?{promptReferences:remapPromptReferences(String(n.data.prompt??""),prompt,n.data.promptReferences as any)}:{}) } } : n));
+      const next = markSelfAndDownstreamStale(id, ns.map((n) => n.id === id ? { ...n, data: { ...n.data, prompt } } : n));
       pushHistory(next, edgesRef.current, true);
       scheduleSave(next, edgesRef.current);
       return next;
     });
   }, [markSelfAndDownstreamStale, pushHistory, scheduleSave]);
 
-  nodeCallbacks.onMentionSelect=(id,selection,range,context,origin)=>{
-    if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current||context!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]))return;
-    const node=nodesRef.current.find(n=>n.id===id),edge=edgesRef.current.find(e=>e.id===selection.edgeId);
-    if(!node||node.data.modelId!==origin.modelId||String(node.data.prompt??"")!==origin.prompt||node.data.modelId!=="grok-imagine-image-to-image"||!edge||edge.target!==id||edge.source!==selection.sourceId||(edge.targetHandle??"")!==selection.role)return;
-    const source=nodesRef.current.find(n=>n.id===selection.sourceId);
-    const check=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]).find(c=>c.edge.id===selection.edgeId);
-    if(!source||!check?.valid||!usableMedia(source)||source.data.stale||(source.data.run as Run|undefined)?.stale||outputType(source,catalog?.models??[])!=="image")return;
-    const input={filename:source.data.kind==="upload"?String(source.data.prompt??""):undefined,label:String(source.data.label??"参照")};
-    const prompt=String(node.data.prompt??"");
-    if(!Number.isInteger(range.start)||!Number.isInteger(range.end)||range.start<0||range.end<range.start||range.end>prompt.length||!/^@[^\s@]*$/u.test(prompt.slice(range.start,range.end)))return;
-    let token="@"+Array.from(String(input.filename||input.label||"reference").replace(/\s+/gu,"_").replace(/@/g,"")).slice(0,99).join("");
-    if(!/^@[^\s@]+$/u.test(token))token="@reference";
-    try{parsePromptReferences({version:1,modelId:String(node.data.modelId),mentions:[{...selection,start:0,end:token.length,text:token}]},token);}catch{token="@reference";}
-    const nextPrompt=prompt.slice(0,range.start)+token+prompt.slice(range.end);
-    const stored=node.data.promptReferences as FlowNodeData["promptReferences"];
-    const prior=stored?.modelId===node.data.modelId?stored:undefined;
-    const remapped=prior?remapPromptReferences(prompt,nextPrompt,prior):{version:1 as const,modelId:String(node.data.modelId),mentions:[]};
-    const mentions=[...remapped.mentions,{...selection,start:range.start,end:range.start+token.length,text:token}].sort((a,b)=>a.start-b.start);
-    const next=markSelfAndDownstreamStale(id,nodesRef.current.map(n=>n.id===id?{...n,data:{...n.data,prompt:nextPrompt,promptReferences:{version:1,modelId:String(node.data.modelId),mentions}}}:n));
-    // Selection is its own undo step, after the exact current typed prompt.
-    if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;}
-    pushHistory(nodesRef.current,edgesRef.current);
-    nodesRef.current=next;setNodes(next);invalidateConfirm();pushHistory(next,edgesRef.current);scheduleSave(next,edgesRef.current);
-  };
-
-  nodeCallbacks.onClearMentions=(id,context)=>{
-    if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current||context!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]))return;
-    const node=nodesRef.current.find(n=>n.id===id);if(!node?.data.promptReferences)return;
-    const next=markSelfAndDownstreamStale(id,nodesRef.current.map(n=>{if(n.id!==id)return n;const data={...n.data};delete data.promptReferences;return{...n,data};}));
-    if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;}
-    pushHistory(nodesRef.current,edgesRef.current);nodesRef.current=next;setNodes(next);invalidateConfirm();pushHistory(next,edgesRef.current);scheduleSave(next,edgesRef.current);
-  };
 
   nodeCallbacks.onModelChange = useCallback((id: string, modelId: string, context: string) => {
     const node=nodesRef.current.find(n=>n.id===id);
@@ -1127,8 +1053,7 @@ function Canvas() {
     if (!authReadyRef.current || publishOpenRef.current || !conn.source || !conn.target) return;
     const target=nodesRef.current.find(n=>n.id===conn.target);
     if(!target)return;
-    const intent=conn.targetHandle?resolveInputIntent(target,conn.targetHandle,catalog?.models??[]):null;
-    if(compositionIntent(conn.targetHandle)&&(!intent||!conn.sourceHandle||!intent.accepts.includes(conn.sourceHandle as WireType))){toast("入力と出力の種類が合いません。",true);return;}
+    const intent=conn.targetHandle?inputIntent(target,conn.targetHandle,catalog?.models??[]):null;
     const normalized=intent?{...conn,targetHandle:intent.role}:conn;
     const test = { ...normalized, id: `e-${newId()}` } as Edge;
     const check = checkEdges(nodesRef.current, [...edgesRef.current, test], catalog?.models ?? []);
@@ -1142,71 +1067,6 @@ function Canvas() {
     commit(ns,es);
   }, [catalog,commit,markDownstreamStale,invalidateConfirm]);
 
-  nodeCallbacks.onFocusNode = id => {
-    if(window.matchMedia("(max-width: 699px), (pointer: coarse)").matches)return; // Responsive node controls use a viewport dialog, not canvas zoom.
-    const n=nodesRef.current.find(x=>x.id===id),canvas=document.querySelector(".canvas-wrap");
-    if(!n||!canvas)return;
-    const rect=canvas.getBoundingClientRect(),w=n.measured?.width??340;
-    const zoom=Math.min(1,Math.max(.85,(rect.width-32)/w));
-    const height=(n.measured?.height??340)+270;
-    const current=rf.getViewport();
-    const top=window.innerWidth<700?120:75;
-    const left=n.position.x*current.zoom+current.x, y=n.position.y*current.zoom+current.y;
-    if(current.zoom<.85||left<16||left+w*current.zoom>rect.width-16||y<top||y+height*current.zoom>rect.height-90)
-      void rf.setViewport({zoom,x:rect.width/2-(n.position.x+w/2)*zoom,y:top-n.position.y*zoom},{duration:180});
-  };
-  nodeCallbacks.onConnectInput = (source,target,role) => {
-    const n=nodesRef.current.find(x=>x.id===source);
-    const type=n?outputType(n,catalog?.models??[]):null;
-    if(type)onConnect({source,target,sourceHandle:type,targetHandle:role});
-  };
-  // Empty-input creation uses the same role/count/exclusion validator as dragging.
-  const inputRole = (targetId:string,role:string) => {
-    const target=nodesRef.current.find(n=>n.id===targetId);
-    const spec=target?capabilities(target,catalog?.models??[])?.inputs.find(r=>r.role===role):undefined;
-    if(!target||!spec||spec.enabled===false||edgesRef.current.some(e=>e.target===targetId&&(!e.targetHandle||e.targetHandle===role)))return null;
-    return {target,spec};
-  };
-  const inputSource = (targetId:string,role:string,kind:string) => {
-    const input=inputRole(targetId,role);
-    if(!input||input.spec.accepts.length!==1||input.spec.accepts[0]!=="image"||kind!=="image")return null;
-    for(const model of catalog?.models.filter(m=>m.kind===kind&&m.executable!==false&&!(m.capabilities?.inputs??[]).some(r=>r.enabled!==false&&(r.required||r.min>0)))??[]){
-      const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot({x:input.target.position.x-460,y:input.target.position.y},kind,nodesRef.current),data:{label:kindLabel(kind),kind,modelId:model.id,prompt:""}};
-      const type=outputType(node,catalog?.models??[]);
-      if(!type)continue;
-      const edge:Edge={id:`e-${newId()}`,source:node.id,target:targetId,sourceHandle:type,targetHandle:role};
-      const ns=[...nodesRef.current,node],checks=checkEdges(ns,[...edgesRef.current,edge],catalog?.models??[]),old=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]);
-      const result=checks.find(c=>c.edge.id===edge.id);
-      if(result?.valid&&!checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid)))return {node,edge:result.edge};
-    }
-    return null;
-  };
-  const uploadInputEligible=(targetId:string,role:string,media:WireType)=>{
-    const input=inputRole(targetId,role);
-    if(!input||media!=="image"||input.spec.accepts.length!==1||input.spec.accepts[0]!==media)return false;
-    // Validation-only hypothetical source, never persisted or shown as an uploaded asset.
-    const node:Node={id:"__input_upload_validation__",type:"studio",position:{x:0,y:0},data:{kind:"upload",assetId:"validation",outputKind:media,outputUrl:"validation",uploadResolved:true}};
-    const edge:Edge={id:"__input_upload_edge_validation__",source:node.id,target:targetId,sourceHandle:media,targetHandle:role};
-    const checks=checkEdges([...nodesRef.current,node],[...edgesRef.current,edge],catalog?.models??[]),old=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]);
-    return !!checks.find(c=>c.edge.id===edge.id)?.valid&&!checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid));
-  };
-  nodeCallbacks.canUploadInputSource=(targetId,role,media)=>!uploadBusyRef.current&&uploadInputEligible(targetId,role,media);
-  nodeCallbacks.getInputSourceKinds=(targetId,role)=>inputSource(targetId,role,"image")?["image"]:[];
-  nodeCallbacks.onCreateInputSource=(targetId,role,kind)=>{
-    if(!authReadyRef.current||publishOpenRef.current)return false;
-    const created=inputSource(targetId,role,kind);if(!created)return false;
-    const ns=markSelfAndDownstreamStale(targetId,[...nodesRef.current,created.node]);
-    const es=[...edgesRef.current,created.edge];
-    nodesRef.current=ns;edgesRef.current=es;commit(ns,es);return true;
-  };
-  nodeCallbacks.onUploadInputSource=(targetId,role,media)=>{
-    if(!authReadyRef.current||publishOpenRef.current)return;
-    if(uploadBusyRef.current){toast("アップロードが終わるまでお待ちください。");return;}
-    if(!uploadInputEligible(targetId,role,media)){toast("この入力には現在追加できません。接続条件を確認してください。",true);return;}
-    pendingUploadNode.current=null;
-    pendingInputUpload.current={target:targetId,role,media,workflow:workflowId,epoch:epoch.current,operationEpoch:inputOperationEpoch.current,userId:userIdRef.current};
-    fileInput.current?.click();
-  };
   nodeCallbacks.onDeleteConnection = (edgeId,context,expected) => {
     if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current)return;
     if(context!==undefined&&context!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]))return;
@@ -1225,7 +1085,7 @@ function Canvas() {
       const n=nodesRef.current.find(x=>x.id===params.nodeId),media=n?outputType(n,catalog?.models??[]):null;
       if(media)pendingFrom.current={nodeId:params.nodeId,media,workflow:workflowId,userId:userIdRef.current,operationEpoch:inputOperationEpoch.current,sourceModel:String(n?.data.modelId??"")};
     }else if(params?.nodeId&&params.handleType==="target"&&params.handleId){
-      const n=nodesRef.current.find(x=>x.id===params.nodeId),role=n?resolveInputIntent(n,params.handleId,catalog?.models??[]):null;
+      const n=nodesRef.current.find(x=>x.id===params.nodeId),role=n?inputIntent(n,params.handleId,catalog?.models??[]):null;
       if(role&&role.accepts.length===1)pendingFrom.current={nodeId:params.nodeId,media:role.accepts[0],targetRole:params.handleId,workflow:workflowId,userId:userIdRef.current,operationEpoch:inputOperationEpoch.current,sourceModel:String(n?.data.modelId??"")};
     }
   },[catalog,workflowId]);
@@ -1240,7 +1100,7 @@ function Canvas() {
     if(!hit?.classList?.contains("react-flow__pane"))return;
     const source=nodesRef.current.find(n=>n.id===from.nodeId);
     if(!source||String(source.data.modelId??"")!==from.sourceModel)return;
-    if(from.targetRole){const role=resolveInputIntent(source,from.targetRole,catalog?.models??[]);if(!role||role.accepts.length!==1||role.accepts[0]!==from.media)return;}
+    if(from.targetRole){const role=inputIntent(source,from.targetRole,catalog?.models??[]);if(!role||role.accepts.length!==1||role.accepts[0]!==from.media)return;}
     else if(outputType(source,catalog?.models??[])!==from.media)return;
     const flow=rf.screenToFlowPosition(point);
     const session=newId();activeConnectionMenu.current=session;
@@ -1267,7 +1127,7 @@ function Canvas() {
     let ns = [...nodesRef.current, node];
     if(ctx?.toNodeId&&ctx.toRole&&ctx.suggestMedia){
       if(!ctx.session||usedConnectionMenu.current===ctx.session||activeConnectionMenu.current!==ctx.session)return;
-      const target=nodesRef.current.find(n=>n.id===ctx.toNodeId),role=target?resolveInputIntent(target,ctx.toRole,catalog?.models??[]):null;
+      const target=nodesRef.current.find(n=>n.id===ctx.toNodeId),role=target?inputIntent(target,ctx.toRole,catalog?.models??[]):null;
       const valid=choice&&inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]).find(c=>c.key===choice.key);
       if(!choice||!valid||ctx.workflow!==workflowId||ctx.userId!==userIdRef.current||ctx.operationEpoch!==inputOperationEpoch.current||!target||String(target.data.modelId??"")!==ctx.targetModel||!role||role.accepts.length!==1||role.accepts[0]!==choice.wire){toast("入力の条件が変わりました。もう一度ドラッグしてください。",true);return;}
       const edge:Edge={id:`e-${newId()}`,source:node.id,target:target.id,sourceHandle:choice.wire,targetHandle:role.role};
@@ -1360,31 +1220,8 @@ function Canvas() {
 
   const onUploadFile = async (file: File | undefined) => {
     const targetId = pendingUploadNode.current;
-    const inputIntent = pendingInputUpload.current;
-    pendingUploadNode.current = null; pendingInputUpload.current = null;
-    if (!file || (!targetId && !inputIntent) || uploadBusyRef.current) return;
-    if(inputIntent){
-      if(file.size>STUDIO_UPLOAD_MAX_BYTES){toast("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。",true);return;}
-      if(!file.type.startsWith(inputIntent.media+"/")){toast("画像ファイルを選択してください。",true);return;}
-      uploadBusyRef.current=true;
-      setUploadStatus(s=>({...s,[inputIntent.target]:{busy:true}}));
-      try{
-        const {asset}=await studio.upload(file);
-        if(!authReadyRef.current||publishOpenRef.current||inputIntent.operationEpoch!==inputOperationEpoch.current||inputIntent.userId!==userIdRef.current||inputIntent.workflow!==workflowId||inputIntent.epoch!==epoch.current)throw new Error("アップロード中に編集先が変わりました。保存済みファイルは未接続です。");
-        const input=inputRole(inputIntent.target,inputIntent.role);
-        if(!uploadInputEligible(inputIntent.target,inputIntent.role,inputIntent.media)||!input||!asset.id||!asset.url||asset.mimeType.split("/")[0]!==inputIntent.media)throw new Error("入力またはファイル種類が変わったため、保存済みファイルは未接続です。");
-        const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot({x:input.target.position.x-460,y:input.target.position.y},"upload",nodesRef.current),data:{label:(asset.name.replace(/\.[^.]+$/,"")||asset.name||kindLabel("upload")),kind:"upload",prompt:asset.name,assetId:asset.id,outputKind:inputIntent.media,outputUrl:asset.url,uploadResolved:true}};
-        const ns=[...nodesRef.current,node],edge:Edge={id:`e-${newId()}`,source:node.id,target:inputIntent.target,sourceHandle:inputIntent.media,targetHandle:inputIntent.role};
-        const checks=checkEdges(ns,[...edgesRef.current,edge],catalog?.models??[]),old=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]),result=checks.find(c=>c.edge.id===edge.id);
-        if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid)))throw new Error("入力の接続条件が変わったため、保存済みファイルは未接続です。");
-        const committed=markSelfAndDownstreamStale(inputIntent.target,ns),es=[...edgesRef.current,result.edge];
-        nodesRef.current=committed;edgesRef.current=es;commit(committed,es);
-        setUploadStatus(s=>({...s,[inputIntent.target]:{busy:false}}));
-        toast("アップロードして接続しました。");
-      }catch(e:any){const error=e.message??"アップロードに失敗しました。";setUploadStatus(s=>({...s,[inputIntent.target]:{busy:false,error}}));toast(error,true)}finally{uploadBusyRef.current=false;}
-      return;
-    }
-    if(!targetId)return;
+    pendingUploadNode.current = null;
+    if (!file || !targetId || uploadBusyRef.current) return;
     if (file.size > STUDIO_UPLOAD_MAX_BYTES) {
       const error = "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。";
       setUploadStatus(s => ({...s,[targetId]:{busy:false,error}})); toast(error,true); return;
@@ -1441,16 +1278,12 @@ function Canvas() {
     const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
-    if(n.data.kind==="preview"&&n.data.modelId==="local/ffmpeg-compose")for(const c of incoming.filter(c=>c.valid&&c.edge.targetHandle==="clips")){const key=c.edge.sourceHandle==="audio"?COMPOSE_AUDIO_PORT:c.edge.sourceHandle==="video"?COMPOSE_VIDEO_PORT:null;if(key)counts[key]=(counts[key]??0)+1;}
-    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,uploadError:uploadStatus[n.id]?.error,upstream:(n.data.upstream as UpstreamItem[]|undefined)?.map(u=>({...u,label:labels.get(u.id)??u.label})),portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
-      connectionSources:nodes.filter(x=>x.id!==n.id).flatMap(x=>{const type=outputType(x,catalog?.models??[]);return type?[{id:x.id,label:labels.get(x.id)??kindLabel((x.data as FlowNodeData).kind),type,preview:String(x.data.prompt??x.data.outputText??"").replace(/\s+/g," ").trim().slice(0,48)}]:[];}),
+    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
       connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source)??"テキスト",text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!(source.data.run as Run|undefined)?.stale&&!source.data.stale&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
-      referenceInputs:incoming.map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const type=source?outputType(source,catalog?.models??[]):null;return {edgeId:c.edge.id,sourceId:c.edge.source,role:c.edge.targetHandle??"",label:labels.get(c.edge.source)??"参照",mediaType:type,url:source&&usableMedia(source)&&typeof source.data.outputUrl==="string"?source.data.outputUrl:null,stale:source?.data.stale===true||(source?.data.run as Run|undefined)?.stale===true,valid:c.valid,reason:c.reason,...(source?.data.kind==="upload"&&source.data.prompt?{filename:String(source.data.prompt)}:{})};}),
-      incomingConnections:incoming.map(c=>({id:c.edge.id,label:labels.get(c.edge.source)??"ノード",role:c.edge.targetHandle??"用途未設定",valid:c.valid,reason:c.reason})),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });
-  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.valid&&c.edge.targetHandle==="clips"&&nodes.some(n=>n.id===c.edge.target&&n.data.kind==="preview"&&n.data.modelId==="local/ffmpeg-compose")?(c.edge.sourceHandle==="audio"?COMPOSE_AUDIO_PORT:c.edge.sourceHandle==="video"?COMPOSE_VIDEO_PORT:c.edge.targetHandle):c.edge.targetHandle,type:"connection",ariaLabel:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`,data:{...c.edge.data,invalid:!c.valid,description:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
+  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.edge.targetHandle,type:"connection",ariaLabel:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`,data:{...c.edge.data,invalid:!c.valid,description:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
 
   return (
     <div className={`editor-root${filesOpen&&!publishOpen?" files-open":""}`}>

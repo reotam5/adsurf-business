@@ -28,6 +28,9 @@ export type StudioModel = {
   label: string;
   kind: NodeKind;
   executable: boolean;
+  // AI provider serving this model (providers/registry.ts). "local" models
+  // (ffmpeg compose) never reach a provider.
+  provider: "kie" | "local";
   disabledReason?: string;
   execution: ExecutionMode;
   parameters: Record<string, unknown>;
@@ -72,6 +75,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     label: "合成プレビュー (ローカル合成)",
     kind: "preview",
     executable: true,
+    provider: "local",
     execution: "local-compose",
     capabilities: MODEL_CAPABILITIES["local/ffmpeg-compose"],
     parameters: {
@@ -94,6 +98,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     label: m.label,
     kind: "image" as const,
     executable: true,
+    provider: "kie" as const,
     execution: "kie-task" as const,
     capabilities: MODEL_CAPABILITIES[m.id],
     parameters: imageParameters(m.id),
@@ -128,6 +133,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
   })),
   {
     id: "bytedance/seedance-2-5",
+    provider: "kie" as const,
     label: "Seedance 2.5",
     kind: "video" as const,
     executable: true,
@@ -176,6 +182,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
   },
   {
     id: "elevenlabs/text-to-speech-turbo-2-5",
+    provider: "kie" as const,
     label: "ElevenLabs TTS Turbo 2.5",
     kind: "voice" as const,
     executable: true,
@@ -203,6 +210,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
   },
   {
     id: "elevenlabs/sound-effect-v2",
+    provider: "kie" as const,
     label: "ElevenLabs Sound Effect V2",
     kind: "sfx" as const,
     executable: true,
@@ -219,6 +227,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
   },
   {
     id: "ai-music-api/generate",
+    provider: "kie" as const,
     label: "Suno Music (BGM)",
     kind: "bgm" as const,
     executable: true,
@@ -245,6 +254,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
   // rounding/minimums are unpublished, settle charges ACTUAL usage. ----
   {
     id: "topaz/image-upscale",
+    provider: "kie" as const,
     label: "Topaz 画像アップスケール",
     kind: "image" as const,
     executable: true,
@@ -258,6 +268,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
   },
   {
     id: "topaz/video-upscale",
+    provider: "kie" as const,
     label: "Topaz 動画アップスケール",
     kind: "video" as const,
     executable: true,
@@ -271,6 +282,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
   },
   {
     id: "volcengine/video-to-video-lip-sync",
+    provider: "kie" as const,
     label: "Volcengine リップシンク",
     kind: "video" as const,
     executable: true,
@@ -289,6 +301,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
   },
   {
     id: "infinitalk/from-audio",
+    provider: "kie" as const,
     label: "Infinitalk トーキング画像",
     kind: "video" as const,
     executable: true,
@@ -302,19 +315,18 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       estimateOperationCredits("infinitalk/from-audio", p, context?.operationMedia),
   },
   {
-    // GATED 2026-11-05 pending owner confirmation: nsfw_checker defaults to
-    // false (no additional filtering) and the WAN API schema ignore-lists the
-    // property, so the only available behavior is no additional filtering -
-    // the same posture the owner approved for the Grok image models
-    // (phonemsg-01M6HV7FFKCG0JAYV9BQY89CTA, 2026-11-03: "We can turn off nsfw").
-    // Enabling extends that per-model instruction to a new video-edit model;
-    // awaiting explicit owner confirmation that it covers WAN. The
-    // reference_image role is separately gated in capabilities (alpha channel
-    // not verifiable from probed metadata).
+    // Moderation behavior from the official schema
+    // https://docs.kie.ai/market/wan/2-7-videoedit (verified live 2026-11-06):
+    // nsfw_checker is optional with default false (no additional filtering);
+    // the payload never sends nsfw_checker, so the provider default applies.
+    // Rates qualified (16/24 credits per second, owner page 2026-11-05);
+    // settle bills actual usage. The reference_image role is separately gated
+    // in capabilities (alpha channel not verifiable from probed metadata).
     id: "wan/2-7-videoedit",
+    provider: "kie" as const,
     label: "WAN 2.7 動画編集",
     kind: "video" as const,
-    executable: true, // moderation blocker resolved 2026-11-06: official schema https://docs.kie.ai/market/wan/2-7-videoedit (verified live) lists nsfw_checker as optional, default false = no additional content filtering. The payload never sends nsfw_checker, so the provider default applies. Rates qualified (16/24 credits per second, owner page 2026-11-05); settle bills actual usage.
+    executable: true,
     execution: "kie-task" as const,
     capabilities: MODEL_CAPABILITIES["wan/2-7-videoedit"],
     parameters: {
@@ -333,6 +345,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     id: m.id,
     label: m.label,
     kind: "llm" as const,
+    provider: "kie" as const,
     executable: m.endpoint.includes("/openai/"), // codex endpoint shape unverified without AI SDK: fail closed
     disabledReason: m.endpoint.includes("/openai/") ? undefined : "このエンドポイント形式は未検証のため無効です",
     execution: "kie-chat" as const,

@@ -14,7 +14,7 @@ import {
   Video,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { kindLabel } from "./node-defs";
+import { kindLabel } from "./node-definition";
 import "./canvas-toolbar.css";
 
 export type CanvasToolbarMode = "select" | "pan";
