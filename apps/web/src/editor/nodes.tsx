@@ -60,8 +60,8 @@ function ConnectedTextContext({items}:{items:NonNullable<StudioNodeType["data"][
  return <div className="connected-text-context nodrag nopan nowheel" role="list" aria-label="接続されたテキスト">{items.slice(0,1).map(row)}{items.length>1&&<div role="listitem"><details className="connected-text-more"><summary>ほかの接続テキスト {items.length-1} 件{items.slice(1).some(t=>!t.available)&&`・要確認 ${items.slice(1).filter(t=>!t.available).length} 件`}</summary><div role="list">{items.slice(1).map(row)}</div></details></div>}</div>;
 }
 
-export type DisplayQuote={credits:number;until:number};
-export type ScopeInfo = { credits: number; count: number;until:number } | null;
+export type DisplayQuote={credits:number;until:number;usageBased?:boolean};
+export type ScopeInfo = { credits: number; count: number;until:number;usageBased?:boolean } | null;
 type ScopeDisplay = {status:"loading"}|{status:"unavailable"}|{status:"ready";info:NonNullable<ScopeInfo>};
 export type NodeCallbacks = {
   onChooseUpload: (id: string) => void;
@@ -359,7 +359,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     for(const scope of ["from","till"] as const)nodeCallbacks.quoteScope(id,scope).then(info=>{if(live)setScopeInfo(s=>({...s,[scope]:info?{status:"ready",info}:{status:"unavailable"}}));},()=>{if(live)setScopeInfo(s=>({...s,[scope]:{status:"unavailable"}}));});
     return ()=>{live=false;};
   },[menuOpen,id,data.quoteDisplayContext]);
-  const scopeDetail=(scope:"from"|"till")=>{const result=scopeInfo[scope];return result.status==="ready"&&result.info.until>Date.now()?`${result.info.credits} クレジット・${result.info.count} ノード`:result.status==="loading"?"見積もりを確認中…":"見積もりを確認できません。実行前に再確認します。";};
+  const scopeDetail=(scope:"from"|"till")=>{const result=scopeInfo[scope];return result.status==="ready"&&result.info.until>Date.now()?`${result.info.credits} クレジット${result.info.usageBased?"＋LLM実費":""}・${result.info.count} ノード`:result.status==="loading"?"見積もりを確認中…":"見積もりを確認できません。実行前に再確認します。";};
 
   const displayPortErrors=[...new Set(data.portErrors?.map(reason=>{
     if(/メタデータが未記録|duration\/fps\/resolution metadata not yet recorded/i.test(reason))return "この入力は現在利用できません。";
@@ -374,12 +374,12 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
                 <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
               )}
               <button className="run-btn" aria-label={busy?data.run?.status==="queued"?"実行（待機中）":"実行（生成中）":undefined} disabled={!!missingSettings.length || !!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!(data as any).composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
-                title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null&&hoverCost.until>Date.now() ? `この実行には ${hoverCost?.credits} クレジットかかります（見積もり）` : undefined)}>
-                {data.run?.composePaused ? "停止中" : busy ? "実行" : modelDisabled(model) ? "価格確認中" : hoverCost !== null&&hoverCost.until>Date.now() ? `実行（${hoverCost?.credits} cr）` : "実行"}
+                title={(data as any).composeNotice ?? modelDisabled(model) ?? (hoverCost !== null&&hoverCost.until>Date.now() ? (hoverCost?.usageBased ? "この実行は従量課金です（実測使用量で確定・請求）" : `この実行には ${hoverCost?.credits} クレジットかかります（見積もり）`) : undefined)}>
+                {data.run?.composePaused ? "停止中" : busy ? "実行" : modelDisabled(model) ? "価格確認中" : hoverCost !== null&&hoverCost.until>Date.now() ? (hoverCost?.usageBased ? "実行（実費）" : `実行（${hoverCost?.credits} cr）`) : "実行"}
               </button>
               <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={`${data.label||kindLabel(data.kind)}の実行方法`} disabled={busy||!!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
             </div><DropdownMenu.Portal><DropdownMenu.Content className={`option-menu nodrag nopan nowheel${data.kind==="sfx"?" sfx-run-menu":""}`} side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e=>e.stopPropagation()} style={{minWidth:data.kind==="sfx"?150:260,width:data.kind==="sfx"?180:undefined,maxWidth:"calc(100vw - 24px)",fontSize:12,maxHeight:"calc(100vh - 24px)",overflowY:"auto"}}>
-              {([['one','このノードだけ実行',hoverCost!==null&&hoverCost.until>Date.now()?`${hoverCost?.credits} クレジット`:"このノードのみ再生成します"],['from','ここから実行',scopeDetail("from")],['till','ここまで実行',scopeDetail("till")]] as const).filter(([scope])=>data.kind!=="sfx"||scope!=="one").map(([scope,label,detail])=><DropdownMenu.Item className="option-item" key={scope} onSelect={()=>{setMenuOpen(false);nodeCallbacks.onRun(id,scope)}} style={{display:"flex",flexDirection:"column",alignItems:"flex-start",textAlign:"left",gap:3,minHeight:52,padding:"10px 12px",borderRadius:5,cursor:"pointer",outlineOffset:-2}}><span style={{fontWeight:600}}>{label}</span>{data.kind==="sfx"&&scope!=="one"&&<small className="run-scope-description" style={{fontSize:11,color:"var(--muted)"}}>{scope==="from"?"このノードと、その先につながる実行対象を実行します。":"接続元から、このノードまでの実行対象を実行します。"}</small>}<small className="run-scope-quote" style={{fontSize:11,color:"var(--muted)"}}>{detail}</small></DropdownMenu.Item>)}
+              {([['one','このノードだけ実行',hoverCost!==null&&hoverCost.until>Date.now()?(hoverCost?.usageBased?"実費（従量課金）":`${hoverCost?.credits} クレジット`):"このノードのみ再生成します"],['from','ここから実行',scopeDetail("from")],['till','ここまで実行',scopeDetail("till")]] as const).filter(([scope])=>data.kind!=="sfx"||scope!=="one").map(([scope,label,detail])=><DropdownMenu.Item className="option-item" key={scope} onSelect={()=>{setMenuOpen(false);nodeCallbacks.onRun(id,scope)}} style={{display:"flex",flexDirection:"column",alignItems:"flex-start",textAlign:"left",gap:3,minHeight:52,padding:"10px 12px",borderRadius:5,cursor:"pointer",outlineOffset:-2}}><span style={{fontWeight:600}}>{label}</span>{data.kind==="sfx"&&scope!=="one"&&<small className="run-scope-description" style={{fontSize:11,color:"var(--muted)"}}>{scope==="from"?"このノードと、その先につながる実行対象を実行します。":"接続元から、このノードまでの実行対象を実行します。"}</small>}<small className="run-scope-quote" style={{fontSize:11,color:"var(--muted)"}}>{detail}</small></DropdownMenu.Item>)}
             </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
           ) : null;
   return (
