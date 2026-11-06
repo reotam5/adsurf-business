@@ -1,48 +1,65 @@
 # AdSurf Business
 
-日本の店舗・中小事業者向けAI動画広告制作SaaS。ユーザー情報をもとに日本語で広告を企画し、Seedance 2.5で音声付きの動画を一本生成します。
+日本の店舗・中小事業者向けのAI動画広告制作SaaS。 A shop's info, product URL/photos and website become AI-generated video ads.
+
+- **Production:** https://adsurf.store (chat-led creation flow, live Stripe billing)
+- **Staging:** https://dev.adsurf.store (basic-auth gated; separate database, R2 bucket and Stripe *test* keys)
+- **Project tracking:** Linear workspace `adsurf`, project [AdSurf](https://linear.app/adsurf/project/adsurf-974a0ade93dc)
+
+## Branches
+
+| Branch | Purpose |
+| --- | --- |
+| `main` | Production source. Deploys to adsurf.store only after the explicit production go-ahead (see deploy docs). |
+| `revamp/node-integration` | Active rebuild: Node Studio, a node-workflow canvas + workflow marketplace. Deployed to staging only. |
+
+## Repository layout
+
+```
+apps/
+  web/   React 19 + TypeScript + Vite front end (studio canvas in src/editor/, pages in src/pages/)
+  api/   Fastify API + worker
+    src/node-studio/    workflow engine: catalog, capabilities, execution, providers, assets, compose
+    src/node-billing/   studio billing: quotes, ledger, Stripe, marketplace purchases, creator earnings
+    src/db/             Drizzle schema (schema.ts legacy/prod, node-studio-schema.ts, node-billing-schema.ts)
+deploy/  compose overrides, nginx, backup, image retention
+docs/    architecture, PRD, runbooks
+scripts/ schema bootstrap (ensure-schema.mjs, ensure-studio-schema.mjs), Stripe setup, retention
+workflow-reference/  prompt/reference notes for character/prop workflows
+```
 
 ## Stack
 
-- Web: React 19, TypeScript, Vite, Tailwind CSS 4, Radix UI primitives, Lucide
-- API and worker: Fastify, Better Auth, Drizzle ORM, PostgreSQL
-- Payments: Stripe Checkout, Billing Portal, signed webhooks, recurring and one-time prices
-- AI: Kie.ai adapter. Text planning defaults to DeepSeek V4.1 Flash; video generation defaults to Seedance 2.5 Draft at 480p. Seedance generates the video and its audio in one request. Users can choose 480p Draft, 720p, or 1080p.
-- Assets: private Cloudflare R2 bucket with short-lived signed URLs
-- Email: Resend
-- Production: Docker Compose on the existing Hetzner VPS, Caddy-managed HTTPS
+- Web: React 19, TypeScript, Vite, Tailwind CSS 4, Radix UI, React Flow (studio canvas)
+- API and worker: Fastify, Better Auth, Drizzle ORM, PostgreSQL 17
+- Payments: Stripe Checkout / Billing Portal / signed webhooks (live in prod, test mode on staging)
+- AI: Kie.ai provider adapter (image, video, voice, sfx, BGM, LLM chat); local ffmpeg composition
+- Assets: private Cloudflare R2 bucket, short-lived signed URLs
+- Email: Resend. Infra: one Hetzner VPS, Docker Compose, Caddy, Cloudflare (DNS proxy + Access for SSH)
 
 ## Local development
 
-1. Copy `.env.example` to `.env` and fill the provider credentials.
+1. Copy `.env.example` to `.env` and fill the provider credentials (never commit `.env`).
 2. Start PostgreSQL with `docker compose up -d db`.
 3. Apply the Drizzle schema with `npm run db:push`.
-4. Start API and web with `npm run dev`; the web app listens on port 5173 and proxies `/api` to port 3100.
+4. Start API and web with `npm run dev` (API on :3100, web on :5173 proxying `/api`).
 5. Start the durable job worker separately with `npm run build && npm run worker -w @adsurf/api`.
 
-The ignored local `.env` holds secrets and should never be committed. `DATABASE_URL`, `BETTER_AUTH_SECRET`, and a local PostgreSQL password can be generated for development.
+## Documentation
 
-## Production
+- [Architecture and operations](docs/ARCHITECTURE.md) — production topology, access, data flows, troubleshooting
+- Node Studio (staging rebuild):
+  - [Architecture](docs/node-studio/architecture.md) — canvas graph, capability contract, provider boundary, execution, billing
+  - [Extending nodes, models and providers](docs/node-studio/extending.md)
+  - [Staging deploy runbook](docs/node-studio/deploy-staging.md)
+  - [Rebuild coordination contract](docs/node-studio/coordination.md)
+- [Product requirements](docs/PRD.md) — product intent and history
+- [Video generation behavior](docs/VIDEO_GENERATION_GUIDELINES.md) — production generation path
+- [DEV image retention](docs/DEV-IMAGE-RETENTION.md) — staging disk policy
+- The canonical production release runbook is `docs/RELEASE-RUNBOOK.md` on `main`.
 
-`docker compose up -d --build` runs PostgreSQL, API, worker, static web app, and Caddy. The database is private to the Docker network and bound to loopback for local administration. The `db-migrate` service applies additive production schema changes before the API and worker start. Configure the public hostname, SMTP sender, Google OAuth callback, Kie.ai API key, R2 bucket credentials, and Stripe live-mode keys and webhook before accepting customer payments.
+## House rules
 
-The VPS browser IDE is available at `https://adsurf.store/vscode/`; see [browser IDE operations](docs/BROWSER_IDE.md) for access and maintenance details.
-
-Stripe catalog setup is handled by `node scripts/bootstrap-stripe.mjs`. It creates six AdSurf products/prices and a webhook endpoint using the API key's mode. With test keys it creates test-mode products only; it never creates live products from test credentials.
-
-## Pricing configuration
-
-| Plan or pack | Price | Credits |
-|---|---:|---:|
-| ライト monthly | ¥3,980 | 8,000 / cycle |
-| スタンダード monthly | ¥9,980 | 22,000 / cycle |
-| プロ monthly | ¥24,800 | 56,000 / cycle |
-| Credit pack | ¥1,300 | 2,000 |
-| Credit pack | ¥4,200 | 6,500 |
-| Credit pack | ¥14,800 | 24,000 |
-
-At the current rate card ($0.005 per Kie credit, ¥180/USD, and a 2.5× cost multiplier), this catalog targets about 46–52% contribution margin on monthly plans and 62% on credit packs after Japan's 10% consumption tax and Stripe's 3.6% card fee, against metered Kie usage. This excludes other AI providers, hosting, storage, support, and operating costs; it is not net profit.
-
-Internal credit estimates and reservations are recorded in an append-only ledger with idempotency keys. Provider-cost rate cards are versioned on each video generation.
-
-See the [architecture and operations guide](docs/ARCHITECTURE.md) for the live deployment topology, SSH access, data flows, and production runbook; [video generation behavior](docs/VIDEO_GENERATION_GUIDELINES.md) for the active generation path and legacy branches; and [the PRD](docs/PRD.md) for user journeys and product requirements.
+- No secrets, personal addresses or credentials in the repo. `.env` files are never committed.
+- No paid provider calls for testing without the owner's approval; staging AI spend is gated separately.
+- No production deploy without the owner's explicit go-ahead after staging verification.

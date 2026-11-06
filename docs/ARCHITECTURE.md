@@ -1,6 +1,6 @@
 # Architecture and operations
 
-Last verified: 2026-10-25 against the production VPS. This is an internal operator guide; update the deployment details here if the hosting or network setup changes.
+Last verified: 2026-10-25 against the production VPS; access and deployment sections updated 2026-11-06 (Cloudflare Access SSH, code-server retired). This is an internal operator guide for the PRODUCTION system; the staging Node Studio rebuild is documented in docs/node-studio/. Update the deployment details here if the hosting or network setup changes.
 
 ## System map
 
@@ -83,43 +83,15 @@ Stripe does not convert an unrestricted `sk_live_` key into a restricted key thr
 
 ## Production SSH and deployment
 
-### Why SSH to the public domain failed
+### SSH access (updated 2026-11-06)
 
-`adsurf.store` is behind Cloudflare's DNS proxy. Its public DNS answers are Cloudflare edge addresses, which serve the website but do not forward ordinary SSH on port 22 to the VPS. Running `ssh root@adsurf.store` without an SSH host override can therefore fail before key authentication with `No route to host`.
+Direct public SSH to the VPS is closed (2026-10-28). SSH goes through Cloudflare Access at `ssh.adsurf.store` (Zero Trust), proxied by `cloudflared access ssh`, using a Cloudflare Access service token plus key-only SSH identities: `adsurfdev` for daily edit/test/git (no docker, no sudo, no prod paths) and the root deploy login for deliberate runbook deploy steps only. The browser terminal and code-server are retired (2026-10-28): the container and the `adsurf.store/vscode` route no longer exist; ignore older references to them (docs/BROWSER_IDE.md is retired).
 
-The production VPS currently resolves to `adsurf-server` at **62.238.29.82**. The deploy key already on the operator machine is `~/.ssh/adsurf_deploy`. The working local SSH configuration is:
-
-```sshconfig
-Host adsurf.store
-  HostName 62.238.29.82
-  User root
-  IdentityFile ~/.ssh/adsurf_deploy
-  IdentitiesOnly yes
-  ServerAliveInterval 30
-  ServerAliveCountMax 3
-```
-
-Keep `~/.ssh/config` mode `600`, and retain normal host-key checking. With this entry, `ssh root@adsurf.store` connects directly to the VPS while browser traffic continues to use Cloudflare. Without the config, use `ssh -i ~/.ssh/adsurf_deploy -o IdentitiesOnly=yes root@62.238.29.82`. If the VPS IP changes, verify the replacement in Hetzner, update the SSH config and this page, and confirm the saved host key before deploying.
+Private keys live in the operator's vault. The GitHub repo deploy key exists only on the VPS at `/home/adsurfdev/.ssh/adsurf-repo-deploy`. Root never runs git on the shared checkout; git operations run as `adsurfdev` with `git -c core.sshCommand="ssh -i ~/.ssh/adsurf-repo-deploy -o IdentitiesOnly=yes"`.
 
 ### Deployment procedure
 
-`/opt/adsurf-business` on the VPS is a deployment copy, not a Git checkout. Sync source from the local repo; do not rely on `git pull` there. Preserve the production `.env`, and do not delete Compose volumes.
-
-```sh
-rsync -av \
-  --exclude='.env*' \
-  --exclude='.git/' \
-  --exclude='node_modules/' \
-  --exclude='dist/' \
-  --exclude='*.tsbuildinfo' \
-  --exclude='.DS_Store' \
-  ./ root@adsurf.store:/opt/adsurf-business/
-
-ssh root@adsurf.store \
-  'cd /opt/adsurf-business && docker compose up -d --build'
-```
-
-Compose runs `db-migrate` after PostgreSQL is healthy and before the API and worker start. `scripts/ensure-schema.mjs` is the idempotent additive production schema bootstrap. Review schema changes before deploying; never use `docker compose down -v` on production.
+The canonical production release and rollback procedure is `docs/RELEASE-RUNBOOK.md` (on `main`): the shared checkout lives at `/opt/adsurf-repo/adsurf-business`, the live prod directory `/opt/adsurf-business` is NOT a git repo, and root-side deploys build from a fresh checkout of the reviewed pushed ref. Additive migrations run through the `db-migrate` service before the API and worker start; never use `docker compose down -v`, never touch prod `.env`/Caddyfile in a source sync, and review schema changes before deploying. Staging (Node Studio) deploys follow `docs/node-studio/deploy-staging.md`.
 
 ### Deployment checks and diagnostics
 
