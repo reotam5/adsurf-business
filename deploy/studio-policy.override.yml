@@ -13,4 +13,4 @@ services:
       STUDIO_BILLING_WEBHOOK_ENABLED: "false"
       STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
   dev-web:
-    image: adsurf-dev-web:admin-refund-refresh
+    image: adsurf-dev-web:qualified-678b36b
