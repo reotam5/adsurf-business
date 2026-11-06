@@ -1,6 +1,7 @@
 services:
   dev-api:
     image: adsurf-dev-studio-api:sha-3d63936
+    user: "10001:10001"
     environment:
       STUDIO_FILES_GENERATED_ONLY: "0"
       STUDIO_UPLOADS_ENABLED: "1"
@@ -12,5 +13,10 @@ services:
       STUDIO_BILLING_EFFECTS_ENABLED: "false"
       STUDIO_BILLING_WEBHOOK_ENABLED: "false"
       STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
+      STUDIO_CONTAINED_PROBE_SOCKET: /media-runtime/probe.sock
+      STUDIO_RUNS_ENABLED: "1"
+      WORKFLOW_STARTS_ENABLED: "1"
+    volumes:
+      - /run/adsurf-dev-media:/media-runtime
   dev-web:
     image: adsurf-dev-web:sha-3d63936
