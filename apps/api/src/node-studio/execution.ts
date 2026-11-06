@@ -32,6 +32,7 @@ import type { BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
 import { downstreamNodeIds, nodeSemanticHash, parametersHash, upstreamNodeIds } from "./graph.js";
 import { MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, legacyRoleFor, buildSeedanceInput, type WireType, type ModelCapabilities } from "./capabilities.js";
+import { isOperationModel, validateOperationMedia, buildOperationInput, type OperationMediaInfo } from "./operations.js";
 import { KieRejected, LLM_TOKEN_RATES, downloadProviderFile, kieChatCompletion, kieCreateTask, kieCreditsConsumed, kieOutputUrls, kieTaskInfo, kieTaskState, llmCreditsForUsage, studioRunsEnabled } from "./kie.js";
 import { withComposeOwner, validateComposeDirectUrl, COMPOSE_RECOVERY_GRACE_SECONDS, type ComposeOwner } from "./compose-ownership.js";
 import { hostname } from "node:os";
@@ -219,6 +220,26 @@ const MEDIA_RULES: Record<string, Record<string, { types: string[]; maxBytes: nu
   "gpt-4o-image": {
     reference_images: { types: ["image/jpeg", "image/pjpeg", "image/jfif", "image/png", "image/webp"], maxBytes: null, label: "参照画像" },
   },
+  // Operation models (docs 2026-11-05; see operations.ts). mime/size here;
+  // dimension/duration/fps/bitrate constraints run in validateOperationMedia.
+  "topaz/image-upscale": {
+    source_image: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10_000_000, label: "元画像" },
+  },
+  "topaz/video-upscale": {
+    source_video: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 50_000_000, label: "元動画" },
+  },
+  "volcengine/video-to-video-lip-sync": {
+    source_video: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 500_000_000, label: "元動画" },
+    speech_audio: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/ogg"], maxBytes: 10_000_000, label: "音声" },
+  },
+  "infinitalk/from-audio": {
+    source_image: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10_000_000, label: "元画像" },
+    speech_audio: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/ogg"], maxBytes: 10_000_000, label: "音声" },
+  },
+  "wan/2-7-videoedit": {
+    source_video: { types: ["video/mp4", "video/quicktime"], maxBytes: 100_000_000, label: "元動画" },
+    reference_image: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: null, label: "参照画像" },
+  },
 };
 
 function modelCapabilitiesFor(node: StudioNode): ModelCapabilities | null {
@@ -355,6 +376,11 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
       if(issues.length) throw new StudioError(400,"unsupported_media",issues.includes("reference_duration_out_of_range")?"参照素材は1件あたり2秒以上30秒以内にしてください。":issues.includes("reference_total_duration_exceeded")?"参照素材の合計時間は30秒以内にしてください。":"参照素材の形式・サイズ・映像条件を確認してください。");
     }
   }
+  if (isOperationModel(modelId)) {
+    // Same admission as the quote path: dimension/duration/fps/bitrate limits
+    // from verified probe metadata (operations.ts, docs 2026-11-05).
+    validateOperationMedia(modelId, operationMediaByRole(roleAssets), node.data.parameters ?? {});
+  }
   // Role caps enforced here too (the pure builders re-check for Seedance).
   for (const roleDef of caps.inputs) {
     const n = roleAssets[roleDef.role]?.length ?? 0;
@@ -420,6 +446,51 @@ export async function validateSeedanceQuoteInput(user:SessionUser,workflow:Workf
  const built=buildSeedanceInput({prompt:compiledPromptFor(node,inputs.texts,bound.descriptors),roleAssets,resolution:str(parameters.resolution),aspectRatio:str(parameters.aspectRatio),duration:parameters.duration!==undefined?Number(parameters.duration):undefined,generateAudio:typeof parameters.generateAudio==="boolean"?parameters.generateAudio:undefined,outputFormat:str(parameters.outputFormat),draft:typeof parameters.draft==="boolean"?parameters.draft:undefined});
  if(!built.ok)throw new StudioError(400,"invalid_parameters",built.message);
  await db.transaction(async tx=>{await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat()],isAdminUser(user));await assertRunWorkflowVersion(tx,workflow,user);}); return seedanceQuoteContext(workflow,node,bound,inputs.texts);
+}
+
+// Verified-metadata view of role-bound assets for the operation models
+// (operations.ts). Shared by the role-resolution hook, quote and run paths.
+function operationMediaInfo(a: AssetRow): OperationMediaInfo {
+  const m = assetMediaMetadata(a);
+  const verified = m?.status === "verified";
+  return {
+    kind: a.kind, mimeType: a.contentType, sizeBytes: a.sizeBytes,
+    durationSeconds: verified ? m.durationSeconds : null,
+    width: verified ? m.width : null,
+    height: verified ? m.height : null,
+    fps: verified ? m.fps : null,
+    verified,
+  };
+}
+function operationMediaByRole(assets: Record<string, AssetRow[]>): Record<string, OperationMediaInfo[]> {
+  return Object.fromEntries(Object.entries(assets).map(([role, rows]) => [role, rows.map(operationMediaInfo)]));
+}
+
+// One DB-derived quote contract for the operation models, mirroring
+// seedanceQuoteContext: media facts come from verified asset metadata, never
+// from caller-supplied values; identity feeds the quote-binding hash.
+export function operationQuoteContext(workflow: WorkflowRow, node: StudioNode, bound: BoundReferences, texts: string[]) {
+  const byRole = operationMediaByRole(bound.assets);
+  const operationMedia = Object.fromEntries(Object.entries(byRole).map(([role, infos]) => {
+    const i = infos[0]; // every operation role is max:1 (capabilities contract)
+    return [role, i ? { durationSeconds: i.durationSeconds, width: i.width, height: i.height } : undefined];
+  }));
+  const roleAssets = Object.entries(bound.assets).sort(([a], [b]) => a.localeCompare(b)).map(([role, rows]) => ({ role, assets: rows.map(a => ({ id: a.id, runId: a.runId, workflowId: a.workflowId, objectKey: a.objectKey, sha256: a.contentSha256, sizeBytes: a.sizeBytes, metadata: assetMediaMetadata(a) })) }));
+  const compiledPrompt = compiledPromptFor(node, texts, bound.descriptors);
+  return { operationMedia, identity: { outputEpoch: workflow.outputEpoch, compiledPrompt, roles: roleAssets, descriptors: bound.descriptors } };
+}
+
+// Quote-time admission for the operation models: same pure validators as the
+// run path (asset:// bindings stand in for signed URLs), plus the shared
+// license/admission/version guards inside one transaction.
+export async function validateOperationQuoteInput(user: SessionUser, workflow: WorkflowRow, node: StudioNode, graph: StudioGraph) {
+  const bound = await resolveRoleBoundAssets(user, workflow, node, graph);
+  const inputs = await resolveInputs(user, workflow, node, graph);
+  const prompt = compiledPromptFor(node, inputs.texts, bound.descriptors);
+  const roleUrls = Object.fromEntries(Object.entries(bound.assets).map(([role, rows]) => [role, rows.map(a => `asset://${a.id}`)]));
+  buildOperationInput(node.data.modelId ?? "", roleUrls, node.data.parameters ?? {}, prompt);
+  await db.transaction(async tx => { await lockRunLicense(tx, workflow, user.id); await guardAdmissionAssets(tx, user.id, workflow.id, [...inputs.assets, ...Object.values(bound.assets).flat()], isAdminUser(user)); await assertRunWorkflowVersion(tx, workflow, user); });
+  return operationQuoteContext(workflow, node, bound, inputs.texts);
 }
 
 export async function resolveVoiceQuotePrompt(user: SessionUser, workflow: WorkflowRow, node: StudioNode, graph: StudioGraph): Promise<string> {
@@ -491,6 +562,18 @@ async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: st
   const parameters = node.data.parameters ?? {};
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : undefined; };
+  if (isOperationModel(modelId)) {
+    // Operation models (upscale / lip sync / talking photo / video edit):
+    // media admission re-checked against FRESH DB metadata, then the same pure
+    // builder as the quote path assembles the provider input with signed URLs.
+    if (!ctx) throw new StudioError(500, "internal", "内部コンテキストが不足しています。");
+    const bound = resolved!;
+    validateOperationMedia(modelId, operationMediaByRole(bound.assets), parameters);
+    const operationUrls: Record<string, string[]> = {};
+    for (const [role, rows] of Object.entries(bound.assets))
+      operationUrls[role] = await Promise.all(rows.map((a) => signedGetUrl(a.objectKey, 3600)));
+    return { mode: "kie-task", model: modelId, input: buildOperationInput(modelId, operationUrls, parameters, prompt) };
+  }
   if (kind === "image") {
     // Role-bound references only (contract v1): explicit handles honored,
     // legacy image edges resolve to reference_images (unchanged set).
@@ -842,7 +925,7 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   const { ticket } = await billing.authorizeGeneration({
     userId: user.id, quoteId, idempotencyKey,
     workflowId: workflow.id, nodeId: normNode.id,
-    modelId: normNode.data.modelId ?? "", parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectiveNodePrompt(normNode, texts) : undefined,mentionIdentity,normNode.data.modelId==="bytedance/seedance-2-5"?seedanceQuoteContext(workflow,normNode,roleBound!,texts).identity:undefined),
+    modelId: normNode.data.modelId ?? "", parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectiveNodePrompt(normNode, texts) : undefined,mentionIdentity,normNode.data.modelId==="bytedance/seedance-2-5"?seedanceQuoteContext(workflow,normNode,roleBound!,texts).identity:isOperationModel(normNode.data.modelId??"")?operationQuoteContext(workflow,normNode,roleBound!,texts).identity:undefined),
   });
   const task = await buildProviderTask(normNode, assets, texts, { user, workflow, graph, bound: roleBound! });
   const snapshot = redactedSnapshot(task);

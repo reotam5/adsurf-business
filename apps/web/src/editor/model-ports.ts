@@ -1,6 +1,6 @@
 import type { ModelInfo, ModelCapabilities, WireType } from "../api";
 import type { Node, Edge } from "@xyflow/react";
-export const roleLabel = (role: string) => ({ first_frame: "開始画像", last_frame: "終了画像", reference_images: "参照画像", reference_videos: "参照動画", reference_audios: "参照音声", prompt_context: "テキスト", clips: "クリップ" }[role] ?? role);
+export const roleLabel = (role: string) => ({ first_frame: "開始画像", last_frame: "終了画像", reference_images: "参照画像", reference_videos: "参照動画", reference_audios: "参照音声", prompt_context: "テキスト", clips: "クリップ", source_image: "元画像", source_video: "元動画", speech_audio: "音声", reference_image: "参照画像" }[role] ?? role);
 export function capabilities(n: Node, models: ModelInfo[]): ModelCapabilities | null {
   const d = n.data;
   if (d.kind === "text") return { inputs: [], output: { type: "text", doc: "テキスト" } };

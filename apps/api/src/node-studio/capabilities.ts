@@ -149,6 +149,64 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
   "elevenlabs/text-to-speech-turbo-2-5": TEXT_ONLY_AUDIO("Text to speak (<=5000 chars)"),
   "elevenlabs/sound-effect-v2": TEXT_ONLY_AUDIO("Effect description (<=5000 chars)"),
   "ai-music-api/generate": TEXT_ONLY_AUDIO("Text context (title fallback, style, lyrics)"),
+  // ---- Flows-parity operation models (docs fetched live 2026-11-05) ----
+  "topaz/image-upscale": {
+    inputs: [
+      { role: "source_image", accepts: ["image"], min: 1, max: 1, required: true,
+        mapping: { kind: "field", field: "image_url" },
+        doc: "Image to upscale (jpeg/png/webp, <=10MB). https://docs.kie.ai/market/topaz/image-upscale" },
+    ],
+    output: { type: "image", doc: "Upscaled image; factor 2 or 4, output long side <=20000px (provider constraint)." },
+  },
+  "topaz/video-upscale": {
+    inputs: [
+      { role: "source_video", accepts: ["video"], min: 1, max: 1, required: true,
+        mapping: { kind: "field", field: "video_url" },
+        doc: "Video to upscale (mp4/mov/mkv, <=50MB). https://docs.kie.ai/market/topaz/video-upscale" },
+    ],
+    output: { type: "video", doc: "Upscaled video; factor 1, 2 or 4." },
+  },
+  "volcengine/video-to-video-lip-sync": {
+    inputs: [
+      { role: "source_video", accepts: ["video"], min: 1, max: 1, required: true,
+        mapping: { kind: "field", field: "video_url" },
+        doc: "Source video (mp4/mov/mkv <=500MB, 360p-1080p, 24-60fps, 1-30Mbps). https://docs.kie.ai/market/volcengine/video-to-video-lip-sync" },
+      { role: "speech_audio", accepts: ["audio"], min: 1, max: 1, required: true,
+        mapping: { kind: "field", field: "audio_url" },
+        doc: "Speech audio (mp3/wav/aac/m4a/ogg <=10MB, >1s, <=240s lite / <=210s basic)." },
+    ],
+    output: { type: "video", doc: "Lip-synced video (mode lite|basic)." },
+  },
+  "infinitalk/from-audio": {
+    inputs: [
+      { role: "source_image", accepts: ["image"], min: 1, max: 1, required: true,
+        mapping: { kind: "field", field: "image_url" },
+        doc: "Portrait image (jpeg/png/webp <=10MB). https://docs.kie.ai/market/infinitalk/from-audio" },
+      { role: "speech_audio", accepts: ["audio"], min: 1, max: 1, required: true,
+        mapping: { kind: "field", field: "audio_url" },
+        doc: "Speech audio (mp3/wav/aac/m4a/ogg <=10MB, <=15s)." },
+      promptContext("Prompt text (REQUIRED, <=5000 chars)"),
+    ],
+    output: { type: "video", doc: "Talking-photo video (480p|720p)." },
+  },
+  // nsfw_checker is never sent: provider default false (no additional filtering)
+  // matches the owner's approved posture (user phonemsg-01M6HV7FFKCG0JAYV9BQY89CTA,
+  // 2026-11-03: "We can turn off nsfw"), and the WAN API schema ignore-lists the
+  // property anyway. reference_image stays gated: alpha is not verifiable from
+  // probed metadata and the provider rejects alpha PNGs.
+  "wan/2-7-videoedit": {
+    inputs: [
+      { role: "source_video", accepts: ["video"], min: 1, max: 1, required: true,
+        mapping: { kind: "field", field: "video_url" },
+        doc: "Source video (mp4/mov <=100MB, 2-10s, 240-4096px, aspect 1:8-8:1). https://docs.kie.ai/market/wan/2-7-videoedit" },
+      { role: "reference_image", enabled: false, disabledReason: "参照画像はアルファチャンネルを検証できないため現在利用できません。",
+        accepts: ["image"], min: 0, max: 1, required: false,
+        mapping: { kind: "field", field: "reference_image" },
+        doc: "Optional reference image (jpeg/jpg/png no-alpha/webp, 240-8000px). Gated: alpha not verifiable from probed metadata." },
+      promptContext("Edit instruction text (optional, <=5000 chars)"),
+    ],
+    output: { type: "video", doc: "Edited video (720p|1080p)." },
+  },
   "local/ffmpeg-compose": COMPOSE_CAPABILITIES,
 };
 export const LLM_MODEL_CAPABILITIES = LLM_CAPABILITIES;
