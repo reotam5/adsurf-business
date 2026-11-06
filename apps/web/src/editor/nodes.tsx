@@ -14,7 +14,7 @@ import { MoreHorizontal, ChevronDown, Download, Trash2, Volume2, Repeat2, Settin
 import { VideoPlayer } from "./video-player";
 import { AudioPlayer } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
-import { roleLabel } from "./model-ports";
+import { requiredParamMissing, roleLabel } from "./model-ports";
 import { Image as ImageIcon, Video as VideoIcon, AudioLines, Type as TextIcon, CircleHelp } from "lucide-react";
 import { kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 
@@ -340,8 +340,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const model = models.find((m) => m.id === data.modelId);
   // Mirror the existing pre-quote guard; this only exposes its blocked state earlier.
   const missingSettings = Object.entries(model?.parameters ?? {})
-    .filter(([key, spec]: [string, any]) => spec?.required === true &&
-      (spec.type === "string" ? !String((data.parameters as any)?.[key] ?? "").trim() : (data.parameters as any)?.[key] === undefined))
+    .filter(([key, spec]: [string, any]) => requiredParamMissing(key, spec, data))
     .map(([key]) => PARAM_LABEL_JA[key] ?? "追加設定");
   const status = statusOf(data.run);
   const busy = nodeCallbacks.busyNodes.has(id) || data.run?.status === "queued" || data.run?.status === "running";

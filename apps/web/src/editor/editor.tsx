@@ -15,7 +15,7 @@ import {
 } from "../api";
 import { connectionEdgeTypes } from "./connection-edge";
 import { nodeTypes, nodeCallbacks, type UpstreamItem,type DisplayQuote } from "./nodes";
-import { roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors } from "./model-ports";
+import { requiredParamMissing, roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors } from "./model-ports";
 import { PALETTE_ORDER, kindIcon, kindLabel, mediaOfKind } from "./node-defs";
 import { toast } from "../toasts";
 import { authClient } from "../auth";
@@ -930,15 +930,20 @@ function Canvas() {
     let total = 0;
     for (const id of ids) {
       try {
-        const nd = nodesRef.current.find((x) => x.id === id)?.data as FlowNodeData | undefined;
+        const ndRaw = nodesRef.current.find((x) => x.id === id)?.data as FlowNodeData | undefined;
+        // displayNodes-only field: resolve connected text content here so required
+        // prompt/text params are satisfied only by usable upstream text (mirrors
+        // server effectiveNodePrompt: static text nodes, or current succeeded LLM output)
+        const nd = ndRaw ? { ...ndRaw, connectedText: edgesRef.current.filter((e) => e.target === id && e.targetHandle === "prompt_context").map((e) => {
+          const source = nodesRef.current.find((x) => x.id === e.source);
+          const plain = source?.data.kind === "text";
+          const text = plain ? String(source?.data.prompt ?? (source?.data.parameters as Record<string, unknown> | undefined)?.text ?? "") : String(source?.data.outputText ?? "");
+          const available = plain ? !!text.trim() : (source?.data.kind === "llm" && (source.data.run as Run | undefined)?.status === "succeeded" && !(source.data.run as Run | undefined)?.stale && !source.data.stale && !source.data.runReadError && !!text.trim());
+          return { edgeId: e.id, sourceId: e.source, label: "", text: text.trim(), available };
+        }) } : ndRaw;
         const mdl = (catalog?.models ?? []).find((m) => m.id === nd?.modelId);
         const missing = Object.entries((mdl?.parameters ?? {}) as Record<string, any>)
-          .filter(([, spec]) => spec && typeof spec === "object" && spec.required === true)
-          .filter(([k, spec]) => {
-            const v = (nd?.parameters as any)?.[k];
-            if (spec.type === "string") return !String(v ?? "").trim();
-            return v === undefined; // required enum/numeric with no explicit choice: block instead of silently picking
-          })
+          .filter(([k, spec]) => requiredParamMissing(k, spec, nd ?? {})) // required enum/numeric with no explicit choice: block instead of silently picking
           .map(([k]) => k);
         if (missing.length) { toast(`${nd?.label ?? id}: 必須パラメータ（${missing.join(", ")}）を入力してください。`, true); return; }
         const { quote, estimate } = await studio.quoteNode(workflowId, id);
