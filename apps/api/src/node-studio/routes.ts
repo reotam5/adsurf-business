@@ -17,7 +17,8 @@ import { users } from "../db/schema.js";
 import { workflowRequiresPurchase, accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
-import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSeedanceQuoteInput, validateSunoQuoteInput, resolveVoiceQuotePrompt, resolveMentionQuote, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { isOperationModel } from "./operations.js";
+import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSeedanceQuoteInput, validateOperationQuoteInput, validateSunoQuoteInput, resolveVoiceQuotePrompt, resolveMentionQuote, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
 import { composeEnabled } from "./compose.js";
 import { studioRunsEnabled } from "./kie.js";
 import { changedNodeIds, validateGraph } from "./graph.js";
@@ -498,12 +499,13 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!model || model.kind !== normNode.data.kind) throw new StudioError(400, "invalid_model", "モデルが選択されていません。");
       if (!model.executable) throw new StudioError(400, "model_disabled", model.disabledReason ?? "このモデルは現在利用できません。");
       const seedanceContext = normNode.data.modelId === "bytedance/seedance-2-5" ? await validateSeedanceQuoteInput(user, workflow, normNode, graph) : undefined;
+      const operationContext = isOperationModel(normNode.data.modelId ?? "") ? await validateOperationQuoteInput(user, workflow, normNode, graph) : undefined;
       if (normNode.data.kind === "bgm") await validateSunoQuoteInput(user, workflow, normNode, graph);
       const mentionIdentity=await resolveMentionQuote(user,workflow,normNode,graph);
       const effectivePrompt = normNode.data.kind === "voice"
         ? await resolveVoiceQuotePrompt(user, workflow, normNode, graph)
         : mentionIdentity?.compiledPrompt??(normNode.data.prompt ?? "").trim();
-      const estimate = model.estimateProviderCredits?.(normNode.data.parameters ?? {}, effectivePrompt, seedanceContext) ?? null;
+      const estimate = model.estimateProviderCredits?.(normNode.data.parameters ?? {}, effectivePrompt, seedanceContext ?? operationContext) ?? null;
       if (!estimate) throw new StudioError(400, "estimate_unavailable", "このモデルの料金見積もりは未確認のため、実行前のクレジット表示を用意できません。価格の確認後に有効化します。");
       if (model.execution === "local-compose") {
         validateContainedComposeParameters(normNode);
@@ -516,7 +518,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
       const { quote } = await billing.quoteGeneration({
         userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
-        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity,seedanceContext?.identity),
+        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity,seedanceContext?.identity ?? operationContext?.identity),
       });
       // exact=false => 見積もり (UI shows 約Nクレジット; settle charges ACTUAL usage)
       return { quote, estimate: { providerCredits: estimate.providerCredits, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };

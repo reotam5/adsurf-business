@@ -18,6 +18,7 @@ import { filesReuseEnabled } from './files-gates.js';
 import { IMAGE_MODELS, imageEstimate } from "../image-models.js";
 import { CHAT_MODELS } from "../chat-models.js";
 import { CAPABILITY_CONTRACT_VERSION, MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, type ModelCapabilities } from "./capabilities.js";
+import { estimateOperationCredits } from "./operations.js";
 
 export type NodeKind = "image" | "video" | "voice" | "sfx" | "bgm" | "text" | "llm" | "upload" | "preview";
 export type ExecutionMode = "kie-task" | "kie-chat" | "none" | "local-compose";
@@ -40,7 +41,7 @@ export type StudioModel = {
 // multimodal scenario 3). Absent/0 = no reference videos. The quote route
 // (lead-owned) MUST pass this for bytedance/seedance-2-5 once reference-video
 // inputs are ungated, or the estimate silently uses no-video rates.
-export type QuoteEstimateContext = { referenceVideoSeconds?: number };
+export type QuoteEstimateContext = { referenceVideoSeconds?: number; operationMedia?: Record<string, { durationSeconds: number | null; width: number | null; height: number | null } | undefined> };
 
 // Provider credits / second, re-verified live 2026-11-05 against the official
 // pricing table https://kie.ai/pricing (rows "bytedance/seedance-2-5, {res} {no video|with video}"):
@@ -237,6 +238,97 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     // selectable models (V6, V6_MINI, V6_WILD) - the displayed price did not change with the
     // model or any parameter. One createTask call per run; settle uses actual creditsConsumed.
     estimateProviderCredits: () => ({ providerCredits: 12, exact: true, source: "https://kie.ai/suno-api (Generate Music: 12 credits per request, flat across V6/V6_MINI/V6_WILD)" }),
+  },
+  // ---- Flows-parity operation models (provider docs + owner pricing pages
+  // fetched live 2026-11-05; per-model sources in node-studio/operations.ts).
+  // All per-second estimates are exact:false with an honest basis: fractional
+  // rounding/minimums are unpublished, settle charges ACTUAL usage. ----
+  {
+    id: "topaz/image-upscale",
+    label: "Topaz 画像アップスケール",
+    kind: "image" as const,
+    executable: true,
+    execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["topaz/image-upscale"],
+    parameters: {
+      upscaleFactor: { values: ["2", "4"], default: "2", doc: "Upscale factor (docs 2026-11-05); output long side must stay <=20000px" },
+    },
+    estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) =>
+      estimateOperationCredits("topaz/image-upscale", p, context?.operationMedia),
+  },
+  {
+    id: "topaz/video-upscale",
+    label: "Topaz 動画アップスケール",
+    kind: "video" as const,
+    executable: true,
+    execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["topaz/video-upscale"],
+    parameters: {
+      upscaleFactor: { values: ["1", "2", "4"], default: "2", doc: "Upscale factor (docs 2026-11-05)" },
+    },
+    estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) =>
+      estimateOperationCredits("topaz/video-upscale", p, context?.operationMedia),
+  },
+  {
+    id: "volcengine/video-to-video-lip-sync",
+    label: "Volcengine リップシンク",
+    kind: "video" as const,
+    executable: true,
+    execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["volcengine/video-to-video-lip-sync"],
+    parameters: {
+      mode: { values: ["lite", "basic"], default: "lite", doc: "lite: align_audio options + 240s audio; basic: 210s audio (docs 2026-11-05)" },
+      separateVocal: { type: "boolean", doc: "separate_vocal (docs 2026-11-05)" },
+      alignAudio: { type: "boolean", doc: "align_audio, lite mode only (docs 2026-11-05)" },
+      alignAudioReverse: { type: "boolean", doc: "align_audio_reverse, lite only, requires align_audio (docs 2026-11-05)" },
+      templStartSeconds: { type: "number", min: 0, doc: "templ_start_seconds, lite mode only (docs 2026-11-05)" },
+      openScenedet: { type: "boolean", doc: "open_scenedet (docs 2026-11-05)" },
+    },
+    estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) =>
+      estimateOperationCredits("volcengine/video-to-video-lip-sync", p, context?.operationMedia),
+  },
+  {
+    id: "infinitalk/from-audio",
+    label: "Infinitalk トーキング画像",
+    kind: "video" as const,
+    executable: true,
+    execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["infinitalk/from-audio"],
+    parameters: {
+      prompt: { maxChars: 5000, required: true },
+      resolution: { values: ["480p", "720p"], default: "480p", doc: "480p: 3cr/s, 720p: 12cr/s (owner page 2026-11-05)" },
+    },
+    estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) =>
+      estimateOperationCredits("infinitalk/from-audio", p, context?.operationMedia),
+  },
+  {
+    // GATED 2026-11-05 pending owner confirmation: nsfw_checker defaults to
+    // false (no additional filtering) and the WAN API schema ignore-lists the
+    // property, so the only available behavior is no additional filtering -
+    // the same posture the owner approved for the Grok image models
+    // (phonemsg-01M6HV7FFKCG0JAYV9BQY89CTA, 2026-11-03: "We can turn off nsfw").
+    // Enabling extends that per-model instruction to a new video-edit model;
+    // awaiting explicit owner confirmation that it covers WAN. The
+    // reference_image role is separately gated in capabilities (alpha channel
+    // not verifiable from probed metadata).
+    id: "wan/2-7-videoedit",
+    label: "WAN 2.7 動画編集",
+    kind: "video" as const,
+    executable: false,
+    disabledReason: "モデレーション設定の確認中のため現在利用できません。",
+    execution: "kie-task" as const,
+    capabilities: MODEL_CAPABILITIES["wan/2-7-videoedit"],
+    parameters: {
+      prompt: { maxChars: 5000 },
+      negativePrompt: { maxChars: 500 },
+      resolution: { values: ["720p", "1080p"], default: "1080p", doc: "720p: 16cr/s, 1080p: 24cr/s (owner page 2026-11-05)" },
+      aspectRatio: { values: ["16:9", "9:16", "1:1", "4:3", "3:4"], doc: "Omitted: close to the input video (docs 2026-11-05)" },
+      duration: { min: 0, max: 10, doc: "0 = full input duration (docs 2026-11-05)" },
+      audioSetting: { values: ["auto", "origin"], default: "auto", doc: "auto: model decides; origin: keep input audio (docs 2026-11-05)" },
+      promptExtend: { type: "boolean", default: true, doc: "prompt_extend (docs 2026-11-05)" },
+    },
+    estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) =>
+      estimateOperationCredits("wan/2-7-videoedit", p, context?.operationMedia),
   },
   ...CHAT_MODELS.map((m) => ({
     id: m.id,

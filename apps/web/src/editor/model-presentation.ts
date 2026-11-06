@@ -23,6 +23,10 @@ export function catalogModelPresentation(model: ModelInfo): ModelPresentation {
     }
     if (input.role === 'prompt_context' && input.accepts.includes('text')) tags.push('テキスト入力');
     if (input.role === 'first_frame' && input.accepts.includes('image')) tags.push('開始フレーム');
+    if (input.role === 'source_image') tags.push('画像入力');
+    if (input.role === 'source_video') tags.push('動画入力');
+    if (input.role === 'speech_audio') tags.push('音声入力');
+    if (input.role === 'reference_image') tags.push('参照画像');
     if (input.role === 'last_frame' && input.accepts.includes('image')) tags.push('終了フレーム');
     if (input.mapping.kind === 'composeClips') tags.push('素材の合成');
   }
