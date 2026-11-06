@@ -637,7 +637,8 @@ function Canvas() {
   }, [catalog]);
   nodeCallbacks.onSaveOutput = (id: string) => {
     const node = nodesRef.current.find(n => n.id === id);
-    const asset = (node?.data.run?.output?.assets ?? []).find(a => a.stale);
+    const runOut = (node?.data.run as Run | undefined)?.output as { assets?: Array<{ id: string; stale?: boolean }> } | undefined;
+    const asset = (runOut?.assets ?? []).find(a => a.stale);
     if (!asset) { toast("保存できる出力がありません。", true); return; }
     void saveAssetToFiles(asset.id);
   };
@@ -1295,7 +1296,7 @@ function Canvas() {
     const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
-    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,saveBusy:(n.data.run?.output?.assets??[]).some(a=>!!saveBusyIds[a.id]),uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
+    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,saveBusy:((((n.data.run as Run|undefined)?.output) as {assets?:Array<{id:string}>}|undefined)?.assets??[]).some(a=>!!saveBusyIds[a.id]),uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
       connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source)??"テキスト",text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!(source.data.run as Run|undefined)?.stale&&!source.data.stale&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
