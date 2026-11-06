@@ -20,4 +20,4 @@ services:
     volumes:
       - /run/adsurf-dev-media:/media-runtime
   dev-web:
-    image: adsurf-dev-web:sha-3d63936
+    image: adsurf-dev-web:sha-1df933b
