@@ -1,3 +1,11 @@
+> HISTORICAL (2026-11-06): this PRD captures the ORIGINAL ad-focused product
+> intent (AI ad video creation for Japanese shops). The current product
+> direction is a general-purpose, node-based AI video generation platform
+> (Node Studio - see docs/node-studio/). Sections below are kept as product
+> history and source requirements where still relevant; they are not the
+> current product scope. Do not cite ad-specific requirements here as current
+> goals without checking against the Node Studio docs.
+
 # Product Requirements Document: AI Ad Video Creation Platform
 
 **Status:** Draft  
