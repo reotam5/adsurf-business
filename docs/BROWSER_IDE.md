@@ -1,3 +1,5 @@
+> RETIRED 2026-10-28: code-server was shut down and its container and the adsurf.store/vscode route were removed. This page is kept for history only; do not follow it. See docs/ARCHITECTURE.md for current access.
+
 # Browser IDE
 
 The production VPS runs code-server at `https://adsurf.store/vscode/`. Caddy serves HTTPS and forwards this path to a private code-server container on the app's Docker network. The editor port is not published on the VPS.
