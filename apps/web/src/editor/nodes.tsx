@@ -267,6 +267,12 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const busy = nodeCallbacks.busyNodes.has(id) || data.run?.status === "queued" || data.run?.status === "running";
   const runnable = nodeCallbacks.isExecutable(data.kind);
   const generationStatus = data.run?.status === "queued" ? "queued" : data.run?.status === "running" ? "running" : !data.run && busy ? "running" : null;
+  // Aspect-ratio-driven preview shape: any model whose catalog schema declares an
+  // aspectRatio enum (shared parameter key, values like "16:9") shapes the media
+  // area to the chosen ratio so the node shows the output's real proportions.
+  const aspectParam = String((data.parameters as Record<string, unknown> | undefined)?.aspectRatio ?? (((model?.parameters as Record<string, unknown> | undefined)?.aspectRatio) as { default?: unknown } | undefined)?.default ?? "");
+  const aspectMatch = /^(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)$/.exec(aspectParam);
+  const previewAspect = aspectMatch && Number(aspectMatch[1]) > 0 && Number(aspectMatch[2]) > 0 ? aspectMatch[1] + " / " + aspectMatch[2] : null;
 
   const showCost = () => { if (busy) return; const epoch = costEpoch.current; nodeCallbacks.quoteNode(id).then(c => { if (epoch === costEpoch.current) setHoverCost(c); }); };
   const openMenu = (next: boolean) => { costEpoch.current++; setHoverCost(null); setMenuOpen(next); };
@@ -351,7 +357,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             </div>}
           </div>
         ) : def.media === "image" || def.media === "video" ? (
-          <div className="anode-preview" style={{ position: "relative" }}>
+          <div className={`anode-preview${previewAspect ? " ratio-locked" : ""}`} style={{ position: "relative", ...(previewAspect ? { aspectRatio: previewAspect, minHeight: 0 } : {}) }}>
             {generationStatus ? <GenerationStatusOverlay status={generationStatus} kind={def.media as "image" | "video"} hasPreviousOutput={!!data.outputUrl} outputURL={data.outputUrl ?? undefined} /> : data.outputUrl ? (
               def.media === "image" ? <img src={data.outputUrl} alt="" /> : <VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} />
             ) : (

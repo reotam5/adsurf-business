@@ -73,6 +73,7 @@ export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outpu
         <video className="gso-prev-media" src={outputURL} muted playsInline preload="metadata" tabIndex={-1} aria-hidden="true" />
       ) : null}
       {hasPreviousOutput && !showPrevMedia ? <div className="gso-prev-veil" aria-hidden="true" /> : null}
+      <span className="gso-shimmer" aria-hidden="true" />
       <span className="gso-pill">
         <span className="gso-status-text">{STATUS_LABEL[status]}</span>
 
