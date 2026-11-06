@@ -7,11 +7,14 @@ source at commit d7e0228 (2026-11-06).
 
 ## What it is
 
-Node Studio is a node-workflow canvas for building ad-generation workflows. Users
+Node Studio is a general-purpose, node-based AI video generation platform. Users
 compose a graph of generation nodes (image, video, voice, sfx, BGM, LLM, local
-composition preview, text, upload), run individual nodes against AI providers, save
-outputs into a files library, and publish workflows to a marketplace where other
-users can buy copies. Creators earn a revenue share on sales.
+composition preview, text, upload) on a canvas, run individual nodes against AI
+providers, save outputs into a files library, and publish workflows to a
+marketplace where other users can buy copies. Creators earn a revenue share on
+sales. It is not an advertising-specific tool; the legacy ad-focused creation
+flow remains in production only (see docs/ARCHITECTURE.md and the historical
+docs/PRD.md).
 
 Canonical API prefix: `/api/studio`. Auth is the existing Better Auth session
 (`auth.api.getSession`); ownership and guards are enforced server-side.

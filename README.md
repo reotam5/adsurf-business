@@ -1,9 +1,11 @@
 # AdSurf Business
 
-日本の店舗・中小事業者向けのAI動画広告制作SaaS。 A shop's info, product URL/photos and website become AI-generated video ads.
+ノードベースのAI動画生成プラットフォーム。 A general-purpose, node-based AI video generation platform: users compose workflows from generation nodes (image, video, voice, sfx, BGM, LLM, local composition) on a canvas, run them against AI providers, keep outputs in a files library, and publish workflows to a marketplace.
 
-- **Production:** https://adsurf.store (chat-led creation flow, live Stripe billing)
-- **Staging:** https://dev.adsurf.store (basic-auth gated; separate database, R2 bucket and Stripe *test* keys)
+Direction note (2026-11-06, owner): the current product direction is the general-purpose node-based platform ("Node Studio"), not an advertising-specific tool. Production still serves the legacy ad-focused creation flow; that material is kept for reference and marked historical where it appears.
+
+- **Staging (Node Studio, current direction):** https://dev.adsurf.store (basic-auth gated; separate database, R2 bucket and Stripe *test* keys)
+- **Production (legacy ad-focused flow):** https://adsurf.store (live Stripe billing)
 - **Project tracking:** Linear workspace `adsurf`, project [AdSurf](https://linear.app/adsurf/project/adsurf-974a0ade93dc)
 
 ## Branches
@@ -11,7 +13,7 @@
 | Branch | Purpose |
 | --- | --- |
 | `main` | Production source. Deploys to adsurf.store only after the explicit production go-ahead (see deploy docs). |
-| `revamp/node-integration` | Active rebuild: Node Studio, a node-workflow canvas + workflow marketplace. Deployed to staging only. |
+| `revamp/node-integration` | Active development: Node Studio, the node-workflow canvas + workflow marketplace. Deployed to staging only. |
 
 ## Repository layout
 
@@ -23,7 +25,7 @@ apps/
     src/node-billing/   studio billing: quotes, ledger, Stripe, marketplace purchases, creator earnings
     src/db/             Drizzle schema (schema.ts legacy/prod, node-studio-schema.ts, node-billing-schema.ts)
 deploy/  compose overrides, nginx, backup, image retention
-docs/    architecture, PRD, runbooks
+docs/    architecture, PRD (historical), runbooks
 scripts/ schema bootstrap (ensure-schema.mjs, ensure-studio-schema.mjs), Stripe setup, retention
 workflow-reference/  prompt/reference notes for character/prop workflows
 ```
@@ -47,14 +49,14 @@ workflow-reference/  prompt/reference notes for character/prop workflows
 
 ## Documentation
 
-- [Architecture and operations](docs/ARCHITECTURE.md) — production topology, access, data flows, troubleshooting
-- Node Studio (staging rebuild):
+- Node Studio (current direction, staging):
   - [Architecture](docs/node-studio/architecture.md) — canvas graph, capability contract, provider boundary, execution, billing
   - [Extending nodes, models and providers](docs/node-studio/extending.md)
   - [Staging deploy runbook](docs/node-studio/deploy-staging.md)
   - [Rebuild coordination contract](docs/node-studio/coordination.md)
-- [Product requirements](docs/PRD.md) — product intent and history
-- [Video generation behavior](docs/VIDEO_GENERATION_GUIDELINES.md) — production generation path
+- [Architecture and operations](docs/ARCHITECTURE.md) — production topology, access, data flows, troubleshooting
+- [Product requirements](docs/PRD.md) — HISTORICAL: the original ad-focused product intent, kept for reference
+- [Video generation behavior](docs/VIDEO_GENERATION_GUIDELINES.md) — production (legacy) generation path
 - [DEV image retention](docs/DEV-IMAGE-RETENTION.md) — staging disk policy
 - The canonical production release runbook is `docs/RELEASE-RUNBOOK.md` on `main`.
 
