@@ -16,6 +16,7 @@ services:
       STUDIO_CONTAINED_PROBE_SOCKET: /media-runtime/probe.sock
       STUDIO_RUNS_ENABLED: "1"
       WORKFLOW_STARTS_ENABLED: "1"
+      STUDIO_RUNNER_ENABLED: "1"
     volumes:
       - /run/adsurf-dev-media:/media-runtime
   dev-web:
