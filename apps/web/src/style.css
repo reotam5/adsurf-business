@@ -146,8 +146,8 @@ a{color:var(--accent);text-decoration:none}
 .ctx-item svg{flex:none}
 .ctx-sep{height:1px;background:var(--line);margin:4px 6px}
 
-.dialog-veil{position:fixed;inset:0;background:rgba(20,19,18,.45);display:grid;place-items:center;z-index:100;padding:20px}
-.dialog{width:440px;max-width:100%;background:var(--paper);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
+.dialog-veil{position:fixed;inset:0;background:rgba(20,19,18,.45);display:grid;grid-template-columns:minmax(0,1fr);place-items:center;z-index:100;padding:20px}
+.dialog{width:440px;max-width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;background:var(--paper);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
 .dialog h2{margin:0;font-size:17px}
 .seg{display:flex;background:var(--canvas);border-radius:10px;padding:3px}
 .seg button{flex:1;border:none;background:none;padding:8px;border-radius:8px;font-weight:600;color:var(--muted);font-size:13px}
