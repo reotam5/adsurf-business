@@ -5,7 +5,7 @@ import { GenerationStatusOverlay } from "./generation-status-overlay";
 import { OptionMenu } from "./option-menu";
 import { ModelPicker } from "./model-picker";
 import { Handle, Position, useUpdateNodeInternals, useViewport, type NodeProps, type Node } from "@xyflow/react";
-import { MoreHorizontal, ChevronDown, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines } from "lucide-react";
+import { MoreHorizontal, ChevronDown, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus } from "lucide-react";
 import { VideoPlayer } from "./video-player";
 import { AudioPlayer } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
@@ -20,6 +20,7 @@ export type StudioNodeType = Node<FlowNodeData & {
   modelPickerDisabled?: boolean;
   displayLabel?: string;
   uploadBusy?: boolean;
+  saveBusy?: boolean;
   uploadError?: string;
   uploadResolved?: boolean;
   portCaps?: ModelCapabilities | null;
@@ -55,6 +56,7 @@ export type NodeCallbacks = {
   onModelChange: (id: string, modelId: string, context: string) => void;
   onParamChange: (id: string, key: string, value: unknown, context: string | undefined, modelId: string | undefined) => void;
   onDelete: (id: string) => void;
+  onSaveOutput: (id: string) => void;
   onDeleteConnection: (edgeId: string, context?: string, expected?: { source: string; target: string; role: string }) => void;
   onRunAssetFrom: (id: string, context?: string) => void;
   onRun: (id: string, scope: "one" | "from" | "till") => void;
@@ -67,7 +69,7 @@ export type NodeCallbacks = {
 
 export const nodeCallbacks: NodeCallbacks = {
   onChooseUpload: () => {}, onRename: () => {}, onPromptChange: () => {}, onModelChange: () => {},
-  onParamChange: () => {}, onDelete: () => {}, onDeleteConnection: () => {}, onRunAssetFrom: () => {},
+  onParamChange: () => {}, onDelete: () => {}, onDeleteConnection: () => {}, onRunAssetFrom: () => {}, onSaveOutput: () => {},
   onRun: () => {}, quoteNode: async () => null, quoteScope: async () => null,
   isExecutable: () => false, models: [], busyNodes: new Set(),
 };
@@ -396,6 +398,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {data.outputUrl && (
           <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード" aria-label={def.media === "video" ? "動画をダウンロード" : "出力をダウンロード"}><Download size={14} /></a>
         )}
+        {data.stale && (data.run?.output?.assets ?? []).some(a => a.stale) ? <button className="icon-btn nodrag" title="ファイルに保存" aria-label="出力をファイルに保存" disabled={!!data.saveBusy} onClick={() => nodeCallbacks.onSaveOutput(id)}><FolderPlus size={14} /></button> : null}
         {hasAdvancedControls(model) && <button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen}><MoreHorizontal size={14} /></button>}
         <button className="icon-btn nodrag anode-del" title="削除" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>}

@@ -579,3 +579,16 @@ a{color:var(--accent);text-decoration:none}
 
 /* Aspect-ratio-shaped node media area: generated media fills the ratio box. */
 .anode-preview.ratio-locked img,.anode-preview.ratio-locked video{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover}
+
+/* phone: keep topbar controls reachable without horizontal pan */
+@media (max-width:560px){
+  .editor-topbar{top:6px;left:6px;right:6px;gap:6px}
+  .editor-group{padding:4px 6px;gap:4px;flex-wrap:wrap}
+  .editor-topbar .editor-group:last-child{flex-shrink:1;justify-content:flex-end}
+  .editor-title{max-width:110px;font-size:13px;padding:4px 6px}
+  .editor-brand span{display:none}
+  .save-state{display:none}
+  .icon-btn{width:30px;height:30px}
+  .btn-sm{padding:5px 9px;font-size:12px;gap:4px}
+  .canvas-wrap{padding-bottom:64px}
+}

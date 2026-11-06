@@ -9,6 +9,7 @@ import './files-sidebar.css';
 export type FilesSidebarProps = {
   contextKey: string; loadPage: FileLibraryLoader; active: boolean;
   onClose: () => void; onSelect?: (asset: FileLibraryAsset) => void;
+  onSaveAsset?: (asset: FileLibraryAsset) => void;
   onDragAsset?: (asset: FileLibraryAsset | null) => void;
   onUpload?: () => void; uploadDisabledReason?: string;
   onHomeMenu?: () => void;
@@ -16,7 +17,7 @@ export type FilesSidebarProps = {
   reuseEnabled?: boolean;
 };
 // Sibling of the canvas in a flex row, NOT a modal or canvas overlay.
-export function FilesSidebar({ contextKey, loadPage, active, onClose, onSelect, onDragAsset, onUpload, uploadDisabledReason, onHomeMenu, generatedDropsEnabled = false, reuseEnabled = false }: FilesSidebarProps) {
+export function FilesSidebar({ contextKey, loadPage, active, onClose, onSelect, onSaveAsset, onDragAsset, onUpload, uploadDisabledReason, onHomeMenu, generatedDropsEnabled = false, reuseEnabled = false }: FilesSidebarProps) {
   const library=useFilesLibrary({contextKey,loadPage,active});
   const [searchOpen,setSearchOpen]=useState(false);
   const [draggingId,setDraggingId]=useState<string|null>(null);
@@ -66,7 +67,7 @@ export function FilesSidebar({ contextKey, loadPage, active, onClose, onSelect, 
         return <button type="button" key={asset.id} className={`flow-files-row${draggingId===asset.id?" is-dragging":""}`} draggable={ready} aria-disabled={!ready} title={reason}
           onDragStart={e=>startDrag(e,asset)} onDragEnd={()=>{setDraggingId(null);onDragAsset?.(null);}} onClick={()=>{if(ready)onSelect?.(asset);}}>
           <span className="flow-files-thumb">{asset.kind==='image'&&!expired&&!failed?<img src={asset.previewUrl} alt="" loading="lazy" draggable={false} onError={()=>setFailedPreviews(previous=>new Set([...previous,asset.id+':'+asset.previewUrl]))}/>:asset.kind==='video'?<Film size={15}/>:asset.kind==='audio'?<AudioLines size={15}/>:<FileImage size={15}/>}</span>
-          <span className="flow-files-name">{asset.name}</span>{(!ready||failed)&&<span className="flow-files-unavailable" aria-label={expired?'プレビュー期限切れです。 一覧を更新.':'現在の入力には利用できません'}>!</span>}
+          <span className="flow-files-name">{asset.name}</span>{!ready&&!failed&&!expired&&asset.source==='generated'&&onSaveAsset?<button type="button" className="flow-files-save" title="ファイルに保存して入力として使えるようにします" onClick={e=>{e.stopPropagation();onSaveAsset(asset);}}>保存</button>:(!ready||failed)&&<span className="flow-files-unavailable" aria-label={expired?'プレビュー期限切れです。 一覧を更新.':'現在の入力には利用できません'}>!</span>}
         </button>;
       })}
       {library.assets.some(a=>Date.parse(a.previewExpiresAt)<=clock || (a.expiresAt!==null&&Date.parse(a.expiresAt)<=clock))&&<div className="flow-files-status" role="status">プレビュー期限切れです。 <button type="button" onClick={()=>void library.reload()}>一覧を更新</button></div>}

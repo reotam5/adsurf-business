@@ -118,9 +118,9 @@ async function requireRunAccess(user: SessionUser, workflow: WorkflowRow, billin
 }
 
 export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioDeps = {}) {
-  registerAssetLibraryRoutes(app);
-  registerAssetReuseRoutes(app);
   const billing = deps.billing ?? unimplementedBilling;
+  registerAssetLibraryRoutes(app);
+  registerAssetReuseRoutes(app, billing);
   const saleCap = () => deps.saleCapability?.() ?? { enabled: false, note: "購入機能はまだ接続されていません。" };
   startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
 
