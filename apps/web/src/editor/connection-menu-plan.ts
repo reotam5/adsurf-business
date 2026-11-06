@@ -13,7 +13,7 @@ export function connectionChoices(wire:WireType,models:ModelInfo[]):ConnectionCh
   // must not be hidden behind an apparently ready create-and-connect action.
   if(inputs.some(r=>r.enabled!==false&&r.role!==role.role&&(r.required||r.min>0))||role.min>1||role.max===0)return [];
   if(wire==="image"&&kind==="image"&&role.role!=="reference_images")return [];
-  if(m.id==="bytedance/seedance-2-5"&&role.role==="last_frame")return []; // This model requires a first frame; a new node has none.
+  if(role.role==="last_frame")return []; // A last-frame input pairs with a first frame; a new node has none.
   const title=kind==="preview"?"合成プレビュー":wire==="image"?(kind==="image"?"画像を編集":({first_frame:"動画生成（開始画像）",reference_images:"動画生成（参照画像）"}[role.role]??`動画生成（${role.role}）`)):({video:"動画生成",image:"画像生成",voice:"音声生成",sfx:"効果音"}[kind]??kind);
   return [{key:`${m.id}:${role.role}:${wire}`,kind,modelId:m.id,role:role.role,wire,label:`${title} · ${m.label}`}];
   });

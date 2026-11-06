@@ -3,19 +3,13 @@
 // managed-secret key first, fail-closed environment gate.
 // NO test calls are made by this module during development (paid usage is the
 // owner's to trigger manually). STUDIO_RUNS_ENABLED=1 is required to start runs.
-import { getManagedSecret } from "../admin-secrets.js";
 
 export class KieRejected extends Error {} // provider definitely refused: nothing to charge
 
-export function studioRunsEnabled(): boolean {
-  return process.env.STUDIO_RUNS_ENABLED === "1" && process.env.WORKFLOW_STARTS_ENABLED !== "0";
-}
 
-async function kieKey(): Promise<string> {
-  const key = (await getManagedSecret("kie-api-key").catch(() => null)) ?? process.env.KIE_API_KEY;
-  if (!key) throw new Error("KIE_API_KEY が設定されていません");
-  return key;
-}
+
+import { providerSecret, type GenerationProvider } from "./provider.js";
+const kieKey = () => providerSecret("kie-api-key", "KIE_API_KEY");
 
 const apiBase = () => process.env.KIE_API_BASE ?? "https://api.kie.ai";
 
@@ -293,3 +287,19 @@ export async function downloadProviderFile(rawUrl: string, signal?: AbortSignal)
     return { bytes, contentType };
   }
 }
+
+// Kie implementation of the GenerationProvider boundary.
+export const kieProvider: GenerationProvider = {
+  id: "kie",
+  createTask: kieCreateTask,
+  pollTask: kieTaskInfo,
+  taskState: kieTaskState,
+  creditsConsumed: kieCreditsConsumed,
+  outputUrls: kieOutputUrls,
+  downloadOutput: downloadProviderFile,
+  chatCompletion: kieChatCompletion,
+  llmCreditsForUsage,
+  parseLlmUsage,
+  llmRateSource: (providerId) => LLM_TOKEN_RATES[providerId]?.source,
+  isRejection: (err) => err instanceof KieRejected,
+};

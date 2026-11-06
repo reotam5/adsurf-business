@@ -17,7 +17,7 @@ import { openComposeFile } from './compose-file.js';
 //   loser returns the existing run and never creates a second paid task.
 // - /run passes workflowId/nodeId/modelId/parametersHash from server-side
 //   context; payments enforces quote_mismatch (v3 contract).
-// - provider output downloads go through SSRF/DoS guards (kie.ts).
+// - provider output downloads go through SSRF/DoS guards (providers/kie.ts).
 // - STUDIO_RUNS_ENABLED gates every paid dispatch path (HTTP start AND the
 //   LLM queue). Reconciliation/retention sweeps are read-only on billing and
 //   keep running while dispatch is disabled.
@@ -33,7 +33,7 @@ import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
 import { downstreamNodeIds, nodeSemanticHash, parametersHash, upstreamNodeIds } from "./graph.js";
 import { MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, legacyRoleFor, buildSeedanceInput, type WireType, type ModelCapabilities } from "./capabilities.js";
 import { isOperationModel, validateOperationMedia, buildOperationInput, type OperationMediaInfo } from "./operations.js";
-import { KieRejected, LLM_TOKEN_RATES, downloadProviderFile, kieChatCompletion, kieCreateTask, kieCreditsConsumed, kieOutputUrls, kieTaskInfo, kieTaskState, llmCreditsForUsage, studioRunsEnabled } from "./kie.js";
+import { providerFor, studioRunsEnabled } from "./providers/registry.js";
 import { withComposeOwner, validateComposeDirectUrl, COMPOSE_RECOVERY_GRACE_SECONDS, type ComposeOwner } from "./compose-ownership.js";
 import { hostname } from "node:os";
 import postgres from "postgres";
@@ -953,11 +953,11 @@ export async function startNodeRun(deps: { billing: BillingService }, opts: { us
   if (task.mode === "kie-chat") return run; // executed by the gated runner queue
 
   try {
-    const taskId = await withRunLicenseDispatch(run,billing,()=>kieCreateTask({ model: task.model, input: task.input }));
+    const taskId = await withRunLicenseDispatch(run,billing,()=>providerFor(studioModel(task.model)!).createTask({ model: task.model, input: task.input }));
     const [updated] = await db.update(studioNodeRuns).set({ status: "running", kieTaskId: taskId, updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id)).returning();
     return updated;
   } catch (e: any) {
-    if (e instanceof KieRejected || e instanceof StudioError) {
+    if (providerFor(studioModel(run.modelId ?? "")!).isRejection(e) || e instanceof StudioError) {
       // Provider definitely refused: refund FIRST, terminal only after billing
       // reached a clear state.
       const message = String(e.message).slice(0, 500);
@@ -1003,7 +1003,7 @@ async function storeOutputAsset(run: RunRow, url: string, index: number, expires
   // Saved-while-running guard: if the node's semantics changed after this run
   // was created, the output is kept (never destructive) but arrives stale so
   // it cannot be restored or fed downstream as the node's current output.
-  const { bytes, contentType } = await downloadProviderFile(url); // SSRF/DoS guarded
+  const { bytes, contentType } = await providerFor(studioModel(run.modelId ?? "")!).downloadOutput(url); // SSRF/DoS guarded
   const ext = contentType.includes("jpeg") ? "jpg" : contentType.includes("webp") ? "webp" : contentType.includes("mp4") ? "mp4" : contentType.includes("mpeg") ? "mp3" : contentType.includes("wav") ? "wav" : contentType.includes("png") ? "png" : "bin";
   const objectKey = `studio/${run.workflowId}/${run.id}/${index}.${ext}`;
   const kind = assetKindFor(run.nodeType);
@@ -1079,8 +1079,8 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
     .orderBy(desc(studioNodeRuns.createdAt)).limit(25);
   for (const run of runs) {
     try {
-      const data = await kieTaskInfo(run.kieTaskId!);
-      const state = kieTaskState(data);
+      const data = await providerFor(studioModel(run.modelId ?? "")!).pollTask(run.kieTaskId!);
+      const state = providerFor(studioModel(run.modelId ?? "")!).taskState(data);
       if (state === "fail") {
         try {
           await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "failed", providerRunId: run.kieTaskId! });
@@ -1092,7 +1092,7 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
         continue;
       }
       if (state !== "success") continue;
-      const usage = kieCreditsConsumed(data); // null = unknown -> pending_usage, never a guessed bill
+      const usage = providerFor(studioModel(run.modelId ?? "")!).creditsConsumed(data); // null = unknown -> pending_usage, never a guessed bill
       let settlement;
       try {
         // providerRunId is required on success so payments can dedupe across tickets.
@@ -1109,7 +1109,7 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
       // Storage-blocked runs (quota): durable user-visible state, retried at
       // most every 15 min - storing a settled output is NOT a paid resend.
       if (run.storageBlocked && Date.now() - run.updatedAt.getTime() < 15 * 60 * 1000) continue;
-      const urls = kieOutputUrls(data);
+      const urls = providerFor(studioModel(run.modelId ?? "")!).outputUrls(data);
       const stored = await db.select({ key: studioAssets.objectKey }).from(studioAssets).where(eq(studioAssets.runId, run.id));
       const storedIdx = new Set(stored.map((r) => { const m = /\/(\d+)\.[a-z0-9]+$/.exec(r.key); return m ? Number(m[1]) : -1; }));
       try {
@@ -1159,13 +1159,13 @@ export async function runLlmQueue(deps: { billing: BillingService }): Promise<vo
     try {
       const snapshot = run.requestSnapshot as { endpoint?: string; providerId?: string; prompt?: string } | null;
       if (!snapshot?.endpoint || !snapshot.providerId || !snapshot.prompt) throw new StudioError(400, "invalid_request", "LLM実行の内容を復元できませんでした。");
-      const { text, usage } = await withRunLicenseDispatch(run,deps.billing,()=>kieChatCompletion(snapshot.endpoint!, snapshot.providerId!, snapshot.prompt!));
+      const { text, usage } = await withRunLicenseDispatch(run,deps.billing,()=>providerFor(studioModel(run.modelId ?? "")!).chatCompletion(snapshot.endpoint!, snapshot.providerId!, snapshot.prompt!));
       // Exact per-token charge when both usage and qualified rates exist; else pending_usage.
-      const actualKieCredits = usage ? llmCreditsForUsage(snapshot.providerId, usage) : null;
+      const actualKieCredits = usage ? providerFor(studioModel(run.modelId ?? "")!).llmCreditsForUsage(snapshot.providerId, usage) : null;
       try {
         const { settlement } = await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: actualKieCredits ?? undefined, providerRunId: run.id });
         await publishSucceededRun(run, {
-          status: "succeeded", output: { text, tokenUsage: usage ?? undefined, kieCreditRateSource: LLM_TOKEN_RATES[snapshot.providerId]?.source },
+          status: "succeeded", output: { text, tokenUsage: usage ?? undefined, kieCreditRateSource: providerFor(studioModel(run.modelId ?? "")!).llmRateSource(snapshot.providerId) },
           creditsCharged: settlement.creditsCharged,
           kieCreditsConsumed: actualKieCredits === null ? null : String(actualKieCredits),
           kieCreditsProvenance: actualKieCredits === null ? null : "derived_token_rates",
@@ -1177,7 +1177,7 @@ export async function runLlmQueue(deps: { billing: BillingService }): Promise<vo
       }
     } catch (e: any) {
       const message = String(e?.message ?? e).slice(0, 500);
-      if (e instanceof KieRejected || e instanceof StudioError) {
+      if (providerFor(studioModel(run.modelId ?? "")!).isRejection(e) || e instanceof StudioError) {
         // Provider definitely refused OR the request never left us: refund.
         try {
           await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "failed", providerRunId: run.id });
@@ -1242,10 +1242,10 @@ async function reconcileBilling(deps: { billing: BillingService }): Promise<void
   for (const run of stuck) {
     try {
       if (run.kieTaskId) {
-        const data = await kieTaskInfo(run.kieTaskId);
-        const state = kieTaskState(data);
+        const data = await providerFor(studioModel(run.modelId ?? "")!).pollTask(run.kieTaskId);
+        const state = providerFor(studioModel(run.modelId ?? "")!).taskState(data);
         if (state !== "success" && state !== "fail") continue; // provider undecided; poll loop owns it
-        const usage = state === "success" ? kieCreditsConsumed(data) : undefined;
+        const usage = state === "success" ? providerFor(studioModel(run.modelId ?? "")!).creditsConsumed(data) : undefined;
         const { settlement } = await safeSettle(deps.billing, {
           ticketId: run.ticketId!, outcome: state === "success" ? "succeeded" : "failed",
           actualKieCredits: usage ?? undefined, providerRunId: run.kieTaskId,
@@ -1287,8 +1287,8 @@ async function reconcileBilling(deps: { billing: BillingService }): Promise<void
     .limit(10);
   for (const run of pending) {
     try {
-      const data = await kieTaskInfo(run.kieTaskId!);
-      const usage = kieCreditsConsumed(data);
+      const data = await providerFor(studioModel(run.modelId ?? "")!).pollTask(run.kieTaskId!);
+      const usage = providerFor(studioModel(run.modelId ?? "")!).creditsConsumed(data);
       if (usage === null) continue; // still unknown: stays pending_usage
       const { settlement } = await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: usage, providerRunId: run.kieTaskId! });
       await db.update(studioNodeRuns).set({
@@ -1868,7 +1868,7 @@ async function runComposeQueueOwned(deps: { billing: BillingService }, owner: Co
         totalBytes += a.sizeBytes ?? 0;
         if (totalBytes > COMPOSE_LIMITS.maxInputBytes) throw new StudioError(400, "compose_too_large", "合成対象の合計サイズが上限を超えています。");
         const signedUrl = await signedGetUrl(a.objectKey);
-        const { bytes } = await downloadProviderFile(signedUrl, ac.signal); // pinned fetch, SSRF-guarded, lease-abortable
+        const { bytes } = await providerFor(studioModel(run.modelId ?? "")!).downloadOutput(signedUrl, ac.signal); // pinned fetch, SSRF-guarded, lease-abortable
         actualBytes += bytes.length;
         if (actualBytes > COMPOSE_LIMITS.maxInputBytes) throw new StudioError(400, "compose_too_large", "合成対象の合計サイズが上限を超えています。");
         const path = join(workDir, randomUUID());

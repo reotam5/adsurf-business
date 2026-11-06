@@ -40,6 +40,12 @@ export function usableMedia(source: Node): boolean {
   const run=d.run as any,asset=run?.status==="succeeded"?run.output?.assets?.[0]:null;
   return run?.stale!==true && !!asset && !asset.stale && ["image","video","audio"].includes(asset.kind);
 }
+/** The input role a connection targets, resolved only from the target model's
+ *  capabilities. Unknown or disabled handles have no intent. */
+export function inputIntent(target: Node, handle: string, models: ModelInfo[]): { role: string; accepts: WireType[] } | null {
+  const role = capabilities(target, models)?.inputs.find(r => r.role === handle);
+  return role && role.enabled !== false ? { role: role.role, accepts: role.accepts } : null;
+}
 export type EdgeCheck = { edge: Edge; valid: boolean; reason?: string };
 export function checkEdges(nodes: Node[], edges: Edge[], models: ModelInfo[], plannedSources: Set<string> = new Set()): EdgeCheck[] {
   const byId = new Map(nodes.map(n => [n.id, n]));
@@ -57,23 +63,12 @@ export function checkEdges(nodes: Node[], edges: Edge[], models: ModelInfo[], pl
     if (e.sourceHandle && e.sourceHandle !== type) return {edge:e,valid:false,reason:"出力の種類が変わりました。接続し直してください"};
     let role = e.targetHandle;
     if (!role) {
-      if (tgt.data.modelId === "bytedance/seedance-2-5" && type === "image") {
-        const legacy = edges.filter(x => x.target === tgt.id && !x.targetHandle && byId.has(x.source) && outputType(byId.get(x.source)!,models)==="image");
-        // Be conservative when the UI cannot prove the server's latest succeeded
-        // asset set. Failed/running DTOs and display URLs are not asset evidence.
-        if (legacy.some(x => {
-          const source=byId.get(x.source)!;
-          return !usableMedia(source) || outputType(source,models)!=="image";
-        })) return {edge:e,valid:false,reason:"旧接続の画像出力が未確認です。入力の用途を選んで接続し直してください"};
-        const n = legacy.length;
-        role = n===1 ? "first_frame" : "reference_images";
-      } else if (tgt.data.modelId === "bytedance/seedance-2-5" && (type==="video" || type==="audio")) {
-        return {edge:e,valid:false,reason:"旧接続の用途を確認して、参照入力に接続し直してください"};
-      } else {
-        const matches=caps.inputs.filter(r=>r.accepts.includes(type));
-        if(matches.length!==1) return {edge:e,valid:false,reason:"入力の用途を選んで接続し直してください"};
-        role=matches[0].role;
-      }
+      // Legacy edges carry no input role. A role is inferred only when the
+      // target's capabilities offer exactly one matching input; anything
+      // ambiguous must be re-picked explicitly, never guessed.
+      const matches=caps.inputs.filter(r=>r.accepts.includes(type));
+      if(matches.length!==1) return {edge:e,valid:false,reason:"入力の用途を選んで接続し直してください"};
+      role=matches[0].role;
     }
     const r=caps.inputs.find(x=>x.role===role);
     if (r?.enabled === false) return {edge:e,valid:false,reason:r.disabledReason ?? "この入力は現在利用できません"};

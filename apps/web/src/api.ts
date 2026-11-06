@@ -93,13 +93,11 @@ export type Catalog = { files?: { reuseEnabled: boolean }; capabilityContractVer
 
 export type MediaType = "image" | "video" | "audio" | "text" | "any";
 
-import type { PromptReferences } from "./editor/reference-mentions";
 export type FlowNodeData = {
   label: string;
   kind: string;
   modelId?: string;
   prompt?: string;
-  promptReferences?: PromptReferences;
   parameters?: Record<string, unknown>;
   assetId?: string;
   // runtime-only fields (never persisted; stripRuntime whitelists the persisted keys)
