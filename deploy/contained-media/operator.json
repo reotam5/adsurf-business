@@ -6,7 +6,7 @@
   "db_container": "adsurf-dev-dev-db-1",
   "db_user": "adsurf",
   "db_name": "adsurf",
-  "codec_image": "sha256:9fcbe1b6603f308f79c4e5135a4533d6956a751bd689e2cd8b71671c6d5997fd",
+  "codec_image": "sha256:aea489ccd072121a26e6a9ec8fcd4170d288f8304df67e0627439cd307206e44",
   "peer_uid": 10001,
   "socket_dir": "/run/adsurf-dev-media",
   "http_env": "/etc/adsurf-dev-media/http.env",
