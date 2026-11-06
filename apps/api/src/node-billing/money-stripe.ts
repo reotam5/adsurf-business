@@ -269,6 +269,12 @@ export async function beginWorkflowCheckout(
   try {
     const sess = await client.checkout.sessions.create({
       mode: "payment",
+      // This module is TEST-only by construction (getTestStripe refuses outside
+      // NODE_ENV=development and never reads live secrets). The staging TEST account
+      // has Managed Payments enabled by default; the documented per-session opt-out
+      // keeps the staging purchase flow on ordinary test-mode checkout semantics.
+      // https://docs.stripe.com/payments/managed-payments/update-checkout
+      managed_payments: { enabled: false },
       line_items: [{
         price_data: { currency: currency.toLowerCase(), unit_amount: price, product_data: { name: title } },
         quantity: 1,
