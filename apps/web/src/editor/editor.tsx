@@ -281,6 +281,8 @@ function Canvas() {
   const pendingFrom = useRef<{ nodeId: string; media: string; targetRole?:string; workflow:string; userId:string|null|undefined; operationEpoch:number; sourceModel:string } | null>(null);
   const uploadBusyRef = useRef(false);
   const [uploadStatus, setUploadStatus] = useState<Record<string, {busy:boolean;error?:string}>>({});
+  const [saveBusyIds, setSaveBusyIds] = useState<Record<string, boolean>>({});
+  const saveInFlight = useRef<Set<string>>(new Set());
   const pendingUploadNode = useRef<string | null>(null);
   const inputOperationEpoch = useRef(0);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -624,6 +626,21 @@ function Canvas() {
   };
 
   // ---- node callbacks ----
+  const saveAssetToFiles = useCallback(async (assetId: string) => {
+    if (catalog?.files?.reuseEnabled !== true || saveInFlight.current.has(assetId)) return;
+    saveInFlight.current.add(assetId); setSaveBusyIds(s => ({...s, [assetId]: true}));
+    try {
+      const result = await api<{asset:{id:string;name:string};deduplicated?:boolean}>(`/api/studio/assets/${encodeURIComponent(assetId)}/save-to-files`,{method:"POST",body:JSON.stringify({})});
+      toast(result.deduplicated ? "この出力はすでにファイルに保存されています。" : "ファイルに保存しました。ファイルから入力として使えます。");
+    } catch (error: any) { toast(error.message ?? "ファイルを保存できませんでした。", true); }
+    finally { saveInFlight.current.delete(assetId); setSaveBusyIds(s => ({...s, [assetId]: false})); }
+  }, [catalog]);
+  nodeCallbacks.onSaveOutput = (id: string) => {
+    const node = nodesRef.current.find(n => n.id === id);
+    const asset = (node?.data.run?.output?.assets ?? []).find(a => a.stale);
+    if (!asset) { toast("保存できる出力がありません。", true); return; }
+    void saveAssetToFiles(asset.id);
+  };
   nodeCallbacks.onChooseUpload = (id: string) => {
     if(!authReadyRef.current||publishOpenRef.current||!nodesRef.current.some(n=>n.id===id&&n.data.kind==="upload"))return;
     if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
@@ -1278,7 +1295,7 @@ function Canvas() {
     const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
-    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
+    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,saveBusy:(n.data.run?.output?.assets??[]).some(a=>!!saveBusyIds[a.id]),uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
       connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source)??"テキスト",text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!(source.data.run as Run|undefined)?.stale&&!source.data.stale&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
@@ -1368,7 +1385,7 @@ function Canvas() {
         {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>カタログを取得できません: {catalogErr}</div>}
       </div>
 
-      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason="アップロードは現在停止中です。" />}
+      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason="アップロードは現在停止中です。" />}
       </div>
 
       <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />
