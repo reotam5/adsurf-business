@@ -19,8 +19,8 @@ services:
       STUDIO_RETENTION_ENABLED: "0"
       STUDIO_RUNS_ENABLED: "0"
       WORKFLOW_STARTS_ENABLED: "0"
-      STUDIO_BILLING_EFFECTS_ENABLED: "false"
-      STUDIO_BILLING_WEBHOOK_ENABLED: "false"
+      STUDIO_BILLING_EFFECTS_ENABLED: "true"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "true"
     volumes:
       - /var/lib/adsurf-dev-media-api-work:/tmp:rw
     depends_on:
