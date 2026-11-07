@@ -334,7 +334,7 @@ export function LandingPage() {
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
                     </button>
                   </div>
-                  <p className="land-note">クレジット制。生成に失敗したときは全額返却します。</p>
+                  <p className="land-note">クレジット制。失敗が確定した生成のクレジットは全額返却します。</p>
                 </div>
               </div>
               <div className="land-strip"><b>///</b>つくり方ごと、渡せる。</div>
@@ -446,7 +446,7 @@ export function LandingPage() {
             <div className="land-grid"><div className="land-final">
               <span className="land-tag">Start</span>
               <h2>最初のノードを、置こう。</h2>
-              <p>クレジット制。生成に失敗したときは全額返却します。</p>
+              <p>クレジット制。失敗が確定した生成のクレジットは全額返却します。</p>
               <PrimaryCta signedIn={signedIn} className="land-btn land-lg" arrow />
             </div></div>
           </section>
