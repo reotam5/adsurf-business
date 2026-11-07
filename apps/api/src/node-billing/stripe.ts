@@ -14,6 +14,20 @@ export async function getTestStripe(): Promise<Stripe> {
   if (!isDevEnvironment) {
     throw new BillingError("billing_disabled_in_this_environment", "この環境では決済は無効です。", 503);
   }
+  // LOCAL RENDERED-STATE VERIFICATION ONLY: STUDIO_STRIPE_MOCK_LOCAL=1 lives in the
+  // gitignored dev .env. Returns canned Connect state with zero network calls so the
+  // publish dialog's registered UI can be rendered and verified locally. Account
+  // creation/onboarding is REFUSED here: no external Stripe account is ever created.
+  if (process.env.STUDIO_STRIPE_MOCK_LOCAL === "1") {
+    const registered = { details_submitted: true, payouts_enabled: true, charges_enabled: true, requirements: { currently_due: [], disabled_reason: null } };
+    return {
+      accounts: {
+        retrieve: async () => ({ ...registered }),
+        create: async () => { throw new BillingError("stripe_mock_refused", "ローカルモックでは外部アカウントを作成しません。", 503); },
+      },
+      accountLinks: { create: async () => { throw new BillingError("stripe_mock_refused", "ローカルモックでは外部アカウントを作成しません。", 503); } },
+    } as unknown as Stripe;
+  }
   const key = await getManagedSecret("stripe-test-secret-key");
   if (!key || (!key.startsWith("sk_test_") && !key.startsWith("rk_test_"))) {
     throw new BillingError("stripe_test_not_configured", "Stripeテストモードが設定されていません。", 503);
