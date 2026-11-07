@@ -5,6 +5,8 @@ export type FileLibraryAsset = {
   name: string; mimeType: string; sizeBytes: number; stale: boolean;
   createdAt: string; expiresAt: string | null; previewUrl: string; previewExpiresAt: string;
   reusable: boolean; unavailableReason: string | null;
+  // Owning project (workflow). null = upload/legacy asset with no project folder.
+  workflowId: string | null;
 };
 export type FileLibraryPage = { assets: FileLibraryAsset[]; nextCursor: string | null };
 export type FileLibraryLoader = (query: { cursor?: string; source?: 'upload' | 'generated' }, signal: AbortSignal) => Promise<FileLibraryPage>;

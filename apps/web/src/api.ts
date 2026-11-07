@@ -136,8 +136,11 @@ export type Workflow = {
   graph: Graph;
   visibility: "private" | "public";
   priceCredits: number;
+  priceJpy?: number | null;
   sale?: WorkflowSale;
   sourcePublication?:{workflowId:string;listingId:string|null;hasUpdate:boolean}|null;
+  // Owner-only field: present on the owner GET, never on shared/marketplace DTOs.
+  usageReward?: boolean;
   marketplace?:{listingId:string|null;publishedVersion:number|null;publishedFingerprint:string|null;hasUnpublishedChanges:boolean};
   createdAt: string;
   updatedAt: string;
@@ -194,12 +197,12 @@ export const studio = {
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   deleteWorkflow: (id: string) => api<{ ok: boolean }>(`/api/studio/workflows/${id}`, { method: "DELETE" }),
   copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
-  publishWorkflow: (id: string, fields: { visibility: "private" | "public"; priceJpy?: number; displayName?: string }) =>
+  publishWorkflow: (id: string, fields: { visibility: "private" | "public"; priceJpy?: number; usageReward?: boolean }) =>
     // Cash sale price (user 2026-11-04: real money replaces credit purchases). priceJpy is
     // sent ONLY on an explicit seller choice; omitting it preserves the persisted price.
-    // canonical request key verified in API v6 routes.ts (body.displayName -> stored as creatorDisplayName).
-    // Blank is sent explicitly so a cleared name can clear the alias.
-    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility: fields.visibility, ...(fields.priceJpy !== undefined ? { priceJpy: fields.priceJpy } : {}), ...(fields.displayName !== undefined && fields.displayName !== null ? { displayName: fields.displayName } : {}) }) }),
+    // Public attribution is always the account name, server-side (user 2026-11-07);
+    // no author-name field is sent.
+    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility: fields.visibility, ...(fields.priceJpy !== undefined ? { priceJpy: fields.priceJpy } : {}), ...(fields.usageReward !== undefined ? { usageReward: fields.usageReward } : {}) }) }),
 
   quoteNode: (workflowId: string, nodeId: string) =>
     api<{ quote: Quote | null; estimate?: QuoteEstimate }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/quote`, { method: "POST" }),
@@ -267,8 +270,11 @@ export type BillingCatalog = {
   workflowPurchasesEnabled?: boolean;
   workflowPurchaseNote?: string;
 };
+export type CreatorImpact = {
+  impact: { usageCredits: number; usageNominalYen: number; usageUsers: number; views: number; viewUsers: number; salesCount: number; salesCredits: number };
+};
 export type CreatorEarnings = {
-  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; connectAccountExists?: boolean; connectRequirementsDue?: boolean | null; connectRestricted?: boolean | null; connectPayoutsEnabled?: boolean | null; connectStatusLive?: boolean; entries?: unknown[]; cashTenthsJpy?: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: string | null };
+  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; connectAccountExists?: boolean; connectRequirementsDue?: boolean | null; connectRestricted?: boolean | null; connectPayoutsEnabled?: boolean | null; connectStatusLive?: boolean; entries?: unknown[]; cashTenthsJpy?: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: string | null; usageRewardTenthsJpy?: number | null; usageRewardHeldTenthsJpy?: number | null };
 };
 export const billing = {
   balance: () => api<BillingBalance>("/api/studio/billing/balance"),
@@ -285,6 +291,7 @@ export const billing = {
   workflowCheckout: (workflowId: string) =>
     api<{ checkout: { orderId: string; id: string; url: string | null } }>(`/api/studio/billing/workflow-checkout`, { method: "POST", body: JSON.stringify({ workflowId }) }),
   creatorEarnings: () => api<CreatorEarnings>("/api/studio/billing/creator/earnings"),
+  creatorImpact: () => api<CreatorImpact>("/api/studio/billing/creator/impact"),
   creatorConnectLink: () => api<{ connect: { accountId: string; onboardingUrl: string } }>("/api/studio/billing/creator/connect", { method: "POST" }),
 };
 

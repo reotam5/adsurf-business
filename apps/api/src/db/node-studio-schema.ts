@@ -24,7 +24,11 @@ export const studioWorkflows = pgTable("studio_workflows", {
   importedListingId:uuid("imported_listing_id"),
   importedFingerprint:text("imported_fingerprint"),
   copiedFromId: uuid("copied_from_id").references((): AnyPgColumn => studioWorkflows.id, { onDelete: "set null" }),
-  creatorDisplayName: text("creator_display_name"), // public label chosen at publish; users.name (account real name) is NEVER serialized publicly
+  creatorDisplayName: text("creator_display_name"), // public label is the account name (user 2026-11-07)
+  // Creator usage-reward opt-in (user-approved 2026-11-07, phonemsg-01M6VYQ45KWNA9M7B9W8HHC6JV).
+  // The rate lives ONLY in node-billing/creator-rewards.ts. Internal policy: never
+  // serialized into public/restricted DTOs or publications.
+  usageReward: boolean("usage_reward").notNull().default(false),
   publishedAt: timestamp("published_at"),
   marketplaceVersion: integer("marketplace_version"),
   marketplaceFingerprint: text("marketplace_fingerprint"),
@@ -162,6 +166,16 @@ export const studioComposeObjectAttempts = pgTable('studio_compose_object_attemp
 });
 
 // Immutable publication records. Owner edits never mutate a sold/publication graph.
+// Prospective aggregate view tracking (ACC follow-up, user 2026-11-07). Counts start
+// at table creation; no history is invented, and viewer identity is never exposed.
+export const studioWorkflowViews = pgTable("studio_workflow_views", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workflowId: uuid("workflow_id").notNull().references(() => studioWorkflows.id, { onDelete: "cascade" }),
+  viewerId: text("viewer_id"), // logged-in viewer; null when anonymous
+  viewerIp: text("viewer_ip"), // internal only, coarse abuse signal; never exposed
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("studio_workflow_views_workflow_idx").on(t.workflowId)]);
+
 export const studioMarketplacePublications=pgTable("studio_marketplace_publications",{
  id:uuid("id").primaryKey().defaultRandom(),workflowId:uuid("workflow_id").notNull().references(()=>studioWorkflows.id,{onDelete:"cascade"}),
  publishedVersion:integer("published_version").notNull(),publishedFingerprint:text("published_fingerprint").notNull(),

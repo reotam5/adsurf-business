@@ -1,10 +1,10 @@
 // BillingService: typed helper contract consumed by the backend execution adapter via DI.
 // Final naming (lead/main 2026-11-04): quoteGeneration -> authorizeGeneration -> settleGeneration.
 // authorizeGeneration performs NO deduction or hold (Reo 2026-11-02: no reservations).
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import {
-  studioBillingCustomers, studioBillingQuotes, studioBillingTickets,
+  studioBillingCustomers, studioBillingQuotes, studioBillingTickets, studioCreatorUsageRewards,
   studioCreatorBalances, studioCreatorEarningsLedger, studioMoneyEntitlements, studioWorkflowPurchases, studioCreatorCashLedger } from "../db/node-billing-schema.js";
 import { users } from "../db/schema.js";
 import {
@@ -18,6 +18,7 @@ import {
 import { requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
 import { invalidateMoneySchemaCache, isMoneySchemaReady, pgSchemaErrorCode } from "./money-stripe.js";
 import { BillingError } from "./errors.js";
+import { accrueUsageReward } from "./creator-rewards.js";
 
 // Binding fields are REQUIRED (security/backend 2026-11-04): the backend /quote derives
 // providerCredits from its own server catalog for this exact workflow/node/model/params
@@ -186,6 +187,11 @@ export async function settleGeneration(input: SettleInput): Promise<SettleResult
       metadata: { actualKieCredits: rawKie },
     });
     await tx.update(studioBillingTickets).set({ status: "settled", creditsCharged: charged, settledAt: new Date() }).where(eq(studioBillingTickets.id, ticket.id));
+    // Creator usage reward accrues atomically with the charge (policy: creator-rewards.ts).
+    if (charged > 0) {
+      const [quote] = await tx.select({ workflowId: studioBillingQuotes.workflowId }).from(studioBillingQuotes).where(eq(studioBillingQuotes.id, ticket.quoteId));
+      await accrueUsageReward(tx, { ticketId: ticket.id, payerId: ticket.userId, workflowId: quote?.workflowId ?? null, creditsCharged: charged });
+    }
     const lots = await getLotBalances(tx, ticket.userId);
     return { settlement: { ticketId: ticket.id, status: "settled", creditsCharged: charged, balance: totalBalance(lots) } };
   });
@@ -362,5 +368,24 @@ export async function getCreatorEarnings(userId: string) {
   } catch (e: any) {
     if (pgSchemaErrorCode(e) !== "42P01" && pgSchemaErrorCode(e) !== "42703") throw e;
   }
-  return { balanceTenthsJpy: balance?.balanceTenthsJpy ?? 0, connectDetailsSubmitted: balance?.connectDetailsSubmitted ?? false, connectAccountExists: Boolean(balance?.stripeConnectAccountId), entries, ...cash };
+  // Creator usage rewards (policy: creator-rewards.ts). Refunded tickets are excluded
+  // via the ticket join, so reversals need no extra rows. Same 14-day hold convention
+  // as cash sales; null (not zero) when the table predates the migration.
+  let usageReward: { usageRewardTenthsJpy: number | null; usageRewardHeldTenthsJpy: number | null } = { usageRewardTenthsJpy: null, usageRewardHeldTenthsJpy: null };
+  try {
+    const [ur] = await db.select({
+      total: sql<string>`coalesce(sum(${studioCreatorUsageRewards.amountTenthsJpy}), 0)::bigint`,
+      held: sql<string>`coalesce(sum(case when ${studioCreatorUsageRewards.createdAt} > now() - interval '14 days' then ${studioCreatorUsageRewards.amountTenthsJpy} else 0 end), 0)::bigint`,
+    }).from(studioCreatorUsageRewards)
+      .innerJoin(studioBillingTickets, eq(studioCreatorUsageRewards.ticketId, studioBillingTickets.id))
+      .where(and(eq(studioCreatorUsageRewards.creatorId, userId), ne(studioBillingTickets.status, "refunded")));
+    const urTotal = BigInt(ur?.total ?? 0), urHeld = BigInt(ur?.held ?? 0);
+    for (const v of [urTotal, urHeld]) {
+      if (v < 0n || v > BigInt(Number.MAX_SAFE_INTEGER)) throw new BillingError("usage_reward_total_out_of_range", "利用報酬を正確に表示できません。", 503);
+    }
+    usageReward = { usageRewardTenthsJpy: Number(urTotal), usageRewardHeldTenthsJpy: Number(urHeld) };
+  } catch (e: any) {
+    if (pgSchemaErrorCode(e) !== "42P01" && pgSchemaErrorCode(e) !== "42703") throw e;
+  }
+  return { balanceTenthsJpy: balance?.balanceTenthsJpy ?? 0, connectDetailsSubmitted: balance?.connectDetailsSubmitted ?? false, connectAccountExists: Boolean(balance?.stripeConnectAccountId), entries, ...cash, ...usageReward };
 }

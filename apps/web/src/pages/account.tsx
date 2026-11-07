@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { billing, type CreatorEarnings } from "../api";
+import { billing, type CreatorEarnings, type CreatorImpact } from "../api";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,8 @@ export function AccountPage() {
   const [earnings, setEarnings] = useState<CreatorEarnings["creator"] | null>(null);
   const [earningsErr, setEarningsErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [impact, setImpact] = useState<CreatorImpact["impact"] | null>(null);
+  const [impactErr, setImpactErr] = useState("");
 
   const loadEarnings = () => {
     setEarnings(null);
@@ -25,6 +27,9 @@ export function AccountPage() {
     billing.creatorEarnings()
       .then((r) => setEarnings(r.creator))
       .catch((e) => setEarningsErr(e.message ?? t("取得できません")));
+    billing.creatorImpact()
+      .then((r) => setImpact(r.impact))
+      .catch((e) => setImpactErr(e.message ?? t("取得できません")));
   };
 
   useEffect(loadEarnings, []);
@@ -72,6 +77,38 @@ export function AccountPage() {
         </div>
       </header>
 
+      {payoutState === "unregistered" && (
+        <section className="acct-section">
+          <h2 className="acct-h2">{t("作品の反響")}</h2>
+          <p className="acct-section-desc">{t("あなたの作品への反響")}</p>
+          <div className="card acct-earn">
+            {impactErr ? (
+              <p className="acct-error">{t("作品の反響を確認できませんでした。")} {impactErr}</p>
+            ) : !impact ? (
+              <div className="acct-skel-group" aria-label={t("読み込み中…")}>
+                <span className="acct-skel" style={{ width: "26%", height: 12 }} />
+                <span className="acct-skel" style={{ width: "40%", height: 38 }} />
+                <span className="acct-skel" style={{ width: "32%", height: 12 }} />
+              </div>
+            ) : (
+              <div className="acct-metrics">
+                <div className="acct-metric acct-metric-primary">
+                  <div className="acct-metric-label">{t("閲覧数")}</div>
+                  <div className="acct-metric-value">{impact.views.toLocaleString("ja-JP")}</div>
+                  <div className="acct-metric-desc">{t("閲覧した人数")}: {impact.viewUsers.toLocaleString("ja-JP")}</div>
+                </div>
+                <div className="acct-metric">
+                  <div className="acct-metric-label">{t("利用されたクレジット")}</div>
+                  <div className="acct-metric-value">{impact.usageCredits.toLocaleString("ja-JP")}</div>
+                  <div className="acct-metric-desc">{t("消費額（名目）")}: ¥{impact.usageNominalYen.toLocaleString("ja-JP")}</div>
+                </div>
+              </div>
+            )}
+          </div>
+          <p className="acct-earn-explainer">{t("計測を開始した2026年11月7日以降の実数です。")} {t("収益の受け取りには、下の受取口座の登録が必要です。")}</p>
+        </section>
+      )}
+      {payoutState !== "unregistered" && (
       <section className="acct-section">
         <h2 className="acct-h2">{t("クリエイター収益")}</h2>
         <p className="acct-section-desc">{t("ワークフロー販売による収益状況")}</p>
@@ -94,6 +131,13 @@ export function AccountPage() {
                   <div className="acct-metric-value">{t(formatCash(earnings.cashWithdrawableTenthsJpy))}</div>
                   <div className="acct-metric-desc">{t("現在受け取れる金額")}</div>
                 </div>
+                {earnings.usageRewardTenthsJpy != null && (
+                  <div className="acct-metric">
+                    <div className="acct-metric-label">{t("利用報酬")}</div>
+                    <div className="acct-metric-value">{t(formatCash(earnings.usageRewardTenthsJpy))}</div>
+                    <div className="acct-metric-desc">{t("他のユーザーによる利用分の報酬")}</div>
+                  </div>
+                )}
                 <div className="acct-metric">
                   <div className="acct-metric-label">{t("保留中の収益")}</div>
                   <div className="acct-metric-value">{t(formatCash(earnings.cashHeldTenthsJpy))}</div>
@@ -110,6 +154,7 @@ export function AccountPage() {
           <p className="acct-earn-explainer">{t("販売から14日間は返金対応のため収益が保留されます。")}</p>
         )}
       </section>
+      )}
 
       <section className="acct-section">
         <h2 className="acct-h2">{t("受取口座")}</h2>
