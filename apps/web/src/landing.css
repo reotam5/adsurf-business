@@ -224,6 +224,7 @@
   .land-hero-grid { grid-template-columns: minmax(0, 1fr); }
   .land-rcol { grid-template-rows: none; }
   .land-lmain { min-height: 0; }
+  .land-rcol { display: none; }
   .land-two { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
