@@ -213,11 +213,16 @@ function NodeBoard() {
           </div>
         </div>
       </div>
-      <div className="land-metric">
-        <div className="land-mk"><i /><i /><i /><span className="land-tag">···</span></div>
-        <div className="land-num">Node to Node</div>
-        <div className="land-tag">ONE CONNECTED WORKFLOW</div>
-        <div className="land-track" />
+      <div className="land-metric" aria-hidden="true">
+        <div className="land-mk"><i /><i /><i /><span className="land-tag">WORKFLOW</span></div>
+        <div className="land-flow">
+          {NODE_IDS.map((id, i) => (
+            <span key={id} className={"land-chip" + (status[id] === "running" ? " land-on" : status[id] === "done" ? " land-ok" : "")}>
+              {["TEXT", "IMAGE", "VIDEO", "OUTPUT"][i]}
+            </span>
+          ))}
+        </div>
+        <div className="land-track"><i style={{ width: `${NODE_IDS.filter((id) => status[id] === "done").length * 25}%` }} /></div>
         <div className="land-stages"><span>INPUT</span><span>GENERATE</span><span>OUTPUT</span></div>
       </div>
     </>
@@ -253,8 +258,8 @@ export function LandingPage() {
         <header className="land-topbar">
           <a className="land-brand" href="#top" aria-label="AdSurf トップへ">ADS<span className="land-lo">U</span>RF<sup>®</sup></a>
           <nav className="land-nav" aria-label="メインメニュー">
-            <a href="#gallery">作例</a>
             <a href="#pricing">料金</a>
+            <a href="#gallery">作例</a>
             <a href="#loop">仕組み</a>
             <a href="#faq">FAQ</a>
           </nav>
@@ -294,14 +299,6 @@ export function LandingPage() {
             </div>
           </div>
 
-          <section id="gallery">
-            <div className="land-sec-label land-tag">Gallery</div>
-            <div className="land-grid"><div className="land-cell"><h2>あなたの想像力を形にしよう。</h2><p className="land-lead">メディアの幅は無限大。</p></div></div>
-            <div className="land-grid land-gallery">
-              {EXAMPLES.map((v) => <GalleryCard key={v.src} {...v} />)}
-            </div>
-          </section>
-
           <section id="pricing">
             <div className="land-sec-label land-tag">Pricing</div>
             <div className="land-grid land-two">
@@ -317,6 +314,14 @@ export function LandingPage() {
                   ? <Link to="/billing" className="land-btn land-ghost land-pricing-link">料金の詳細を見る <ArrowRight size={16} aria-hidden="true" className="land-ar" /></Link>
                   : <Link to="/login" search={{ next: "/billing" }} className="land-btn land-ghost land-pricing-link">料金の詳細を見る <ArrowRight size={16} aria-hidden="true" className="land-ar" /></Link>}
               </div>
+            </div>
+          </section>
+
+          <section id="gallery">
+            <div className="land-sec-label land-tag">Gallery</div>
+            <div className="land-grid"><div className="land-cell"><h2>あなたの想像力を形にしよう。</h2><p className="land-lead">メディアの幅は無限大。</p></div></div>
+            <div className="land-grid land-gallery">
+              {EXAMPLES.map((v) => <GalleryCard key={v.src} {...v} />)}
             </div>
           </section>
 
@@ -360,8 +365,8 @@ export function LandingPage() {
         <footer className="land-footer">
           <span>ADSURF® © {new Date().getFullYear()}</span>
           <nav aria-label="フッター">
-            <a href="#gallery">作例</a>
             <a href="#pricing">料金</a>
+            <a href="#gallery">作例</a>
             {signedIn ? (
               <>
                 <Link to="/legal/$page" params={{ page: "terms" }}>利用規約</Link>
