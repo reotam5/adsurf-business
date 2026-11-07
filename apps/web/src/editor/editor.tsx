@@ -21,6 +21,7 @@ import { authClient } from "../auth";
 
 import { connectionChoices, inputConnectionChoices, connectionEndPoint, type ConnectionChoice } from "./connection-menu-plan";
 import { PublishDialog } from "./publish-dialog";
+import { dateLocale } from "../i18n";
 
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; toNodeId?:string; toRole?:string; targetModel?:string; choiceKind?:string; session?:string; suggestMedia?: WireType; sourceModel?:string; operationEpoch?:number; workflow?:string; userId?:string|null } | null;
 type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
@@ -1398,7 +1399,7 @@ function Canvas() {
         <div className="card" style={{ position: "absolute", top: 14, left: "50%", transform: "translateX(-50%)", zIndex: 45, display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", maxWidth: 560, width: "min(560px, calc(100% - 28px))" }}>
           <span style={{ fontSize: 12, lineHeight: 1.6 }}>
             {workflow && draft.baseVersion === workflow.version
-              ? t("保存できなかった編集があります（{{when}}）。", { when: new Date(draft.savedAt).toLocaleString("ja-JP") })
+              ? t("保存できなかった編集があります（{{when}}）。", { when: new Date(draft.savedAt).toLocaleString(dateLocale()) })
               : t("保存できなかった編集がありますが、サーバー上に新しい変更があるため自動では復元できません。")}
           </span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>

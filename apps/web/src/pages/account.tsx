@@ -3,6 +3,7 @@ import { billing, type CreatorEarnings } from "../api";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
+import { dateLocale } from "../i18n";
 
 function formatCash(tenths: number | undefined): string {
   if(tenths===undefined||!Number.isSafeInteger(tenths)||tenths<0)return "確認できません";
@@ -13,7 +14,7 @@ function formatCash(tenths: number | undefined): string {
 function releaseDate(value: string): string {
   const normalized=value.replace(" ","T").replace(/([+-]\d{2})$/,"$1:00");
   const date=new Date(normalized);
-  return Number.isFinite(date.getTime())?date.toLocaleString("ja-JP"):"確認できません";
+  return Number.isFinite(date.getTime())?date.toLocaleString(dateLocale()):"確認できません";
 }
 
 export function AccountPage() {

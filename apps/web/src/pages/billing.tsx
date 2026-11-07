@@ -67,7 +67,7 @@ export function BillingPage() {
           {catalog.packs.map((p) => (
             <div key={p.key} className="card pack-card">
               <span className="pack-price">{fmtYen(p.priceJpy)}</span>
-              <b>{p.nameJa}</b>
+              <b>{t(p.nameJa)}</b>
               <span className="muted" style={{ fontSize: 12 }}>{t("{{n}} クレジット", { n: p.credits.toLocaleString("ja-JP") })}</span>
               <button className="btn btn-primary btn-sm" disabled={!!busy || !purchasesEnabled || p.available === false} onClick={() => buy(p.key)}>
                 {busy === p.key ? t("処理中…") : purchasesEnabled ? t("購入する") : t("購入できません")}
@@ -85,7 +85,7 @@ export function BillingPage() {
           {catalog.plans.map((p) => (
             <div key={p.key} className={`card plan-card ${currentPlanKey === p.key ? "current" : ""}`}>
               {currentPlanKey === p.key && <span className="badge badge-public" style={{ position: "absolute", top: 12, right: 12 }}>{t("加入中")}</span>}
-              <b>{p.nameJa}</b>
+              <b>{t(p.nameJa)}</b>
               <span className="pack-price">{fmtYen(p.priceJpy)}<span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>{t("/月")}</span></span>
               <span className="muted" style={{ fontSize: 12 }}>
                 {t("毎月 {{approx}}{{credits}}クレジット・保存容量{{gb}}GB", { approx: p.creditsApproximate ? t("約") : "", credits: p.creditsPerMonth.toLocaleString("ja-JP"), gb: gb(p.storageQuotaBytes) })}

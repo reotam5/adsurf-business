@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { studio, type AdminReport } from "../api";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
+import { dateLocale } from "../i18n";
 
 export function AdminPage() {
   const { t } = useTranslation();
@@ -46,7 +47,7 @@ export function AdminPage() {
         <p className="muted">{t("運営が判断する全額返金です。返金期間は支払いから1週間。作者の出金は販売から2週間保留されます。")}</p>
         <div style={{display:"flex",gap:8,maxWidth:700}}><input className="input" aria-label={t("返金する注文ID")} placeholder={t("注文ID")} value={orderId} onChange={e=>setOrderId(e.target.value)}/><button className="btn" style={{whiteSpace:"nowrap",minWidth:112}} disabled={busy||!orderId.trim()} onClick={refund}>{busy ? t("確認中…") : t("全額返金")}</button></div>
         {refundStatus&&<p role="status">{refundStatus}</p>}
-        {refunds.length>0&&<table className="table"><thead><tr><th>{t("注文")}</th><th>{t("返金状態")}</th><th>{t("最終更新")}</th></tr></thead><tbody>{refunds.map(r=><tr key={r.id}><td><button className="btn btn-sm" onClick={()=>setOrderId(r.orderId)}>{r.orderId}</button></td><td>{r.status==="completed" ? t("完了") : r.status==="failed" ? t("失敗") : r.status==="merchant_succeeded" ? t("返金済み・アクセス処理中") : t("処理中・結果確認待ち")}{r.failureReason&&<div className="muted">{r.failureReason}</div>}</td><td>{new Date(r.updatedAt).toLocaleString("ja-JP")}</td></tr>)}</tbody></table>}
+        {refunds.length>0&&<table className="table"><thead><tr><th>{t("注文")}</th><th>{t("返金状態")}</th><th>{t("最終更新")}</th></tr></thead><tbody>{refunds.map(r=><tr key={r.id}><td><button className="btn btn-sm" onClick={()=>setOrderId(r.orderId)}>{r.orderId}</button></td><td>{r.status==="completed" ? t("完了") : r.status==="failed" ? t("失敗") : r.status==="merchant_succeeded" ? t("返金済み・アクセス処理中") : t("処理中・結果確認待ち")}{r.failureReason&&<div className="muted">{r.failureReason}</div>}</td><td>{new Date(r.updatedAt).toLocaleString(dateLocale())}</td></tr>)}</tbody></table>}
       </section>
       <h1 className="page-title">{t("運営・通報対応")}</h1>
       <p className="page-sub">{t("通報されたワークフローの確認、非公開化、アカウント停止を行います。")}</p>
@@ -60,7 +61,7 @@ export function AdminPage() {
               <tr key={r.id}>
                 <td>{r.workflowName ?? r.workflowId}</td>
                 <td style={{ maxWidth: 260 }}>{r.reason}</td>
-                <td>{new Date(r.createdAt).toLocaleString("ja-JP")}</td>
+                <td>{new Date(r.createdAt).toLocaleString(dateLocale())}</td>
                 <td><span className="badge">{r.status}</span><div className="muted">{r.workflowStatus === "active" ? t("公開対象") : r.workflowStatus === "suspended" ? t("非公開化済み") : r.workflowStatus == null ? t("元のワークフローなし") : t("状態を確認できません")}</div>{r.ownerSuspended === true && <div className="muted">{t("作者は停止済み")}</div>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   <button className="btn btn-sm" disabled={busy || r.workflowStatus !== "active"} onClick={() => unpublish(r.workflowId)}>{t("非公開化")}</button>{" "}
