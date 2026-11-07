@@ -6,7 +6,7 @@ import "../landing.css";
 const EXAMPLES = [
   { src: "/marketing-examples/marketing-demo.mp4", poster: "/marketing-examples/marketing-demo.jpg", label: "商品デモ", dur: "0:05" },
   { src: "/marketing-examples/marketing-product.mp4", poster: "/marketing-examples/marketing-product.jpg", label: "ビューティー", dur: "0:08" },
-  { src: "/marketing-examples/marketing-ugc.mp4", poster: "/marketing-examples/marketing-ugc.jpg", label: "UGC", dur: "0:12" },
+  { src: "/marketing-examples/marketing-ugc.mp4", poster: "/marketing-examples/marketing-ugc-poster.jpg", label: "UGC", dur: "0:12" },
 ];
 
 function PrimaryCta({ signedIn, className }: { signedIn: boolean; className: string }) {
@@ -49,70 +49,50 @@ function VideoCard({ src, poster, label, dur }: { src: string; poster: string; l
 }
 
 function HeroArt() {
-  const out = (
-    <div className="node n-out">
-      <div className="n-out-vid">
-        <video
-          src="/marketing-examples/marketing-product.mp4"
-          poster="/marketing-examples/marketing-product.jpg"
-          autoPlay
-          muted
-          loop
-          playsInline
-        />
-      </div>
-      <div className="n-out-bar"><strong>動画出力</strong><span>0:08</span></div>
-    </div>
-  );
   return (
-    <>
-      <div className="land-hero-art" aria-hidden="true">
-        <div className="land-art-inner">
-          <svg className="land-wires" viewBox="0 0 1040 440" preserveAspectRatio="none">
-            <path d="M216 90 C 256 90 260 98 300 102" />
-            <path d="M216 282 C 256 282 256 120 300 118" />
-            <path d="M216 306 C 256 306 260 310 300 314" />
-            <path d="M500 102 C 532 102 528 172 560 178" />
-            <path d="M500 314 C 532 314 528 268 560 262" />
-            <circle cx="216" cy="90" r="6" />
-            <circle cx="300" cy="102" r="6" />
-            <circle cx="216" cy="282" r="6" />
-            <circle cx="300" cy="118" r="6" />
-            <circle cx="216" cy="306" r="6" />
-            <circle cx="300" cy="314" r="6" />
-            <circle cx="560" cy="178" r="6" />
-            <circle cx="560" cy="262" r="6" />
-          </svg>
-          <div className="node n-brief">
+    <div className="land-hero-art" aria-hidden="true">
+      <div className="land-art-flow">
+        <div className="land-art-row">
+          <div className="node">
             <span className="node-tag">入力</span>
             <strong>ブリーフ</strong>
             <p>新商品の紹介動画をつくりたい</p>
           </div>
-          <div className="node n-refs">
+          <div className="node">
             <span className="node-tag">素材</span>
             <strong>参考素材</strong>
-            <p>参照画像.jpg<br />参考動画.mp4</p>
+            <p>参照画像.jpg / 参考動画.mp4</p>
           </div>
-          <div className="node n-board">
+        </div>
+        <div className="land-wrow"><i /><i /></div>
+        <div className="land-art-row">
+          <div className="node">
             <span className="node-tag">編集</span>
             <strong>ストーリーボード</strong>
             <div className="scenes"><span>シーン1</span><span>シーン2</span><span>シーン3</span></div>
           </div>
-          <div className="node n-motion">
+          <div className="node">
             <span className="node-tag">生成</span>
             <strong>動き</strong>
             <div className="scenes"><span>カメラ</span><span>被写体</span></div>
           </div>
-          {out}
+        </div>
+        <div className="land-wrow"><i /><i /></div>
+        <div className="node n-out">
+          <div className="n-out-vid">
+            <video
+              src="/marketing-examples/marketing-demo.mp4"
+              poster="/marketing-examples/marketing-demo.jpg"
+              autoPlay
+              muted
+              loop
+              playsInline
+            />
+          </div>
+          <div className="n-out-bar"><strong>動画出力</strong><span>0:05</span></div>
         </div>
       </div>
-      <div className="land-hero-art-mobile" aria-hidden="true">
-        <div className="land-miniflow">
-          <span>ブリーフ</span><i /> <span>ボード</span><i /> <span>動き</span>
-        </div>
-        {out}
-      </div>
-    </>
+    </div>
   );
 }
 
