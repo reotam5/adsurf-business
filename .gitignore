@@ -19,3 +19,4 @@ local-dev/theme-dark.recovered.css
 local-dev/theme-dark.recovery.patch
 local-dev/docker-compose.local.yml.new
 local-dev/docker-compose.local.yml.old
+local-dev/stripe-listen.pid
