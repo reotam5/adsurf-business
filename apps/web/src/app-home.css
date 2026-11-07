@@ -174,3 +174,9 @@
 @media (max-width: 700px) {
   .shell .sidebar .nav-item { font-size: 10px; padding: 7px 7px; }
 }
+
+/* card inner spacing: metadata padded like landing panels */
+.shell .flow-card > .flow-name { padding: 0 14px; }
+.shell .flow-card > .badge { margin: 0 14px; align-self: flex-start; }
+.shell .flow-card > .flow-meta { padding: 0 14px 13px; gap: 10px; }
+.shell .flow-card > .flow-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
