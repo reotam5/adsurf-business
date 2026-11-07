@@ -54,17 +54,20 @@ export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, 
   },[active]);
   if(!active)return null;
   const query=search.toLocaleLowerCase();
+  const searching=query.length>0;
   const matches=(a:FileLibraryAsset)=>a.name.toLocaleLowerCase().includes(query);
   const visible=library.assets.filter(matches);
   const groupOrder:string[]=[];
   const groups=new Map<string,FileLibraryAsset[]>();
+  // The current workflow's folder always renders first and expanded, even while
+  // empty: it is the visible home for this project's files (user 2026-11-07).
+  if(!searching){groups.set(currentWorkflowId,[]);groupOrder.push(currentWorkflowId);}
   for(const asset of visible){
     const key=folderKeyOf(asset);
     if(!groups.has(key)){groups.set(key,[]);groupOrder.push(key);}
     groups.get(key)!.push(asset);
   }
   groupOrder.sort((a,b)=>(a===currentWorkflowId?-1:b===currentWorkflowId?1:a===OTHER_FOLDER?1:b===OTHER_FOLDER?-1:0));
-  const searching=query.length>0;
   const isOpen=(key:string)=>searching?groups.get(key)!.length>0:!collapsed.has(key);
   const toggle=(key:string)=>setCollapsed(previous=>{const next=new Set(previous);if(next.has(key))next.delete(key);else next.add(key);return next;});
   const folderLabel=(key:string)=>{

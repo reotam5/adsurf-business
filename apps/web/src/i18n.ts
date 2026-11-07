@@ -96,6 +96,7 @@ const resources = {
     "閲覧数": "Views",
     "閲覧した人数": "Visitors",
     "利用されたクレジット": "Credits used",
+    "他の人があなたの作品に対して使った累計額": "Total others have spent on your works",
     "他のユーザーがあなたの作品の利用で消費したクレジットの合計": "Total credits other users consumed using your works",
     "消費額（名目）": "Nominal spend",
     "1クレジット=¥7の名目換算": "Nominal value at ¥7 per credit",
