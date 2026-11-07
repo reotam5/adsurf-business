@@ -1,4 +1,5 @@
 import "./generation-status-overlay.css";
+import { useTranslation } from "react-i18next";
 
 // Truthful queued/running media presentation for image/video generation nodes.
 //
@@ -55,13 +56,14 @@ const STATUS_LABEL: Record<GenerationStatus, string> = { queued: "待機中", ru
 const KIND_LABEL: Record<GenerationMediaKind, string> = { image: "画像", video: "動画" };
 
 export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outputURL, startFrameURL }: GenerationStatusOverlayProps) {
+  const { t } = useTranslation();
   const showPrevMedia = hasPreviousOutput && !!outputURL;
   const showStartFrame = !showPrevMedia && kind === "video" && !!startFrameURL;
   return (
     <div
       className={`gso gso-${status}${hasPreviousOutput ? " gso-has-prev" : ""}${showPrevMedia||showStartFrame ? " gso-has-media" : ""}`}
       role="status"
-      aria-label={`${KIND_LABEL[kind]}${STATUS_LABEL[status]}${hasPreviousOutput ? "・前の結果を表示しています" : showStartFrame ? "・開始フレームを表示しています" : ""}`}
+      aria-label={`${t(KIND_LABEL[kind])}${t(STATUS_LABEL[status])}${hasPreviousOutput ? t("・前の結果を表示しています") : showStartFrame ? t("・開始フレームを表示しています") : ""}`}
     >
       {showStartFrame ? <img className="gso-prev-media" src={startFrameURL} alt="" aria-hidden="true" /> : null}
       {showPrevMedia && kind === "image" ? (
@@ -75,10 +77,10 @@ export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outpu
       {hasPreviousOutput && !showPrevMedia ? <div className="gso-prev-veil" aria-hidden="true" /> : null}
       <span className="gso-shimmer" aria-hidden="true" />
       <span className="gso-pill">
-        <span className="gso-status-text">{STATUS_LABEL[status]}</span>
+        <span className="gso-status-text">{t(STATUS_LABEL[status])}</span>
 
       </span>
-      {hasPreviousOutput ? <span className="gso-prev-tag">前の結果・{STATUS_LABEL[status]}</span> : null}
+      {hasPreviousOutput ? <span className="gso-prev-tag">{t("前の結果・{{status}}", { status: t(STATUS_LABEL[status]) })}</span> : null}
     </div>
   );
 }

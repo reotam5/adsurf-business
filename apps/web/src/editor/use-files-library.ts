@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import i18n from '../i18n';
 import type { FileLibraryAsset, FileLibraryLoader } from './files-library-contract';
 
 // Auth/workflow operation identity is supplied by canonical editor. Changing
@@ -24,7 +25,7 @@ export function useFilesLibrary({ contextKey, loadPage, source, active }: { cont
       setState(s=>{const existing=append&&s.key===currentKey?s.assets:[];const seen=new Set(existing.map(a=>a.id));return {key:currentKey,assets:[...existing,...result.assets.filter(a=>!seen.has(a.id))],cursor:result.nextCursor,loading:false,error:null};});
     } catch(error) {
       if(controller.signal.aborted || generation.current!==token)return;
-      setState(s=>({...s,key:currentKey,loading:false,error:error instanceof Error?error.message:'ファイル一覧を取得できません。'}));
+      setState(s=>({...s,key:currentKey,loading:false,error:error instanceof Error?error.message:i18n.t('ファイル一覧を取得できません。')}));
     }
   },[active,contextKey,currentKey,loadPage,source]);
   useEffect(()=>{void request(false);return ()=>{generation.current++;abort.current?.abort();};},[request]);

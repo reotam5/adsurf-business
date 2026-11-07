@@ -11,6 +11,8 @@ import { AudioPlayer } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
 import { requiredParamMissing, roleLabel } from "./model-ports";
 import { nodeDefinition } from "./node-definition";
+import i18n from "../i18n";
+import { useTranslation } from "react-i18next";
 
 /** Runtime-only node data the editor computes for rendering (never saved;
  *  stripRuntime drops it). Persisted fields live in FlowNodeData (api.ts). */
@@ -76,12 +78,12 @@ export const nodeCallbacks: NodeCallbacks = {
 
 function statusOf(run?: Run | null): { cls: string; label: string } | null {
   if (!run) return null;
-  if (run.composePaused) return { cls: "st-failed", label: "停止中" };
-  if (run.storageBlocked) return { cls: "st-failed", label: "容量不足で未保存" }; // charged actual usage only; output could not be stored
+  if (run.composePaused) return { cls: "st-failed", label: i18n.t("停止中") };
+  if (run.storageBlocked) return { cls: "st-failed", label: i18n.t("容量不足で未保存") }; // charged actual usage only; output could not be stored
   // Refund is claimed ONLY when the server reports billingStatus=refunded; never assumed from failure alone.
-  if (run.status === "failed") return { cls: "st-failed", label: run.billingStatus === "refunded" ? "失敗・返却済み" : "失敗" };
-  if (run.status === "succeeded" && run.usagePending) return { cls: "st-running", label: "完了・料金確認中" };
-  const map = { queued: { cls: "st-queued", label: "待機中" }, running: { cls: "st-running", label: "生成中" }, succeeded: { cls: "st-succeeded", label: "完了" } } as const;
+  if (run.status === "failed") return { cls: "st-failed", label: run.billingStatus === "refunded" ? i18n.t("失敗・返却済み") : i18n.t("失敗") };
+  if (run.status === "succeeded" && run.usagePending) return { cls: "st-running", label: i18n.t("完了・料金確認中") };
+  const map = { queued: { cls: "st-queued", label: i18n.t("待機中") }, running: { cls: "st-running", label: i18n.t("生成中") }, succeeded: { cls: "st-succeeded", label: i18n.t("完了") } } as const;
   return map[run.status as keyof typeof map] ?? null;
 }
 
@@ -89,12 +91,12 @@ function statusOf(run?: Run | null): { cls: string; label: string } | null {
 // the generic fallback - no invented reasons.
 function composeUserMessage(run: Run): string {
   const code = run.error?.split(":")[0];
-  if (code === "compose_capacity" || code === "compose_busy") return "サーバーが混み合っているため、合成を開始できませんでした。時間をおいてお試しください。";
-  if (code === "compose_duration_unsupported") return "画像・テキストの表示時間は現在3秒のみ対応しています。合成の設定を確認してください。";
-  if (code === "compose_too_large") return "合成対象が現在の処理上限を超えています。クリップ数やサイズを減らしてください。";
-  if (code === "compose_space_insufficient") return "合成に必要な一時保存領域が不足しています。時間をおいてお試しください。";
-  if (code === "compose_unavailable" || code === "contained_probe_required" || code === "workspace_unavailable") return "合成機能は現在利用できません。時間をおいてお試しください。";
-  return "合成を完了できませんでした。時間をおいてお試しください。";
+  if (code === "compose_capacity" || code === "compose_busy") return i18n.t("サーバーが混み合っているため、合成を開始できませんでした。時間をおいてお試しください。");
+  if (code === "compose_duration_unsupported") return i18n.t("画像・テキストの表示時間は現在3秒のみ対応しています。合成の設定を確認してください。");
+  if (code === "compose_too_large") return i18n.t("合成対象が現在の処理上限を超えています。クリップ数やサイズを減らしてください。");
+  if (code === "compose_space_insufficient") return i18n.t("合成に必要な一時保存領域が不足しています。時間をおいてお試しください。");
+  if (code === "compose_unavailable" || code === "contained_probe_required" || code === "workspace_unavailable") return i18n.t("合成機能は現在利用できません。時間をおいてお試しください。");
+  return i18n.t("合成を完了できませんでした。時間をおいてお試しください。");
 }
 
 const PARAM_LABEL_JA: Record<string, string> = {
@@ -126,6 +128,7 @@ function hasAdvancedControls(model?: ModelInfo) {
  *  become selects, {min,max} become number inputs, strings and booleans get
  *  their matching input; anything else renders nothing. No model-id branches. */
 function ParamControls({ id, model, data, advanced = false }: { id: string; model: ModelInfo; data: FlowNodeData & { modelPickerDisabled?: boolean; modelPickerContext?: string }; advanced?: boolean }) {
+  const { t } = useTranslation();
   const change = (key: string, value: unknown) => { if (!data.modelPickerDisabled) nodeCallbacks.onParamChange(id, key, value, data.modelPickerContext, model.id); };
   const params = (model.parameters ?? {}) as Record<string, unknown>;
   const keys = Object.keys(params).filter((k) => {
@@ -134,12 +137,12 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
     return advanced ? !PRIMARY_PARAMETER_KEYS.includes(k) : PRIMARY_PARAMETER_KEYS.includes(k);
   });
   if (keys.length === 0) return null;
-  const labelJa = (k: string) => PARAM_LABEL_JA[k] ?? "追加設定";
+  const labelJa = (k: string) => t(PARAM_LABEL_JA[k] ?? "追加設定");
   const render = (k: string) => {
     const spec = params[k] as any;
     const saved = (data.parameters as any)?.[k];
     const required = spec && typeof spec === "object" && spec.required === true;
-    const title = required ? `${labelJa(k)}（必須）` : labelJa(k);
+    const title = required ? `${labelJa(k)}${t("（必須）")}` : labelJa(k);
     // enumerated: plain array, {values:[...]}, or {options:[...]}
     const opts: (string | number)[] | null = Array.isArray(spec) ? spec
       : (spec && typeof spec === "object" ? (Array.isArray(spec.values) ? spec.values : Array.isArray(spec.options) ? spec.options : null) : null);
@@ -151,8 +154,8 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
       return (
         <OptionMenu key={k} disabled={data.modelPickerDisabled} className="nodrag" title={title} value={current} onChange={(e) => change(k, e.target.value === "" ? undefined : e.target.value)}
           style={required && saved === undefined && def === undefined ? { outline: "2px solid var(--accent)" } : undefined}>
-          {!hasValue && <option value="">{required ? "未選択" : "自動"}</option>}
-          {opts.map((o) => <option key={String(o)} value={String(o)}>{VALUE_LABEL_JA[String(o)] ?? String(o)}</option>)}
+          {!hasValue && <option value="">{required ? t("未選択") : t("自動")}</option>}
+          {opts.map((o) => <option key={String(o)} value={String(o)}>{t(VALUE_LABEL_JA[String(o)] ?? String(o))}</option>)}
         </OptionMenu>
       );
     }
@@ -165,12 +168,12 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
         <span key={k} className="nodrag" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
           <span style={{ fontSize: 10, color: "var(--muted)" }}>{labelJa(k)}</span>
           {hasAuto && (
-            <label title={`${labelJa(k)}を自動にする`} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
-              <input disabled={data.modelPickerDisabled} type="checkbox" checked={isAuto} onChange={(e) => change(k, e.target.checked ? spec.auto : (spec.default ?? spec.min))} />自動
+            <label title={t("{{label}}を自動にする", { label: labelJa(k) })} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
+              <input disabled={data.modelPickerDisabled} type="checkbox" checked={isAuto} onChange={(e) => change(k, e.target.checked ? spec.auto : (spec.default ?? spec.min))} />{t("自動")}
             </label>
           )}
           <input title={title} type="number" min={spec.min} max={spec.max} step={spec.step} disabled={isAuto || data.modelPickerDisabled}
-            value={isAuto || cur === undefined ? "" : Number(cur)} placeholder={hasAuto ? String(spec.auto) : "自動"}
+            value={isAuto || cur === undefined ? "" : Number(cur)} placeholder={hasAuto ? String(spec.auto) : t("自動")}
             style={{ width: 56, border: "1px solid var(--line)", borderRadius: 7, fontSize: 11, padding: "3px 6px", background: "var(--paper)" }}
             onChange={(e) => change(k, e.target.value === "" ? undefined : Number(e.target.value))} />
         </span>
@@ -179,7 +182,7 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
     // free-form string: {type:'string', required?}
     if (spec && typeof spec === "object" && (spec.type === "string" || typeof spec.default === "string" || (typeof spec.maxChars === "number" && k !== "prompt" && k !== "text"))) {
       return (
-        <input disabled={data.modelPickerDisabled} key={k} className="nodrag" title={title} type="text" placeholder={labelJa(k) + (required ? "（必須）" : "")}
+        <input disabled={data.modelPickerDisabled} key={k} className="nodrag" title={title} type="text" placeholder={labelJa(k) + (required ? t("（必須）") : "")}
           value={String(saved ?? "")}
           style={{ width: 110, border: "1px solid var(--line)", borderRadius: 7, fontSize: 11, padding: "3px 6px", background: "var(--paper)" }}
           onChange={(e) => change(k, e.target.value === "" ? undefined : e.target.value)} />
@@ -201,19 +204,21 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
 
 function modelDisabled(model?: ModelInfo): string | null {
   if (!model) return null;
-  if (model.executable === false) return model.disabledReason ?? "このモデルは現在利用できません";
+  if (model.executable === false) return model.disabledReason ?? i18n.t("このモデルは現在利用できません");
   return model.disabledReason ?? null;
 }
 
-const unavailableInput = (role: string) => role === "reference_videos" ? "参照動画は現在利用できません。別の入力方法を選んでください。" : role === "reference_audios" ? "参照音声は現在利用できません。別の入力方法を選んでください。" : "この入力は現在利用できません。";
+const unavailableInput = (role: string) => role === "reference_videos" ? i18n.t("参照動画は現在利用できません。別の入力方法を選んでください。") : role === "reference_audios" ? i18n.t("参照音声は現在利用できません。別の入力方法を選んでください。") : i18n.t("この入力は現在利用できません。");
 
 function ConnectedTextContext({ items }: { items: NonNullable<StudioNodeType["data"]["connectedText"]> }) {
-  const row = (t: typeof items[number]) => <div key={t.edgeId} role="listitem" className={`connected-text-value${t.available ? "" : " is-unavailable"}`} title={`${t.label}からの入力（接続元で編集）`}><TextIcon size={12} aria-hidden="true" /><span>{t.available ? (t.text || "空のテキスト") : "テキスト出力を確認できません。接続元を更新してください。"}</span><small>{t.label} · 接続元で編集</small></div>;
-  return <div className="connected-text-context nodrag nopan nowheel" role="list" aria-label="接続されたテキスト">{items.slice(0, 1).map(row)}{items.length > 1 && <div role="listitem"><details className="connected-text-more"><summary>ほかの接続テキスト {items.length - 1} 件{items.slice(1).some(t => !t.available) && `・要確認 ${items.slice(1).filter(t => !t.available).length} 件`}</summary><div role="list">{items.slice(1).map(row)}</div></details></div>}</div>;
+  const { t } = useTranslation();
+  const row = (item: typeof items[number]) => <div key={item.edgeId} role="listitem" className={`connected-text-value${item.available ? "" : " is-unavailable"}`} title={t("{{label}}からの入力（接続元で編集）", { label: item.label })}><TextIcon size={12} aria-hidden="true" /><span>{item.available ? (item.text || t("空のテキスト")) : t("テキスト出力を確認できません。接続元を更新してください。")}</span><small>{item.label} · {t("接続元で編集")}</small></div>;
+  return <div className="connected-text-context nodrag nopan nowheel" role="list" aria-label={t("接続されたテキスト")}>{items.slice(0, 1).map(row)}{items.length > 1 && <div role="listitem"><details className="connected-text-more"><summary>{t("ほかの接続テキスト {{n}} 件", { n: items.length - 1 })}{items.slice(1).some(c => !c.available) && t("・要確認 {{n}} 件", { n: items.slice(1).filter(c => !c.available).length })}</summary><div role="list">{items.slice(1).map(row)}</div></details></div>}</div>;
 }
 
 // Node-local controls remain inline on desktop; narrow screens get a viewport-sized dialog.
 function NodePanel({ open, title, onClose, returnFocus, children }: { open: boolean; title: string; onClose: () => void; returnFocus: () => void; children: React.ReactNode }) {
+  const { t } = useTranslation();
   const { zoom } = useViewport();
   const nestedEscape = useRef(false);
   useEffect(() => {
@@ -228,7 +233,7 @@ function NodePanel({ open, title, onClose, returnFocus, children }: { open: bool
   if (!open) return null;
   if (!narrow && zoom < 1.5) return <>{children}</>;
   return <Dialog.Root open onOpenChange={v => { if (!v) onClose(); }}><Dialog.Portal><Dialog.Overlay style={{ position: "fixed", inset: 0, background: "#0004", zIndex: 10010 }} /><Dialog.Content onEscapeKeyDown={e => { if (nestedEscape.current) e.preventDefault(); }} className="mobile-node-panel nodrag nopan nowheel" aria-describedby={undefined} onCloseAutoFocus={e => { e.preventDefault(); returnFocus(); }} style={{ position: "fixed", top: 116, maxHeight: "calc(100dvh - 128px)", left: 12, right: 12, zIndex: 10011, maxWidth: 520, margin: "0 auto", display: "flex", flexDirection: "column", overflow: "hidden", overscrollBehavior: "contain", touchAction: "pan-y", background: "var(--paper)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 12, padding: 12, boxShadow: "var(--shadow)" }}>
-    <Dialog.Title style={{ fontSize: 14, margin: "0 44px 12px 0", flexShrink: 0 }}>{title}</Dialog.Title><Dialog.Close aria-label="パネルを閉じる" style={{ position: "absolute", right: 8, top: 6, width: 44, height: 44, border: 0, background: "none", color: "var(--ink)", fontSize: 20 }}>×</Dialog.Close>
+    <Dialog.Title style={{ fontSize: 14, margin: "0 44px 12px 0", flexShrink: 0 }}>{title}</Dialog.Title><Dialog.Close aria-label={t("パネルを閉じる")} style={{ position: "absolute", right: 8, top: 6, width: 44, height: 44, border: 0, background: "none", color: "var(--ink)", fontSize: 20 }}>×</Dialog.Close>
     <style>{`.option-menu{z-index:10020}.mobile-node-panel .node-detail-panel{position:static;min-width:0;max-width:none;max-height:none!important;overflow:visible;padding:0;border:0;box-shadow:none}.mobile-node-panel button,.mobile-node-panel input,.mobile-node-panel select{min-height:44px;font-size:13px}.mobile-node-panel .node-detail-heading{display:none}.mobile-node-panel .node-detail-panel{display:flex;flex-direction:column;align-items:stretch}.mobile-node-panel .node-detail-panel input{max-width:100%}`}</style><div className="mobile-node-panel-scroll" style={{ overflowY: "auto", minHeight: 0, overscrollBehavior: "contain", touchAction: "pan-y" }}>{children}</div>
   </Dialog.Content></Dialog.Portal></Dialog.Root>;
 }
@@ -238,6 +243,7 @@ function NodePanel({ open, title, onClose, returnFocus, children }: { open: bool
  *  (ports/parameters/output). Model-specific behavior does not belong here;
  *  extend by adding a NodeDefinition or a catalog model instead. */
 export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeProps<StudioNodeType>) {
+  const { t } = useTranslation();
   const def = nodeDefinition(data.kind);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -264,7 +270,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const model = models.find((m) => m.id === data.modelId);
   const missingSettings = Object.entries(model?.parameters ?? {})
     .filter(([key, spec]: [string, any]) => requiredParamMissing(key, spec, data))
-    .map(([key]) => PARAM_LABEL_JA[key] ?? "追加設定");
+    .map(([key]) => t(PARAM_LABEL_JA[key] ?? "追加設定"));
   const status = statusOf(data.run);
   const busy = nodeCallbacks.busyNodes.has(id) || data.run?.status === "queued" || data.run?.status === "running";
   const runnable = nodeCallbacks.isExecutable(data.kind);
@@ -285,7 +291,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     for (const scope of ["from", "till"] as const) nodeCallbacks.quoteScope(id, scope).then(info => { if (live) setScopeInfo(s => ({ ...s, [scope]: info ? { status: "ready", info } : { status: "unavailable" } })); }, () => { if (live) setScopeInfo(s => ({ ...s, [scope]: { status: "unavailable" } })); });
     return () => { live = false; };
   }, [menuOpen, id, data.quoteDisplayContext]);
-  const scopeDetail = (scope: "from" | "till") => { const result = scopeInfo[scope]; return result.status === "ready" && result.info.until > Date.now() ? `${result.info.credits} クレジット${result.info.usageBased ? "＋LLM実費" : ""}・${result.info.count} ノード` : result.status === "loading" ? "見積もりを確認中…" : "見積もりを確認できません。実行前に再確認します。"; };
+  const scopeDetail = (scope: "from" | "till") => { const result = scopeInfo[scope]; return result.status === "ready" && result.info.until > Date.now() ? t("{{credits}} クレジット{{usage}}・{{count}} ノード", { credits: result.info.credits, usage: result.info.usageBased ? t("＋LLM実費") : "", count: result.info.count }) : result.status === "loading" ? t("見積もりを確認中…") : t("見積もりを確認できません。実行前に再確認します。"); };
 
   const Icon = def.icon;
   const PortIcon = (type: string | null | undefined) => ({ image: ImageIcon, video: VideoIcon, audio: AudioLines, text: TextIcon }[type ?? ""] ?? CircleHelp);
@@ -297,15 +303,15 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       {data.composeNotice && (
         // separate ENABLED recheck next to the disabled Run: retries a FRESH quote;
         // a successful quote clears the notice and Run returns without reload. No ETA promises.
-        <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>再確認</button>
+        <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>{t("再確認")}</button>
       )}
-      <button className="run-btn" aria-label={busy ? data.run?.status === "queued" ? "実行（待機中）" : "実行（生成中）" : undefined} disabled={!!missingSettings.length || !!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!data.composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
-        title={data.composeNotice ?? modelDisabled(model) ?? (hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? "この実行は従量課金です（実測使用量で確定・請求）" : `この実行には ${hoverCost?.credits} クレジットかかります（見積もり）`) : undefined)}>
-        {data.run?.composePaused ? "停止中" : busy ? "実行" : modelDisabled(model) ? "価格確認中" : hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? "実行（実費）" : `実行（${hoverCost?.credits} cr）`) : "実行"}
+      <button className="run-btn" aria-label={busy ? data.run?.status === "queued" ? t("実行（待機中）") : t("実行（生成中）") : undefined} disabled={!!missingSettings.length || !!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!data.composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
+        title={data.composeNotice ?? modelDisabled(model) ?? (hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("この実行は従量課金です（実測使用量で確定・請求）") : t("この実行には {{credits}} クレジットかかります（見積もり）", { credits: hoverCost?.credits })) : undefined)}>
+        {data.run?.composePaused ? t("停止中") : busy ? t("実行") : modelDisabled(model) ? t("価格確認中") : hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("実行（実費）") : t("実行（{{credits}} cr）", { credits: hoverCost?.credits })) : t("実行")}
       </button>
-      <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={`${data.label || def.label}の実行方法`} disabled={busy || !!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
+      <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={t("{{label}}の実行方法", { label: data.label || def.label })} disabled={busy || !!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
     </div><DropdownMenu.Portal><DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e => e.stopPropagation()} style={{ minWidth: 260, maxWidth: "calc(100vw - 24px)", fontSize: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}>
-        {([["one", "このノードだけ実行", hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? "実費（従量課金）" : `${hoverCost?.credits} クレジット`) : "このノードのみ再生成します"], ["from", "ここから実行", scopeDetail("from")], ["till", "ここまで実行", scopeDetail("till")]] as const).map(([scope, label, detail]) => <DropdownMenu.Item className="option-item" key={scope} onSelect={() => { setMenuOpen(false); nodeCallbacks.onRun(id, scope); }} style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", gap: 3, minHeight: 52, padding: "10px 12px", borderRadius: 5, cursor: "pointer", outlineOffset: -2 }}><span style={{ fontWeight: 600 }}>{label}</span><small className="run-scope-quote" style={{ fontSize: 11, color: "var(--muted)" }}>{detail}</small></DropdownMenu.Item>)}
+        {([["one", t("このノードだけ実行"), hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("実費（従量課金）") : t("{{credits}} クレジット", { credits: hoverCost?.credits })) : t("このノードのみ再生成します")], ["from", t("ここから実行"), scopeDetail("from")], ["till", t("ここまで実行"), scopeDetail("till")]] as const).map(([scope, label, detail]) => <DropdownMenu.Item className="option-item" key={scope} onSelect={() => { setMenuOpen(false); nodeCallbacks.onRun(id, scope); }} style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", gap: 3, minHeight: 52, padding: "10px 12px", borderRadius: 5, cursor: "pointer", outlineOffset: -2 }}><span style={{ fontWeight: 600 }}>{label}</span><small className="run-scope-quote" style={{ fontSize: 11, color: "var(--muted)" }}>{detail}</small></DropdownMenu.Item>)}
       </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
   ) : null;
 
@@ -314,18 +320,18 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       <div className="anode-label">
         <Icon size={12} />
         {rename
-          ? <input className="node-rename nodrag nopan" autoFocus maxLength={200} aria-label={`${def.label}の名前`} value={rename.value} onFocus={e => e.currentTarget.select()} onChange={e => setRename({ ...rename, value: e.target.value })} onBlur={finishRename} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finishRename(); } if (e.key === "Escape") { e.preventDefault(); setRename(null); } }} />
-          : <span className="renameable-node-title nodrag nopan" data-rename-hint="ダブルクリックで名前を変更" tabIndex={0} role="button" aria-label={`${data.displayLabel ?? data.label ?? def.label} の名前を変更`} onDoubleClick={e => { e.stopPropagation(); startRename(); }} onKeyDown={e => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); e.stopPropagation(); startRename(); } }}>{data.displayLabel ?? data.label ?? def.label}</span>}
+          ? <input className="node-rename nodrag nopan" autoFocus maxLength={200} aria-label={t("{{label}}の名前", { label: def.label })} value={rename.value} onFocus={e => e.currentTarget.select()} onChange={e => setRename({ ...rename, value: e.target.value })} onBlur={finishRename} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finishRename(); } if (e.key === "Escape") { e.preventDefault(); setRename(null); } }} />
+          : <span className="renameable-node-title nodrag nopan" data-rename-hint={t("ダブルクリックで名前を変更")} tabIndex={0} role="button" aria-label={t("{{label}} の名前を変更", { label: data.displayLabel ?? data.label ?? def.label })} onDoubleClick={e => { e.stopPropagation(); startRename(); }} onKeyDown={e => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); e.stopPropagation(); startRename(); } }}>{data.displayLabel ?? data.label ?? def.label}</span>}
         {model && <span className="model">{model.label}</span>}
-        {data.kind === "upload" && data.uploadResolved && <button aria-label="ファイルを変更" title="ファイルを変更" className="asset-replace nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => nodeCallbacks.onChooseUpload(id)}>ファイルを変更</button>}
+        {data.kind === "upload" && data.uploadResolved && <button aria-label={t("ファイルを変更")} title={t("ファイルを変更")} className="asset-replace nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => nodeCallbacks.onChooseUpload(id)}>{t("ファイルを変更")}</button>}
         {status && (data.run?.status === "failed" || data.run?.composePaused) && <span role="status">{status.label}</span>}
         {data.stale
-          ? <span className="status-dot" role="status" aria-label="前の生成結果・現在の入力には使えません" title="前の生成結果・現在の入力には使えません" style={{ background: "#b47e20" }} />
+          ? <span className="status-dot" role="status" aria-label={t("前の生成結果・現在の入力には使えません")} title={t("前の生成結果・現在の入力には使えません")} style={{ background: "#b47e20" }} />
           : status && !busy && <span className={`status-dot ${status.cls}`} title={status.label} />}
       </div>
       <div className="anode-media">
         <div className="anode-badges" role="status" style={{ pointerEvents: "none" }}>
-          {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title="状態を確認できません。再読み込みして確認してください">状態不明・要確認: 再読み込みしてください</span>}
+          {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={t("状態を確認できません。再読み込みして確認してください")}>{t("状態不明・要確認: 再読み込みしてください")}</span>}
         </div>
         {data.portCaps ? roles.map((r) => {
           const P = PortIcon(r.accepts.length === 1 ? r.accepts[0] : null);
@@ -333,29 +339,29 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           const unavailable = r.enabled === false;
           return <Handle isConnectable={!unavailable} key={r.role} id={r.role} type="target" position={Position.Left}
             className={`port role-port t-${r.accepts.length === 1 ? r.accepts[0] : "any"}`}
-            aria-label={`${roleLabel(r.role)}: ${r.accepts.join("/")} (${count}/${r.max ?? "制限なし"})`}
+            aria-label={`${roleLabel(r.role)}: ${r.accepts.join("/")} (${count}/${r.max ?? t("制限なし")})`}
             style={r.accepts.includes("text") ? { top: "auto", bottom: 26 } : { top: "auto", bottom: 72 + (roles.filter(x => !x.accepts.includes("text")).length - 1 - roles.filter(x => !x.accepts.includes("text")).indexOf(r)) * 28 }}
-            title={`${roleLabel(r.role)}: ${r.accepts.join("/")} (${count}/${r.max ?? "制限なし"})${r.required ? "・必須" : ""}${unavailable ? `・${unavailableInput(r.role)}` : ""}`}>
-            <P size={11} /><span className="port-role-label">{roleLabel(r.role)} {count}/{r.max ?? "∞"}{r.required ? " *" : ""}{unavailable ? "・利用不可" : ""}</span>
+            title={`${roleLabel(r.role)}: ${r.accepts.join("/")} (${count}/${r.max ?? t("制限なし")})${r.required ? t("・必須") : ""}${unavailable ? `・${unavailableInput(r.role)}` : ""}`}>
+            <P size={11} /><span className="port-role-label">{roleLabel(r.role)} {count}/{r.max ?? "∞"}{r.required ? " *" : ""}{unavailable ? t("・利用不可") : ""}</span>
           </Handle>;
         }) : data.portCaps === undefined && def.executable ? <Handle type="target" position={Position.Left} className="port t-any" isConnectable={false}><CircleHelp size={12} /></Handle> : null}
-        {data.invalidTargetHandles?.map((h, i) => <Handle key={`invalid-target-${h}`} id={h ?? undefined} type="target" position={Position.Left} isConnectable={false} className="port invalid-port" style={{ top: 34 + i * 28 }} title="旧接続: 入力の用途を確認して接続し直してください"><CircleHelp size={12} /></Handle>)}
-        {data.invalidSourceHandles?.map(h => <Handle key={`invalid-source-${h}`} id={h ?? undefined} type="source" position={Position.Right} isConnectable={false} className="port invalid-port" title="旧接続: 出力の種類が変わりました"><CircleHelp size={12} /></Handle>)}
+        {data.invalidTargetHandles?.map((h, i) => <Handle key={`invalid-target-${h}`} id={h ?? undefined} type="target" position={Position.Left} isConnectable={false} className="port invalid-port" style={{ top: 34 + i * 28 }} title={t("旧接続: 入力の用途を確認して接続し直してください")}><CircleHelp size={12} /></Handle>)}
+        {data.invalidSourceHandles?.map(h => <Handle key={`invalid-source-${h}`} id={h ?? undefined} type="source" position={Position.Right} isConnectable={false} className="port invalid-port" title={t("旧接続: 出力の種類が変わりました")}><CircleHelp size={12} /></Handle>)}
         <Handle id={data.portCaps === undefined ? undefined : data.portOutput ?? "unknown"} type="source" position={Position.Right}
           isConnectable={!!data.portOutput} style={{ top: 18 }} className={`port t-${data.portOutput ?? "any"}`}
-          title={data.portOutput ? `出力: ${data.portOutput}` : "出力の種類は未確認です"}><OutIcon size={12} /></Handle>
+          title={data.portOutput ? t("出力: {{type}}", { type: data.portOutput }) : t("出力の種類は未確認です")}><OutIcon size={12} /></Handle>
         <div className="anode-card">
         {data.kind === "upload" ? (
           <div className="anode-preview">
             {data.uploadResolved && data.outputUrl ? <div className={`asset-preview asset-preview-${data.outputKind ?? "unknown"}`}>
               {data.outputKind === "image" ? <img key={data.outputUrl} src={data.outputUrl} alt={String(data.prompt ?? data.label ?? "")} /> : data.outputKind === "video" ? <VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} /> : data.outputKind === "audio" ? <AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} /> : null}
               {data.uploadError && <p role="alert" className="err-line">{String(data.uploadError)}</p>}
-              <button className="asset-run-from nodrag" disabled={data.modelPickerDisabled || !!data.uploadBusy || !!data.stale} onClick={() => nodeCallbacks.onRunAssetFrom(id, data.modelPickerContext)}>ここから実行</button>
+              <button className="asset-run-from nodrag" disabled={data.modelPickerDisabled || !!data.uploadBusy || !!data.stale} onClick={() => nodeCallbacks.onRunAssetFrom(id, data.modelPickerContext)}>{t("ここから実行")}</button>
             </div> : <div style={{ padding: 14 }} aria-busy={!!data.uploadBusy}>
-              <p role="status">{data.uploadBusy ? "アップロード中…" : data.assetId ? "アップロード済み" : "ファイルを選択してください"}</p>
-              <p className="muted" style={{ fontSize: 11 }}>画像・動画・音声 / 1ファイル12 MiBまで</p>
+              <p role="status">{data.uploadBusy ? t("アップロード中…") : data.assetId ? t("アップロード済み") : t("ファイルを選択してください")}</p>
+              <p className="muted" style={{ fontSize: 11 }}>{t("画像・動画・音声 / 1ファイル12 MiBまで")}</p>
               {data.uploadError ? <p className="err-line" role="alert">{String(data.uploadError)}</p> : null}
-              <button className="btn btn-sm nodrag" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onChooseUpload(id)}>{data.uploadBusy ? "アップロード中…" : data.assetId ? "ファイルを変更" : "ファイルを選択"}</button>
+              <button className="btn btn-sm nodrag" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onChooseUpload(id)}>{data.uploadBusy ? t("アップロード中…") : data.assetId ? t("ファイルを変更") : t("ファイルを選択")}</button>
             </div>}
           </div>
         ) : def.media === "image" || def.media === "video" ? (
@@ -363,29 +369,29 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
             {generationStatus ? <GenerationStatusOverlay status={generationStatus} kind={def.media as "image" | "video"} hasPreviousOutput={!!data.outputUrl} outputURL={data.outputUrl ?? undefined} /> : data.outputUrl ? (
               def.media === "image" ? <img src={data.outputUrl} alt="" /> : <VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} />
             ) : (
-              <span className="generation-placeholder"><Icon size={17} /><span>生成結果がここに表示されます</span></span>
+              <span className="generation-placeholder"><Icon size={17} /><span>{t("生成結果がここに表示されます")}</span></span>
             )}
           </div>
         ) : def.media === "audio" ? (
           <div className="anode-preview compact">
             {data.outputUrl ? <AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} /> :
-              <span className="sound-effect-placeholder"><Volume2 size={14} aria-hidden="true" /><span>生成結果がここに表示されます</span></span>}
+              <span className="sound-effect-placeholder"><Volume2 size={14} aria-hidden="true" /><span>{t("生成結果がここに表示されます")}</span></span>}
           </div>
         ) : data.outputText ? (
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
         ) : null}
         <div className="anode-body">
-          {data.stale && <p className="stale-tag" role="status" style={{ position: "static", whiteSpace: "normal", fontSize: 11, lineHeight: 1.5, margin: "0 0 8px", padding: "6px 8px", display: "block" }}>前の生成結果・現在の入力には使えません {(data.run as (Run & { modelId?: string }) | undefined)?.modelId ?? "モデル情報なし"} {data.run?.createdAt ? new Date(data.run.createdAt).toLocaleString("ja-JP") : ""}</p>}
+          {data.stale && <p className="stale-tag" role="status" style={{ position: "static", whiteSpace: "normal", fontSize: 11, lineHeight: 1.5, margin: "0 0 8px", padding: "6px 8px", display: "block" }}>{t("前の生成結果・現在の入力には使えません")} {(data.run as (Run & { modelId?: string }) | undefined)?.modelId ?? t("モデル情報なし")} {data.run?.createdAt ? new Date(data.run.createdAt).toLocaleString("ja-JP") : ""}</p>}
 
-          {data.portCaps === null ? <p className="muted" style={{ fontSize: 10, margin: 0 }}>入力仕様を確認できません。接続は利用できません。</p> : null}
+          {data.portCaps === null ? <p className="muted" style={{ fontSize: 10, margin: 0 }}>{t("入力仕様を確認できません。接続は利用できません。")}</p> : null}
           {!!data.connectedText?.length && <ConnectedTextContext items={data.connectedText} />}
           {def.promptPlaceholder !== null && data.kind !== "upload" && <textarea className="anode-prompt nodrag" ref={el => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }} placeholder={def.promptPlaceholder} value={data.prompt ?? ""} onChange={e => { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; nodeCallbacks.onPromptChange(id, e.target.value); }} />}
 
           {data.run?.status === "failed" && data.run.error ? <p className="err-line" role="status">{data.kind === "preview" ? composeUserMessage(data.run) : data.run.error}</p> : null}
           {data.composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{data.composeNotice}</p> : null}
-          {!busy && !!missingSettings.length && <p className="run-block-reason" role="status">実行前に{missingSettings.join("・")}を選択してください。</p>}
-          {!busy && !!data.portErrors?.length && <p className="run-block-reason" role="status">実行できません: {[...new Set(data.portErrors)].join(" / ")}</p>}
-          {data.kind === "text" ? <button className="run-btn text-run-from nodrag" disabled={!!data.modelPickerDisabled || busy} onClick={() => nodeCallbacks.onRun(id, "from")}>ここから実行</button> : renderRun()}
+          {!busy && !!missingSettings.length && <p className="run-block-reason" role="status">{t("実行前に{{settings}}を選択してください。", { settings: missingSettings.join(t("・")) })}</p>}
+          {!busy && !!data.portErrors?.length && <p className="run-block-reason" role="status">{t("実行できません: {{errors}}", { errors: [...new Set(data.portErrors)].join(" / ") })}</p>}
+          {data.kind === "text" ? <button className="run-btn text-run-from nodrag" disabled={!!data.modelPickerDisabled || busy} onClick={() => nodeCallbacks.onRun(id, "from")}>{t("ここから実行")}</button> : renderRun()}
         </div>
       </div>
       </div>
@@ -396,13 +402,13 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {model && <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} />}
         <span style={{ flex: 1 }} />
         {data.outputUrl && (
-          <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title="ダウンロード" aria-label={def.media === "video" ? "動画をダウンロード" : "出力をダウンロード"}><Download size={14} /></a>
+          <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title={t("ダウンロード")} aria-label={def.media === "video" ? t("動画をダウンロード") : t("出力をダウンロード")}><Download size={14} /></a>
         )}
-        {data.stale && (data.run?.output?.assets ?? []).some(a => a.stale) ? <button className="icon-btn nodrag" title="ファイルに保存" aria-label="出力をファイルに保存" disabled={!!data.saveBusy} onClick={() => nodeCallbacks.onSaveOutput(id)}><FolderPlus size={14} /></button> : null}
-        {hasAdvancedControls(model) && <button ref={detailTriggerRef} className="icon-btn nodrag" title="詳細設定" onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen}><MoreHorizontal size={14} /></button>}
-        <button className="icon-btn nodrag anode-del" title="削除" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
+        {data.stale && (data.run?.output?.assets ?? []).some(a => a.stale) ? <button className="icon-btn nodrag" title={t("ファイルに保存")} aria-label={t("出力をファイルに保存")} disabled={!!data.saveBusy} onClick={() => nodeCallbacks.onSaveOutput(id)}><FolderPlus size={14} /></button> : null}
+        {hasAdvancedControls(model) && <button ref={detailTriggerRef} className="icon-btn nodrag" title={t("詳細設定")} onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen}><MoreHorizontal size={14} /></button>}
+        <button className="icon-btn nodrag anode-del" title={t("削除")} disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>}
-      <NodePanel open={settingsOpen && hasAdvancedControls(model)} title={`${data.displayLabel ?? data.label ?? def.label} 詳細設定`} onClose={() => setSettingsOpen(false)} returnFocus={() => detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setSettingsOpen(false); detailTriggerRef.current?.focus(); } }}><div className="node-detail-heading">詳細設定<button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="閉じる">×</button></div>{model ? <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced /> : <p role="status" className="muted">モデルを選択すると詳細設定を確認できます。</p>}<div className="sfx-detail-actions"><button className="btn btn-sm nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => { if (data.uploadBusy || data.modelPickerDisabled) return; setSettingsOpen(false); nodeCallbacks.onDelete(id); }}>ノードを削除</button></div></div></NodePanel>
+      <NodePanel open={settingsOpen && hasAdvancedControls(model)} title={t("{{label}} 詳細設定", { label: data.displayLabel ?? data.label ?? def.label })} onClose={() => setSettingsOpen(false)} returnFocus={() => detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setSettingsOpen(false); detailTriggerRef.current?.focus(); } }}><div className="node-detail-heading">{t("詳細設定")}<button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label={t("閉じる")}>×</button></div>{model ? <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced /> : <p role="status" className="muted">{t("モデルを選択すると詳細設定を確認できます。")}</p>}<div className="sfx-detail-actions"><button className="btn btn-sm nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => { if (data.uploadBusy || data.modelPickerDisabled) return; setSettingsOpen(false); nodeCallbacks.onDelete(id); }}>{t("ノードを削除")}</button></div></div></NodePanel>
     </div>
   );
 });

@@ -5,6 +5,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import type { ModelInfo } from '../api';
 import './model-picker.css';
 import { catalogModelPresentation, type ModelPresentation } from './model-presentation';
+import { useTranslation } from 'react-i18next';
 export type { ModelPresentation } from './model-presentation';
 
 // Presentation metadata is derived only from verified catalog data. Absence is
@@ -15,7 +16,9 @@ export type ModelPickerProps = {
   presentation?: Record<string, ModelPresentation>;
   recentIds?: string[];
 };
-export function ModelPicker({ models, value, onValueChange, disabled = false, label = 'モデル', presentation = {}, recentIds }: ModelPickerProps) {
+export function ModelPicker({ models, value, onValueChange, disabled = false, label, presentation = {}, recentIds }: ModelPickerProps) {
+  const { t } = useTranslation();
+  const labelText = label ?? t('モデル');
   const {x:viewportX,y:viewportY,zoom:viewportZoom}=useViewport();
   const [open, setOpen] = useState(false), [query, setQuery] = useState(''), [tag, setTag] = useState<string | null>(null);
   const [sessionRecent, setSessionRecent] = useState<string[]>([]), [active, setActive] = useState<string | null>(null);
@@ -79,14 +82,14 @@ export function ModelPicker({ models, value, onValueChange, disabled = false, la
     const meta = metadata[m.id], blocked = m.executable === false || !!m.disabledReason;
     return <button type="button" key={`${section}:${m.id}`} data-model-index={filtered.indexOf(m)} className={`model-picker-row ${active === m.id ? 'is-active' : ''}`} aria-pressed={value === m.id} disabled={blocked} title={m.disabledReason} onPointerMove={() => setActive(m.id)} onClick={() => choose(m)}>
       <span className="model-picker-icon" aria-hidden="true">{meta?.iconUrl ? <img src={meta.iconUrl} alt="" /> : m.label.slice(0, 1)}</span>
-      <span className="model-picker-copy"><span className="model-picker-name">{m.label}{value === m.id && <Check size={12} aria-label="選択中" />}</span><small>{m.disabledReason || meta?.description || m.id}</small></span>
+      <span className="model-picker-copy"><span className="model-picker-name">{m.label}{value === m.id && <Check size={12} aria-label={t("選択中")} />}</span><small>{m.disabledReason || meta?.description || m.id}</small></span>
     </button>;
   };
-  return <><button ref={trigger} type="button" className="option-trigger node-model-select model-picker-trigger nodrag" aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => { setQuery(''); setTag(null); setActive(value); setOpen(v => !v); }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}><span>{selected?.label ?? (value || '選択してください')}</span><ChevronDown size={12} /></button>
-    {open && createPortal(<div ref={panel} role="dialog" aria-label={`${label}を選択`} aria-modal="false" className="model-picker-panel nodrag nopan nowheel" style={{ position: 'fixed', ...bounds }} onKeyDown={keys} onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
-      <div className="model-picker-search"><input ref={search} aria-label="モデルを検索" placeholder="すべてのモデルを検索…" value={query} onChange={e => setQuery(e.target.value)} /></div>
-      {tags.length > 0 && <div className="model-picker-tags" aria-label="モデルの絞り込み">{tags.map(t => <button type="button" key={t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{t}</button>)}</div>}
-      <div className="model-picker-results">{recent.length > 0 && <section aria-label="最近使用"><h4>最近使用</h4>{recent.map(m => row(m, 'recent'))}</section>}<section aria-label="モデル一覧"><h4>生成</h4>{filtered.map(m => row(m, 'all'))}{filtered.length === 0 && <p className="model-picker-empty" role="status">該当するモデルはありません。</p>}</section></div>
+  return <><button ref={trigger} type="button" className="option-trigger node-model-select model-picker-trigger nodrag" aria-label={labelText} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => { setQuery(''); setTag(null); setActive(value); setOpen(v => !v); }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}><span>{selected?.label ?? (value || t('選択してください'))}</span><ChevronDown size={12} /></button>
+    {open && createPortal(<div ref={panel} role="dialog" aria-label={t("{{label}}を選択", { label: labelText })} aria-modal="false" className="model-picker-panel nodrag nopan nowheel" style={{ position: 'fixed', ...bounds }} onKeyDown={keys} onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
+      <div className="model-picker-search"><input ref={search} aria-label={t('モデルを検索')} placeholder={t('すべてのモデルを検索…')} value={query} onChange={e => setQuery(e.target.value)} /></div>
+      {tags.length > 0 && <div className="model-picker-tags" aria-label={t('モデルの絞り込み')}>{tags.map(t => <button type="button" key={t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{t}</button>)}</div>}
+      <div className="model-picker-results">{recent.length > 0 && <section aria-label={t('最近使用')}><h4>{t('最近使用')}</h4>{recent.map(m => row(m, 'recent'))}</section>}<section aria-label={t('モデル一覧')}><h4>{t('生成')}</h4>{filtered.map(m => row(m, 'all'))}{filtered.length === 0 && <p className="model-picker-empty" role="status">{t("該当するモデルはありません。")}</p>}</section></div>
     </div>, document.body)}
   </>;
 }

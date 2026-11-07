@@ -339,6 +339,7 @@
 .land-auth-steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
 .land-auth-steps li { background: var(--sheet); padding: 12px 14px; display: flex; gap: 14px; align-items: baseline; font-size: 13px; }
 .land-auth-steps .land-tag { flex: none; width: 92px; }
+.land-auth-steps li > span:last-child b { display: inline-block; margin-right: 10px; }
 .land-auth-panel { padding: clamp(24px, 4vw, 56px); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; }
 .land-auth-panel > * { width: min(440px, 100%); }
 .land-auth-panelhead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
@@ -359,7 +360,7 @@
 .land-auth-error { margin: 0; border: 1px solid var(--ink); background: var(--tile); padding: 10px 12px; font: 500 12.5px/1.5 var(--font-mono); }
 .land-auth-error::before { content: "ERROR / "; color: var(--mute); }
 .land-auth-note { margin: 0; font: 400 11.5px/1.6 var(--font-mono); color: var(--mute); }
-.land-auth .land-btn { width: 100%; }
+.land-auth-form .land-btn { width: 100%; }
 .land-auth .land-btn-sm { padding: 10px 14px; font-size: 12px; }
 .land-auth-google svg { flex: none; }
 .land-auth-strip { flex: none; font-size: clamp(.9rem, 1.6vw, 1.15rem); }

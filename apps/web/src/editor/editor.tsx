@@ -13,9 +13,10 @@ import {
 } from "../api";
 import { connectionEdgeTypes } from "./connection-edge";
 import { nodeTypes, nodeCallbacks, type DisplayQuote } from "./nodes";
-import { requiredParamMissing, roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors, inputIntent } from "./model-ports";
+import { requiredParamMissing, roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors, inputIntent, SOURCE_OUTPUT_UNVERIFIED } from "./model-ports";
 import { PALETTE_ORDER, kindIcon, kindLabel } from "./node-definition";
 import { toast } from "../toasts";
+import { useTranslation } from "react-i18next";
 import { authClient } from "../auth";
 
 import { connectionChoices, inputConnectionChoices, connectionEndPoint, type ConnectionChoice } from "./connection-menu-plan";
@@ -185,24 +186,26 @@ function fitClearingChrome(rf: NonNullable<typeof zoomBus.rf>) {
   rf.setViewport({ x: tx, y: ty, zoom: z });
 }
 function ZoomMenu() {
+  const { t } = useTranslation();
   const bus = useZoomBus();
   const pct = Math.round(bus.zoom * 100);
   const itemStyle = { display: "block", width: "100%", padding: "8px 12px", minHeight: 40, borderRadius: 5, cursor: "pointer", outlineOffset: -2 };
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild><button className="btn btn-sm" title="表示倍率" aria-label={`表示倍率 ${pct}%`}>{pct}%<ChevronDown size={12} /></button></DropdownMenu.Trigger>
-      <DropdownMenu.Portal><DropdownMenu.Content className="option-menu" align="end" sideOffset={6} collisionPadding={12} aria-label="表示倍率" onKeyDown={e=>e.stopPropagation()} style={{minWidth:120}}>
+      <DropdownMenu.Trigger asChild><button className="btn btn-sm" title={t("表示倍率")} aria-label={`${t("表示倍率")} ${pct}%`}>{pct}%<ChevronDown size={12} /></button></DropdownMenu.Trigger>
+      <DropdownMenu.Portal><DropdownMenu.Content className="option-menu" align="end" sideOffset={6} collisionPadding={12} aria-label={t("表示倍率")} onKeyDown={e=>e.stopPropagation()} style={{minWidth:120}}>
         <DropdownMenu.RadioGroup value={String(pct)}>
           {[50, 75, 100, 125, 150, 200].map(z=><DropdownMenu.RadioItem key={z} value={String(z)} style={itemStyle} onSelect={()=>bus.rf?.zoomTo(z/100)}>{z}%<DropdownMenu.ItemIndicator> ✓</DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>)}
         </DropdownMenu.RadioGroup>
         <DropdownMenu.Separator style={{height:1,background:"var(--line)",margin:"4px 0"}}/>
-        <DropdownMenu.Item style={itemStyle} onSelect={()=>{if(bus.rf)fitClearingChrome(bus.rf)}}>全体を表示</DropdownMenu.Item>
+        <DropdownMenu.Item style={itemStyle} onSelect={()=>{if(bus.rf)fitClearingChrome(bus.rf)}}>{t("全体を表示")}</DropdownMenu.Item>
       </DropdownMenu.Content></DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
 }
 
 function Canvas() {
+  const { t } = useTranslation();
   const { workflowId } = useParams({ strict: false }) as { workflowId: string };
   const navigate = useNavigate();
   const rf = useReactFlow();
@@ -261,7 +264,7 @@ function Canvas() {
   const invalidateConfirm = useCallback(() => {
     if (confirmRef.current) {
       setConfirm(null);
-      toast("内容が変更されたため、実行前の見積もりを取り直してください。", true);
+      toast(t("内容が変更されたため、実行前の見積もりを取り直してください。"), true);
     }
   }, []);
 
@@ -373,9 +376,9 @@ function Canvas() {
         saveOkRef.current = false;
         if (!pendingSnap.current) setSaveState("error");
         if (e instanceof StudioError && e.status === 409) {
-          toast("他の変更と競合しました。最新の状態を読み込み直してください。", true);
+          toast(t("他の変更と競合しました。最新の状態を読み込み直してください。"), true);
         } else {
-          toast(e.message ?? "保存に失敗しました", true);
+          toast(e.message ?? t("保存に失敗しました"), true);
         }
         return false;
       }
@@ -426,7 +429,7 @@ function Canvas() {
     });
     saveChain.current = task.then(() => {}, () => {});
     return task.then(({ result, okEpoch }) => {
-      if (!okEpoch) throw new StudioError(409, "workflow_changed", "ワークフローが切り替わったため、結果を反映しませんでした。");
+      if (!okEpoch) throw new StudioError(409, "workflow_changed", t("ワークフローが切り替わったため、結果を反映しませんでした。"));
       return result;
     });
   }, []);
@@ -489,8 +492,8 @@ function Canvas() {
       historyIdx.current = 0;
     }).catch((e) => {
       if (cancelled) return;
-      toast(e.message ?? "ワークフローを開けませんでした", true);
-      studio.catalog().then(setCatalog).catch((ce) => setCatalogErr(ce.message ?? "カタログを取得できません"));
+      toast(e.message ?? t("ワークフローを開けませんでした"), true);
+      studio.catalog().then(setCatalog).catch((ce) => setCatalogErr(ce.message ?? t("カタログを取得できません")));
     });
     return () => {
       cancelled = true;
@@ -631,20 +634,20 @@ function Canvas() {
     saveInFlight.current.add(assetId); setSaveBusyIds(s => ({...s, [assetId]: true}));
     try {
       const result = await api<{asset:{id:string;name:string};deduplicated?:boolean}>(`/api/studio/assets/${encodeURIComponent(assetId)}/save-to-files`,{method:"POST",body:JSON.stringify({})});
-      toast(result.deduplicated ? "この出力はすでにファイルに保存されています。" : "ファイルに保存しました。ファイルから入力として使えます。");
-    } catch (error: any) { toast(error.message ?? "ファイルを保存できませんでした。", true); }
+      toast(result.deduplicated ? t("この出力はすでにファイルに保存されています。") : t("ファイルに保存しました。ファイルから入力として使えます。"));
+    } catch (error: any) { toast(error.message ?? t("ファイルを保存できませんでした。"), true); }
     finally { saveInFlight.current.delete(assetId); setSaveBusyIds(s => ({...s, [assetId]: false})); }
   }, [catalog]);
   nodeCallbacks.onSaveOutput = (id: string) => {
     const node = nodesRef.current.find(n => n.id === id);
     const runOut = (node?.data.run as Run | undefined)?.output as { assets?: Array<{ id: string; stale?: boolean }> } | undefined;
     const asset = (runOut?.assets ?? []).find(a => a.stale);
-    if (!asset) { toast("保存できる出力がありません。", true); return; }
+    if (!asset) { toast(t("保存できる出力がありません。"), true); return; }
     void saveAssetToFiles(asset.id);
   };
   nodeCallbacks.onChooseUpload = (id: string) => {
     if(!authReadyRef.current||publishOpenRef.current||!nodesRef.current.some(n=>n.id===id&&n.data.kind==="upload"))return;
-    if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
+    if (uploadBusyRef.current) { toast(t("アップロードが終わるまでお待ちください。")); return; }
     pendingUploadNode.current = id;
     fileInput.current?.click();
   };
@@ -711,7 +714,7 @@ function Canvas() {
   }, [markSelfAndDownstreamStale, pushHistory, scheduleSave, workflow, workflowId]);
 
   nodeCallbacks.onDelete = useCallback((id: string) => {
-    if (uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
+    if (uploadBusyRef.current) { toast(t("アップロードが終わるまでお待ちください。")); return; }
     const ns = markDownstreamStale(id,nodesRef.current,edgesRef.current).filter((n) => n.id !== id);
     const es = edgesRef.current.filter((e) => e.source !== id && e.target !== id);
     // Panel close/focus can synchronously emit ReactFlow selection changes.
@@ -739,26 +742,26 @@ function Canvas() {
         outputKind: asset?.kind ?? null,
         outputText: run.output?.text ?? null,
       });
-      if (run.storageBlocked) toast("保存容量を超過したため、結果を保存できませんでした。課金は実使用量のみです。プランを確認してください。", true);
+      if (run.storageBlocked) toast(t("保存容量を超過したため、結果を保存できませんでした。課金は実使用量のみです。プランを確認してください。"), true);
       // new upstream output invalidates downstream results (non-destructive: flag only)
       setNodes((ns) => markDownstreamStale(nodeId, ns, edgesRef.current));
-      if(run.stale || asset?.stale) { toast("入力の更新が必要なため、この結果は履歴として保存されました。再生成してください。",true); return "historical"; }
+      if(run.stale || asset?.stale) { toast(t("入力の更新が必要なため、この結果は履歴として保存されました。再生成してください。"), true); return "historical"; }
       return true;
     }
     setNodeRun(nodeId, { run, runReadError: null });
     // refund is claimed only when the server reports billingStatus=refunded; never assumed
     toast(run.billingStatus === "refunded"
-      ? "生成に失敗しました。クレジットは返却されました。"
+      ? t("生成に失敗しました。クレジットは返却されました。")
       : run.billingStatus === "none"
-        ? "生成に失敗しました。この実行ではクレジットは消費されていません。"
-        : "生成に失敗しました。クレジットの状況は残高・履歴で確認してください。", true);
+        ? t("生成に失敗しました。この実行ではクレジットは消費されていません。")
+        : t("生成に失敗しました。クレジットの状況は残高・履歴で確認してください。"), true);
     return false;
   }, [setNodeRun, markDownstreamStale]);
 
   const runAndWait = useCallback(async (nodeId: string, quoteId: string | null): Promise<boolean | "historical"> => {
     const existing=nodesRef.current.find(n=>n.id===nodeId)?.data.run as Run|undefined;
     if(activeRunLocks.current.has(nodeId)||existing?.status==="queued"||existing?.status==="running"){
-      toast("このノードは実行中です。完了を待ってください。",true);return false;
+      toast(t("このノードは実行中です。完了を待ってください。"), true);return false;
     }
     activeRunLocks.current.add(nodeId);
     setBusy(nodeId, true);
@@ -777,21 +780,21 @@ function Canvas() {
         } catch (e: any) {
           // a poll read failure says nothing about the server-side run: never fabricate failure or refund
           readErrors += 1;
-          const msg = `実行状態を確認できません（${e.message ?? "通信エラー"}）。`;
+          const msg = t("実行状態を確認できません（{{error}}）。", { error: e.message ?? t("通信エラー") });
           if (readErrors < 5) {
-            setNodeRun(nodeId, { runReadError: msg + "再試行します。" });
+            setNodeRun(nodeId, { runReadError: msg + t("再試行します。") });
             continue;
           }
           unknown = true;
-          setNodeRun(nodeId, { runReadError: msg + "サーバーで継続中の可能性があります。残高と履歴で確認するまで再実行しないでください。" });
-          toast("実行状態を確認できません。完了・失敗のどちらとも判断していません。", true);
+          setNodeRun(nodeId, { runReadError: msg + t("サーバーで継続中の可能性があります。残高と履歴で確認するまで再実行しないでください。") });
+          toast(t("実行状態を確認できません。完了・失敗のどちらとも判断していません。"), true);
           return false;
         }
       }
       return applyTerminal(nodeId, current);
     } catch (e: any) {
       if (pinComposeNotice(nodeId, e?.code)) return false;
-      toast(e.message ?? "実行を開始できませんでした", true);
+      toast(e.message ?? t("実行を開始できませんでした"), true);
       return false;
     } finally {
       // unknown acceptance keeps the node locked: no new paid run until the user reconciles via history/balance
@@ -828,8 +831,8 @@ function Canvas() {
     const n = nodesRef.current.find((x) => x.id === nodeId);
     if (!n || (n.data as FlowNodeData).kind !== "preview") return false;
     const notice = code === "compose_recovering"
-      ? "合成は現在込み合っています。しばらくしてから再度お試しください。"
-      : "合成機能は現在利用できません。";
+      ? t("合成は現在込み合っています。しばらくしてから再度お試しください。")
+      : t("合成機能は現在利用できません。");
     setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: notice } } : x));
     return true;
   }, []);
@@ -841,9 +844,9 @@ function Canvas() {
 
     const planIds=scopeTargets(nodeId,scope);
     if(planIds.some(id=>{const run=nodesRef.current.find(n=>n.id===id)?.data.run as Run|undefined;return activeRunLocks.current.has(id)||run?.status==="queued"||run?.status==="running";})){
-      toast("実行中のノードがあります。完了を待ってください。",true);return;
+      toast(t("実行中のノードがあります。完了を待ってください。"), true);return;
     }
-    if (planIds.some(id => (nodesRef.current.find(n => n.id === id)?.data.run as Run | undefined)?.composePaused)) { toast("保存処理を停止しています。再実行せずお待ちください。",true); return; }
+    if (planIds.some(id => (nodesRef.current.find(n => n.id === id)?.data.run as Run | undefined)?.composePaused)) { toast(t("保存処理を停止しています。再実行せずお待ちください。"), true); return; }
     const repaired=new Set<string>();
     for (const id of planIds) {
       const n=nodesRef.current.find(n=>n.id===id);
@@ -860,16 +863,16 @@ function Canvas() {
     const d = node.data as FlowNodeData;
     // preview nodes are not executable themselves, but "till" runs their upstream (Flows parity)
     if (!isRunnable(d.kind) && !(d.kind === "preview" && scope === "till") && !(["upload","text"].includes(d.kind) && scope === "from")) return;
-    if (!d.modelId && d.kind !== "preview" && scope === "one") { toast("モデルを選択してください。", true); return; }
+    if (!d.modelId && d.kind !== "preview" && scope === "one") { toast(t("モデルを選択してください。"), true); return; }
 
     // 1. flush pending edits so the quote binds the latest saved graph
     const saved = await flushNow();
-    if (!saved) { toast("保存を完了できないため実行できません。保存状態を確認してください。", true); return; }
+    if (!saved) { toast(t("保存を完了できないため実行できません。保存状態を確認してください。"), true); return; }
 
     if(!stillCurrent())return;
     // 2. quote every target fresh, then show the estimate BEFORE any execution
     const ids = scopeTargets(nodeId, scope);
-    if(!ids.length){toast("接続先に実行対象がありません。",true);return;}
+    if(!ids.length){toast(t("接続先に実行対象がありません。"), true);return;}
     const items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[] = [];
     let total = 0;
     for (const id of ids) {
@@ -889,7 +892,7 @@ function Canvas() {
         const missing = Object.entries((mdl?.parameters ?? {}) as Record<string, any>)
           .filter(([k, spec]) => requiredParamMissing(k, spec, nd ?? {})) // required enum/numeric with no explicit choice: block instead of silently picking
           .map(([k]) => k);
-        if (missing.length) { toast(`${nd?.label ?? id}: 必須パラメータ（${missing.join(", ")}）を入力してください。`, true); return; }
+        if (missing.length) { toast(t("{{label}}: 必須パラメータ（{{missing}}）を入力してください。", { label: nd?.label ?? id, missing: missing.map((m: string) => t(m)).join(", ") }), true); return; }
         const { quote, estimate } = await studio.quoteNode(workflowId, id);
         if(!stillCurrent())return;
         // local-compose: quote is null, estimate carries providerCredits 0 (ticketless free run)
@@ -897,7 +900,7 @@ function Canvas() {
         total += quote ? quote.credits : 0;
       } catch (e: any) {
         if (pinComposeNotice(id, e?.code)) return;
-        toast(e.message ?? "クレジット見積もりを取得できませんでした", true);
+        toast(e.message ?? t("クレジット見積もりを取得できませんでした"), true);
         return;
       }
     }
@@ -913,11 +916,11 @@ function Canvas() {
       // execution must see that node's fresh successful output before running.
       const current=nodesRef.current.find(n=>n.id===item.id);
       const checks=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]);
-      const errors=current ? nodePortErrors(current,checks,catalog?.models??[],nodesRef.current) : ["ノードがありません"];
+      const errors=current ? nodePortErrors(current,checks,catalog?.models??[],nodesRef.current) : [t("ノードがありません")];
       if(errors.length){toast(errors[0],true);break;}
       const okRun = await runAndWait(item.id, item.quoteId);
       if (okRun !== true) {
-        if(index<c.items.length-1)toast(okRun==="historical" ? "更新が必要な結果のため、後続の実行を停止しました。" : "実行を完了できなかったため、後続の実行を停止しました。",true);
+        if(index<c.items.length-1)toast(okRun==="historical" ? t("更新が必要な結果のため、後続の実行を停止しました。") : t("実行を完了できなかったため、後続の実行を停止しました。"), true);
         break;
       }
     }
@@ -1002,7 +1005,7 @@ function Canvas() {
       if(!current())return null;
       if (d.kind === "bgm" && e?.code === "invalid_parameters") {
         if (bgmQuoteNotices.current.get(nodeId) !== bgmNoticeKey) {
-          toast(e.message ?? "BGMの入力を確認してください。", true);
+          toast(e.message ?? t("BGMの入力を確認してください。"), true);
           bgmQuoteNotices.current.set(nodeId, bgmNoticeKey);
         }
       }
@@ -1013,8 +1016,8 @@ function Canvas() {
         // the next read must re-ask the server, not replay a pre-outage number.
         quoteCache.current.delete(cacheKey);
         const notice = e.code === "compose_recovering"
-          ? "合成は現在込み合っています。しばらくしてから再度お試しください。"
-          : "合成機能は現在利用できません。";
+          ? t("合成は現在込み合っています。しばらくしてから再度お試しください。")
+          : t("合成機能は現在利用できません。");
         setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: notice } } : x));
       }
       return null;
@@ -1077,7 +1080,7 @@ function Canvas() {
     const check = checkEdges(nodesRef.current, [...edgesRef.current, test], catalog?.models ?? []);
     const result = check.find(c=>c.edge.id===test.id)!;
     if (!result.valid || check.some(c=>!c.valid && edgesRef.current.some(e=>e.id===c.edge.id) && checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]).find(x=>x.edge.id===c.edge.id)?.valid)) {
-      toast(result.reason ?? "入力モードまたは接続数が合いません。", true); return;
+      toast(result.reason ?? t("入力モードまたは接続数が合いません。"), true); return;
     }
     invalidateConfirm();
     const es = [...edgesRef.current, result.edge];
@@ -1127,7 +1130,7 @@ function Canvas() {
 
   const addNode = useCallback((kind: string, at?: { x: number; y: number }, choice?:ConnectionChoice) => {
     if(!authReadyRef.current||publishOpenRef.current)return;
-    if (kind === "upload" && uploadBusyRef.current) { toast("アップロードが終わるまでお待ちください。"); return; }
+    if (kind === "upload" && uploadBusyRef.current) { toast(t("アップロードが終わるまでお待ちください。")); return; }
     // The first node has no spatial relationship to preserve. Give it a stable
     // graph origin, not the screen-space palette button's right-edge anchor.
     // Initial framing centers the measured node and repeats on hard reload.
@@ -1147,10 +1150,10 @@ function Canvas() {
       if(!ctx.session||usedConnectionMenu.current===ctx.session||activeConnectionMenu.current!==ctx.session)return;
       const target=nodesRef.current.find(n=>n.id===ctx.toNodeId),role=target?inputIntent(target,ctx.toRole,catalog?.models??[]):null;
       const valid=choice&&inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]).find(c=>c.key===choice.key);
-      if(!choice||!valid||ctx.workflow!==workflowId||ctx.userId!==userIdRef.current||ctx.operationEpoch!==inputOperationEpoch.current||!target||String(target.data.modelId??"")!==ctx.targetModel||!role||role.accepts.length!==1||role.accepts[0]!==choice.wire){toast("入力の条件が変わりました。もう一度ドラッグしてください。",true);return;}
+      if(!choice||!valid||ctx.workflow!==workflowId||ctx.userId!==userIdRef.current||ctx.operationEpoch!==inputOperationEpoch.current||!target||String(target.data.modelId??"")!==ctx.targetModel||!role||role.accepts.length!==1||role.accepts[0]!==choice.wire){toast(t("入力の条件が変わりました。もう一度ドラッグしてください。"), true);return;}
       const edge:Edge={id:`e-${newId()}`,source:node.id,target:target.id,sourceHandle:choice.wire,targetHandle:role.role};
       const old=checkEdges(nodesRef.current,es,catalog?.models??[]),checks=checkEdges(ns,[...es,edge],catalog?.models??[]),result=checks.find(c=>c.edge.id===edge.id);
-      if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid))){toast(result?.reason??"入力の条件を確認してください。",true);return;}
+      if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid))){toast(result?.reason ?? t("入力の条件を確認してください。"), true);return;}
       es=[...es,result.edge];
       ns=markSelfAndDownstreamStale(target.id,ns);
       usedConnectionMenu.current=ctx.session;
@@ -1158,13 +1161,13 @@ function Canvas() {
     if (ctx?.fromNodeId && ctx.suggestMedia) {
       const fail=(reason:string)=>{toast(reason,true);};
       if(!ctx.session||usedConnectionMenu.current===ctx.session||activeConnectionMenu.current!==ctx.session)return;
-      if(!choice||ctx.workflow!==workflowId||ctx.userId!==userIdRef.current||ctx.operationEpoch!==inputOperationEpoch.current){fail("接続先が変わりました。もう一度ドラッグしてください。");return;}
+      if(!choice||ctx.workflow!==workflowId||ctx.userId!==userIdRef.current||ctx.operationEpoch!==inputOperationEpoch.current){fail(t("接続先が変わりました。もう一度ドラッグしてください。"));return;}
       const source=nodesRef.current.find(n=>n.id===ctx.fromNodeId);
       const validChoice=connectionChoices(ctx.suggestMedia,catalog?.models??[]).find(c=>c.key===choice.key);
-      if(!source||String(source.data.modelId??"")!==ctx.sourceModel||outputType(source,catalog?.models??[])!==ctx.suggestMedia||!validChoice||validChoice.modelId!==choice.modelId||validChoice.role!==choice.role){fail("接続の条件が変わりました。もう一度選んでください。");return;}
+      if(!source||String(source.data.modelId??"")!==ctx.sourceModel||outputType(source,catalog?.models??[])!==ctx.suggestMedia||!validChoice||validChoice.modelId!==choice.modelId||validChoice.role!==choice.role){fail(t("接続の条件が変わりました。もう一度選んでください。"));return;}
       const edge:Edge={id:`e-${newId()}`,source:source.id,target:node.id,sourceHandle:choice.wire,targetHandle:choice.role};
       const old=checkEdges(nodesRef.current,es,catalog?.models??[]),checks=checkEdges(ns,[...es,edge],catalog?.models??[]),result=checks.find(c=>c.edge.id===edge.id);
-      if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid))){fail(result?.reason??"接続の条件を確認してください。");return;}
+      if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid))){fail(result?.reason ?? t("接続の条件を確認してください。"));return;}
       es=[...es,result.edge];
       usedConnectionMenu.current=ctx.session; // Consume synchronously, before React can render away a double selection.
     }
@@ -1210,13 +1213,13 @@ function Canvas() {
       const result=await api<{asset:{id:string;kind:WireType;name:string;url:string;expiresAt:string|null;previewExpiresAt:string}}>(`/api/studio/assets/${encodeURIComponent(asset.id)}/reuse`,{method:"POST",body:JSON.stringify({workflowId})});
       if(token!==reuseSequence.current||owner!==userIdRef.current||!current())return;
       const fresh=result.asset;
-      if(fresh.id!==asset.id||fresh.kind!==asset.kind||!["image","video","audio"].includes(fresh.kind)||!fresh.url||!Number.isFinite(Date.parse(fresh.previewExpiresAt))||Date.parse(fresh.previewExpiresAt)<=Date.now()||(fresh.expiresAt!==null&&(!Number.isFinite(Date.parse(fresh.expiresAt))||Date.parse(fresh.expiresAt)<=Date.now())))throw new Error("ファイルが更新されました。一覧を再読み込みしてください。");
+      if(fresh.id!==asset.id||fresh.kind!==asset.kind||!["image","video","audio"].includes(fresh.kind)||!fresh.url||!Number.isFinite(Date.parse(fresh.previewExpiresAt))||Date.parse(fresh.previewExpiresAt)<=Date.now()||(fresh.expiresAt!==null&&(!Number.isFinite(Date.parse(fresh.expiresAt))||Date.parse(fresh.expiresAt)<=Date.now())))throw new Error(t("ファイルが更新されました。一覧を再読み込みしてください。"));
       const at=point?rf.screenToFlowPosition(point):rf.screenToFlowPosition({x:window.innerWidth/2,y:window.innerHeight/2});
       const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot(at,"upload",nodesRef.current),data:{label:(fresh.name.replace(/\.[^.]+$/,"")||fresh.name||kindLabel("upload")),kind:"upload",prompt:fresh.name,assetId:fresh.id,outputKind:fresh.kind,outputUrl:fresh.url,uploadResolved:true}};
       nodesRef.current=[...nodesRef.current,node];commit(nodesRef.current,edgesRef.current);
       if(window.matchMedia("(max-width:600px)").matches)setFilesOpen(false);
       requestAnimationFrame(()=>requestAnimationFrame(()=>{if(current())void fitClearingChrome(rf);}));
-    }catch(error:any){if(token===reuseSequence.current&&current())toast(error.message??"ファイルを追加できません。",true);}
+    }catch(error:any){if(token===reuseSequence.current&&current())toast(error.message ?? t("ファイルを追加できません。"), true);}
   };
   const dropLibraryFile=(event:React.DragEvent<HTMLDivElement>)=>{
     const drag=draggedFile.current;draggedFile.current=null;
@@ -1241,7 +1244,7 @@ function Canvas() {
     pendingUploadNode.current = null;
     if (!file || !targetId || uploadBusyRef.current) return;
     if (file.size > STUDIO_UPLOAD_MAX_BYTES) {
-      const error = "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。";
+      const error = t("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。");
       setUploadStatus(s => ({...s,[targetId]:{busy:false,error}})); toast(error,true); return;
     }
     const uploadStart={workflow:workflowId,userId:userIdRef.current,epoch:epoch.current,operationEpoch:inputOperationEpoch.current,assetId:nodesRef.current.find(n=>n.id===targetId)?.data.assetId};
@@ -1249,11 +1252,11 @@ function Canvas() {
     setUploadStatus(s => ({...s,[targetId]:{busy:true}}));
     try {
       const { asset } = await studio.upload(file);
-      if(!authReadyRef.current||publishOpenRef.current||uploadStart.workflow!==workflowId||uploadStart.userId!==userIdRef.current||uploadStart.epoch!==epoch.current||uploadStart.operationEpoch!==inputOperationEpoch.current)throw new Error("アップロード中に編集先が変わりました。保存済みファイルは未接続です。");
+      if(!authReadyRef.current||publishOpenRef.current||uploadStart.workflow!==workflowId||uploadStart.userId!==userIdRef.current||uploadStart.epoch!==epoch.current||uploadStart.operationEpoch!==inputOperationEpoch.current)throw new Error(t("アップロード中に編集先が変わりました。保存済みファイルは未接続です。"));
       const currentUpload=nodesRef.current.find(n=>n.id===targetId);
-      if(currentUpload?.data.assetId!==uploadStart.assetId||!asset.id||!asset.url||!["image","video","audio"].includes(asset.mimeType.split("/")[0]))throw new Error("ファイルまたは入力が変わりました。保存済みファイルは未接続です。");
+      if(currentUpload?.data.assetId!==uploadStart.assetId||!asset.id||!asset.url||!["image","video","audio"].includes(asset.mimeType.split("/")[0]))throw new Error(t("ファイルまたは入力が変わりました。保存済みファイルは未接続です。"));
       if (!nodesRef.current.some(n => n.id === targetId && n.data.kind === "upload")) {
-        const error = "アップロード先が変更されたため、ファイルを接続できませんでした。保存済みファイルの確認が必要です。";
+        const error = t("アップロード先が変更されたため、ファイルを接続できませんでした。保存済みファイルの確認が必要です。");
         setUploadStatus(s => ({...s,[targetId]:{busy:false,error}}));
         toast(error,true); return;
       }
@@ -1261,9 +1264,9 @@ function Canvas() {
       const marked=markDownstreamStale(targetId,next,edgesRef.current);
       nodesRef.current=marked;commit(marked,edgesRef.current);
       setUploadStatus(s => ({...s,[targetId]:{busy:false}}));
-      toast("アップロードしました。");
+      toast(t("アップロードしました。"));
     } catch (e: any) {
-      const error = e.message ?? "アップロードに失敗しました";
+      const error = e.message ?? t("アップロードに失敗しました");
       setUploadStatus(s => ({...s,[targetId]:{busy:false,error}}));
       toast(error, true);
     } finally { uploadBusyRef.current = false; }
@@ -1279,7 +1282,7 @@ function Canvas() {
 
   const saveName = (v: string) => { setName(v); scheduleSave(undefined, undefined, v); };
 
-  if (!workflow) return <div className="auth-wrap"><span className="muted">読み込み中…</span></div>;
+  if (!workflow) return <div className="auth-wrap"><span className="muted">{t("読み込み中…")}</span></div>;
 
   const palette = PALETTE_ORDER.filter((k) => !catalog || catalog.nodeTypes.length === 0 || catalog.nodeTypes.some((t) => t.kind === k));
   const typedChoices=ctx?.suggestMedia?(ctx.toNodeId?inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]):connectionChoices(ctx.suggestMedia,catalog?.models??[])):[];
@@ -1296,28 +1299,28 @@ function Canvas() {
     const incoming=edgeChecks.filter(c=>c.edge.target===n.id);
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
-    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,saveBusy:((((n.data.run as Run|undefined)?.output) as {assets?:Array<{id:string}>}|undefined)?.assets??[]).some(a=>!!saveBusyIds[a.id]),uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason==="接続元の出力が未確認です。生成またはアップロードを完了してください"?`${[...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id)??"接続元").join("・")||"接続元"}の出力が必要です。先に生成またはアップロードしてください。`:reason),
-      connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source)??"テキスト",text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!(source.data.run as Run|undefined)?.stale&&!source.data.stale&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
+    return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,saveBusy:((((n.data.run as Run|undefined)?.output) as {assets?:Array<{id:string}>}|undefined)?.assets??[]).some(a=>!!saveBusyIds[a.id]),uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason===SOURCE_OUTPUT_UNVERIFIED ? t("{{sources}}の出力が必要です。先に生成またはアップロードしてください。", { sources: [...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id) ?? t("接続元")).join("・") || t("接続元") }) : t(reason)),
+      connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source) ?? t("テキスト"),text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!(source.data.run as Run|undefined)?.stale&&!source.data.stale&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });
-  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.edge.targetHandle,type:"connection",ariaLabel:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`,data:{...c.edge.data,invalid:!c.valid,description:`${labels.get(c.edge.source)??"接続元"}から${labels.get(c.edge.target)??"接続先"}の${roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, "入力")}への接続`},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label:c.valid?undefined:"要確認",labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
+  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.edge.targetHandle,type:"connection",ariaLabel:t("{{source}}から{{target}}の{{role}}への接続", { source: labels.get(c.edge.source) ?? t("接続元"), target: labels.get(c.edge.target) ?? t("接続先"), role: roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, t("入力")) }),data:{...c.edge.data,invalid:!c.valid,description:t("{{source}}から{{target}}の{{role}}への接続", { source: labels.get(c.edge.source) ?? t("接続元"), target: labels.get(c.edge.target) ?? t("接続先"), role: roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, t("入力")) })},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label: c.valid ? undefined : t("要確認"),labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
 
   return (
     <div className={`editor-root${filesOpen&&!publishOpen?" files-open":""}`}>
       <div className="editor-topbar">
         <div className="editor-group">
-          <button className="icon-btn" onClick={() => navigate({ to: "/studio" })} title="戻る"><ArrowLeft size={16} /></button>
+          <button className="icon-btn" onClick={() => navigate({ to: "/studio" })} title={t("戻る")}><ArrowLeft size={16} /></button>
           <div className="editor-brand"><img src="/brand-mark.png" alt="AdSurf" className="brand-img" /><span>AdSurf</span></div>
           <input className="editor-title" value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value)} />
-          <span className="save-state">{saveState === "saving" ? "保存中…" : saveState === "dirty" ? "未保存" : saveState === "error" ? "保存エラー" : "保存済み"}</span>
+          <span className="save-state">{saveState === "saving" ? t("保存中…") : saveState === "dirty" ? t("未保存") : saveState === "error" ? t("保存エラー") : t("保存済み")}</span>
         </div>
         <div className="editor-group">
-          <button className="btn btn-sm" disabled={!authReady} aria-label="ファイル" title="ファイル" aria-expanded={filesOpen} onClick={()=>setFilesOpen(v=>!v)}><Folder size={15}/></button>
+          <button className="btn btn-sm" disabled={!authReady} aria-label={t("ファイル")} title={t("ファイル")} aria-expanded={filesOpen} onClick={()=>setFilesOpen(v=>!v)}><Folder size={15}/></button>
           <ZoomMenu />
-          <button className="icon-btn" onClick={undo} title="元に戻す"><Undo2 size={15} /></button>
-          <button className="icon-btn" onClick={redo} title="やり直す"><Redo2 size={15} /></button>
-          <button className="btn btn-sm btn-primary" disabled={!authReady} onClick={() => setPublishOpen(true)}><Share2 size={13} />公開・共有</button>
+          <button className="icon-btn" onClick={undo} title={t("元に戻す")}><Undo2 size={15} /></button>
+          <button className="icon-btn" onClick={redo} title={t("やり直す")}><Redo2 size={15} /></button>
+          <button className="btn btn-sm btn-primary" disabled={!authReady} onClick={() => setPublishOpen(true)}><Share2 size={13} />{t("公開・共有")}</button>
         </div>
       </div>
       <div className="canvas-files-row">
@@ -1360,9 +1363,9 @@ function Canvas() {
         {nodes.length === 0 && (
           <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 5 }}>
             <div className="empty-flow-start">
-              <MessageSquarePlus size={18}/><span>最初のノードを追加して、制作を始める</span>
-              <button className="btn btn-sm" onClick={() => addNode("upload")}>添付</button>
-              <button className="empty-flow-add" aria-label="ノードを選ぶ" onClick={(e) => { const r=e.currentTarget.getBoundingClientRect();const p=rf.screenToFlowPosition({x:r.x,y:r.y});activeConnectionMenu.current=null;setCtx({x:r.x,y:r.y-340,flowX:p?.x??0,flowY:p?.y??0}); }}>＋</button>
+              <MessageSquarePlus size={18}/><span>{t("最初のノードを追加して、制作を始める")}</span>
+              <button className="btn btn-sm" onClick={() => addNode("upload")}>{t("添付")}</button>
+              <button className="empty-flow-add" aria-label={t("ノードを選ぶ")} onClick={(e) => { const r=e.currentTarget.getBoundingClientRect();const p=rf.screenToFlowPosition({x:r.x,y:r.y});activeConnectionMenu.current=null;setCtx({x:r.x,y:r.y-340,flowX:p?.x??0,flowY:p?.y??0}); }}>＋</button>
             </div>
           </div>
         )}
@@ -1373,20 +1376,20 @@ function Canvas() {
           <>
             <button style={{ position: "fixed", inset: 0, zIndex: 39, background: "none", border: "none", cursor: "default" }} onClick={closeConnectionMenu} aria-hidden />
             <div className="ctx-menu" style={{ left: Math.max(8, Math.min(ctx.x, window.innerWidth - 336)), width: Math.min(328,window.innerWidth-16), maxHeight: Math.max(0,window.innerHeight-24-Math.max(8,Math.min(ctx.y,window.innerHeight-340))), overflowY:"auto", top: Math.max(8, Math.min(ctx.y, window.innerHeight - 340)) }}>
-              <div className="ctx-title">{ctx.suggestMedia ? "次のノードを追加" : "ノードを追加"}</div>
+              <div className="ctx-title">{ctx.suggestMedia ? t("次のノードを追加") : t("ノードを追加")}</div>
               {ctx.suggestMedia ? <>
-                {ctx.choiceKind&&<button className="ctx-item" onClick={()=>setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:undefined}:current)}>‹ ノードの種類</button>}
-                {ctx.choiceKind?typedChoices.filter(c=>c.kind===ctx.choiceKind).map(choice=>{const I=kindIcon(choice.kind);return <button key={choice.key} className="ctx-item" style={{whiteSpace:"normal",textAlign:"left"}} onClick={()=>addNode(choice.kind,{x:ctx.flowX,y:ctx.flowY},choice)}><I size={15}/>{choice.label}</button>}):[...new Set(typedChoices.map(c=>c.kind))].map(kind=>{const choices=typedChoices.filter(c=>c.kind===kind),I=kindIcon(kind),label=kind==="image"&&ctx.suggestMedia==="image"&&!ctx.toNodeId?"画像を編集":kindLabel(kind);return <button key={kind} className="ctx-item" onClick={()=>{if(choices.length===1)addNode(kind,{x:ctx.flowX,y:ctx.flowY},choices[0]);else setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:kind}:current);}}><I size={15}/>{label}{choices.length>1?" ›":""}</button>})}
-                {!typedChoices.length&&<div role="status" className="muted" style={{padding:12}}>この出力から作成できるノードはありません。既存ノードの入力へ接続してください。</div>}
+                {ctx.choiceKind&&<button className="ctx-item" onClick={()=>setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:undefined}:current)}>‹ {t("ノードの種類")}</button>}
+                {ctx.choiceKind?typedChoices.filter(c=>c.kind===ctx.choiceKind).map(choice=>{const I=kindIcon(choice.kind);return <button key={choice.key} className="ctx-item" style={{whiteSpace:"normal",textAlign:"left"}} onClick={()=>addNode(choice.kind,{x:ctx.flowX,y:ctx.flowY},choice)}><I size={15}/>{choice.label}</button>}):[...new Set(typedChoices.map(c=>c.kind))].map(kind=>{const choices=typedChoices.filter(c=>c.kind===kind),I=kindIcon(kind),label=kind==="image"&&ctx.suggestMedia==="image"&&!ctx.toNodeId ? t("画像を編集") : kindLabel(kind);return <button key={kind} className="ctx-item" onClick={()=>{if(choices.length===1)addNode(kind,{x:ctx.flowX,y:ctx.flowY},choices[0]);else setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:kind}:current);}}><I size={15}/>{label}{choices.length>1?" ›":""}</button>})}
+                {!typedChoices.length&&<div role="status" className="muted" style={{padding:12}}>{t("この出力から作成できるノードはありません。既存ノードの入力へ接続してください。")}</div>}
               </> : palette.map(k=>{const I=kindIcon(k);return <button key={k} className="ctx-item" onClick={()=>addNode(k,{x:ctx.flowX,y:ctx.flowY})}><I size={15}/>{kindLabel(k)}</button>})}
             </div>
           </>
         )}
 
-        {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>カタログを取得できません: {catalogErr}</div>}
+        {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>{t("カタログを取得できません:")} {catalogErr}</div>}
       </div>
 
-      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason="アップロードは現在停止中です。" />}
+      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason={t("アップロードは現在停止中です。")} />}
       </div>
 
       <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />
@@ -1395,8 +1398,8 @@ function Canvas() {
         <div className="card" style={{ position: "absolute", top: 14, left: "50%", transform: "translateX(-50%)", zIndex: 45, display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", maxWidth: 560, width: "min(560px, calc(100% - 28px))" }}>
           <span style={{ fontSize: 12, lineHeight: 1.6 }}>
             {workflow && draft.baseVersion === workflow.version
-              ? `保存できなかった編集があります（${new Date(draft.savedAt).toLocaleString("ja-JP")}）。`
-              : "保存できなかった編集がありますが、サーバー上に新しい変更があるため自動では復元できません。"}
+              ? t("保存できなかった編集があります（{{when}}）。", { when: new Date(draft.savedAt).toLocaleString("ja-JP") })
+              : t("保存できなかった編集がありますが、サーバー上に新しい変更があるため自動では復元できません。")}
           </span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
           {workflow && draft.baseVersion !== workflow.version && (
@@ -1407,20 +1410,20 @@ function Canvas() {
               a.download = `${draft.name || "workflow"}-unsaved-draft.json`;
               a.click();
               URL.revokeObjectURL(a.href);
-            }}>下書きを保存（DL）</button>
+            }}>{t("下書きを保存（DL）")}</button>
           )}
           {workflow && draft.baseVersion !== workflow.version && (
             <button className="btn btn-sm btn-primary" onClick={async () => {
               try {
-                const { workflow: created } = await studio.createWorkflow(`${draft.name || name}（復元）`, draft.graph);
+                const { workflow: created } = await studio.createWorkflow(t("{{name}}（復元）", { name: draft.name || name }), draft.graph);
                 try { localStorage.removeItem(draft.key); } catch {}
                 setDraft(null);
-                toast("未保存の編集を新しいワークフローとして復元しました。");
+                toast(t("未保存の編集を新しいワークフローとして復元しました。"));
                 navigate({ to: "/studio/$workflowId", params: { workflowId: created.id } });
               } catch (e: any) {
-                toast(e.message ?? "復元できませんでした", true);
+                toast(e.message ?? t("復元できませんでした"), true);
               }
-            }}>新規として復元</button>
+            }}>{t("新規として復元")}</button>
           )}
           {workflow && draft.baseVersion === workflow.version && (
             <button className="btn btn-sm btn-primary" onClick={() => {
@@ -1433,54 +1436,54 @@ function Canvas() {
               scheduleSave(ns, es, draft.name);
               setDraft(null);
               try { localStorage.removeItem(draft.key); } catch {}
-              toast("未保存の編集を復元しました。保存状態を確認してください。");
-            }}>復元する</button>
+              toast(t("未保存の編集を復元しました。保存状態を確認してください。"));
+            }}>{t("復元する")}</button>
           )}
-          <button className="btn btn-sm" onClick={() => { setDraft(null); try { localStorage.removeItem(draft.key); } catch {} }}>破棄</button>
+          <button className="btn btn-sm" onClick={() => { setDraft(null); try { localStorage.removeItem(draft.key); } catch {} }}>{t("破棄")}</button>
           </div>
         </div>
       )}
 
       {!authReady && (
         <div style={{ position: "absolute", inset: 0, zIndex: 70, display: "grid", placeItems: "center", background: "var(--canvas)" }}>
-          <span className="muted">認証を確認しています…</span>
+          <span className="muted">{t("認証を確認しています…")}</span>
         </div>
       )}
 
       {confirm && (
         <div className="dialog-veil" onClick={() => setConfirm(null)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
-            <h2>実行の確認</h2>
+            <h2>{t("実行の確認")}</h2>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {confirm.items.map((it, i) => (
                 <div key={it.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13 }}>
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {i + 1}. {it.label}{it.snippet ? <span className="muted" style={{ fontSize: 11 }}> — {it.snippet}</span> : null}
                   </span>
-                  <b>{it.basis?.startsWith("usage_based_token_rates") ? "実費（従量）" : <>{it.exact ? "" : "約"}{it.credits} cr{it.exact ? "" : "（見積）"}</>}</b>
+                  <b>{it.basis?.startsWith("usage_based_token_rates") ? t("実費（従量）") : <>{it.exact ? "" : t("約")}{it.credits} cr{it.exact ? "" : t("（見積）")}</>}</b>
                 </div>
               ))}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 10, fontWeight: 700 }}>
-              <span>合計</span><span>{confirm.items.every((i) => i.basis?.startsWith("usage_based_token_rates")) ? "実費（従量課金・実行後に確定）" : <>{confirm.items.some((i) => !i.exact) ? "約" : ""}{confirm.total} クレジット{confirm.items.some((i) => !i.exact) ? "（見積もり・実使用量で確定）" : ""}{confirm.items.some((i) => i.basis?.startsWith("usage_based_token_rates")) ? " ＋ LLM実費" : ""}</>}</span>
+              <span>{t("合計")}</span><span>{confirm.items.every((i) => i.basis?.startsWith("usage_based_token_rates")) ? t("実費（従量課金・実行後に確定）") : <>{confirm.items.some((i) => !i.exact) ? t("約") : ""}{t("{{total}} クレジット", { total: confirm.total })}{confirm.items.some((i) => !i.exact) ? t("（見積もり・実使用量で確定）") : ""}{confirm.items.some((i) => i.basis?.startsWith("usage_based_token_rates")) ? t(" ＋ LLM実費") : ""}</>}</span>
             </div>
             {[...new Set(confirm.items.map((i) => i.basis).filter((b): b is string => !!b))].map((b) => (
               // Known basis codes render as accurate Japanese; unknown codes get a safe generic
               // fallback - never the raw English code, never an upper-bound/guarantee claim.
               <p key={b} className="muted" style={{ fontSize: 11, margin: 0 }}>{
                 b.startsWith("usage_based_token_rates")
-                  ? "従量課金: 入力24・キャッシュ入力0.5・出力95クレジット/100万トークン。実行前の合計は提示できません。実行後の実測使用量で確定・請求します（予約なし・実費精算）。"
+                  ? t("従量課金: 入力24・キャッシュ入力0.5・出力95クレジット/100万トークン。実行前の合計は提示できません。実行後の実測使用量で確定・請求します（予約なし・実費精算）。")
                   : b.startsWith("conservative_block_estimate")
-                  ? "1,000文字単位で切り上げた参考見積もりです。実際の課金単位は未確認のため、確定した使用量で精算します。"
+                  ? t("1,000文字単位で切り上げた参考見積もりです。実際の課金単位は未確認のため、確定した使用量で精算します。")
                   : b.startsWith("free_local_composition")
-                    ? "ローカル合成のため、クレジットは発生しません。"
-                    : "このクレジット表示は参考見積もりです。確定した使用量で精算します。"
+                    ? t("ローカル合成のため、クレジットは発生しません。")
+                    : t("このクレジット表示は参考見積もりです。確定した使用量で精算します。")
               }</p>
             ))}
-            {confirm.items.some(i => i.quoteId !== null) && <p className="muted" style={{ fontSize: 11, margin: 0 }}>失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。</p>}
+            {confirm.items.some(i => i.quoteId !== null) && <p className="muted" style={{ fontSize: 11, margin: 0 }}>{t("失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。")}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <button className="btn btn-sm" onClick={() => setConfirm(null)}>キャンセル</button>
-              <button className="btn btn-sm btn-primary" onClick={executeConfirmed}>実行する</button>
+              <button className="btn btn-sm" onClick={() => setConfirm(null)}>{t("キャンセル")}</button>
+              <button className="btn btn-sm btn-primary" onClick={executeConfirmed}>{t("実行する")}</button>
             </div>
           </div>
         </div>

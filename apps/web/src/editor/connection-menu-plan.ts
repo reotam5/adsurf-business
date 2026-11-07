@@ -1,4 +1,5 @@
 import type { ModelInfo, WireType } from "../api";
+import i18n from "../i18n";
 export type ConnectionChoice = { key:string; kind:string; modelId:string; role:string; wire:WireType; label:string };
 // A menu selection resolves the model AND role. Never let catalog order choose a binding.
 export function connectionChoices(wire:WireType,models:ModelInfo[]):ConnectionChoice[]{
@@ -14,7 +15,7 @@ export function connectionChoices(wire:WireType,models:ModelInfo[]):ConnectionCh
   if(inputs.some(r=>r.enabled!==false&&r.role!==role.role&&(r.required||r.min>0))||role.min>1||role.max===0)return [];
   if(wire==="image"&&kind==="image"&&role.role!=="reference_images")return [];
   if(role.role==="last_frame")return []; // A last-frame input pairs with a first frame; a new node has none.
-  const title=kind==="preview"?"合成プレビュー":wire==="image"?(kind==="image"?"画像を編集":({first_frame:"動画生成（開始画像）",reference_images:"動画生成（参照画像）"}[role.role]??`動画生成（${role.role}）`)):({video:"動画生成",image:"画像生成",voice:"音声生成",sfx:"効果音"}[kind]??kind);
+  const title=kind==="preview" ? i18n.t("合成プレビュー"):wire==="image"?(kind==="image" ? i18n.t("画像を編集"):(({ first_frame: i18n.t("動画生成（開始画像）"), reference_images: i18n.t("動画生成（参照画像）") } as Record<string, string>)[role.role] ?? i18n.t("動画生成（{{role}}）", { role: role.role }))):(({ video: i18n.t("動画生成"), image: i18n.t("画像生成"), voice: i18n.t("音声生成"), sfx: i18n.t("効果音") } as Record<string, string>)[kind] ?? kind);
   return [{key:`${m.id}:${role.role}:${wire}`,kind,modelId:m.id,role:role.role,wire,label:`${title} · ${m.label}`}];
   });
  }));
@@ -28,7 +29,7 @@ export function connectionEndPoint(event:MouseEvent|TouchEvent):{x:number;y:numb
 
 // Reverse creation is driven by the exact input's accepted type, not its color.
 export function inputConnectionChoices(wire:WireType,models:ModelInfo[]):ConnectionChoice[]{
- if(wire==="text")return [{key:"input:plain-text",kind:"text",modelId:"",role:"",wire:"text",label:"テキスト"}];
+ if(wire==="text")return [{key:"input:plain-text",kind:"text",modelId:"",role:"",wire:"text",label: i18n.t("テキスト")}];
  const kinds=wire==="audio"?["voice","sfx"]:wire==="image"?["image"]:wire==="video"?["video"]:[];
- return kinds.flatMap(kind=>models.filter(m=>m.kind===kind&&m.executable!==false&&m.capabilities?.output.type===wire&&!(m.capabilities.inputs??[]).some(r=>r.enabled!==false&&(r.required||r.min>0))).map(m=>({key:`input:${m.id}:${wire}`,kind,modelId:m.id,role:"",wire,label:`${({image:"画像生成",video:"動画生成",voice:"音声生成",sfx:"効果音"}[kind]??kind)} · ${m.label}`})));
+ return kinds.flatMap(kind=>models.filter(m=>m.kind===kind&&m.executable!==false&&m.capabilities?.output.type===wire&&!(m.capabilities.inputs??[]).some(r=>r.enabled!==false&&(r.required||r.min>0))).map(m=>({key:`input:${m.id}:${wire}`,kind,modelId:m.id,role:"",wire,label: `${(({ image: i18n.t("画像生成"), video: i18n.t("動画生成"), voice: i18n.t("音声生成"), sfx: i18n.t("効果音") } as Record<string, string>)[kind] ?? kind)} · ${m.label}`})));
 }
