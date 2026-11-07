@@ -340,7 +340,29 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
 
   app.get("/api/studio/billing/creator/earnings", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
-    return { creator: await getCreatorEarnings(user.id) };
+    const creator = await getCreatorEarnings(user.id);
+    // Live Stripe Connect status: account-ID presence or a stale onboarding flag never
+    // proves registration. When an account exists, read its actual Stripe state and
+    // derive display flags; if Stripe is unreachable, keep the stored flags and mark
+    // connectStatusLive=false so the UI never claims live verification it did not do.
+    let connectStatusLive = false;
+    let connectRequirementsDue: boolean | null = null;
+    let connectRestricted: boolean | null = null;
+    let detailsSubmitted = creator.connectDetailsSubmitted;
+    if (creator.connectAccountExists) {
+      try {
+        const client = await (deps.getStripeClient ?? getTestStripe)();
+        const [bal] = await db.select().from(studioCreatorBalances).where(eq(studioCreatorBalances.creatorId, user.id));
+        if (bal?.stripeConnectAccountId) {
+          const acct = await client.accounts.retrieve(bal.stripeConnectAccountId);
+          detailsSubmitted = acct.details_submitted ?? detailsSubmitted;
+          connectRequirementsDue = (acct.requirements?.currently_due?.length ?? 0) > 0;
+          connectRestricted = Boolean(acct.requirements?.disabled_reason);
+          connectStatusLive = true;
+        }
+      } catch (e) { req.log.warn({ err: e }, "creator connect status unavailable; using stored flags"); }
+    }
+    return { creator: { ...creator, connectDetailsSubmitted: detailsSubmitted, connectRequirementsDue, connectRestricted, connectStatusLive } };
   });
 
   // Stripe Connect onboarding (TEST mode only). Real payouts are NOT implemented on staging.
@@ -358,8 +380,10 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
           .onConflictDoUpdate({ target: studioCreatorBalances.creatorId, set: { stripeConnectAccountId: accountId, updatedAt: new Date() } });
       }
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
+      // Fully onboarded accounts get Stripe-hosted account management (account_update);
+      // everyone else resumes onboarding. Both land back on /account.
       const link = await client.accountLinks.create({
-        account: accountId, type: "account_onboarding",
+        account: accountId, type: existing?.connectDetailsSubmitted ? "account_update" : "account_onboarding",
         refresh_url: `${webUrl}/account?connect=refresh`, return_url: `${webUrl}/account?connect=return`,
       });
       return { connect: { accountId, onboardingUrl: link.url } };

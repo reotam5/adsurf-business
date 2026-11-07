@@ -268,7 +268,7 @@ export type BillingCatalog = {
   workflowPurchaseNote?: string;
 };
 export type CreatorEarnings = {
-  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; connectAccountExists?: boolean; entries?: unknown[]; cashTenthsJpy?: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: string | null };
+  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; connectAccountExists?: boolean; connectRequirementsDue?: boolean | null; connectRestricted?: boolean | null; connectStatusLive?: boolean; entries?: unknown[]; cashTenthsJpy?: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: string | null };
 };
 export const billing = {
   balance: () => api<BillingBalance>("/api/studio/billing/balance"),
@@ -286,9 +286,6 @@ export const billing = {
     api<{ checkout: { orderId: string; id: string; url: string | null } }>(`/api/studio/billing/workflow-checkout`, { method: "POST", body: JSON.stringify({ workflowId }) }),
   creatorEarnings: () => api<CreatorEarnings>("/api/studio/billing/creator/earnings"),
   creatorConnectLink: () => api<{ connect: { accountId: string; onboardingUrl: string } }>("/api/studio/billing/creator/connect", { method: "POST" }),
-  // Stripe billing portal (payment method / subscription management). Server truth: 503/404
-  // when billing effects are disabled or no customer exists yet; the error surfaces verbatim.
-  portal: () => api<{ url: string }>("/api/billing/portal", { method: "POST" }),
 };
 
 export const fmtCredits = (n: number) => `${n.toLocaleString("ja-JP")} ${i18n.t("クレジット")}`;
