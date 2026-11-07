@@ -281,3 +281,12 @@
 @media (prefers-reduced-motion: reduce) {
   .land *, .land *::before, .land *::after { transition: none !important; }
 }
+
+/* workflow progress block (replaces the big number) */
+.land-metric .land-flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.land-chip { border: 1px solid var(--ink); background: var(--sheet); padding: 12px 4px; text-align: center; font: 500 11px/1 var(--font-mono); letter-spacing: .08em; color: var(--mute); transition: background-color .25s ease, color .25s ease; }
+.land-chip.land-on { background: var(--lime); color: var(--on-lime); }
+.land-chip.land-ok { background: var(--ink); color: var(--on-ink); }
+.land-metric .land-track::before { display: none; }
+.land-metric .land-track { height: 3px; margin: 18px 0 8px; }
+.land-metric .land-track i { position: absolute; left: 0; top: 0; height: 3px; background: var(--ink); transition: width .35s ease; }
