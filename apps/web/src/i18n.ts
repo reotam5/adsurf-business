@@ -165,6 +165,7 @@ const resources = {
     "この実行には {{credits}} クレジットかかります（見積もり）": "This run costs {{credits}} credits (estimate)",
     "この実行は従量課金です（実測使用量で確定・請求）": "This run is metered (billed on measured usage)",
     "さらに読み込む": "Load more",
+    "すべて": "All",
     "すべてのモデルを検索…": "Search all models…",
     "その他": "More",
     "その他のノードとツール": "More nodes and tools",

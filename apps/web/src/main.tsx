@@ -5,6 +5,7 @@ import { appRouter } from "./app";
 import "./i18n";
 import "./style.css";
 import "./theme-dark.css";
+import "./app-home.css";
 
 const preloadRecoveryKey = "adsurf:preload-recovery";
 const currentBuild = import.meta.url;

@@ -45,7 +45,7 @@ export function LibraryPage() {
         <button className="btn btn-primary" onClick={create} disabled={creating}><Plus size={15} />{t("新規ワークフロー")}</button>
       </div>
       <div className="library-search"><Search size={16}/><input aria-label={t("ワークフローを検索")} placeholder={t("ワークフローを検索…")} value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      <div className="library-filters"><OptionMenu title={t("公開範囲")} value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="all">{t("公開範囲: すべて")}</option><option value="private">{t("非公開")}</option><option value="public">{t("公開中")}</option><option value="updates">{t("更新あり")}</option></OptionMenu><OptionMenu title={t("並び替え")} value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">{t("更新日時順")}</option><option value="name">{t("名前順")}</option></OptionMenu></div>
+      <div className="library-filters"><OptionMenu title={t("公開範囲")} value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="all">{t("すべて")}</option><option value="private">{t("非公開")}</option><option value="public">{t("公開中")}</option><option value="updates">{t("更新あり")}</option></OptionMenu><OptionMenu title={t("並び替え")} value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">{t("更新日時順")}</option><option value="name">{t("名前順")}</option></OptionMenu></div>
       {workflows === null ? (
         <p className="muted">{t("読み込み中…")}</p>
       ) : workflows.length === 0 ? (
