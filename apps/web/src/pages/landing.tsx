@@ -9,36 +9,36 @@ const EXAMPLES = [
 ];
 
 function CanvasMock() {
-  const H = 34;
+  const H = 44;
   const nodes = [
-    { x: 16, y: 18, w: 116, label: "ブリーフ", dot: "#f4b8c9" },
-    { x: 16, y: 96, w: 116, label: "参考素材", dot: "#f6dd8a" },
-    { x: 206, y: 57, w: 150, label: "ストーリーボード", dot: "#b9c9f2" },
-    { x: 426, y: 57, w: 96, label: "動き", dot: "#b5e3c8" },
+    { x: 16, y: 24, w: 116, label: "ブリーフ", dot: "#f4b8c9" },
+    { x: 16, y: 118, w: 116, label: "参考素材", dot: "#f6dd8a" },
+    { x: 206, y: 71, w: 150, label: "ストーリーボード", dot: "#b9c9f2" },
+    { x: 426, y: 71, w: 96, label: "動き", dot: "#b5e3c8" },
   ];
   const edge = (x1: number, y1: number, x2: number, y2: number) =>
     `M ${x1} ${y1} C ${x1 + 45} ${y1}, ${x2 - 45} ${y2}, ${x2} ${y2}`;
   return (
-    <svg className="land-canvas" viewBox="0 0 700 160" role="img" aria-label="ノードキャンバス: ブリーフと参考素材からストーリーボード、動き、動画出力へつながる">
-      <path d={edge(132, 35, 206, 74)} className="land-edge" />
-      <path d={edge(132, 113, 206, 74)} className="land-edge" />
-      <path d={edge(356, 74, 426, 74)} className="land-edge" />
-      <path d={edge(522, 74, 596, 74)} className="land-edge" />
+    <svg className="land-canvas" viewBox="0 0 700 176" role="img" aria-label="ノードキャンバス: ブリーフと参考素材からストーリーボード、動き、動画出力へつながる">
+      <path d={edge(132, 46, 206, 93)} className="land-edge" />
+      <path d={edge(132, 140, 206, 93)} className="land-edge" />
+      <path d={edge(356, 93, 426, 93)} className="land-edge" />
+      <path d={edge(522, 93, 596, 93)} className="land-edge" />
       {nodes.map((n) => (
         <g key={n.label}>
-          <rect x={n.x} y={n.y} width={n.w} height={H} rx="10" className="land-node" />
-          <circle cx={n.x + 15} cy={n.y + H / 2} r="4.5" fill={n.dot} stroke="#191614" strokeWidth="1.2" />
-          <text x={n.x + 27} y={n.y + H / 2 + 4} className="land-node-text">{n.label}</text>
+          <rect x={n.x} y={n.y} width={n.w} height={H} rx="12" className="land-node" />
+          <circle cx={n.x + 17} cy={n.y + H / 2} r="5.5" fill={n.dot} stroke="#191614" strokeWidth="1.2" />
+          <text x={n.x + 31} y={n.y + H / 2 + 5} className="land-node-text">{n.label}</text>
         </g>
       ))}
       <g>
-        <rect x="596" y="20" width="88" height="108" rx="12" className="land-node" />
-        <rect x="604" y="28" width="72" height="46" rx="7" fill="url(#landvid)" />
-        <circle cx="640" cy="51" r="10" fill="rgba(255,255,255,.92)" />
-        <path d="M637 46.5v9l8-4.5z" fill="#191614" />
-        <text x="604" y="91" className="land-node-text">動画出力</text>
-        <text x="604" y="107" className="land-node-sub">0:08 - 1080p</text>
-        <text x="604" y="122" className="land-node-sub">ready</text>
+        <rect x="596" y="28" width="88" height="120" rx="12" className="land-node" />
+        <rect x="604" y="36" width="72" height="50" rx="7" fill="url(#landvid)" />
+        <circle cx="640" cy="61" r="10" fill="rgba(255,255,255,.92)" />
+        <path d="M637 56.5v9l8-4.5z" fill="#191614" />
+        <text x="604" y="103" className="land-node-text">動画出力</text>
+        <text x="604" y="120" className="land-node-sub">0:08 - 1080p</text>
+        <text x="604" y="135" className="land-node-sub">ready</text>
       </g>
       <defs>
         <linearGradient id="landvid" x1="0" y1="0" x2="1" y2="1">
@@ -89,8 +89,12 @@ export function LandingPage() {
       <section className="land-panel land-hero">
         <div className="land-hero-copy">
           <p className="land-eyebrow">ノードベース AI 動画スタジオ</p>
-          <h1>動画をつくる。<br />レシピをシェアする。</h1>
-          <p className="land-sub">AdSurfはノードベースのAI動画スタジオ。キャンバスでブロックをつなげて動画を生成し、その手順をワークフローとしてそのまま公開できます。</p>
+          <h1>
+            <span className="u">動画を</span><span className="u">つくる。</span><br />
+            <span className="u">レシピを</span><span className="u">シェアする。</span>
+          </h1>
+          <p className="land-soon-row"><span className="land-soon">レシピの共有・販売は近日公開</span></p>
+          <p className="land-sub">AdSurfはノードベースのAI動画スタジオ。キャンバスでブロックをつなげて動画を生成します。ワークフローの公開・販売機能は近日追加予定です。</p>
           <div className="land-ctas">
             <PrimaryCta signedIn={signedIn} className="land-pill land-pill-grad" />
             <a href="#examples" className="land-pill land-pill-line">つくれるものを見る</a>
@@ -100,6 +104,20 @@ export function LandingPage() {
           <div className="land-canvas-frame">
             <div className="land-canvas-title"><span className="land-dot" />workflow: product-teaser.flow</div>
             <CanvasMock />
+            <div className="land-outcard">
+              <video
+                src="/marketing-examples/marketing-demo.mp4"
+                poster="/marketing-examples/marketing-demo.jpg"
+                autoPlay
+                muted
+                loop
+                playsInline
+              />
+              <div className="land-outcard-meta">
+                <span className="land-outcard-name">動画出力</span>
+                <span className="land-outcard-sub">product-teaser.mp4 - 0:12 - 1080p</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -107,7 +125,7 @@ export function LandingPage() {
       <section className="land-panel land-bento" id="features">
         <div className="land-cell">
           <MiniGraph />
-          <h3>キャンバスで組み立てる</h3>
+          <h3>キャンバスで組み立てる<span className="land-badge land-badge-live">いま使える</span></h3>
           <p>ブリーフ、参考素材、動き。ブロックをつなげるだけで、その手順がそのままワークフローになります。</p>
         </div>
         <div className="land-cell">
@@ -116,8 +134,8 @@ export function LandingPage() {
             <span className="land-wfcard-meta">6 nodes - video out</span>
             <span className="land-pill land-pill-line land-pill-xs">複製する</span>
           </div>
-          <h3>ワークフローを共有する</h3>
-          <p>つくった手順はそのまま公開。ほかの人はコピーして、自分の素材で動画をつくれます。</p>
+          <h3>ワークフローを共有する<span className="land-badge">近日公開</span></h3>
+          <p>つくった手順を公開し、ほかの人がコピーして使える共有機能を準備中です。</p>
         </div>
         <div className="land-cell">
           <div className="land-wfcard">
@@ -125,15 +143,15 @@ export function LandingPage() {
             <span className="land-wfcard-meta">by クリエイター</span>
             <span className="land-tag">有料ワークフロー</span>
           </div>
-          <h3>マーケットプレイス</h3>
-          <p>クリエイターはワークフローを販売できます。買った人はレシピ全体を手に入れられます。</p>
+          <h3>マーケットプレイス<span className="land-badge">近日公開</span></h3>
+          <p>クリエイターがワークフローを販売できるマーケットプレイスを準備中です。</p>
         </div>
       </section>
 
       <section className="land-panel land-steps" id="how">
         <div className="land-step"><span className="land-stepnum">01</span><h3>ノードをつなぐ</h3><p>ブリーフ、参考素材、スタイル、動き。ブロックを並べてつなぐだけ。</p></div>
         <div className="land-step"><span className="land-stepnum">02</span><h3>生成する</h3><p>キャンバスが各ブロックを実行して、動画をつくります。</p></div>
-        <div className="land-step"><span className="land-stepnum">03</span><h3>公開する</h3><p>ワークフローをシェア。ほかの人がコピー、または購入できます。</p></div>
+        <div className="land-step"><span className="land-stepnum">03</span><h3>公開する<span className="land-badge">近日公開</span></h3><p>ワークフローの公開・購入機能は近日対応予定。まずは自分のレシピづくりから。</p></div>
       </section>
 
       <section className="land-showcase" id="examples">
@@ -150,7 +168,7 @@ export function LandingPage() {
       </section>
 
       <section className="land-panel land-cta">
-        <h2>さあ、レシピをつくろう。</h2>
+        <h2><span className="u">さあ、</span><span className="u">レシピを</span><span className="u">つくろう。</span></h2>
         <PrimaryCta signedIn={signedIn} className="land-pill land-pill-grad" />
       </section>
 
