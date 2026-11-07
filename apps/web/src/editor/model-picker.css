@@ -1,7 +1,8 @@
-/* FOC trial (user 2026-11-07): while the picker is open, a light gray veil sits over
-   canvas/nodes/toolbars so the open panel carries the visual focus. Restored on close;
-   the veil is pointer-transparent to the existing outside-click dismiss. */
-.model-picker-veil{position:fixed;inset:0;z-index:1100;background:rgba(120,120,120,.10);backdrop-filter:blur(1.5px);-webkit-backdrop-filter:blur(1.5px)}
+/* Popup veil (FOC/FOC2): while a popup is open, a light veil sits over
+   canvas/nodes/toolbars so the open panel carries the visual focus. The blur value
+   feeds the shared veil rule in style.css (--popup-veil-blur) so every canvas popup
+   keeps one backdrop treatment; pointer dismissal lives in NodePanel. */
+.model-picker-veil{position:fixed;inset:0;z-index:1100;background:rgba(120,120,120,.10);--popup-veil-blur:1.5px}
 .model-picker-trigger{display:inline-flex;align-items:center;gap:8px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .model-picker-panel{z-index:1200;box-sizing:border-box;padding:6px;border:1px solid var(--line,#ddd);border-radius:12px;background:var(--paper,#fff);color:var(--ink,#202124);box-shadow:0 4px 16px #0002;display:flex;flex-direction:column;overflow:hidden;font-family:var(--font-sans,Arial,sans-serif);font-size:12px;line-height:1.4;isolation:isolate}
 .model-picker-search{flex:none;display:flex;align-items:center;background:var(--panel,#f5f5f5);border-radius:5px;padding:4px 8px}

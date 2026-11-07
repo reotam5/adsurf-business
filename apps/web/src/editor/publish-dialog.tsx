@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { billing, studio, type CreatorEarnings, type Workflow } from "../api";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
+import { VeilDialog } from "./veil-dialog";
 
 // 公開・共有 dialog (2026-11-07 rework, user phonemsg-01M6VXN3SADCKPF2GR6HDZXHG5):
 // - no author-name field: public attribution is always the account name, server-side
@@ -102,8 +103,7 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
   };
 
   return (
-    <div className="dialog-veil" onClick={onClose}>
-      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+    <VeilDialog label={t("公開・共有")} onClose={onClose}>
         <h2>{t("公開・共有")}</h2>
         {workflow.marketplace?.listingId&&workflow.marketplace.hasUnpublishedChanges&&<p role="status">{t("現在の編集内容はマーケットプレイスの公開版と異なります。更新を公開するまで公開版は変わりません。")}</p>}
         <div className="seg">
@@ -186,7 +186,6 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
           <button className="btn btn-sm" onClick={onClose}>{t("閉じる")}</button>
           <button className="btn btn-sm btn-primary" onClick={save} disabled={busy || !canSave}>{busy ? t("保存中…") : workflow.marketplace?.listingId && workflow.marketplace.hasUnpublishedChanges && visibility==="public" ? t("更新を公開") : t("保存")}</button>
         </div>
-      </div>
-    </div>
+    </VeilDialog>
   );
 }
