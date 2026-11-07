@@ -21,6 +21,7 @@ import { authClient } from "../auth";
 
 import { connectionChoices, inputConnectionChoices, connectionEndPoint, type ConnectionChoice } from "./connection-menu-plan";
 import { PublishDialog } from "./publish-dialog";
+import { VeilDialog } from "./veil-dialog";
 import { dateLocale } from "../i18n";
 import "./editor-theme.css";
 
@@ -1455,8 +1456,7 @@ function Canvas() {
       )}
 
       {confirm && (
-        <div className="dialog-veil" onClick={() => setConfirm(null)}>
-          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <VeilDialog label={t("実行の確認")} onClose={() => setConfirm(null)}>
             <h2>{t("実行の確認")}</h2>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {confirm.items.map((it, i) => (
@@ -1489,8 +1489,7 @@ function Canvas() {
               <button className="btn btn-sm" onClick={() => setConfirm(null)}>{t("キャンセル")}</button>
               <button className="btn btn-sm btn-primary" onClick={executeConfirmed}>{t("実行する")}</button>
             </div>
-          </div>
-        </div>
+        </VeilDialog>
       )}
 
       {publishOpen && (
