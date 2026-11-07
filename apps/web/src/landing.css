@@ -2,7 +2,7 @@
    One framed sheet cut into hairline panels. Palette: black, white, one lime.
    Mono for labels, ultra-heavy sans for headlines. Scoped under .land. */
 .land {
-  --page: #B9B9B9;
+  --page: var(--sheet);
   --sheet: #FFFFFF;
   --tile: #F1F1F1;
   --ink: #0A0A0A;
@@ -32,12 +32,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .land {
-    --page: #1A1A1A; --sheet: #0C0C0C; --tile: #171717; --ink: #F2F2F2; --on-ink: #0A0A0A;
+    --page: var(--sheet); --sheet: #0C0C0C; --tile: #171717; --ink: #F2F2F2; --on-ink: #0A0A0A;
     --mute: #9B9B9B; --line: #3D3D3D; --dot: #262626; --fade-a: #7A7A7A; --fade-b: #F2F2F2; --focus: #8EB6FF;
   }
 }
 :root[data-theme="dark"] .land {
-  --page: #1A1A1A; --sheet: #0C0C0C; --tile: #171717; --ink: #F2F2F2; --on-ink: #0A0A0A;
+  --page: var(--sheet); --sheet: #0C0C0C; --tile: #171717; --ink: #F2F2F2; --on-ink: #0A0A0A;
   --mute: #9B9B9B; --line: #3D3D3D; --dot: #262626; --fade-a: #7A7A7A; --fade-b: #F2F2F2; --focus: #8EB6FF;
 }
 .land *, .land *::before, .land *::after { box-sizing: border-box; }
