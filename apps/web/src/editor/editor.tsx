@@ -22,6 +22,7 @@ import { authClient } from "../auth";
 import { connectionChoices, inputConnectionChoices, connectionEndPoint, type ConnectionChoice } from "./connection-menu-plan";
 import { PublishDialog } from "./publish-dialog";
 import { dateLocale } from "../i18n";
+import "./editor-theme.css";
 
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; toNodeId?:string; toRole?:string; targetModel?:string; choiceKind?:string; session?:string; suggestMedia?: WireType; sourceModel?:string; operationEpoch?:number; workflow?:string; userId?:string|null } | null;
 type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
@@ -208,6 +209,12 @@ function ZoomMenu() {
 function Canvas() {
   const { t } = useTranslation();
   const { workflowId } = useParams({ strict: false }) as { workflowId: string };
+  // Portaled editor menus (Radix portals, model picker) mount on <body>;
+  // the marker class lets editor-theme.css reach them while the editor is up.
+  useEffect(() => {
+    document.body.classList.add("ed-active");
+    return () => document.body.classList.remove("ed-active");
+  }, []);
   const navigate = useNavigate();
   const rf = useReactFlow();
   zoomBus.rf = rf;
@@ -1357,7 +1364,7 @@ function Canvas() {
           proOptions={{ hideAttribution: true }}
           deleteKeyCode={["Backspace", "Delete"]}
         >
-          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--canvas-dot)" />
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--ed-dot, var(--canvas-dot))" />
         </ReactFlow>
         <ZoomSync />
 
