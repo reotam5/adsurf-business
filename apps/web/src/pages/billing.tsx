@@ -48,6 +48,10 @@ export function BillingPage() {
   const creditYen = typeof catalog?.creditYen === "number" && catalog.creditYen > 0 ? catalog.creditYen : null;
 
   const planNote = catalog?.plans.find((p) => p.available === false && typeof p.purchaseNote === "string" && p.purchaseNote.trim())?.purchaseNote ?? null;
+  // Server fail-closed notes stay the source of truth; known reasons are localized in
+  // presentation, unknown reasons surface verbatim.
+  const localizeNote = (note: string) =>
+    note === "月額プランのクレジット条件が未確定のため、プラン購入はまだ有効化されていません。" || note === "決済機能はまだ有効化されていません。" ? t(note) : note;
 
   const faq: { q: string; a: string }[] = [
     { q: t("クレジットの仕組みと生成コストはどう決まりますか？"), a: t("1クレジット = 7円です。生成に必要なクレジットはモデルと設定によって変わるため、実行前に必ず見積もりが表示されます。課金は実際の使用量に基づいて確定し、失敗がサーバーで確定した生成は返却対象です。最終的な課金・返却は履歴と残高で確認できます。") },
@@ -80,14 +84,14 @@ export function BillingPage() {
 
       {catalog && !purchasesEnabled && (
         <p className="billing-note">
-          {purchaseNote ?? t("現在、購入・加入の手続きは利用できません。サーバー側で有効化されている場合のみ購入できます。")}
+          {purchaseNote ? localizeNote(purchaseNote) : t("現在、購入・加入の手続きは利用できません。サーバー側で有効化されている場合のみ購入できます。")}
         </p>
       )}
 
       <section className="billing-section">
         <h2 className="section-title">{t("月額プラン")}</h2>
         <p className="billing-section-desc">{t("継続的に制作する方におすすめ。クレジット単価がお得になります。")}</p>
-        {catalog && planNote && purchasesEnabled && <p className="billing-note">{planNote}</p>}
+        {catalog && planNote && purchasesEnabled && <p className="billing-note">{localizeNote(planNote)}</p>}
         {!catalog ? (
           <div className="empty-note">{t("価格情報を読み込んでいます…")}</div>
         ) : (
