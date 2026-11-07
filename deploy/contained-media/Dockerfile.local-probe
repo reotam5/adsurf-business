@@ -1,0 +1,5 @@
+# LOCAL DEV broker image for the contained media probe (studio-probe service).
+# Mirrors the running broker image contract: shared probe.py at /opt/adsurf-media/.
+FROM python:3.13-slim
+COPY --chmod=0555 probe.py /opt/adsurf-media/probe.py
+ENTRYPOINT ["python3", "/opt/adsurf-media/probe.py"]

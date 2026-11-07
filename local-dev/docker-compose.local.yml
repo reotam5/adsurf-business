@@ -1,0 +1,33 @@
+# Local Mac environment override for deploy/studio-compose.yml.
+# Usage from repo root:
+#   docker compose --project-directory . --env-file local-dev/.env.compose \
+#     -f deploy/studio-compose.yml -f local-dev/docker-compose.local.yml up -d
+# Environment-specific only: prebuilt local image tags + local env file.
+# DB stays external (preserved adsurf-preview-db via host.docker.internal in .env.compose).
+services:
+  studio-migrate:
+    image: adsurf-local-studio-migrate:local
+    env_file: [./local-dev/.env.compose]
+  studio-api:
+    image: adsurf-local-studio-api:local
+    env_file: [./local-dev/.env.compose]
+    volumes:
+      - ./local-dev/media-runtime:${MEDIA_RUNTIME_DIR:?set MEDIA_RUNTIME_DIR in local-dev/.env.compose to the absolute host path of local-dev/media-runtime}
+      - probe_sock:/probe-sock
+    environment:
+      STUDIO_CONTAINED_PROBE_SOCKET: /probe-sock/probe.sock
+  studio-worker:
+    image: adsurf-local-studio-api:local
+    env_file: [./local-dev/.env.compose]
+  studio-web:
+    image: adsurf-local-studio-web:local
+  studio-probe:
+    image: adsurf-local-media-probe:local
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./local-dev/media-runtime:${MEDIA_RUNTIME_DIR:?set MEDIA_RUNTIME_DIR in local-dev/.env.compose to the absolute host path of local-dev/media-runtime}
+      - probe_sock:/probe-sock
+    command: ["--root","${MEDIA_RUNTIME_DIR:?set MEDIA_RUNTIME_DIR in local-dev/.env.compose to the absolute host path of local-dev/media-runtime}/probe","--socket","/probe-sock/probe.sock","--peer-uid","10001","--image","sha256:89b86419c01338964f892f421c763332791c98e0b052dca9ef608f6a84e26e2a"]
+
+volumes:
+  probe_sock:

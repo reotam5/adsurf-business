@@ -11,3 +11,11 @@ coverage/
 
 # Local operating-system files
 .DS_Store
+local-dev/expected-db.env
+local-dev/media-runtime/
+.media-runtime/
+*.log
+local-dev/theme-dark.recovered.css
+local-dev/theme-dark.recovery.patch
+local-dev/docker-compose.local.yml.new
+local-dev/docker-compose.local.yml.old
