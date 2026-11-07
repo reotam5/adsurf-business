@@ -314,9 +314,9 @@ function LandingInner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => voi
         <header className="land-topbar">
           <a className="land-brand" href="#top" aria-label={t("AdSurf トップへ")}>ADS<span className="land-lo">U</span>RF<sup>®</sup></a>
           <nav className="land-nav" aria-label={t("メインメニュー")}>
-            <a href="#pricing">{t("料金")}</a>
-            <a href="#gallery">{t("作例")}</a>
             <a href="#loop">{t("仕組み")}</a>
+            <a href="#gallery">{t("作例")}</a>
+            <a href="#pricing">{t("料金")}</a>
             <a href="#faq">FAQ</a>
           </nav>
           <LangSelect lang={lang} setLang={setLang} />
@@ -355,6 +355,26 @@ function LandingInner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => voi
             </div>
           </div>
 
+          <section id="loop">
+            <div className="land-sec-label land-tag">Loop</div>
+            <div className="land-grid"><div className="land-cell"><h2>{t("造って、共有して、使われて、また次へ。")}</h2></div></div>
+            <div className="land-grid land-steps">
+              <div className="land-step"><span className="land-tag">/01 BUILD</span><h3>{t("造る")}</h3><p>{t("テキスト、画像、動画、音声のAIをノードでつないで作品を造る。コードは必要ありません。")}</p></div>
+              <div className="land-step"><span className="land-tag">/02 PUBLISH</span><h3>{t("共有する")}</h3><p>{t("完成したワークフローを、リンクひとつで公開できます。")}</p></div>
+              <div className="land-step"><span className="land-tag">/03 RUN</span><h3>{t("使われる")}</h3><p>{t("他の人があなたのワークフローを見られます。あなたの想像力の世界に引き込みましょう。")}</p></div>
+              <div className="land-step land-lime"><span className="land-tag">/04 PAYOUT</span><h3>{t("受け取る")}</h3><p>{t("他の人があなたのワークフローを使うと、あなたに報酬が生まれます。")}</p></div>
+            </div>
+            <div className="land-strip"><b>///</b>{t("公開されたワークフローから勉強して、あなたの作品に。")}</div>
+          </section>
+
+          <section id="gallery">
+            <div className="land-sec-label land-tag">Gallery</div>
+            <div className="land-grid"><div className="land-cell"><h2>{t("あなたの想像力を形にしよう。")}</h2><p className="land-lead">{t("メディアの幅は無限大。")}</p></div></div>
+            <div className="land-grid land-gallery">
+              {EXAMPLES.map((v) => <GalleryCard key={v.src} {...v} />)}
+            </div>
+          </section>
+
           <section id="pricing">
             <div className="land-sec-label land-tag">Pricing</div>
             <div className="land-grid land-two">
@@ -371,26 +391,6 @@ function LandingInner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => voi
                   : <Link to="/login" search={{ next: "/billing" }} className="land-btn land-ghost land-pricing-link">{t("料金の詳細を見る")} <ArrowRight size={16} aria-hidden="true" className="land-ar" /></Link>}
               </div>
             </div>
-          </section>
-
-          <section id="gallery">
-            <div className="land-sec-label land-tag">Gallery</div>
-            <div className="land-grid"><div className="land-cell"><h2>{t("あなたの想像力を形にしよう。")}</h2><p className="land-lead">{t("メディアの幅は無限大。")}</p></div></div>
-            <div className="land-grid land-gallery">
-              {EXAMPLES.map((v) => <GalleryCard key={v.src} {...v} />)}
-            </div>
-          </section>
-
-          <section id="loop">
-            <div className="land-sec-label land-tag">Loop</div>
-            <div className="land-grid"><div className="land-cell"><h2>{t("造って、共有して、使われて、また次へ。")}</h2></div></div>
-            <div className="land-grid land-steps">
-              <div className="land-step"><span className="land-tag">/01 BUILD</span><h3>{t("造る")}</h3><p>{t("テキスト、画像、動画、音声のAIをノードでつないで作品を造る。コードは必要ありません。")}</p></div>
-              <div className="land-step"><span className="land-tag">/02 PUBLISH</span><h3>{t("共有する")}</h3><p>{t("完成したワークフローを、リンクひとつで公開できます。")}</p></div>
-              <div className="land-step"><span className="land-tag">/03 RUN</span><h3>{t("使われる")}</h3><p>{t("他の人があなたのワークフローを見られます。あなたの想像力の世界に引き込みましょう。")}</p></div>
-              <div className="land-step land-lime"><span className="land-tag">/04 PAYOUT</span><h3>{t("受け取る")}</h3><p>{t("他の人があなたのワークフローを使うと、あなたに報酬が生まれます。")}</p></div>
-            </div>
-            <div className="land-strip"><b>///</b>{t("公開されたワークフローから勉強して、あなたの作品に。")}</div>
           </section>
 
           <section id="faq">
@@ -421,8 +421,8 @@ function LandingInner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => voi
         <footer className="land-footer">
           <span>ADSURF® © {new Date().getFullYear()}</span>
           <nav aria-label={t("フッター")}>
-            <a href="#pricing">{t("料金")}</a>
             <a href="#gallery">{t("作例")}</a>
+            <a href="#pricing">{t("料金")}</a>
             {signedIn ? (
               <>
                 <Link to="/legal/$page" params={{ page: "terms" }}>{t("利用規約")}</Link>
