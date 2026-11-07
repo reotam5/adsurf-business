@@ -14,7 +14,8 @@ export class StudioError extends Error {
 }
 
 export const STUDIO_UPLOAD_MAX_BYTES = 12 * 1024 * 1024;
-export const STUDIO_UPLOAD_LIMIT_LABEL = "1ファイル12 MiBまで";
+import i18n from "./i18n";
+export const STUDIO_UPLOAD_LIMIT_LABEL = "1ファイル12 MiBまで"; // JA key; translate with i18n.t at display sites
 
 const BASE = import.meta.env.VITE_API_URL || "";
 
@@ -32,7 +33,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON error body */ }
   if (!res.ok) {
     const code = json?.error?.code ?? `http_${res.status}`;
-    const message = json?.error?.message ?? `リクエストに失敗しました (${res.status})`;
+    const message = json?.error?.message ?? i18n.t("リクエストに失敗しました ({{status}})", { status: res.status });
     throw new StudioError(res.status, code, message);
   }
   return json as T;
@@ -212,11 +213,11 @@ export const studio = {
     api<{ report: { id: string; status: string } }>(`/api/studio/shared/${id}/report`, { method: "POST", body: JSON.stringify({ reason }) }),
 
   upload: (file: File) => {
-    if (file.size > STUDIO_UPLOAD_MAX_BYTES) return Promise.reject(new StudioError(413, "upload_too_large", "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。"));
+    if (file.size > STUDIO_UPLOAD_MAX_BYTES) return Promise.reject(new StudioError(413, "upload_too_large", i18n.t("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。")));
     const fd = new FormData();
     fd.append("file", file);
     return api<{ asset: Asset }>("/api/studio/uploads", { method: "POST", body: fd }).catch((error: unknown) => {
-      if (error instanceof StudioError && (error.status === 413 || error.code === "upload_too_large")) throw new StudioError(413, "upload_too_large", "ファイルが大きすぎます。12 MiB以下のファイルを選んでください。");
+      if (error instanceof StudioError && (error.status === 413 || error.code === "upload_too_large")) throw new StudioError(413, "upload_too_large", i18n.t("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。"));
       throw error;
     });
   },
@@ -283,5 +284,5 @@ export const billing = {
   creatorConnectLink: () => api<{ connect: { accountId: string; onboardingUrl: string } }>("/api/studio/billing/creator/connect", { method: "POST" }),
 };
 
-export const fmtCredits = (n: number) => `${n.toLocaleString("ja-JP")} クレジット`;
+export const fmtCredits = (n: number) => `${n.toLocaleString("ja-JP")} ${i18n.t("クレジット")}`;
 export const fmtYen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;

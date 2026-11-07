@@ -16,6 +16,7 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { kindLabel } from "./node-definition";
 import "./canvas-toolbar.css";
+import { useTranslation } from "react-i18next";
 
 export type CanvasToolbarMode = "select" | "pan";
 export type CanvasToolbarKind =
@@ -63,17 +64,18 @@ const OVERFLOW_KINDS = [
 ] as const satisfies readonly { kind: CanvasToolbarKind; Icon: typeof ImageIcon }[];
 
 export function CanvasToolbar({ mode, onModeChange, onAddNode, onComment, disabled, availableKinds }: CanvasToolbarProps) {
+  const { t } = useTranslation();
   const gated = availableKinds ? new Set<string>(availableKinds) : null;
   const primary = gated ? PRIMARY.filter(({ kind }) => gated.has(kind)) : PRIMARY;
   const overflowKinds = gated ? OVERFLOW_KINDS.filter(({ kind }) => gated.has(kind)) : OVERFLOW_KINDS;
   return (
-    <div className="actb-bar" role="toolbar" aria-label="キャンバスツール" aria-disabled={disabled || undefined}>
-      <div className="actb-group" role="group" aria-label="キャンバス操作">
+    <div className="actb-bar" role="toolbar" aria-label={t("キャンバスツール")} aria-disabled={disabled || undefined}>
+      <div className="actb-group" role="group" aria-label={t("キャンバス操作")}>
         <button
           type="button"
           className={`actb-btn${mode === "select" ? " active" : ""}`}
-          title="選択"
-          aria-label="選択"
+          title={t("選択")}
+          aria-label={t("選択")}
           aria-pressed={mode === "select"}
           disabled={disabled}
           onClick={() => onModeChange("select")}
@@ -83,8 +85,8 @@ export function CanvasToolbar({ mode, onModeChange, onAddNode, onComment, disabl
         <button
           type="button"
           className={`actb-btn${mode === "pan" ? " active" : ""}`}
-          title="移動"
-          aria-label="移動"
+          title={t("移動")}
+          aria-label={t("移動")}
           aria-pressed={mode === "pan"}
           disabled={disabled}
           onClick={() => onModeChange("pan")}
@@ -92,7 +94,7 @@ export function CanvasToolbar({ mode, onModeChange, onAddNode, onComment, disabl
           <Hand size={15} />
         </button>
       </div>
-      <div className="actb-group" role="group" aria-label="ノードを追加">
+      <div className="actb-group" role="group" aria-label={t("ノードを追加")}>
         {primary.map(({ kind, Icon }) => (
           <button
             key={kind}
@@ -108,7 +110,7 @@ export function CanvasToolbar({ mode, onModeChange, onAddNode, onComment, disabl
         ))}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
-            <button type="button" className="actb-btn" title="その他" aria-label="その他のノードとツール" disabled={disabled}>
+            <button type="button" className="actb-btn" title={t("その他")} aria-label={t("その他のノードとツール")} disabled={disabled}>
               <MoreHorizontal size={15} />
             </button>
           </DropdownMenu.Trigger>
@@ -132,7 +134,7 @@ export function CanvasToolbar({ mode, onModeChange, onAddNode, onComment, disabl
               {overflowKinds.length > 0 && <DropdownMenu.Separator className="actb-sep" />}
               <DropdownMenu.Item className="actb-item" disabled={!onComment} onSelect={() => onComment?.()}>
                 <MessageSquarePlus size={14} />
-                コメント{onComment ? "" : "（準備中）"}
+                {t("コメント")}{onComment ? "" : t("（準備中）")}
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>

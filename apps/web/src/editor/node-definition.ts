@@ -1,4 +1,5 @@
 import { Image, Video, Mic, Music, Sparkles, Type, Bot, Upload, Layers, type LucideIcon } from "lucide-react";
+import i18n from "../i18n";
 import type { MediaType, ModelInfo, ModelInputRole, WireType } from "../api";
 
 /**
@@ -55,11 +56,11 @@ export class ModelNodeDefinition extends NodeDefinition {
 /** Text input node: authored text that feeds model prompt_context inputs. */
 export class TextNodeDefinition extends NodeDefinition {
   readonly kind = "text";
-  readonly label = "テキスト";
+  readonly label = i18n.t("テキスト");
   readonly icon = Type;
   readonly media: MediaType = "text";
   override readonly executable = false;
-  override readonly promptPlaceholder = "テキストを入力…";
+  override readonly promptPlaceholder = i18n.t("テキストを入力…");
   override outputFor(): WireType | null { return "text"; }
 }
 
@@ -67,7 +68,7 @@ export class TextNodeDefinition extends NodeDefinition {
  *  output kind is whatever file the user uploaded (data.outputKind). */
 export class UploadNodeDefinition extends NodeDefinition {
   readonly kind = "upload";
-  readonly label = "アップロード";
+  readonly label = i18n.t("アップロード");
   readonly icon = Upload;
   readonly media: MediaType = "any";
   override readonly executable = false;
@@ -76,13 +77,13 @@ export class UploadNodeDefinition extends NodeDefinition {
 /** Registered node kinds. image/video/voice/sfx/bgm/llm are model kinds;
  *  preview is the local composition model kind; text/upload are utility nodes. */
 export const NODE_DEFINITIONS: NodeDefinition[] = [
-  new ModelNodeDefinition("image", "画像生成", Image, "image", ["image", "text"], "画像を説明してください…（編集モデルもここ）"),
-  new ModelNodeDefinition("video", "動画生成", Video, "video", ["image", "text"], "動画を説明してください…"),
-  new ModelNodeDefinition("voice", "音声生成", Mic, "audio", ["text"], "読み上げる文章を入力…"),
-  new ModelNodeDefinition("sfx", "効果音", Sparkles, "audio", ["text"], "効果音を説明してください…"),
-  new ModelNodeDefinition("bgm", "BGM", Music, "audio", ["text"], "曲の雰囲気を説明してください…"),
-  new ModelNodeDefinition("llm", "LLM", Bot, "text", ["text"], "指示を入力…"),
-  new ModelNodeDefinition("preview", "合成プレビュー", Layers, "video", ["video", "audio", "image"]),
+  new ModelNodeDefinition("image", i18n.t("画像生成"), Image, "image", ["image", "text"], i18n.t("画像を説明してください…（編集モデルもここ）")),
+  new ModelNodeDefinition("video", i18n.t("動画生成"), Video, "video", ["image", "text"], i18n.t("動画を説明してください…")),
+  new ModelNodeDefinition("voice", i18n.t("音声生成"), Mic, "audio", ["text"], i18n.t("読み上げる文章を入力…")),
+  new ModelNodeDefinition("sfx", i18n.t("効果音"), Sparkles, "audio", ["text"], i18n.t("効果音を説明してください…")),
+  new ModelNodeDefinition("bgm", i18n.t("BGM"), Music, "audio", ["text"], i18n.t("曲の雰囲気を説明してください…")),
+  new ModelNodeDefinition("llm", i18n.t("LLM"), Bot, "text", ["text"], i18n.t("指示を入力…")),
+  new ModelNodeDefinition("preview", i18n.t("合成プレビュー"), Layers, "video", ["video", "audio", "image"]),
   new TextNodeDefinition(),
   new UploadNodeDefinition(),
 ];

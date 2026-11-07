@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, MoreHorizontal, Play, Pause, RefreshCw, AudioLines } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 const BAR_COUNT = 72;
 
@@ -71,6 +72,7 @@ export function WaveformBars({ peaks, played, onSeek, onSeekBy, duration, curren
   duration: number;
   currentTime: number;
 }) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const seekFromClientX = (clientX: number) => {
     const el = ref.current;
@@ -85,7 +87,7 @@ export function WaveformBars({ peaks, played, onSeek, onSeekBy, duration, curren
       ref={ref}
       className={`au-wave nodrag${peaks ? "" : " loading"}`}
       role="slider"
-      aria-label="再生位置"
+      aria-label={t("再生位置")}
       aria-valuemin={0}
       aria-valuemax={Math.max(1, Math.round(duration))}
       aria-valuenow={Math.round(currentTime)}
@@ -110,6 +112,7 @@ export function WaveformBars({ peaks, played, onSeek, onSeekBy, duration, curren
 }
 
 export function AudioPlayer({ url, downloadUrl, voiceName, compact }: { url: string; downloadUrl?: string | null; voiceName?: string | null; compact?: boolean }) {
+  const { t } = useTranslation();
   const { status, peaks, retry } = usePeaks(url);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -172,24 +175,24 @@ export function AudioPlayer({ url, downloadUrl, voiceName, compact }: { url: str
   if (status === "error") {
     return (
       <div className="au-player au-error nodrag">
-        <span>音声を読み込めませんでした</span>
-        <button className="run-recheck" onClick={retry}><RefreshCw size={11} /> 再試行</button>
+        <span>{t("音声を読み込めませんでした")}</span>
+        <button className="run-recheck" onClick={retry}><RefreshCw size={11} /> {t("再試行")}</button>
       </div>
     );
   }
   return (
     <div className={`au-player${compact ? " compact" : ""}`}>
       <div className={`au-row${status === "loading" ? " loading" : ""}`}>
-        <button className="au-play nodrag" onClick={toggle} aria-label={playing ? "一時停止" : "再生"} disabled={status === "loading"}>
+        <button className="au-play nodrag" onClick={toggle} aria-label={playing ? t("一時停止") : t("再生")} disabled={status === "loading"}>
           {playing ? <Pause size={13} /> : <Play size={13} />}
         </button>
         <span className="au-time">{formatClock(time)}<i>/</i>{formatClock(duration)}</span>
         {/* ONE persistent slider element across loading/ready: swapping the element
             on decode completion would drop focus (and pending keyboard interaction). */}
         <WaveformBars peaks={status === "loading" ? null : peaks} played={duration > 0 ? time / duration : 0} onSeek={seek} onSeekBy={seekBy} duration={duration} currentTime={time} />
-        <a className="icon-btn nodrag" href={downloadUrl ?? url} download target="_blank" rel="noreferrer" title="ダウンロード"><Download size={13} /></a>
+        <a className="icon-btn nodrag" href={downloadUrl ?? url} download target="_blank" rel="noreferrer" title={t("ダウンロード")}><Download size={13} /></a>
         <div className="au-more-wrap">
-          <button ref={moreRef} className="icon-btn nodrag" aria-label="その他" onClick={openMenu}><MoreHorizontal size={13} /></button>
+          <button ref={moreRef} className="icon-btn nodrag" aria-label={t("その他")} onClick={openMenu}><MoreHorizontal size={13} /></button>
           {menuOpen && anchor && createPortal(
             // Portal to document.body: a fixed-position descendant of the TRANSFORMED
             // ReactFlow viewport uses that ancestor's coordinate space and stays inside
@@ -200,17 +203,17 @@ export function AudioPlayer({ url, downloadUrl, voiceName, compact }: { url: str
                 left: Math.max(8, Math.min(anchor.x - 200, window.innerWidth - 216)),
                 top: Math.max(8, Math.min(anchor.y + 6, window.innerHeight - 100)),
               }}>
-                <a className="ctx-item" href={downloadUrl ?? url} download target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)}><Download size={14} />ダウンロード</a>
-                <a className="ctx-item" href={url} target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)}><MoreHorizontal size={14} />新しいタブで開く</a>
+                <a className="ctx-item" href={downloadUrl ?? url} download target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)}><Download size={14} />{t("ダウンロード")}</a>
+                <a className="ctx-item" href={url} target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)}><MoreHorizontal size={14} />{t("新しいタブで開く")}</a>
               </div>
             </>,
             document.body,
           )}
         </div>
       </div>
-      {playError ? <div className="au-play-error nodrag">再生を開始できませんでした。もう一度お試しください。</div> : null}
+      {playError ? <div className="au-play-error nodrag">{t("再生を開始できませんでした。もう一度お試しください。")}</div> : null}
       {voiceName ? (
-        <div className="au-voice-chip nodrag" title={`ボイス: ${voiceName}`}><AudioLines size={11} /><span>{voiceName}</span></div>
+        <div className="au-voice-chip nodrag" title={t("ボイス: {{name}}", { name: voiceName })}><AudioLines size={11} /><span>{voiceName}</span></div>
       ) : null}
     </div>
   );

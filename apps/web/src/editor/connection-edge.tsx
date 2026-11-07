@@ -3,6 +3,7 @@ import { BaseEdge, EdgeLabelRenderer, getBezierPath, useStore, useViewport, type
 import { X } from "lucide-react";
 import { roleLabel } from "./model-ports";
 import { nodeCallbacks } from "./nodes";
+import i18n from "../i18n";
 
 // One owner across every edge instance. A delayed leave cannot retain two controls.
 let pointerOwner:string|null=null, keyboardOwner:string|null=null;
@@ -97,8 +98,8 @@ export function ConnectionEdge(props:EdgeProps){
   if(e.pointerType!=='touch'&&!inside){e.preventDefault();e.stopPropagation();pointerDown.current=null;}
  };
  const remove=(id:string)=>{nodeCallbacks.onDeleteConnection(id);requestAnimationFrame(()=>{const target=document.querySelector<HTMLElement>(`[data-id="${CSS.escape(props.target)}"]`);const el=target?.querySelector<HTMLElement>(".input-list-btn,button,textarea,input")??target??document.querySelector<HTMLElement>(".react-flow__pane");if(el){if(!el.hasAttribute("tabindex")&&!el.matches("button,input,textarea"))el.tabIndex=-1;el.focus();}});};
- const description=(e:{id?:string;source?:string;target?:string;targetHandle?:string|null;data?:Record<string,unknown>})=>String(e.data?.description??`${nodeLookup.get(e.source??"")?.data.label??e.source??"接続元"}から${nodeLookup.get(e.target??"")?.data.label??e.target??"接続先"}への接続`);
- const accessibleLabel=`${props.data?.invalid?'未対応の接続・要確認 / ':''}${description(props)} / ${roleLabel(props.targetHandleId??'').replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, '入力')||'用途未設定'}を削除`;
+ const description=(e:{id?:string;source?:string;target?:string;targetHandle?:string|null;data?:Record<string,unknown>})=>String(e.data?.description??i18n.t("{{source}}から{{target}}への接続", { source: nodeLookup.get(e.source??"")?.data.label ?? e.source ?? i18n.t("接続元"), target: nodeLookup.get(e.target??"")?.data.label ?? e.target ?? i18n.t("接続先") }));
+ const accessibleLabel=`${props.data?.invalid ? i18n.t('未対応の接続・要確認 / ') : ''}${description(props)} / ${roleLabel(props.targetHandleId??'').replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, i18n.t('入力')) || i18n.t('用途未設定')}${i18n.t('を削除')}`;
  return <><g ref={groupRef} onPointerEnter={enter} onPointerMove={enter} onPointerLeave={leave}><BaseEdge path={path} markerEnd={props.markerEnd} interactionWidth={28} style={props.style}/></g>{showControl&&<EdgeLabelRenderer><div data-edge-id={props.id} className="edge-control nodrag nopan nowheel" onPointerEnter={enterControl} onPointerLeave={leave} style={{position:'absolute',pointerEvents:'all',zIndex:5,transform:`translate(-50%,-50%) translate(${boundedX}px,${boundedY}px) scale(${1/zoom})`,transformOrigin:'center'}} onKeyDown={e=>e.stopPropagation()}><button className={`edge-delete-icon${enlargedTouch?' edge-delete-touch':''}`} onPointerDown={onDiscPointerDown} aria-label={accessibleLabel} title={accessibleLabel} onClick={e=>{e.stopPropagation();if(e.detail!==0){const down=pointerDown.current;pointerDown.current=null;if(!down)return;if(down.kind==='touch'&&enlargedTouch&&!touchClearRef.current()){setTouchSafe(false);return;}const r=e.currentTarget.getBoundingClientRect();if(down.kind!=='touch'&&Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2))>9)return;}remove(props.id)}}><span className="edge-delete-disc" aria-hidden="true"><X size={12} strokeWidth={2}/></span></button></div></EdgeLabelRenderer>}</>;
 }
 export const connectionEdgeTypes={connection:ConnectionEdge};

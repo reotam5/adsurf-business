@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRootRoute, createRoute, createRouter, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { LayoutGrid, Compass, CreditCard, UserRound, ShieldCheck, LogOut, Coins } from "lucide-react";
+import { LayoutGrid, Compass, CreditCard, UserRound, ShieldCheck, LogOut, Coins, Languages } from "lucide-react";
 import { authClient } from "./auth";
 import { billing, studio } from "./api";
 import { AuthPage } from "./pages/auth";
@@ -14,6 +14,7 @@ import { AdminPage } from "./pages/admin";
 import { LegalPage } from "./pages/legal";
 import { LandingPage } from "./pages/landing";
 import { Toasts } from "./toasts";
+import { useTranslation } from "react-i18next";
 
 type Session = { user?: { id: string; name?: string; email?: string } } | null;
 
@@ -23,9 +24,17 @@ export function useSession() {
 }
 
 function Shell() {
+  const { t, i18n } = useTranslation();
   const { session, pending } = useSession();
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => {
+    const onLang = () => {
+      if (path !== "/" && !path.startsWith("/login") && !path.startsWith("/legal")) window.location.reload();
+    };
+    i18n.on("languageChanged", onLang);
+    return () => { i18n.off("languageChanged", onLang); };
+  }, [i18n, path]);
   const [credits, setCredits] = useState<number | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -39,15 +48,15 @@ function Shell() {
     if (!pending && !session) navigate({ to: "/login", search: { next: path } });
   }, [pending, session, path]);
 
-  if (pending || !session) return <div className="auth-wrap"><span className="muted">読み込み中…</span></div>;
+  if (pending || !session) return <div className="auth-wrap"><span className="muted">{t("読み込み中…")}</span></div>;
 
   const nav = [
-    { icon: LayoutGrid, label: "マイワークフロー", path: "/studio" },
-    { icon: Compass, label: "みんなのワークフロー", path: "/explore" },
-    { icon: CreditCard, label: "クレジット・プラン", path: "/billing" },
-    { icon: UserRound, label: "アカウント", path: "/account" },
+    { icon: LayoutGrid, label: t("マイワークフロー"), path: "/studio" },
+    { icon: Compass, label: t("みんなのワークフロー"), path: "/explore" },
+    { icon: CreditCard, label: t("クレジット・プラン"), path: "/billing" },
+    { icon: UserRound, label: t("アカウント"), path: "/account" },
   ];
-  if (isAdmin) nav.push({ icon: ShieldCheck, label: "運営", path: "/admin" });
+  if (isAdmin) nav.push({ icon: ShieldCheck, label: t("運営"), path: "/admin" });
 
   return (
     <div className="shell">
@@ -59,9 +68,12 @@ function Shell() {
           </button>
         ))}
         <div className="sidebar-foot">
-          <div className="credit-pill"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Coins size={14} />残高</span><span>{credits === null ? "—" : credits.toLocaleString("ja-JP")} cr</span></div>
+          <button className="nav-item" onClick={() => i18n.changeLanguage(i18n.language === "en" ? "ja" : "en")} title="Language / 言語">
+            <Languages size={16} />{i18n.language === "en" ? "日本語" : "English"}
+          </button>
+          <div className="credit-pill"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Coins size={14} />{t("残高")}</span><span>{credits === null ? "—" : credits.toLocaleString("ja-JP")} cr</span></div>
           <button className="nav-item" onClick={async () => { await authClient.signOut(); navigate({ to: "/login", search: { next: "/" } }); }}>
-            <LogOut size={16} />ログアウト
+            <LogOut size={16} />{t("ログアウト")}
           </button>
         </div>
       </aside>
