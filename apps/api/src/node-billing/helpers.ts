@@ -362,5 +362,5 @@ export async function getCreatorEarnings(userId: string) {
   } catch (e: any) {
     if (pgSchemaErrorCode(e) !== "42P01" && pgSchemaErrorCode(e) !== "42703") throw e;
   }
-  return { balanceTenthsJpy: balance?.balanceTenthsJpy ?? 0, connectDetailsSubmitted: balance?.connectDetailsSubmitted ?? false, entries, ...cash };
+  return { balanceTenthsJpy: balance?.balanceTenthsJpy ?? 0, connectDetailsSubmitted: balance?.connectDetailsSubmitted ?? false, connectAccountExists: Boolean(balance?.stripeConnectAccountId), entries, ...cash };
 }
