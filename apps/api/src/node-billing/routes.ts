@@ -348,6 +348,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
     let connectStatusLive = false;
     let connectRequirementsDue: boolean | null = null;
     let connectRestricted: boolean | null = null;
+    let connectPayoutsEnabled: boolean | null = null;
     let detailsSubmitted = creator.connectDetailsSubmitted;
     if (creator.connectAccountExists) {
       try {
@@ -358,11 +359,12 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
           detailsSubmitted = acct.details_submitted ?? detailsSubmitted;
           connectRequirementsDue = (acct.requirements?.currently_due?.length ?? 0) > 0;
           connectRestricted = Boolean(acct.requirements?.disabled_reason);
+          connectPayoutsEnabled = acct.payouts_enabled ?? false;
           connectStatusLive = true;
         }
       } catch (e) { req.log.warn({ err: e }, "creator connect status unavailable; using stored flags"); }
     }
-    return { creator: { ...creator, connectDetailsSubmitted: detailsSubmitted, connectRequirementsDue, connectRestricted, connectStatusLive } };
+    return { creator: { ...creator, connectDetailsSubmitted: detailsSubmitted, connectRequirementsDue, connectRestricted, connectPayoutsEnabled, connectStatusLive } };
   });
 
   // Stripe Connect onboarding (TEST mode only). Real payouts are NOT implemented on staging.

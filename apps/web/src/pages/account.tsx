@@ -19,11 +19,15 @@ export function AccountPage() {
   const [earningsErr, setEarningsErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const loadEarnings = () => {
+    setEarnings(null);
+    setEarningsErr("");
     billing.creatorEarnings()
       .then((r) => setEarnings(r.creator))
       .catch((e) => setEarningsErr(e.message ?? t("取得できません")));
-  }, []);
+  };
+
+  useEffect(loadEarnings, []);
 
   const startConnect = async () => {
     setBusy(true);
@@ -45,13 +49,14 @@ export function AccountPage() {
   const displayName = (user?.name ?? "").replace(/\s*[(（]local preview[)）]/gi, "").trim();
   const initials = (displayName || (user?.email ?? "?")).slice(0, 1).toUpperCase();
 
-  // Payout status prefers the live Stripe Connect state; stored flags only when Stripe
-  // was unreachable (connectStatusLive=false). Never trust account-ID presence alone.
+  // Payout status uses the live Stripe Connect state only. Stored flags never stand in
+  // for a verified status: when Stripe was unreachable (connectStatusLive=false) and an
+  // account exists, show an honest status-unavailable state with a retry, never a
+  // possibly-stale registered/manage claim.
   const payoutState = !earnings ? "loading"
     : !earnings.connectAccountExists ? "unregistered"
-    : earnings.connectStatusLive
-      ? (earnings.connectDetailsSubmitted && !earnings.connectRequirementsDue && !earnings.connectRestricted ? "registered" : "incomplete")
-      : (earnings.connectDetailsSubmitted ? "registered" : "incomplete");
+    : !earnings.connectStatusLive ? "unknown"
+    : (earnings.connectDetailsSubmitted && !earnings.connectRequirementsDue && !earnings.connectRestricted && earnings.connectPayoutsEnabled ? "registered" : "incomplete");
 
   return (
     <div className="acct">
@@ -124,6 +129,8 @@ export function AccountPage() {
                   <span className="acct-chip ok">{t("登録済み")}</span>
                 ) : payoutState === "incomplete" ? (
                   <span className="acct-chip">{t("追加情報が必要です")}</span>
+                ) : payoutState === "unknown" ? (
+                  <span className="acct-chip">{t("確認できません")}</span>
                 ) : (
                   <span className="acct-chip">{t("未登録")}</span>
                 )}
@@ -137,13 +144,21 @@ export function AccountPage() {
                     ? t("登録済みの受取口座と振込設定を管理できます。")
                     : payoutState === "incomplete"
                       ? t("Stripeで必要な情報を登録してください。")
-                      : t("Stripeで受取口座を登録して、ワークフロー販売による収益を受け取りましょう。")}
+                      : payoutState === "unknown"
+                        ? t("受取口座の状態を確認できませんでした。")
+                        : t("Stripeで受取口座を登録して、ワークフロー販売による収益を受け取りましょう。")}
                 </p>
-                <p className="acct-payout-note">{t("現在、この環境では出金は利用できません。")}</p>
+                <p className="acct-payout-note">
+                  {payoutState === "unknown" ? t("時間をおいて再読み込みしてください。") : t("現在、この環境では出金は利用できません。")}
+                </p>
               </div>
-              <button className="btn btn-primary acct-payout-cta" onClick={startConnect} disabled={busy}>
-                {busy ? t("処理中…") : payoutState === "registered" ? t("受取口座・振込設定を管理") : payoutState === "incomplete" ? t("登録を完了する") : t("Stripeで受取口座を登録")}
-              </button>
+              {payoutState === "unknown" ? (
+                <button className="btn acct-payout-cta" onClick={loadEarnings}>{t("再読み込み")}</button>
+              ) : (
+                <button className="btn btn-primary acct-payout-cta" onClick={startConnect} disabled={busy}>
+                  {busy ? t("処理中…") : payoutState === "registered" ? t("受取口座・振込設定を管理") : payoutState === "incomplete" ? t("登録を完了する") : t("Stripeで受取口座を登録")}
+                </button>
+              )}
             </div>
           )}
         </div>
