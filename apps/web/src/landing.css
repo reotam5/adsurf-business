@@ -33,7 +33,7 @@
 .land-hero { display: grid; grid-template-columns: 1.05fr .95fr; }
 .land-hero-copy { padding: 56px 44px 48px; }
 .land-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .14em; opacity: .55; margin: 0 0 18px; }
-.land-hero h1 { font-size: clamp(46px, 7vw, 92px); font-weight: 900; letter-spacing: -.02em; line-height: 1.08; margin: 0 0 24px; }
+.land-hero h1 { font-size: clamp(40px, 4.8vw, 66px); font-weight: 900; letter-spacing: -.02em; line-height: 1.08; margin: 0 0 24px; }
 .land-sub { font-size: 15px; line-height: 1.7; max-width: 46ch; margin: 0 0 30px; opacity: .85; }
 .land-ctas { display: flex; gap: 12px; flex-wrap: wrap; }
 .land-hero-visual { border-left: 1.5px solid var(--ink); padding: 32px; display: flex; align-items: center;
@@ -101,4 +101,60 @@
   .land-step:first-child { border-top: none; }
   .land-vids { grid-template-columns: 1fr; }
   .land-cta { padding: 40px 18px; }
+}
+
+/* LND fixes: intentional JP phrase wrapping, badges, hero output presence, tablet h1 */
+.land-hero h1 .u, .land-cta h2 .u { display: inline-block; }
+.land-soon {
+  display: inline-block;
+  vertical-align: middle;
+  white-space: nowrap;
+  margin-left: 12px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #fff3d6;
+  border: 1.2px solid #d9b45c;
+  color: #8a6d1a;
+}
+.land-badge {
+  display: inline-block;
+  vertical-align: 3px;
+  white-space: nowrap;
+  margin-left: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff3d6;
+  border: 1.2px solid #d9b45c;
+  color: #8a6d1a;
+}
+.land-badge-live { background: #e5f5e9; border-color: #7dbf8d; color: #256b33; }
+
+.land-outcard {
+  margin-top: 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+}
+.land-outcard video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+.land-outcard-meta {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  padding: 9px 13px;
+  border-top: 1.5px solid var(--ink);
+}
+.land-outcard-name { font-size: 13px; font-weight: 800; }
+.land-outcard-sub { font-family: var(--lat); font-size: 11px; opacity: .6; }
+
+.land-soon-row { margin: -8px 0 18px; }
+
+@media (max-width: 960px) {
+  .land-hero { grid-template-columns: 1fr; }
+  .land-hero-copy { padding: 40px 28px 32px; }
+  .land-hero-visual { border-left: none; border-top: 1.5px solid var(--ink); padding: 22px 20px; }
+  .land-hero h1 { font-size: clamp(34px, 6.4vw, 54px); }
 }
