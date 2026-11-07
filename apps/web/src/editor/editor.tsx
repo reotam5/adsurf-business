@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, applyNodeChanges, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, Undo2, Redo2, Share2, Folder, MessageSquarePlus, ChevronDown } from "lucide-react";
+import { ArrowLeft, Undo2, Redo2, Share2, Folder, ChevronDown } from "lucide-react";
 import {
   api, studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
 } from "../api";
@@ -1360,16 +1360,6 @@ function Canvas() {
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--canvas-dot)" />
         </ReactFlow>
         <ZoomSync />
-
-        {nodes.length === 0 && (
-          <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 5 }}>
-            <div className="empty-flow-start">
-              <MessageSquarePlus size={18}/><span>{t("最初のノードを追加して、制作を始める")}</span>
-              <button className="btn btn-sm" onClick={() => addNode("upload")}>{t("添付")}</button>
-              <button className="empty-flow-add" aria-label={t("ノードを選ぶ")} onClick={(e) => { const r=e.currentTarget.getBoundingClientRect();const p=rf.screenToFlowPosition({x:r.x,y:r.y});activeConnectionMenu.current=null;setCtx({x:r.x,y:r.y-340,flowX:p?.x??0,flowY:p?.y??0}); }}>＋</button>
-            </div>
-          </div>
-        )}
 
         <CanvasToolbar mode={mode} onModeChange={setMode} onAddNode={kind=>addNode(kind)} availableKinds={palette} disabled={!authReady||publishOpen||workflow.id!==workflowId} />
 

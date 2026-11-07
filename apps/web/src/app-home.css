@@ -180,3 +180,55 @@
 .shell .flow-card > .badge { margin: 0 14px; align-self: flex-start; }
 .shell .flow-card > .flow-meta { padding: 0 14px 13px; gap: 10px; }
 .shell .flow-card > .flow-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* card action menu (ellipsis): rename / delete */
+.shell .flow-card { position: relative; }
+.shell .flow-menu-wrap { position: absolute; top: 8px; right: 8px; z-index: 30; }
+.shell .flow-menu-btn {
+  display: grid; place-items: center;
+  width: 36px; height: 36px;
+  border: 1px solid var(--ap-line); border-radius: 0;
+  background: var(--ap-sheet); color: var(--ap-ink);
+  cursor: pointer; padding: 0;
+}
+.shell .flow-menu-btn:hover { background: var(--ap-ink); color: var(--ap-sheet); }
+.shell .flow-menu-btn[aria-expanded="true"] { background: var(--ap-ink); color: var(--ap-sheet); }
+.shell .flow-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); min-width: 172px;
+  margin: 0; padding: 0; list-style: none;
+  background: var(--ap-sheet); border: 1px solid var(--ap-line);
+  box-shadow: 4px 4px 0 var(--ap-ink);
+}
+.shell .flow-menu li + li { border-top: 1px solid var(--ap-line); }
+.shell .flow-menu button {
+  width: 100%; display: flex; align-items: center;
+  padding: 13px 14px; border: 0; background: transparent;
+  color: var(--ap-ink); font: 500 12.5px/1.2 var(--ap-mono); letter-spacing: .04em;
+  cursor: pointer; text-align: left;
+}
+.shell .flow-menu button:hover { background: var(--ap-lime); color: #0A0A0A; }
+.shell .flow-menu .flow-menu-danger:hover { background: var(--ap-ink); color: var(--ap-sheet); }
+
+/* shell modal (rename / delete confirm) */
+.shell-modal-veil {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(10, 10, 10, .38);
+  display: grid; place-items: center; padding: 18px;
+}
+.shell-modal {
+  width: min(430px, 100%);
+  background: var(--ap-sheet);
+  border: 1px solid var(--ap-line);
+  box-shadow: 6px 6px 0 var(--ap-ink);
+  padding: 20px;
+}
+.shell-modal-title { margin: 0 0 12px; font: 800 1.15rem/1.25 var(--ap-display); letter-spacing: -.01em; color: var(--ap-ink); }
+.shell-modal-text { margin: 0; color: var(--ap-mute); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+.shell-modal-input {
+  width: 100%; box-sizing: border-box;
+  border: 1px solid var(--ap-line); border-radius: 0;
+  background: var(--ap-sheet); color: var(--ap-ink);
+  font: 500 13px/1.4 var(--ap-mono); padding: 11px 12px;
+}
+.shell-modal-input:focus { outline: 2px solid var(--ap-ink); outline-offset: 1px; }
+.shell-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
