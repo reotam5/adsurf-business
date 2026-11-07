@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { studioMarketplacePublications, studioAssets, studioNodeRuns, studioReports, studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
+import { studioMarketplacePublications, studioAssets, studioNodeRuns, studioReports, studioUserSuspensions, studioWorkflows, studioWorkflowViews } from "../db/node-studio-schema.js";
 import { users } from "../db/schema.js";
 import { workflowRequiresPurchase, accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
@@ -191,7 +191,10 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
           };
         }
       }
-      return { workflow: toWorkflowFull(workflow, saleCap()), uploadAssets };
+      // usageReward is internal creator policy: exposed to the owner (and admins) only,
+      // never through toWorkflowFull (which purchasers and grantees also receive).
+      const ownerFields = workflow.ownerId === user.id || isAdminUser(user) ? { usageReward: workflow.usageReward ?? false } : {};
+      return { workflow: { ...toWorkflowFull(workflow, saleCap()), ...ownerFields }, uploadAssets };
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -381,7 +384,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if(workflow.entitlementWorkflowId&&!(await billing.hasWorkflowPurchase(user.id,workflow.entitlementWorkflowId)))throw accessError("none");
       if (workflow.status === "suspended") throw new StudioError(403, "workflow_suspended", "このワークフローは運営により非公開化されています。");
       if(workflow.entitlementWorkflowId)throw new StudioError(403,"import_publication_unavailable","購入したワークフローの再公開は現在利用できません。");
-      const body = (req.body ?? {}) as { visibility?: unknown; priceCredits?: unknown; priceJpy?: unknown; displayName?: unknown };
+      const body = (req.body ?? {}) as { visibility?: unknown; priceCredits?: unknown; priceJpy?: unknown; displayName?: unknown; usageReward?: unknown };
       const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : null;
       if (!visibility) throw new StudioError(400, "invalid_request", "visibility は public または private です。");
       const priceCredits = body.priceCredits === undefined ? workflow.priceCredits : Number(body.priceCredits);
@@ -397,36 +400,32 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (rawPriceJpy !== undefined && (typeof rawPriceJpy !== "number" || !Number.isSafeInteger(rawPriceJpy) || rawPriceJpy < 0 || rawPriceJpy > 1_000_000)) {
         throw new StudioError(400, "invalid_request", "現金価格は0以上1,000,000以下の整数（円）です。");
       }
-      const cashPriceUpdate = rawPriceJpy === undefined
+      let cashPriceUpdate = rawPriceJpy === undefined
         ? {}
         : { priceJpy: rawPriceJpy as number, priceCredits: 0 };
-      // Public creator label is an explicit publish-time choice; the account's
-      // real name (users.name) is never serialized publicly and never used as a fallback.
-      // displayName semantics (UI contract, 2026-11-04):
-      //   field omitted          -> keep the current label unchanged
-      //   null / "" / whitespace -> intentional clear: blank means private (creatorDisplayName = null)
-      //   non-empty string       -> set the label (control chars stripped, trimmed, max 100 chars)
-      const rawDisplayName = (body as { displayName?: unknown }).displayName;
-      if (rawDisplayName !== undefined && rawDisplayName !== null && typeof rawDisplayName !== "string") {
-        throw new StudioError(400, "invalid_request", "displayName は文字列または null です。");
-      }
-      const sanitizedDisplayName = typeof rawDisplayName === "string"
-        ? rawDisplayName.replace(/[\u0000-\u001F\u007F-\u009F]/g, "").trim().slice(0, 100)
-        : "";
-      const displayNameUpdate = rawDisplayName === undefined
-        ? {}
-        : { creatorDisplayName: sanitizedDisplayName ? sanitizedDisplayName : null };
+      // Usage-reward opt-in (user-approved 2026-11-07, phonemsg-01M6VYQ45KWNA9M7B9W8HHC6JV):
+      // opting in means earning from others' usage instead of a sale price, so any price
+      // is cleared. Rate/funding live ONLY in node-billing/creator-rewards.ts.
+      const rawUsageReward = body.usageReward;
+      if (rawUsageReward !== undefined && typeof rawUsageReward !== "boolean") throw new StudioError(400, "invalid_request", "usageReward は真偽値です。");
+      const usageRewardUpdate = rawUsageReward === undefined ? {} : { usageReward: rawUsageReward };
+      if (rawUsageReward === true) cashPriceUpdate = { priceJpy: 0, priceCredits: 0 };
+      // Public attribution is ALWAYS the account name (user instruction 2026-11-07,
+      // iMessage phonemsg-01M6VXN3SADCKPF2GR6HDZXHG5): the publish dialog no longer
+      // collects an author name; any displayName field in the body is ignored.
+      const accountName = (user.name ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, "").trim().slice(0, 100);
+      const displayNameUpdate = { creatorDisplayName: accountName ? accountName : null };
       // Atomic optimistic concurrency (same contract as the save route): the version
       // guard is inside the UPDATE, so a concurrent save cannot be overwritten by a
       // publish that loaded a stale version.
       const draftRefs=graphAssetIds(workflow.graph as StudioGraph);
       const draftAssets=visibility==="public"&&draftRefs.length?await db.select().from(studioAssets).where(inArray(studioAssets.id,draftRefs)):[];
-      const candidateFingerprint=publicationFingerprint({...workflow,...cashPriceUpdate,...(visibility==="public"?displayNameUpdate:{})});
+      const candidateFingerprint=publicationFingerprint({...workflow,...cashPriceUpdate,...(visibility==="public"?{...displayNameUpdate,...usageRewardUpdate}:{})});
       const needsPublication=visibility==="public"&&(workflow.marketplaceFingerprint!==candidateFingerprint||!workflow.marketplaceListingId);
       const generatedRefs=needsPublication?draftAssets.filter(a=>a.source==="generated"):[];
       const createdPublicationObjects:string[]=[];
       const publishTransaction=async(tx:any)=>{
-      const publishState={...workflow,...cashPriceUpdate,...(visibility==="public"?displayNameUpdate:{})};
+      const publishState={...workflow,...cashPriceUpdate,...(visibility==="public"?{...displayNameUpdate,...usageRewardUpdate}:{})};
       if(visibility==="public"&&publishState.priceJpy==null&&publishState.priceCredits>0)throw new StudioError(409,"legacy_price_requires_choice","無料または現金価格を選択してから公開してください。");
       const fingerprint=publicationFingerprint(publishState);
       let publication:{id:string}|undefined;
@@ -460,7 +459,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         // credit price so cash is the sole purchase path).
         visibility, priceCredits: rawPriceJpy === undefined ? priceCredits : 0,
         ...cashPriceUpdate,
-        ...(visibility === "public" ? displayNameUpdate : {}),
+        ...(visibility === "public" ? { ...displayNameUpdate, ...usageRewardUpdate } : {}),
         publishedAt: visibility === "public" ? (workflow.publishedAt ?? new Date()) : workflow.publishedAt,
         version: workflow.version + 1, updatedAt: new Date(),
       }).where(and(eq(studioWorkflows.id, workflow.id), eq(studioWorkflows.version, workflow.version))).returning();
@@ -503,6 +502,11 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       const access = await accessFor(session, workflow, billing);
       if (access === "none") throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
+      if (workflow.ownerId !== session?.id) {
+        // ACC (user 2026-11-07): prospective aggregate view count. Fire-and-forget;
+        // a counting failure never blocks the page, and viewer identity stays internal.
+        void db.insert(studioWorkflowViews).values({ workflowId: workflow.id, viewerId: session?.id ?? null, viewerIp: String(req.ip ?? "").slice(0, 100) }).catch((e: unknown) => req.log.warn({ err: e }, "workflow view count write failed"));
+      }
       if (canRun(access)) {
         return { workflow: toWorkflowFull(workflow, saleCap()), access: "granted", canCopy: !!session };
       }

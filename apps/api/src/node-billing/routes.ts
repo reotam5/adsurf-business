@@ -11,10 +11,11 @@
 // Plan purchase/grant additionally requires confirmed plan pricing policy (PRD shows
 // 約165/500/1650 - provisional, user confirm pending); fail closed until then.
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { db } from "../db/index.js";
-import { studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalances, studioMoneyOrders } from "../db/node-billing-schema.js";
+import { studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalances, studioMoneyOrders, studioWorkflowPurchases } from "../db/node-billing-schema.js";
+import { studioNodeRuns, studioWorkflows, studioWorkflowViews } from "../db/node-studio-schema.js";
 import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CREDITS, BILLING_POLICY, stripeLookupKey } from "./catalog.js";
 import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
 import { findTestPriceId, getTestStripe, getTestWebhookSecret } from "./stripe.js";
@@ -365,6 +366,42 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       } catch (e) { req.log.warn({ err: e }, "creator connect status unavailable; using stored flags"); }
     }
     return { creator: { ...creator, connectDetailsSubmitted: detailsSubmitted, connectRequirementsDue, connectRestricted, connectPayoutsEnabled, connectStatusLive } };
+  });
+
+  // ACC (user 2026-11-07, phonemsg-01M6VY61QY0Q9SDW9WZPAQC4ZM): creator impact metrics
+  // for the account page. Real attribution only: sales from studioWorkflowPurchases;
+  // usage = credits settled to OTHER users running this creator's original workflows,
+  // directly or via imported copies (entitlementWorkflowId -> original). Views are
+  // prospective aggregates from studio_workflow_views (no history before 2026-11-07).
+  app.get("/api/studio/billing/creator/impact", async (req: any, reply) => {
+    const user = await requireUser(req, reply); if (!user) return;
+    try {
+      const [usage] = await db.select({
+        credits: sql<number>`coalesce(sum(${studioNodeRuns.creditsCharged}),0)::int`,
+        users: sql<number>`count(distinct ${studioNodeRuns.userId})::int`,
+      }).from(studioNodeRuns)
+        .innerJoin(studioWorkflows, eq(studioNodeRuns.workflowId, studioWorkflows.id))
+        .where(and(
+          eq(studioNodeRuns.billingStatus, "settled"),
+          ne(studioNodeRuns.userId, user.id),
+          sql`(${studioWorkflows.ownerId} = ${user.id} OR ${studioWorkflows.entitlementWorkflowId} IN (SELECT id FROM studio_workflows WHERE owner_id = ${user.id}))`,
+        ));
+      const [views] = await db.select({
+        total: sql<number>`count(*)::int`,
+        users: sql<number>`count(distinct ${studioWorkflowViews.viewerId})::int`,
+      }).from(studioWorkflowViews)
+        .innerJoin(studioWorkflows, eq(studioWorkflowViews.workflowId, studioWorkflows.id))
+        .where(eq(studioWorkflows.ownerId, user.id));
+      const [sales] = await db.select({
+        count: sql<number>`count(*)::int`,
+        credits: sql<number>`coalesce(sum(${studioWorkflowPurchases.priceCredits}),0)::int`,
+      }).from(studioWorkflowPurchases).where(eq(studioWorkflowPurchases.sellerId, user.id));
+      return { impact: {
+        usageCredits: usage?.credits ?? 0, usageNominalYen: (usage?.credits ?? 0) * CREDIT_YEN, usageUsers: usage?.users ?? 0,
+        views: views?.total ?? 0, viewUsers: views?.users ?? 0,
+        salesCount: sales?.count ?? 0, salesCredits: sales?.credits ?? 0,
+      } };
+    } catch (e) { return handleError(reply, e); }
   });
 
   // Stripe Connect onboarding (TEST mode only). Real payouts are NOT implemented on staging.

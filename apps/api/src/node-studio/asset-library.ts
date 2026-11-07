@@ -24,6 +24,7 @@ export type LibraryAsset = {
   name: string; mimeType: string; sizeBytes: number; stale: boolean;
   createdAt: string; expiresAt: string | null; previewUrl: string; previewExpiresAt: string;
   reusable: boolean; unavailableReason: string | null;
+  workflowId: string | null;
 };
 export type LibraryPage = { assets: LibraryAsset[]; nextCursor: string | null };
 export async function assetLibraryPage(rows: LibraryRow[], userId: string, now: Date, sign: (key: string, ttl: number) => Promise<string>, currentGeneratedAsset?: (assetId: string) => Promise<boolean>, clock: () => number = Date.now): Promise<LibraryPage> {
@@ -41,7 +42,7 @@ export async function assetLibraryPage(rows: LibraryRow[], userId: string, now: 
     const previewUrl = await sign(r.objectKey, ttl);
     // A delayed signer must not publish a URL after asset expiry.
     if (r.expiresAt && r.expiresAt.getTime() <= clock()) continue;
-    assets.push({ id: r.id, kind: r.kind as LibraryAsset['kind'], source: r.source as LibraryAsset['source'], name: r.fileName, mimeType: r.contentType, sizeBytes: r.sizeBytes,
+    assets.push({ id: r.id, kind: r.kind as LibraryAsset['kind'], source: r.source as LibraryAsset['source'], name: r.fileName, mimeType: r.contentType, sizeBytes: r.sizeBytes, workflowId: r.workflowId ?? null,
       stale: r.stale || !generatedCurrent, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt?.toISOString() ?? null,
       previewUrl, previewExpiresAt: new Date(Math.min(mintAt + ttl * 1000, r.expiresAt?.getTime() ?? Infinity)).toISOString(),
       reusable, unavailableReason: r.stale ? '以前の出力のため、そのまま入力として追加できません。' : !generatedCurrent ? '現在の出力か確認できないため、入力として追加できません。' : null });

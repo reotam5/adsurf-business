@@ -6,7 +6,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, applyNodeChanges, useReactFlow, useViewport, type Edge, type Node, type Connection, type OnConnectStart, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Undo2, Redo2, Share2, Folder, ChevronDown } from "lucide-react";
 import {
   api, studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
@@ -216,6 +216,10 @@ function Canvas() {
     return () => document.body.classList.remove("ed-active");
   }, []);
   const navigate = useNavigate();
+  const router = useRouter();
+  // Combined back control (user 2026-11-07, phonemsg-01M6VXW63PXSCW8DR3RKFESHEN):
+  // previous in-app page when one exists; direct entry falls back to the studio home.
+  const goBack = () => { if (router.history.canGoBack()) router.history.back(); else navigate({ to: "/studio" }); };
   const rf = useReactFlow();
   zoomBus.rf = rf;
 
@@ -1318,8 +1322,10 @@ function Canvas() {
     <div className={`editor-root${filesOpen&&!publishOpen?" files-open":""}`}>
       <div className="editor-topbar">
         <div className="editor-group">
-          <button className="icon-btn" onClick={() => navigate({ to: "/studio" })} title={t("戻る")}><ArrowLeft size={16} /></button>
-          <div className="editor-brand"><img src="/brand-mark.png" alt="AdSurf" className="brand-img" /></div>
+          <button className="editor-back" onClick={goBack} title={t("戻る")} aria-label={t("戻る")}>
+            <ArrowLeft size={16} />
+            <span className="editor-brand" aria-hidden="true"><img src="/brand-mark.png" alt="" className="brand-img" /></span>
+          </button>
           <input className="editor-title" value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value)} />
           <span className="save-state">{saveState === "saving" ? t("保存中…") : saveState === "dirty" ? t("未保存") : saveState === "error" ? t("保存エラー") : t("保存済み")}</span>
         </div>
@@ -1387,7 +1393,7 @@ function Canvas() {
         {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>{t("カタログを取得できません:")} {catalogErr}</div>}
       </div>
 
-      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason={t("アップロードは現在停止中です。")} />}
+      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} currentWorkflowId={workflowId} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason={t("アップロードは現在停止中です。")} />}
       </div>
 
       <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />

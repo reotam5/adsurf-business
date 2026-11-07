@@ -117,6 +117,19 @@ export const studioWorkflowPurchases = pgTable("studio_workflow_purchases", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("studio_purchases_workflow_idx").on(t.workflowId), index("studio_purchases_buyer_idx").on(t.buyerId)]);
 
+// Creator usage-reward accrual (rate/policy: node-billing/creator-rewards.ts). One row
+// per settled ticket (ticketId UNIQUE = exactly-once). Refunded tickets are excluded at
+// read time via the join, so any refund path reverses the reward automatically.
+export const studioCreatorUsageRewards = pgTable("studio_creator_usage_rewards", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  creatorId: text("creator_id").notNull().references(() => users.id),
+  ticketId: uuid("ticket_id").notNull().unique(),
+  workflowId: uuid("workflow_id").notNull(), // the ORIGINAL workflow the usage is attributed to
+  creditsCharged: integer("credits_charged").notNull(),
+  amountTenthsJpy: integer("amount_tenths_jpy").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("studio_usage_rewards_creator_idx").on(t.creatorId)]);
+
 // Creator cash ledger (real JPY, separate from credits per PRD 6.5). Append-only. Tenths of yen.
 export const studioCreatorEarningsLedger = pgTable("studio_creator_earnings_ledger", {
   id: uuid("id").primaryKey().defaultRandom(),

@@ -17,3 +17,8 @@
 /* Phone Files is an intentional list posture. Close it to return to the full
    canvas and all scrollable tools; never leave a useless canvas sliver. */
 @media(max-width:600px){.files-open .canvas-wrap{display:none}.files-open .flow-files{width:100%;flex:1 1 100%;min-width:0}.files-open>.canvas-files-row{padding-left:8px}.files-open .flow-files-list{padding:0 12px 12px}.files-open .flow-files-row{min-height:44px}}
+
+.flow-files-folder{display:block}
+.flow-files-folder-head{display:flex;align-items:center;gap:5px;width:100%;min-height:28px;padding:4px 5px;border:0;background:transparent;border-radius:5px;cursor:pointer;color:#555;font-size:11px;text-align:left}
+.flow-files-folder-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.flow-files-folder-count{margin-left:auto;font-size:10px;color:#999;flex:none}
