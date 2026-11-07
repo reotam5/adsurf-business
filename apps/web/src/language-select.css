@@ -1,0 +1,54 @@
+/* Shared LanguageSelect styles (single source; used by landing, login and app shell).
+   Same tokens as the landing design; scoped under .langsel. */
+.langsel {
+  --ls-sheet: #FFFFFF;
+  --ls-tile: #F1F1F1;
+  --ls-ink: #0A0A0A;
+  --ls-on-ink: #FFFFFF;
+  --ls-line: #0A0A0A;
+  --ls-lime: #D9FF4F;
+  --ls-on-lime: #0A0A0A;
+  --ls-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+  position: relative;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .langsel {
+    --ls-sheet: #0C0C0C; --ls-tile: #171717; --ls-ink: #F2F2F2; --ls-on-ink: #0A0A0A; --ls-line: #3D3D3D;
+  }
+}
+:root[data-theme="dark"] .langsel {
+  --ls-sheet: #0C0C0C; --ls-tile: #171717; --ls-ink: #F2F2F2; --ls-on-ink: #0A0A0A; --ls-line: #3D3D3D;
+}
+.land-topbar .langsel { margin-left: auto; }
+.langsel-btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  border: 1px solid var(--ls-ink); border-radius: 999px;
+  padding: 8px 16px;
+  background: var(--ls-sheet); color: var(--ls-ink);
+  font: 400 12px/1 var(--ls-mono); letter-spacing: .06em; white-space: nowrap;
+  cursor: pointer;
+}
+.langsel-btn svg { flex: none; }
+.langsel-btn:hover { background: var(--ls-ink); color: var(--ls-on-ink); }
+.langsel-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); min-width: 150px;
+  margin: 0; padding: 0; list-style: none;
+  background: var(--ls-sheet); border: 1px solid var(--ls-ink);
+  box-shadow: 4px 4px 0 var(--ls-ink); z-index: 10001;
+}
+.langsel-menu li + li { border-top: 1px solid var(--ls-line); }
+.langsel-menu button {
+  width: 100%; display: flex; justify-content: space-between; gap: 16px;
+  padding: 12px 16px; border: 0; background: transparent;
+  color: var(--ls-ink); font: 500 13px/1.2 var(--ls-mono); letter-spacing: .06em;
+  cursor: pointer; text-align: left;
+}
+.langsel-menu li[aria-selected="true"] button { background: var(--ls-tile); }
+.langsel-menu button:hover { background: var(--ls-lime); color: var(--ls-on-lime); }
+@media (max-width: 700px) {
+  .langsel-btn { padding: 8px 10px; gap: 6px; font-size: 11px; }
+  .langsel-btn .langsel-ch { display: none; }
+}
+@media (max-width: 420px) {
+  .langsel-btn { padding: 8px 8px; }
+}

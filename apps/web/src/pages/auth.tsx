@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { authClient } from "../auth";
 import "../i18n";
 import "../landing.css";
+import { LanguageSelect } from "../language-select";
 
 // Better Auth emailOTPClient plugin surface (explicit contract instead of any-casts)
 type OtpResult = { error?: { message?: string } | null };
@@ -37,6 +38,7 @@ function AuthShell({ tag, title, lead, children }: { tag: string; title: string;
         <header className="land-topbar">
           <Link to="/" className="land-brand" aria-label={t("auth.brandTop")}><BrandMark /></Link>
           <span className="land-tag land-auth-crumb">{t("auth.crumb")}</span>
+          <LanguageSelect />
         </header>
         <main className="land-grid land-auth-grid">
           <section className="land-auth-intro land-dots">

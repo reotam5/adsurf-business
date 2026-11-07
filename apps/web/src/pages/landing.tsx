@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, ChevronDown, Globe } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
 import i18n from "../i18n";
+import { LanguageSelect } from "../language-select";
 import "../landing.css";
 
 
@@ -14,37 +15,6 @@ function useT() {
   const lang = useContext(LangCtx);
   return (ja: string) => (lang === "en" ? EN[ja] ?? ja : ja);
 }
-const LANGS: { code: Lang; label: string }[] = [{ code: "ja", label: "日本語" }, { code: "en", label: "English" }];
-
-function LangSelect({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (!boxRef.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDoc); document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [open]);
-  const cur = LANGS.find((l) => l.code === lang)!;
-  return (
-    <div className="land-lang" ref={boxRef}>
-      <button type="button" className="land-pill land-lang-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={lang === "en" ? "Language / region" : "言語・地域"} onClick={() => setOpen((o) => !o)}>
-        <Globe size={14} aria-hidden="true" />{cur.label}<ChevronDown size={14} aria-hidden="true" className="land-lang-ch" />
-      </button>
-      {open && (
-        <ul className="land-lang-menu" role="listbox">
-          {LANGS.map((l) => (
-            <li key={l.code} role="option" aria-selected={l.code === lang}>
-              <button type="button" onClick={() => { setLang(l.code); setOpen(false); }}>{l.label}{l.code === lang && <span aria-hidden="true">✓</span>}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 const EXAMPLES = [
   { src: "/marketing-examples/marketing-demo.mp4", poster: "/marketing-examples/marketing-demo.jpg", label: "商品PR動画", chain: "IMAGE \u2192 VIDEO \u2192 AUDIO \u2192 EDIT", desc: "商品写真1枚から、紹介に使える短い動画に。", dur: "0:05" },
   { src: "/marketing-examples/marketing-product.mp4", poster: "/marketing-examples/marketing-product.jpg", label: "ビューティー", chain: "TEXT \u2192 IMAGE \u2192 VIDEO \u2192 EDIT", desc: "ブリーフと参考素材から、世界観のある映像に。", dur: "0:08" },
@@ -274,18 +244,20 @@ function NodeBoard() {
 }
 
 export function LandingPage() {
-  const [lang, setLangState] = useState<Lang>(() => {
-    try { return localStorage.getItem("adsurf-lang") === "en" ? "en" : "ja"; } catch { return "ja"; }
-  });
-  const setLang = (l: Lang) => { setLangState(l); i18n.changeLanguage(l); };
+  const [lang, setLang] = useState<Lang>(() => (i18n.language === "en" ? "en" : "ja"));
+  useEffect(() => {
+    const onLang = (l: string) => setLang(l === "en" ? "en" : "ja");
+    i18n.on("languageChanged", onLang);
+    return () => { i18n.off("languageChanged", onLang); };
+  }, []);
   useEffect(() => {
     document.documentElement.lang = lang;
     return () => { document.documentElement.lang = "ja"; };
   }, [lang]);
-  return <LangCtx.Provider value={lang}><LandingInner lang={lang} setLang={setLang} /></LangCtx.Provider>;
+  return <LangCtx.Provider value={lang}><LandingInner /></LangCtx.Provider>;
 }
 
-function LandingInner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
+function LandingInner() {
   const t = useT();
   const session = authClient.useSession();
   const signedIn = Boolean(session.data?.user);
@@ -320,7 +292,7 @@ function LandingInner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => voi
             <a href="#pricing">{t("料金")}</a>
             <a href="#faq">FAQ</a>
           </nav>
-          <LangSelect lang={lang} setLang={setLang} />
+          <LanguageSelect />
           {!signedIn && <Link to="/login" search={{ next: "/studio" }} className="land-login-link">{t("ログイン")}</Link>}
           <PrimaryCta signedIn={signedIn} className="land-btn" />
         </header>
