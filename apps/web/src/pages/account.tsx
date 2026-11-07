@@ -4,6 +4,7 @@ import { authClient } from "../auth";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
 import { dateLocale } from "../i18n";
+import { Mail, CreditCard, ChevronRight } from "lucide-react";
 
 function formatCash(tenths: number | undefined): string {
   if(tenths===undefined||!Number.isSafeInteger(tenths)||tenths<0)return "確認できません";
@@ -24,6 +25,7 @@ export function AccountPage() {
   const [earnings, setEarnings] = useState<CreatorEarnings["creator"] | null>(null);
   const [earningsErr, setEarningsErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [portalBusy, setPortalBusy] = useState(false);
 
   useEffect(() => {
     billing.creatorEarnings()
@@ -47,47 +49,153 @@ export function AccountPage() {
     }
   };
 
+  const openPortal = async () => {
+    setPortalBusy(true);
+    try {
+      const { url } = await billing.portal();
+      if (url) {
+        window.location.href = url;
+        return;
+      }
+      toast(t("決済設定ページを開けませんでした。"), true);
+    } catch (e: any) {
+      toast(e.message ?? t("決済設定ページを開けませんでした。"), true);
+    } finally {
+      setPortalBusy(false);
+    }
+  };
+
+  const initials = ((user?.name ?? "").trim() || (user?.email ?? "?")).slice(0, 1).toUpperCase();
+
+  const payoutState = !earnings ? "loading"
+    : !earnings.connectAccountExists ? "unregistered"
+    : earnings.connectDetailsSubmitted ? "registered" : "incomplete";
+
   return (
-    <>
-      <h1 className="page-title">{t("アカウント")}</h1>
-      <p className="page-sub">{user?.name ?? ""}（{user?.email ?? ""}）</p>
+    <div className="acct">
+      <header className="acct-head">
+        <h1 className="page-title">{t("アカウント")}</h1>
+        <p className="page-sub">{t("アカウント情報とクリエイター収益を管理できます。")}</p>
+        <div className="acct-identity">
+          <span className="acct-avatar" aria-hidden="true">{initials}</span>
+          <span className="acct-who">
+            <span className="acct-name">{user?.name ?? ""}</span>
+            <span className="acct-email">{user?.email ?? ""}</span>
+          </span>
+        </div>
+      </header>
 
-      <h2 className="section-title">{t("作者へのお支払い")}</h2>
-      <div className="card" style={{ padding: 20, maxWidth: 560, display: "flex", flexDirection: "column", gap: 10 }}>
-        {earningsErr ? (
-          <p className="muted" style={{ margin: 0 }}>{t("作者向けの支払い情報を表示できません:")} {earningsErr}</p>
-        ) : !earnings ? (
-          <p className="muted" style={{ margin: 0 }}>{t("読み込み中…")}</p>
-        ) : (
-          <>
-            {earnings.cashTenthsJpy == null ? <p className="muted">{t("現金売上の残高を確認できません。")}</p> : <>
-              <div style={{display:"flex",gap:28,flexWrap:"wrap"}}>
-                <div><div className="muted" style={{fontSize:11}}>{t("現金売上（返金分を除く）")}</div><b style={{fontSize:20}}>{formatCash(earnings.cashTenthsJpy)}</b></div>
-                <div><div className="muted" style={{fontSize:11}}>{t("2週間の保留中")}</div><b style={{fontSize:20}}>{formatCash(earnings.cashHeldTenthsJpy)}</b></div>
-                <div><div className="muted" style={{fontSize:11}}>{t("保留期間を過ぎた売上")}</div><b style={{fontSize:20}}>{formatCash(earnings.cashWithdrawableTenthsJpy)}</b></div>
+      <section className="acct-section">
+        <h2 className="section-title">{t("クリエイター収益")}</h2>
+        <p className="acct-section-desc">{t("ワークフロー販売による収益状況")}</p>
+        <div className="card acct-earn">
+          {earningsErr ? (
+            <p className="acct-error">{t("作者向けの支払い情報を表示できません:")} {earningsErr}</p>
+          ) : !earnings ? (
+            <div className="acct-skel-group" aria-label={t("読み込み中…")}>
+              <span className="acct-skel" style={{ width: "34%", height: 12 }} />
+              <span className="acct-skel" style={{ width: "52%", height: 30 }} />
+              <span className="acct-skel" style={{ width: "44%", height: 12 }} />
+            </div>
+          ) : earnings.cashTenthsJpy == null ? (
+            <p className="acct-error">{t("現金売上の残高を確認できません。")}</p>
+          ) : (
+            <>
+              <div className="acct-metrics">
+                <div className="acct-metric acct-metric-primary">
+                  <div className="acct-metric-label">{t("累計収益（返金を除く）")}</div>
+                  <div className="acct-metric-value">{t(formatCash(earnings.cashTenthsJpy))}</div>
+                  <div className="acct-metric-desc">{t("返金分を除いた累計額")}</div>
+                </div>
+                <div className="acct-metric">
+                  <div className="acct-metric-label">{t("保留中")}</div>
+                  <div className="acct-metric-value">{t(formatCash(earnings.cashHeldTenthsJpy))}</div>
+                  <div className="acct-metric-desc">{t("14日間の保留期間中")}</div>
+                  {earnings.cashNextReleaseAt && (
+                    <div className="acct-metric-note">{t("次の保留解除:")} {t(releaseDate(earnings.cashNextReleaseAt))}</div>
+                  )}
+                </div>
+                <div className="acct-metric">
+                  <div className="acct-metric-label">{t("出金可能額")}</div>
+                  <div className="acct-metric-value">{t(formatCash(earnings.cashWithdrawableTenthsJpy))}</div>
+                  <div className="acct-metric-desc">{t("保留期間終了後の受取可能額")}</div>
+                </div>
               </div>
-              {earnings.cashNextReleaseAt&&<p className="muted" style={{margin:0,fontSize:12}}>{t("次の保留解除:")} {t(releaseDate(earnings.cashNextReleaseAt))}</p>}
-            </>}
-            <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-              {t("ワークフロー販売代金の80%が作者の現金売上です。返金された売上は残高から除かれます。生成用クレジットとは別に管理されます。")}{" "}
-              {t("現在、この環境では出金は利用できません。")}
-            </p>
-            {earnings.balanceTenthsJpy>0&&<p className="muted" style={{margin:0,fontSize:12}}>{t("旧クレジット販売分の作者残高: {{amount}}（現金売上とは別）", { amount: t(formatCash(earnings.balanceTenthsJpy)) })}</p>}
-            {!earnings.connectDetailsSubmitted && (
-              <button className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }} onClick={startConnect} disabled={busy}>
-                {busy ? t("処理中…") : t("受取口座を登録（Stripe Connect）")}
-              </button>
-            )}
-          </>
-        )}
-      </div>
+              {earnings.balanceTenthsJpy > 0 && (
+                <p className="acct-earn-foot">{t("旧クレジット販売分の作者残高: {{amount}}（現金売上とは別）", { amount: t(formatCash(earnings.balanceTenthsJpy)) })}</p>
+              )}
+            </>
+          )}
+        </div>
+      </section>
 
-      <h2 className="section-title">{t("法務")}</h2>
-      <div style={{ display: "flex", gap: 14, fontSize: 13 }}>
-        <a href="/legal/terms">{t("利用規約")}</a>
-        <a href="/legal/tokusho">{t("特定商取引法に基づく表記")}</a>
-        <a href="/legal/privacy">{t("プライバシーポリシー")}</a>
-      </div>
-    </>
+      <section className="acct-section">
+          <h2 className="section-title">{t("受取口座")}</h2>
+          <div className="card acct-payout">
+            {!earnings && !earningsErr ? (
+              <div className="acct-skel-group" aria-label={t("読み込み中…")}>
+                <span className="acct-skel" style={{ width: "30%", height: 12 }} />
+                <span className="acct-skel" style={{ width: "70%", height: 12 }} />
+                <span className="acct-skel" style={{ width: "46%", height: 12 }} />
+              </div>
+            ) : earningsErr ? (
+              <p className="acct-error">{t("状態を確認できません")}</p>
+            ) : (
+              <>
+                {payoutState === "registered" ? (
+                  <span className="acct-chip ok">{t("登録済み")}</span>
+                ) : payoutState === "incomplete" ? (
+                  <span className="acct-chip">{t("追加情報が必要です")}</span>
+                ) : (
+                  <span className="acct-chip">{t("未登録")}</span>
+                )}
+                <p>
+                  {payoutState === "registered"
+                    ? t("受取口座が登録されています。")
+                    : payoutState === "incomplete"
+                      ? t("Stripeで必要な情報を登録してください。")
+                      : t("Stripeで受取口座を登録して、ワークフロー販売による収益を受け取りましょう。")}
+                </p>
+                {payoutState !== "registered" && (
+                  <button className="btn btn-primary" onClick={startConnect} disabled={busy}>
+                    {busy ? t("処理中…") : payoutState === "incomplete" ? t("登録を完了する") : t("Stripeで受取口座を登録")}
+                  </button>
+                )}
+                <p className="acct-payout-note">{t("現在、この環境では出金は利用できません。")}</p>
+              </>
+            )}
+          </div>
+      </section>
+
+      <section className="acct-section">
+        <h2 className="section-title">{t("アカウント設定")}</h2>
+        <div className="card acct-settings">
+          <div className="acct-setting">
+            <Mail size={16} strokeWidth={1.8} />
+            <span className="acct-setting-text">
+              <span className="acct-setting-label">{t("メールアドレス")}</span>
+              <span className="acct-setting-desc">{user?.email ?? ""}</span>
+            </span>
+          </div>
+          <button type="button" className="acct-setting acct-setting-link" onClick={openPortal} disabled={portalBusy}>
+            <CreditCard size={16} strokeWidth={1.8} />
+            <span className="acct-setting-text">
+              <span className="acct-setting-label">{t("お支払い方法")}</span>
+              <span className="acct-setting-desc">{portalBusy ? t("処理中…") : t("登録済みのお支払い方法を管理")}</span>
+            </span>
+            <ChevronRight size={16} strokeWidth={1.8} className="acct-chevron" />
+          </button>
+        </div>
+      </section>
+
+      <footer className="acct-legal">
+        <h2 className="acct-legal-title">{t("法的情報")}</h2>
+        <nav>
+          <a href="/legal/terms">{t("利用規約")}</a>
+          <a href="/legal/privacy">{t("プライバシーポリシー")}</a>
+          <a href="/legal/tokusho">{t("特定商取引法に基づく表記")}</a>
+        </nav>
+      </footer>
+    </div>
   );
 }

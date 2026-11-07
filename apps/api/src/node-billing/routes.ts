@@ -360,7 +360,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
       const link = await client.accountLinks.create({
         account: accountId, type: "account_onboarding",
-        refresh_url: `${webUrl}/billing?connect=refresh`, return_url: `${webUrl}/billing?connect=return`,
+        refresh_url: `${webUrl}/account?connect=refresh`, return_url: `${webUrl}/account?connect=return`,
       });
       return { connect: { accountId, onboardingUrl: link.url } };
     } catch (e) { return handleError(reply, e); }
