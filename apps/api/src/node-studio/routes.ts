@@ -408,8 +408,12 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       // is cleared. Rate/funding live ONLY in node-billing/creator-rewards.ts.
       const rawUsageReward = body.usageReward;
       if (rawUsageReward !== undefined && typeof rawUsageReward !== "boolean") throw new StudioError(400, "invalid_request", "usageReward は真偽値です。");
-      const usageRewardUpdate = rawUsageReward === undefined ? {} : { usageReward: rawUsageReward };
+      let usageRewardUpdate = rawUsageReward === undefined ? {} : { usageReward: rawUsageReward };
       if (rawUsageReward === true) cashPriceUpdate = { priceJpy: 0, priceCredits: 0 };
+      // The two reward alternatives are mutually exclusive (user 2026-11-07,
+      // phonemsg-01M6VXN3SADCKPF2GR6HDZXHG5): an explicit cash price also drops any
+      // stored usage-reward opt-in, so sale price and usage reward can never stack.
+      if (typeof rawPriceJpy === "number" && rawPriceJpy > 0 && rawUsageReward !== true) usageRewardUpdate = { usageReward: false };
       // Public attribution is ALWAYS the account name (user instruction 2026-11-07,
       // iMessage phonemsg-01M6VXN3SADCKPF2GR6HDZXHG5): the publish dialog no longer
       // collects an author name; any displayName field in the body is ignored.
