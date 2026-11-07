@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createRootRoute, createRoute, createRouter, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LayoutGrid, Compass, CreditCard, UserRound, ShieldCheck, LogOut, Coins } from "lucide-react";
 import { authClient } from "./auth";
 import { billing, studio } from "./api";
@@ -12,6 +12,7 @@ import { BillingPage } from "./pages/billing";
 import { AccountPage } from "./pages/account";
 import { AdminPage } from "./pages/admin";
 import { LegalPage } from "./pages/legal";
+import { LandingPage } from "./pages/landing";
 import { Toasts } from "./toasts";
 
 type Session = { user?: { id: string; name?: string; email?: string } } | null;
@@ -90,8 +91,7 @@ const legalRoute = createRoute({ getParentRoute: () => shellRoute, path: "/legal
 const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: "/studio/$workflowId", component: EditorPage });
 const sharedRoute = createRoute({ getParentRoute: () => rootRoute, path: "/w/$workflowId", component: SharedPage });
 
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/",
-  beforeLoad: () => { throw redirect({ to: "/studio" }); } });
+const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: LandingPage });
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
