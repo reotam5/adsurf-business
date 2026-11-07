@@ -6,6 +6,7 @@ import { OptionMenu } from "../editor/option-menu";
 import { toast } from "../toasts";
 import { saleBadge } from "./shared";
 import { useTranslation } from "react-i18next";
+import { dateLocale } from "../i18n";
 
 export function LibraryPage() {
   const { t } = useTranslation();
@@ -57,7 +58,7 @@ export function LibraryPage() {
               <p className="flow-name">{w.name}</p>
               {w.sourcePublication?.hasUpdate&&<span className="badge" role="button" tabIndex={0} onClick={e=>{e.stopPropagation();navigate({to:"/w/$workflowId",params:{workflowId:w.sourcePublication!.workflowId}})}} onKeyDown={e=>{if(e.key==="Enter"){e.stopPropagation();navigate({to:"/w/$workflowId",params:{workflowId:w.sourcePublication!.workflowId}})}}}>{t("更新あり・最新版を別コピーで取得")}</span>}
               <div className="flow-meta">
-                <span>{new Date(w.updatedAt).toLocaleDateString("ja-JP")}</span>
+                <span>{new Date(w.updatedAt).toLocaleDateString(dateLocale())}</span>
                 {w.visibility === "public"
                   ? (() => { const b = saleBadge(w.sale, w.priceCredits); return <span className={`badge ${b.paid ? "badge-paid" : "badge-public"}`}>{b.paid ? t("公開中・{{badge}}", { badge: t(b.text) }) : t("公開中")}</span>; })()
                   : <span className="badge">{t("非公開")}</span>}

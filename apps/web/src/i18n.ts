@@ -209,6 +209,7 @@ const resources = {
     "シード": "Seed",
     "スタイル": "Style",
     "ステップ数": "Steps",
+    "スモール": "Small",
     "ダウンロード": "Download",
     "ダブルクリックで名前を変更": "Double-click to rename",
     "テキスト": "Text",
@@ -250,6 +251,7 @@ const resources = {
     "ボイス": "Voice",
     "ボイス: {{name}}": "Voice: {{name}}",
     "マイワークフロー": "My Workflows",
+    "ミディアム": "Medium",
     "モデル": "Model",
     "モデルの絞り込み": "Filter models",
     "モデルを検索": "Search models",
@@ -257,6 +259,7 @@ const resources = {
     "モデルを選択すると詳細設定を確認できます。": "Select a model to see advanced settings.",
     "モデル一覧": "All models",
     "モデル情報なし": "No model info",
+    "ラージ": "Large",
     "リクエストに失敗しました ({{status}})": "Request failed ({{status}})",
     "リンクで公開": "Publish with link",
     "ループ": "Loop",
@@ -283,10 +286,12 @@ const resources = {
     "一時停止": "Pause",
     "一致するファイルはありません": "No matching files",
     "一覧を更新": "Refresh list",
+    "上位": "Pro",
     "上限なし": "no limit",
     "下書き": "Draft",
     "下書きを保存（DL）": "Save draft (download)",
     "並び替え": "Sort",
+    "中間": "Standard",
     "他の変更と競合しました。最新の状態を読み込み直してください。": "Conflicted with other changes. Reload the latest state.",
     "作成に失敗しました": "Could not create",
     "作者は停止済み": "Creator suspended",
@@ -330,6 +335,7 @@ const resources = {
     "入力モードまたは接続数が合いません。": "Input modes or connection counts don't match.",
     "入力仕様を確認できません。モデルを選び直してください。": "Could not verify input specs. Re-select the model.",
     "入力仕様を確認できません。接続は利用できません。": "Could not verify input specs. Connections unavailable.",
+    "入門": "Starter",
     "全体を表示": "Fit view",
     "全画面表示を開始できませんでした。": "Could not enter fullscreen.",
     "全額返金": "Full refund",
@@ -657,5 +663,9 @@ function applyLangMeta(l: string) {
 }
 i18n.on("languageChanged", applyLangMeta);
 applyLangMeta(i18n.language);
+
+export function dateLocale(): string {
+  return i18n.language === "en" ? "en-US" : "ja-JP";
+}
 
 export default i18n;

@@ -13,6 +13,7 @@ import { requiredParamMissing, roleLabel } from "./model-ports";
 import { nodeDefinition } from "./node-definition";
 import i18n from "../i18n";
 import { useTranslation } from "react-i18next";
+import { dateLocale } from "../i18n";
 
 /** Runtime-only node data the editor computes for rendering (never saved;
  *  stripRuntime drops it). Persisted fields live in FlowNodeData (api.ts). */
@@ -381,7 +382,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
         ) : null}
         <div className="anode-body">
-          {data.stale && <p className="stale-tag" role="status" style={{ position: "static", whiteSpace: "normal", fontSize: 11, lineHeight: 1.5, margin: "0 0 8px", padding: "6px 8px", display: "block" }}>{t("前の生成結果・現在の入力には使えません")} {(data.run as (Run & { modelId?: string }) | undefined)?.modelId ?? t("モデル情報なし")} {data.run?.createdAt ? new Date(data.run.createdAt).toLocaleString("ja-JP") : ""}</p>}
+          {data.stale && <p className="stale-tag" role="status" style={{ position: "static", whiteSpace: "normal", fontSize: 11, lineHeight: 1.5, margin: "0 0 8px", padding: "6px 8px", display: "block" }}>{t("前の生成結果・現在の入力には使えません")} {(data.run as (Run & { modelId?: string }) | undefined)?.modelId ?? t("モデル情報なし")} {data.run?.createdAt ? new Date(data.run.createdAt).toLocaleString(dateLocale()) : ""}</p>}
 
           {data.portCaps === null ? <p className="muted" style={{ fontSize: 10, margin: 0 }}>{t("入力仕様を確認できません。接続は利用できません。")}</p> : null}
           {!!data.connectedText?.length && <ConnectedTextContext items={data.connectedText} />}
