@@ -28,7 +28,10 @@ a{color:var(--accent);text-decoration:none}
 .btn-ghost{background:transparent;border-color:transparent}
 .btn-ghost:hover{background:var(--canvas);box-shadow:none}
 .btn-sm{padding:6px 10px;font-size:12px;border-radius:8px}
-.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:disabled{opacity:1;cursor:not-allowed;box-shadow:none;color:var(--muted)}
+/* Primary/accent disabled (user 2026-11-07): opacity-washing made white text unreadable
+   on the washed-out dark background; use an explicit readable muted state instead. */
+.btn-primary:disabled,.btn-accent:disabled{background:var(--line);border-color:var(--line);color:var(--ink)}
 .input{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:10px 12px;font-size:13px}
 .input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm)}

@@ -98,9 +98,8 @@ export function AccountPage() {
                   <div className="acct-metric-desc">{t("閲覧した人数")}: {impact.viewUsers.toLocaleString("ja-JP")}</div>
                 </div>
                 <div className="acct-metric">
-                  <div className="acct-metric-label">{t("利用されたクレジット")}</div>
-                  <div className="acct-metric-value">{impact.usageCredits.toLocaleString("ja-JP")}</div>
-                  <div className="acct-metric-desc">{t("消費額（名目）")}: ¥{impact.usageNominalYen.toLocaleString("ja-JP")}</div>
+                  <div className="acct-metric-label">{t("他の人があなたの作品に対して使った累計額")}</div>
+                  <div className="acct-metric-value">¥{impact.usageNominalYen.toLocaleString("ja-JP")}</div>
                 </div>
               </div>
             )}
