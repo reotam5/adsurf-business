@@ -268,7 +268,7 @@ export type BillingCatalog = {
   workflowPurchaseNote?: string;
 };
 export type CreatorEarnings = {
-  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; connectAccountExists?: boolean; connectRequirementsDue?: boolean | null; connectRestricted?: boolean | null; connectStatusLive?: boolean; entries?: unknown[]; cashTenthsJpy?: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: string | null };
+  creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; connectAccountExists?: boolean; connectRequirementsDue?: boolean | null; connectRestricted?: boolean | null; connectPayoutsEnabled?: boolean | null; connectStatusLive?: boolean; entries?: unknown[]; cashTenthsJpy?: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: string | null };
 };
 export const billing = {
   balance: () => api<BillingBalance>("/api/studio/billing/balance"),
