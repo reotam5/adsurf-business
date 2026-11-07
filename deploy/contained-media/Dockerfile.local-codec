@@ -1,0 +1,8 @@
+# LOCAL MAC DEV codec image for the contained media probe (arm64 native).
+# Mirrors the staging qualification image's probe path: same worker script,
+# same entrypoint/user contract. Build context: deploy/contained-media/
+FROM python:3.13-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0555 probe-worker.py /usr/local/bin/adsurf-media-probe
+USER 65532:65532
+ENTRYPOINT ["python3", "/usr/local/bin/adsurf-media-probe"]

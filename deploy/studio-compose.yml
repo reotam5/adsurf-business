@@ -1,0 +1,137 @@
+# AdSurf Studio - canonical compose topology for the studio product.
+# Derived from source truth: Dockerfile studio targets (studio-api / studio-web /
+# studio-migrate), scripts/ensure-studio-schema.mjs (additive migrator, requires
+# NODE_ENV=development + STUDIO_STAGING=1), apps/api/src/worker.ts (idle stub -
+# no jobs exist; service kept for topology health), and the contained-media probe
+# contract in deploy/contained-media/probe.py (SO_PEERCRED peer-uid check,
+# digest-pinned codec image, root broker).
+#
+# Nonsecret and reusable: staging and local both apply this file with a small
+# environment override and their own env file. Feature gates stay env-driven
+# (STUDIO_RUNS_ENABLED=0 etc.) exactly as deploy/studio-staging.override.yml does.
+#
+# Required environment:
+#   DATABASE_URL          studio database (in-compose studio-db or external host)
+# Optional environment:
+#   MEDIA_RUNTIME_DIR     daemon-visible probe job dir shared api<->probe
+#                         (default /media-runtime; on Docker Desktop Mac set the
+#                         VM volume path so codec sibling mounts resolve)
+#   PROBE_PEER_UID        uid the api connects as (default 10001)
+#   CODEC_IMAGE_DIGEST    sha256:<64hex> immutable codec image id (probe refuses tags)
+#   CADDY_PUBLISH         host publish for the web front (default 127.0.0.1:5173)
+name: adsurf-studio
+services:
+  studio-db:
+    image: postgres:17
+    profiles: ["db"]   # start only when no external DATABASE_URL is provided
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: adsurf
+      POSTGRES_USER: adsurf
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - studio_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adsurf -d adsurf"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    networks: [studionet]
+  studio-migrate:
+    build:
+      context: .
+      target: studio-migrate
+    restart: "no"
+    env_file: [.env]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
+      NODE_ENV: development
+      STUDIO_STAGING: "1"
+    depends_on:
+      studio-db:
+        condition: service_healthy
+        required: false
+    networks: [studionet]
+  studio-api:
+    build:
+      context: .
+      target: studio-api
+    restart: unless-stopped
+    user: "${PROBE_PEER_UID:-10001}:${PROBE_PEER_UID:-10001}"
+    env_file: [.env]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      NODE_ENV: development
+      STUDIO_STAGING: "1"
+      PORT: "3000"
+      STUDIO_CONTAINED_PROBE_SOCKET: ${MEDIA_RUNTIME_DIR:-/media-runtime}/probe.sock
+    ports:
+      - "127.0.0.1:3100:3000"
+    volumes:
+      - media_runtime:${MEDIA_RUNTIME_DIR:-/media-runtime}
+    depends_on:
+      studio-migrate:
+        condition: service_completed_successfully
+    networks:
+      studionet:
+        aliases: [api]
+  studio-worker:
+    build:
+      context: .
+      target: studio-api
+    command: ["node", "dist/worker.js"]   # source-verified idle stub; no jobs
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      NODE_ENV: development
+    depends_on:
+      studio-migrate:
+        condition: service_completed_successfully
+    networks: [studionet]
+  studio-web:
+    build:
+      context: .
+      target: studio-web
+    restart: unless-stopped
+    networks:
+      studionet:
+        aliases: [web]
+  studio-caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_DOMAIN: ${CADDY_PUBLIC_DOMAIN:-:80}
+      ACME_EMAIL: ${ACME_EMAIL:-local@example.invalid}
+    ports:
+      - "${CADDY_PUBLISH:-127.0.0.1:5173}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [studio-api, studio-web]
+    networks: [studionet]
+  studio-probe:
+    build:
+      context: deploy/contained-media
+      dockerfile: Dockerfile.local-probe
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - media_runtime:${MEDIA_RUNTIME_DIR:-/media-runtime}
+    command:
+      - "--root"
+      - "${MEDIA_RUNTIME_DIR:-/media-runtime}/probe"
+      - "--socket"
+      - "${MEDIA_RUNTIME_DIR:-/media-runtime}/probe.sock"
+      - "--peer-uid"
+      - "${PROBE_PEER_UID:-10001}"
+      - "--image"
+      - "${CODEC_IMAGE_DIGEST:?CODEC_IMAGE_DIGEST must be the immutable sha256 image id}"
+volumes:
+  studio_pg:
+  media_runtime:
+  caddy_data:
+  caddy_config:
+networks:
+  studionet:

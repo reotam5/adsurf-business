@@ -4,6 +4,10 @@ import type { Node, Edge } from "@xyflow/react";
 // connected text input; ParamControls never renders them (see nodes.tsx). Server
 // compiledPromptFor resolves the same way, so the UI gates mirror it here.
 export const requiredParamMissing=(key:string,spec:any,data:{parameters?:unknown;prompt?:unknown;connectedText?:{available:boolean}[]}):boolean=>{
+  // referenceImages is bound through graph edges (targetHandle reference_images), never via
+  // data.parameters - ParamControls excludes it for the same reason. The separate edge-based
+  // check ("参照画像を1件以上接続してください") and the server-side run validation still enforce refs.
+  if(key==="referenceImages")return false;
   if(!(spec&&typeof spec==="object"&&spec.required===true))return false;
   if(key==="prompt"||key==="text"){
     if(String(data.prompt??"").trim())return false;

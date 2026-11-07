@@ -1,0 +1,45 @@
+# local-dev/docker-compose.dev.yml - dev-loop override (Vite HMR + API watch).
+# This is the DEFAULT local launch; production-build parity is the alternate
+# (omit this -f flag). Same application code, images and services; only commands
+# and source mounts change. Reuses the Dockerfile's existing studio-build stage
+# (node:22-alpine + full workspace deps). No product source, canonical manifest
+# or Caddyfile changes.
+services:
+  studio-api:
+    build:
+      target: studio-build
+    user: "0:0"
+    working_dir: /app/apps/api
+    # tsc -w recompiles src on change; node --watch-path restarts the server on
+    # new dist output. Mirrors the canonical CMD (node dist/node-studio-server.js).
+    command:
+      - sh
+      - -c
+      - "npx tsc -p tsconfig.json && (npx tsc -p tsconfig.json -w --preserveWatchOutput & exec node --watch-path dist dist/node-studio-server.js)"
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - .:/app:cached
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/apps/api/node_modules
+  studio-web:
+    build:
+      target: studio-build
+    user: "0:0"
+    command: ["npm", "run", "dev", "--workspace=@adsurf/web"]
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - .:/app:cached
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/apps/api/node_modules
+  studio-worker:
+    build:
+      target: studio-api
+    image: adsurf-local-studio-worker:local
+  studio-caddy:
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.dev", "--adapter", "caddyfile"]
+    volumes:
+      - ./local-dev/Caddyfile.dev:/etc/caddy/Caddyfile.dev:ro

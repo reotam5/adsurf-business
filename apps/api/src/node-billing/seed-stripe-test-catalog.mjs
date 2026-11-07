@@ -29,6 +29,7 @@ for (const item of items) {
   const product = await stripe.products.create({ name: item.name, metadata: { lookup_key: item.lookup_key, revamp: "node-studio" } });
   const price = await stripe.prices.create({
     product: product.id, currency: "jpy", unit_amount: item.jpy,
+    tax_behavior: "inclusive", // TEST catalog baseline: exercise the webhook exact-total guard with tax-inclusive totals. Not a live pricing/tax policy statement.
     lookup_key: item.lookup_key, ...(item.recurring ? { recurring: item.recurring } : {}),
   });
   console.log(`created ${item.lookup_key} -> ${price.id}`);
