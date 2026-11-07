@@ -54,7 +54,7 @@ function Shell() {
   const nav = [
     { icon: LayoutGrid, label: t("マイワークフロー"), path: "/studio" },
     { icon: Compass, label: t("みんなのワークフロー"), path: "/explore" },
-    { icon: CreditCard, label: t("クレジット・プラン"), path: "/billing" },
+    { icon: CreditCard, label: t("料金・クレジット"), path: "/billing" },
     { icon: UserRound, label: t("アカウント"), path: "/account" },
   ];
   if (isAdmin) nav.push({ icon: ShieldCheck, label: t("運営"), path: "/admin" });
@@ -70,7 +70,7 @@ function Shell() {
         ))}
         <div className="sidebar-foot">
           <LanguageSelect />
-          <div className="credit-pill"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Coins size={14} />{t("残高")}</span><span>{credits === null ? "—" : credits.toLocaleString("ja-JP")} cr</span></div>
+          <div className="credit-pill"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Coins size={14} />{t("残高")}</span><span>{credits === null ? "—" : credits.toLocaleString("ja-JP")} {t("クレジット")}</span></div>
           <button className="nav-item" onClick={async () => { await authClient.signOut(); navigate({ to: "/login", search: { next: "/" } }); }}>
             <LogOut size={16} />{t("ログアウト")}
           </button>

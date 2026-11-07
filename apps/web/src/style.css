@@ -163,17 +163,7 @@ a{color:var(--accent);text-decoration:none}
 .blur-card{position:relative;z-index:10;width:370px;max-width:94vw;text-align:center;padding:28px;display:flex;flex-direction:column;gap:12px;align-items:center}
 .blur-card h2{margin:0;font-size:18px}
 
-.pack-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
-.pack-card{padding:18px;display:flex;flex-direction:column;gap:6px}
-.pack-card .btn{margin-top:auto}
-.pack-price{font-size:22px;font-weight:700}
-.plan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
-.plan-card{padding:20px;display:flex;flex-direction:column;gap:8px;position:relative}
-.plan-card .btn{margin-top:auto}
-.plan-card.current{outline:2px solid var(--accent)}
 .section-title{font-size:15px;font-weight:700;margin:26px 0 12px}
-.balance-hero{display:flex;align-items:baseline;gap:10px;padding:20px;margin-bottom:8px}
-.balance-num{font-size:34px;font-weight:700}
 
 .table{width:100%;border-collapse:collapse;font-size:13px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
 .table th{text-align:left;color:var(--muted);font-size:11px;font-weight:600;padding:8px 12px;border-bottom:1px solid var(--line)}
