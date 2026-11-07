@@ -52,7 +52,7 @@ function Shell() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="sidebar-brand"><img src="/brand-mark.png" alt="" />AdSurf</div>
+        <div className="sidebar-brand"><img src="/brand-lockup.png" alt="AdSurf" className="brand-img" /></div>
         {nav.map((n) => (
           <button key={n.path} className={`nav-item ${path === n.path || (n.path === "/studio" && path.startsWith("/studio")) ? "active" : ""}`} onClick={() => navigate({ to: n.path })}>
             <n.icon size={16} />{n.label}

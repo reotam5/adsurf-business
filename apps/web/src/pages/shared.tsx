@@ -143,7 +143,7 @@ export function SharedPage() {
         </p>
       )}
       <div className="share-top">
-        <img src="/brand-mark.png" alt="" width={22} height={22} />
+        <img src="/brand-mark.png" alt="" width={22} height={22} className="brand-img" />
         <span className="grow">{w.name}</span>
         <span className={`badge ${paid ? "badge-paid" : "badge-public"}`}>{badge.text}</span>
         {data.access === "granted" && data.canCopy && (
