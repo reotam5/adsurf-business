@@ -75,7 +75,9 @@ body.ed-active .model-picker-tags button:focus-visible { outline-color: var(--ed
 .editor-root .icon-btn:hover { background: var(--ed-tile); }
 
 /* buttons adopt the theme's mono uppercase geometry */
-.editor-root .btn {
+/* body.ed-active keeps the same treatment on VeilDialog's portaled dialogs. */
+.editor-root .btn,
+body.ed-active .dialog .btn {
   border: 1px solid var(--ed-line);
   border-radius: 0;
   background: var(--ed-sheet);
@@ -85,9 +87,12 @@ body.ed-active .model-picker-tags button:focus-visible { outline-color: var(--ed
   text-transform: uppercase;
   box-shadow: none;
 }
-.editor-root .btn:hover { background: var(--ed-tile); border-color: var(--ed-line); box-shadow: none; }
-.editor-root .btn-primary { background: var(--ed-ink); border-color: var(--ed-ink); color: var(--ed-sheet); }
-.editor-root .btn-primary:hover:not(:disabled) { background: var(--ed-lime); border-color: var(--ed-ink); color: #0A0A0A; opacity: 1; }
+.editor-root .btn:hover,
+body.ed-active .dialog .btn:hover { background: var(--ed-tile); border-color: var(--ed-line); box-shadow: none; }
+.editor-root .btn-primary,
+body.ed-active .dialog .btn-primary { background: var(--ed-ink); border-color: var(--ed-ink); color: var(--ed-sheet); }
+.editor-root .btn-primary:hover:not(:disabled),
+body.ed-active .dialog .btn-primary:hover:not(:disabled) { background: var(--ed-lime); border-color: var(--ed-ink); color: #0A0A0A; opacity: 1; }
 .editor-root .editor-group .btn-sm { padding: 7px 10px; }
 .editor-root .editor-group .btn svg { flex: none; }
 
@@ -169,30 +174,40 @@ body.ed-active .option-item[data-highlighted] { background: var(--ed-lime); colo
 .editor-root .option-trigger { border-radius: 0; }
 
 /* ---- dialogs (publish / confirm / draft) ---- */
-.editor-root .dialog {
+/* .editor-root covers in-tree dialogs; body.ed-active covers the same dialogs
+   portaled by VeilDialog (shared popup shell), so both keep the geometric theme. */
+.editor-root .dialog,
+body.ed-active .dialog {
   border: 1px solid var(--ed-line);
   border-radius: 0;
   background: var(--ed-sheet);
   box-shadow: 6px 6px 0 var(--ed-ink);
 }
-:root[data-theme="dark"] .editor-root .dialog { box-shadow: 6px 6px 0 rgba(0, 0, 0, .55); }
-.editor-root .dialog h2 { font: 800 1.15rem/1.25 var(--ed-display); letter-spacing: -.01em; color: var(--ed-ink); }
-.editor-root .seg { background: var(--ed-tile); border-radius: 0; }
-.editor-root .seg button {
+:root[data-theme="dark"] .editor-root .dialog,
+:root[data-theme="dark"] body.ed-active .dialog { box-shadow: 6px 6px 0 rgba(0, 0, 0, .55); }
+.editor-root .dialog h2,
+body.ed-active .dialog h2 { font: 800 1.15rem/1.25 var(--ed-display); letter-spacing: -.01em; color: var(--ed-ink); }
+.editor-root .seg,
+body.ed-active .dialog .seg { background: var(--ed-tile); border-radius: 0; }
+.editor-root .seg button,
+body.ed-active .dialog .seg button {
   border-radius: 0;
   font: 600 11px/1 var(--ed-mono);
   letter-spacing: .07em;
   text-transform: uppercase;
   color: var(--ed-mute);
 }
-.editor-root .seg button.active { background: var(--ed-ink); color: var(--ed-sheet); box-shadow: none; }
-.editor-root .input {
+.editor-root .seg button.active,
+body.ed-active .dialog .seg button.active { background: var(--ed-ink); color: var(--ed-sheet); box-shadow: none; }
+.editor-root .input,
+body.ed-active .dialog .input {
   border: 1px solid var(--ed-line);
   border-radius: 0;
   background: var(--ed-sheet);
   color: var(--ed-ink);
 }
-.editor-root .input:focus { outline: 2px solid var(--ed-ink); outline-offset: -1px; border-color: transparent; }
+.editor-root .input:focus,
+body.ed-active .dialog .input:focus { outline: 2px solid var(--ed-ink); outline-offset: -1px; border-color: transparent; }
 .editor-root .card {
   border: 1px solid var(--ed-line);
   border-radius: 0;
