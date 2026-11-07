@@ -514,8 +514,6 @@ const resources = {
     "料金・クレジット": "Pricing & Credits",
     "制作スタイルに合わせて、お好きなプランをお選びください。": "Choose the plan that fits how you create.",
     "現在の残高": "Your balance",
-    "約 {{yen}} 相当": "approx. {{yen}}",
-    "1クレジット = {{price}}": "1 credit = {{price}}",
     "月額プラン": "Monthly plans",
     "継続的に制作する方におすすめ。クレジット単価がお得になります。": "Recommended for ongoing creation. Lower effective price per credit.",
     "準備中": "Coming soon",

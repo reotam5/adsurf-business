@@ -45,7 +45,6 @@ export function BillingPage() {
   // renders as unavailable (fail-closed for money). No client-side assumption.
   const purchasesEnabled = catalog?.purchasesEnabled === true;
   const purchaseNote = typeof catalog?.purchaseNote === "string" && catalog.purchaseNote.trim() ? catalog.purchaseNote : null;
-  const creditYen = typeof catalog?.creditYen === "number" && catalog.creditYen > 0 ? catalog.creditYen : null;
 
   const planNote = catalog?.plans.find((p) => p.available === false && typeof p.purchaseNote === "string" && p.purchaseNote.trim())?.purchaseNote ?? null;
   // Server fail-closed notes stay the source of truth; known reasons are localized in
@@ -72,13 +71,7 @@ export function BillingPage() {
         <span className="bal-label">{t("現在の残高")}</span>
         <span className="bal-num">{credits === null ? "—" : credits.toLocaleString("ja-JP")}</span>
         <span className="bal-unit">{t("クレジット")}</span>
-        {credits !== null && creditYen !== null && (
-          <span className="bal-yen">{t("約 {{yen}} 相当", { yen: fmtYen(credits * creditYen) })}</span>
-        )}
       </div>
-      {creditYen !== null && (
-        <p className="billing-credit-note">{t("1クレジット = {{price}}", { price: fmtYen(creditYen) })}</p>
-      )}
 
       {catalogErr && <p className="field-error">{t("価格情報を取得できません:")} {catalogErr}</p>}
 
