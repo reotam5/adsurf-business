@@ -55,7 +55,7 @@ export function LibraryPage() {
           {visible.map((w) => (
             <button key={w.id} className="flow-card" onClick={() => navigate({ to: "/studio/$workflowId", params: { workflowId: w.id } })}>
               <div className="flow-thumb">{w.thumbnailUrl ? <img src={w.thumbnailUrl} alt="" /> : <WorkflowIcon size={28} />}</div>
-              <p className="flow-name">{w.name}</p>
+              <p className="flow-name" title={w.name}>{w.name}</p>
               {w.sourcePublication?.hasUpdate&&<span className="badge" role="button" tabIndex={0} onClick={e=>{e.stopPropagation();navigate({to:"/w/$workflowId",params:{workflowId:w.sourcePublication!.workflowId}})}} onKeyDown={e=>{if(e.key==="Enter"){e.stopPropagation();navigate({to:"/w/$workflowId",params:{workflowId:w.sourcePublication!.workflowId}})}}}>{t("更新あり・最新版を別コピーで取得")}</span>}
               <div className="flow-meta">
                 <span>{new Date(w.updatedAt).toLocaleDateString(dateLocale())}</span>
