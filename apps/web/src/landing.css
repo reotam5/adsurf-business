@@ -293,16 +293,6 @@
 .land-metric .land-track i { position: absolute; left: 0; top: 0; height: 3px; background: var(--ink); transition: width .35s ease; }
 
 /* language selector */
-.land-lang { position: relative; }
-.land-lang-btn { background: var(--sheet); color: var(--ink); cursor: pointer; }
-.land-topbar .land-lang { margin-left: auto; }
-.land-topbar .land-lang-btn { display: inline-flex; }
-.land-lang-btn svg { flex: none; }
-.land-lang-menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 150px; margin: 0; padding: 0; list-style: none; background: var(--sheet); border: 1px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); z-index: 20; }
-.land-lang-menu li + li { border-top: 1px solid var(--line); }
-.land-lang-menu button { width: 100%; display: flex; justify-content: space-between; gap: 16px; padding: 12px 16px; border: 0; background: transparent; color: var(--ink); font: 500 13px/1.2 var(--font-mono); letter-spacing: .06em; cursor: pointer; text-align: left; }
-.land-lang-menu li[aria-selected="true"] button { background: var(--tile); }
-.land-lang-menu button:hover { background: var(--lime); color: var(--on-lime); }
 @media (max-width: 520px) { .land-topbar { gap: 8px; } .land-login-link { display: none; } }
 
 /* narrow header fit */
@@ -311,13 +301,10 @@
   .land-topbar { padding: 12px 12px; gap: 8px; }
   .land-brand { font-size: 1.35rem; }
   .land-topbar .land-btn { padding: 11px 14px; font-size: 12px; }
-  .land-lang-btn { padding: 8px 10px; gap: 6px; font-size: 11px; }
 }
 @media (max-width: 360px) {
-  .land-lang-btn .land-lang-ch { display: none; }
   .land-topbar { gap: 6px; padding: 10px; }
   .land-topbar .land-btn { padding: 11px 10px; font-size: 11.5px; }
-  .land-lang-btn { padding: 8px 8px; }
 }
 
 .land-cell h2 { white-space: pre-line; }
@@ -381,3 +368,7 @@
 .land-brand .land-brand-full{height:28px;width:auto}
 .land-brand .land-brand-mark{height:32px;width:auto;display:none}
 @media (max-width:520px){.land-brand .land-brand-full{display:none}.land-brand .land-brand-mark{display:block;height:30px}}
+
+/* login header: keep crumb right-aligned next to the shared language selector */
+.land-topbar .land-auth-crumb { margin-left: auto; }
+.land-topbar .land-auth-crumb + .langsel { margin-left: 0; }
