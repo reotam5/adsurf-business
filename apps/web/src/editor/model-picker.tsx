@@ -55,7 +55,8 @@ export function ModelPicker({ models, value, onValueChange, disabled = false, la
     window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
     return () => { observer.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
   }, [open,viewportX,viewportY,viewportZoom]);
-  useEffect(() => { if(open)search.current?.focus(); },[open]);
+  // No autofocus on open (user 2026-11-07, phonemsg-01M6W2SDPAZV06362M0KF0W544): explicit
+  // selection focuses search; avoids mobile keyboard/zoom on open. Tab still reaches it.
   useEffect(() => {
     if (!open) return;
     const outside = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) close(false); };
@@ -86,6 +87,7 @@ export function ModelPicker({ models, value, onValueChange, disabled = false, la
     </button>;
   };
   return <><button ref={trigger} type="button" className="option-trigger node-model-select model-picker-trigger nodrag" aria-label={labelText} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => { setQuery(''); setTag(null); setActive(value); setOpen(v => !v); }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}><span>{selected?.label ?? (value || t('選択してください'))}</span><ChevronDown size={12} /></button>
+    {open && createPortal(<div className="model-picker-veil" aria-hidden="true" />, document.body)}
     {open && createPortal(<div ref={panel} role="dialog" aria-label={t("{{label}}を選択", { label: labelText })} aria-modal="false" className="model-picker-panel nodrag nopan nowheel" style={{ position: 'fixed', ...bounds }} onKeyDown={keys} onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
       <div className="model-picker-search"><input ref={search} aria-label={t('モデルを検索')} placeholder={t('すべてのモデルを検索…')} value={query} onChange={e => setQuery(e.target.value)} /></div>
       {tags.length > 0 && <div className="model-picker-tags" aria-label={t('モデルの絞り込み')}>{tags.map(t => <button type="button" key={t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{t}</button>)}</div>}
