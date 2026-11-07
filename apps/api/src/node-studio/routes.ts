@@ -10,7 +10,7 @@ import { registerAssetLibraryRoutes } from "./asset-library-routes.js";
 import { uploadAcquisition, workflowCopyAcquisition } from "./asset-provenance.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { studioMarketplacePublications, studioAssets, studioNodeRuns, studioReports, studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
 import { users } from "../db/schema.js";
@@ -242,6 +242,52 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         return rows;
       });
       return { workflow: toWorkflowFull(updated[0], saleCap()) };
+    } catch (e) { return handleError(reply, e); }
+  });
+
+  // Card actions (user 2026-11-07): lightweight rename + delete for the
+  // dashboard "..." menu. Rename bumps version like any document change so an
+  // open editor save conflicts instead of silently restoring the old name.
+  app.patch("/api/studio/workflows/:id", async (req: any, reply) => {
+    try {
+      const user = await requireUser(req);
+      const workflow = await loadWorkflow(req.params.id);
+      if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
+      if (workflow.ownerId !== user.id) throw new StudioError(403, "forbidden", "自分のワークフローのみ編集できます。");
+      await requireNotSuspended(user.id);
+      if (workflow.status !== "active") throw new StudioError(403, "workflow_suspended", "このワークフローは運営により非公開化されています。");
+      const body = (req.body ?? {}) as { name?: unknown };
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 200) : "";
+      if (!name) throw new StudioError(400, "invalid_request", "名前を入力してください。");
+      const updated = await db.update(studioWorkflows)
+        .set({ name, version: workflow.version + 1, updatedAt: new Date() })
+        .where(eq(studioWorkflows.id, workflow.id))
+        .returning();
+      return { workflow: toWorkflowFull(updated[0], saleCap()) };
+    } catch (e) { return handleError(reply, e); }
+  });
+
+  app.delete("/api/studio/workflows/:id", async (req: any, reply) => {
+    try {
+      const user = await requireUser(req);
+      const workflow = await loadWorkflow(req.params.id);
+      if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
+      if (workflow.ownerId !== user.id) throw new StudioError(403, "forbidden", "自分のワークフローのみ削除できます。");
+      await requireNotSuspended(user.id);
+      const activeRuns = await db.select({ id: studioNodeRuns.id }).from(studioNodeRuns)
+        .where(and(eq(studioNodeRuns.workflowId, workflow.id), inArray(studioNodeRuns.status, ["queued", "running"]))).limit(1);
+      if (activeRuns.length) throw new StudioError(409, "workflow_running", "実行中のワークフローは削除できません。完了してから削除してください。");
+      // R2 bytes: this workflow's asset objects are removed with it, except any
+      // still referenced by another of the owner's workflow graphs (asset reuse).
+      const assets = await db.select({ id: studioAssets.id, objectKey: studioAssets.objectKey }).from(studioAssets).where(eq(studioAssets.workflowId, workflow.id));
+      const others = await db.select({ graph: studioWorkflows.graph }).from(studioWorkflows)
+        .where(and(eq(studioWorkflows.ownerId, user.id), ne(studioWorkflows.id, workflow.id)));
+      const referenced = new Set<string>();
+      for (const o of others) for (const id of graphAssetIds(o.graph as StudioGraph)) referenced.add(id);
+      const deletable = assets.filter((a) => !referenced.has(a.id));
+      await db.delete(studioWorkflows).where(eq(studioWorkflows.id, workflow.id));
+      for (const a of deletable) { try { await deleteObject(a.objectKey); } catch { req.log.error({ key: a.objectKey }, "workflow delete: asset bytes retained"); } }
+      return { ok: true };
     } catch (e) { return handleError(reply, e); }
   });
 

@@ -190,6 +190,9 @@ export const studio = {
   getWorkflow: (id: string) => api<{ workflow: Workflow; uploadAssets?: Record<string, UploadAssetMetadata> }>(`/api/studio/workflows/${id}`),
   saveWorkflow: (id: string, fields: { name?: string; graph?: Graph; expectedVersion: number }, opts?: { keepalive?: boolean }) =>
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PUT", body: JSON.stringify(fields), ...(opts?.keepalive ? { keepalive: true } : {}) }),
+  renameWorkflow: (id: string, name: string) =>
+    api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+  deleteWorkflow: (id: string) => api<{ ok: boolean }>(`/api/studio/workflows/${id}`, { method: "DELETE" }),
   copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
   publishWorkflow: (id: string, fields: { visibility: "private" | "public"; priceJpy?: number; displayName?: string }) =>
     // Cash sale price (user 2026-11-04: real money replaces credit purchases). priceJpy is
