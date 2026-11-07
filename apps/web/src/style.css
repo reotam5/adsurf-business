@@ -38,7 +38,7 @@ a{color:var(--accent);text-decoration:none}
 .shell{display:flex;min-height:100%}
 .sidebar{width:216px;flex:none;border-right:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;padding:14px 10px;gap:2px;position:sticky;top:0;height:100vh}
 .sidebar-brand{display:flex;align-items:center;gap:8px;padding:6px 10px 14px;font-weight:700;font-size:16px}
-.sidebar-brand img{width:22px;height:22px}
+.sidebar-brand img{width:auto;height:20px}
 .nav-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:9px;border:none;background:none;font-weight:600;font-size:13px;color:var(--ink-2);text-align:left;width:100%}
 .nav-item:hover{background:var(--canvas)}
 .nav-item.active{background:var(--accent-soft);color:var(--accent-ink)}
@@ -592,3 +592,8 @@ a{color:var(--accent);text-decoration:none}
   .btn-sm{padding:5px 9px;font-size:12px;gap:4px}
   .canvas-wrap{padding-bottom:64px}
 }
+
+/* mono brand assets: invert on dark themes */
+.brand-img{display:block}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .brand-img{filter:invert(1)}}
+:root[data-theme="dark"] .brand-img{filter:invert(1)}

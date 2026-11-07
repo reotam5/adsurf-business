@@ -1,7 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
 import { ArrowRight } from "lucide-react";
 import { authClient } from "../auth";
+import "../i18n";
 import "../landing.css";
 
 // Better Auth emailOTPClient plugin surface (explicit contract instead of any-casts)
@@ -18,13 +20,23 @@ function GoogleIcon() {
   );
 }
 
+function BrandMark() {
+  return (
+    <>
+      <img src="/brand-lockup.png" alt="AdSurf" className="brand-img land-brand-full" />
+      <img src="/brand-mark.png" alt="" className="brand-img land-brand-mark" />
+    </>
+  );
+}
+
 function AuthShell({ tag, title, lead, children }: { tag: string; title: string; lead: string; children: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <div className="land land-auth">
       <div className="land-sheet land-auth-sheet">
         <header className="land-topbar">
-          <Link to="/" className="land-brand" aria-label="AdSurf トップへ">ADS<span className="land-lo">U</span>RF<sup>®</sup></Link>
-          <span className="land-tag land-auth-crumb">ACCOUNT / アカウント</span>
+          <Link to="/" className="land-brand" aria-label={t("auth.brandTop")}><BrandMark /></Link>
+          <span className="land-tag land-auth-crumb">{t("auth.crumb")}</span>
         </header>
         <main className="land-grid land-auth-grid">
           <section className="land-auth-intro land-dots">
@@ -32,18 +44,18 @@ function AuthShell({ tag, title, lead, children }: { tag: string; title: string;
             <h1>{title}</h1>
             <p className="land-auth-lead">{lead}</p>
             <ul className="land-auth-steps">
-              <li><span className="land-tag">/01 BUILD</span><span>造る — ノードをつないで作品を造る</span></li>
-              <li><span className="land-tag">/02 SHARE</span><span>共有する — 造り方を世界中に教える</span></li>
-              <li><span className="land-tag">/03 EARN</span><span>受け取る — 共有した作品から報酬を受け取る</span></li>
+              <li><span className="land-tag">/01 BUILD</span><span><b>{t("auth.stepBuild")}</b> {t("auth.stepBuildD")}</span></li>
+              <li><span className="land-tag">/02 SHARE</span><span><b>{t("auth.stepShare")}</b> {t("auth.stepShareD")}</span></li>
+              <li><span className="land-tag">/03 EARN</span><span><b>{t("auth.stepEarn")}</b> {t("auth.stepEarnD")}</span></li>
             </ul>
           </section>
           <section className="land-auth-panel">{children}</section>
         </main>
-        <div className="land-strip land-auth-strip"><b>///</b>想像力が、作品になる。</div>
+        <div className="land-strip land-auth-strip"><b>///</b>{t("auth.strip")}</div>
         <footer className="land-footer">
           <span>ADSURF® © {new Date().getFullYear()}</span>
-          <nav aria-label="フッター">
-            <Link to="/">トップに戻る</Link>
+          <nav aria-label={t("auth.footerLabel")}>
+            <Link to="/">{t("auth.backHome")}</Link>
           </nav>
         </footer>
       </div>
@@ -52,6 +64,7 @@ function AuthShell({ tag, title, lead, children }: { tag: string; title: string;
 }
 
 export function AuthPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { next?: string };
   const next = typeof search.next === "string" ? search.next : "/studio";
@@ -74,18 +87,18 @@ export function AuthPage() {
       if (mode === "signup") {
         const result = await authClient.signUp.email({ name: String(fd.get("name") ?? "").trim() || email.split("@")[0], email, password });
         if (result.error) {
-          setError("登録できませんでした。メールアドレスを確認してください。");
+          setError(t("auth.errSignup"));
         } else {
           // Better Auth sendOnSignup already sends the verification code; never send a second one (replaces the in-flight code / rate limits).
           setVerifyEmail(email);
         }
       } else {
         const result = await authClient.signIn.email({ email, password });
-        if (result.error) setError("メールアドレスまたはパスワードが違います。");
+        if (result.error) setError(t("auth.errCred"));
         else navigate({ to: callbackPath });
       }
     } catch {
-      setError("通信に失敗しました。時間をおいて試してください。");
+      setError(t("auth.errNet"));
     } finally {
       setBusy(false);
     }
@@ -97,12 +110,12 @@ export function AuthPage() {
     setBusy(true);
     try {
       const otp2 = emailOtp();
-      if (!otp2) { setError("確認コード機能を利用できません。"); setBusy(false); return; }
+      if (!otp2) { setError(t("auth.errNoOtp")); setBusy(false); return; }
       const result = await otp2.verifyEmail({ email: verifyEmail as string, otp: otp.trim() });
-      if (result?.error) setError("コードが正しくありません。");
+      if (result?.error) setError(t("auth.errCode"));
       else navigate({ to: callbackPath });
     } catch {
-      setError("通信に失敗しました。");
+      setError(t("auth.errNetShort"));
     } finally {
       setBusy(false);
     }
@@ -111,74 +124,74 @@ export function AuthPage() {
   const google = async () => {
     setError("");
     const result = await authClient.signIn.social({ provider: "google", callbackURL: `${window.location.origin}${callbackPath}` });
-    if (result.error) setError("Googleログインに失敗しました。");
+    if (result.error) setError(t("auth.errGoogle"));
   };
 
   if (verifyEmail) {
     return (
-      <AuthShell tag="VERIFY / メール確認" title="メールを確認。" lead={`${verifyEmail} に確認コードを送信しました。メールに記載されたコードを入力してください。`}>
+      <AuthShell tag={t("auth.tagVerify")} title={t("auth.verifyHead")} lead={t("auth.verifyLead", { email: verifyEmail })}>
         <div className="land-auth-panelhead">
-          <h2>メールアドレスの確認</h2>
+          <h2>{t("auth.verifyHead")}</h2>
           <span className="land-tag">VERIFY</span>
         </div>
         <form onSubmit={verify} className="land-auth-form">
           <div className="land-auth-field">
-            <label htmlFor="otp">CODE / 確認コード</label>
-            <input id="otp" className="land-input" value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder="確認コード" required />
+            <label htmlFor="otp">{t("auth.labelCode")}</label>
+            <input id="otp" className="land-input" value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder={t("auth.phCode")} required />
           </div>
           {error && <p className="land-auth-error" role="alert">{error}</p>}
-          <button className="land-btn" disabled={busy}>{busy ? "確認中…" : "確認して始める"}<ArrowRight size={16} aria-hidden="true" className="land-ar" /></button>
+          <button className="land-btn" disabled={busy}>{busy ? t("auth.verifying") : t("auth.verifySubmit")}<ArrowRight size={16} aria-hidden="true" className="land-ar" /></button>
         </form>
         <button type="button" className="land-btn land-ghost land-btn-sm" disabled={busy} onClick={async () => {
           setError("");
           const c = emailOtp();
-          if (!c) { setError("確認コード機能を利用できません。"); return; }
+          if (!c) { setError(t("auth.errNoOtp")); return; }
           const r = await c.sendVerificationOtp({ email: verifyEmail, type: "email-verification" });
-          if (r?.error) setError("再送信できませんでした。時間をおいて試してください。");
-        }}>コードを再送信</button>
-        <button type="button" className="land-btn land-ghost land-btn-sm" onClick={() => setVerifyEmail(null)}>戻る</button>
+          if (r?.error) setError(t("auth.errResend"));
+        }}>{t("auth.resend")}</button>
+        <button type="button" className="land-btn land-ghost land-btn-sm" onClick={() => setVerifyEmail(null)}>{t("auth.back")}</button>
       </AuthShell>
     );
   }
 
   return (
     <AuthShell
-      tag={mode === "login" ? "LOGIN / ログイン" : "SIGN UP / 新規登録"}
-      title={mode === "login" ? "おかえりなさい。" : "はじめよう。"}
-      lead={mode === "login" ? "ログインして、つづきから。" : "無料でアカウントを作成して、最初のワークフローを動かそう。"}
+      tag={mode === "login" ? t("auth.tagLogin") : t("auth.tagSignup")}
+      title={mode === "login" ? t("auth.titleLogin") : t("auth.titleSignup")}
+      lead={mode === "login" ? t("auth.leadLogin") : t("auth.leadSignup")}
     >
       <div className="land-auth-panelhead">
-        <h2>{mode === "login" ? "ログイン" : "無料登録"}</h2>
+        <h2>{mode === "login" ? t("auth.headLogin") : t("auth.headSignup")}</h2>
         <span className="land-tag">{mode === "login" ? "LOGIN" : "SIGN UP"}</span>
       </div>
-      <div className="land-auth-tabs" role="tablist" aria-label="ログインまたは新規登録">
-        <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => setMode("login")}>ログイン</button>
-        <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")}>新規登録</button>
+      <div className="land-auth-tabs" role="tablist" aria-label={t("auth.tablist")}>
+        <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => setMode("login")}>{t("auth.tabLogin")}</button>
+        <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")}>{t("auth.tabSignup")}</button>
       </div>
       <button type="button" className="land-btn land-ghost land-auth-google" onClick={google}>
         <GoogleIcon />
-        Googleで{mode === "login" ? "ログイン" : "登録"}
+        {mode === "login" ? t("auth.googleLogin") : t("auth.googleSignup")}
       </button>
-      <div className="land-auth-or">OR / メールで</div>
+      <div className="land-auth-or">{t("auth.orEmail")}</div>
       <form onSubmit={submit} className="land-auth-form">
         {mode === "signup" && (
           <div className="land-auth-field">
-            <label htmlFor="name">NAME / 名前</label>
-            <input id="name" className="land-input" name="name" placeholder="名前" autoComplete="name" />
+            <label htmlFor="name">{t("auth.labelName")}</label>
+            <input id="name" className="land-input" name="name" placeholder={t("auth.phName")} autoComplete="name" />
           </div>
         )}
         <div className="land-auth-field">
-          <label htmlFor="email">EMAIL / メールアドレス</label>
+          <label htmlFor="email">{t("auth.labelEmail")}</label>
           <input id="email" className="land-input" name="email" type="email" required placeholder="you@example.com" autoComplete="email" />
         </div>
         <div className="land-auth-field">
-          <label htmlFor="password">PASSWORD / パスワード</label>
-          <input id="password" className="land-input" name="password" type="password" required minLength={8} placeholder="8文字以上" autoComplete={mode === "signup" ? "new-password" : "current-password"} />
+          <label htmlFor="password">{t("auth.labelPassword")}</label>
+          <input id="password" className="land-input" name="password" type="password" required minLength={8} placeholder={t("auth.phPassword")} autoComplete={mode === "signup" ? "new-password" : "current-password"} />
         </div>
         {error && <p className="land-auth-error" role="alert">{error}</p>}
-        <button className="land-btn" disabled={busy}>{busy ? "送信中…" : mode === "login" ? "ログイン" : "登録して始める"}<ArrowRight size={16} aria-hidden="true" className="land-ar" /></button>
+        <button className="land-btn" disabled={busy}>{busy ? t("auth.sending") : mode === "login" ? t("auth.submitLogin") : t("auth.submitSignup")}<ArrowRight size={16} aria-hidden="true" className="land-ar" /></button>
       </form>
-      {mode === "signup" && <p className="land-auth-note">登録にはメールアドレスの確認が必要です。</p>}
+      {mode === "signup" && <p className="land-auth-note">{t("auth.signupNote")}</p>}
     </AuthShell>
   );
 }

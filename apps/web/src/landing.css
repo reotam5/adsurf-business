@@ -193,7 +193,7 @@
 .land-wf p.land-d { font-size: 14px; color: var(--mute); }
 
 .land-credit { align-self: flex-start; border: 1px solid var(--ink); padding: 10px 18px; font: 500 15px/1.2 var(--font-mono); letter-spacing: .04em; background: var(--lime); color: var(--on-lime); }
-.land-prow { display: grid; grid-template-columns: auto 1fr; gap: 4px 18px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line); }
+.land-prow { display: grid; grid-template-columns: 110px 1fr; gap: 4px 18px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line); }
 .land-prow:first-of-type { border-top: 0; }
 .land-prow .land-ptag { font: 500 11px/1.4 var(--font-mono); letter-spacing: .1em; color: var(--mute); text-transform: uppercase; }
 .land-prow h3 { font: 900 1.3rem/1.4 var(--font-display); letter-spacing: -.02em; }
@@ -326,19 +326,21 @@
 .land-step { justify-content: flex-start; padding-top: clamp(26px, 3vw, 40px); }
 .land-step .land-tag { margin-bottom: 18px; }
 
-/* auth page (login / signup / email verify) — same sheet language as the landing */
-.land-auth { display: grid; place-items: center; padding: clamp(12px, 3vw, 40px); }
-.land-auth-sheet { width: min(1060px, 100%); }
-.land-auth .land-topbar { padding: 14px clamp(16px, 2.4vw, 28px); }
+/* auth page (login / signup / email verify) - full-screen sheet, same design language as the landing */
+.land-auth { display: flex; padding: 0; }
+.land-auth-sheet { width: 100%; flex: 1; display: flex; flex-direction: column; }
+.land-auth .land-topbar { padding: 14px clamp(16px, 2.4vw, 28px); flex: none; }
 .land-auth-crumb { margin-left: auto; }
-.land-auth-grid { grid-template-columns: 1.05fr 1fr; }
-.land-auth-intro { padding: clamp(24px, 4vw, 48px); display: flex; flex-direction: column; justify-content: center; gap: 22px; }
-.land-auth-intro h1 { font: 900 clamp(2rem, 4.4vw, 3.4rem)/1.15 var(--font-display); letter-spacing: -.04em; }
+.land-auth-grid { flex: 1; grid-template-columns: 1.05fr 1fr; }
+.land-auth-intro { padding: clamp(24px, 4vw, 56px); display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+.land-auth-intro > * { max-width: 540px; }
+.land-auth-intro h1 { font: 900 clamp(2rem, 4.4vw, 3.6rem)/1.15 var(--font-display); letter-spacing: -.04em; }
 .land-auth-lead { max-width: 26em; font-size: 15px; color: var(--mute); }
 .land-auth-steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
 .land-auth-steps li { background: var(--sheet); padding: 12px 14px; display: flex; gap: 14px; align-items: baseline; font-size: 13px; }
-.land-auth-steps .land-tag { flex: none; }
-.land-auth-panel { padding: clamp(24px, 4vw, 48px); display: flex; flex-direction: column; gap: 16px; }
+.land-auth-steps .land-tag { flex: none; width: 92px; }
+.land-auth-panel { padding: clamp(24px, 4vw, 56px); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; }
+.land-auth-panel > * { width: min(440px, 100%); }
 .land-auth-panelhead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .land-auth-panelhead h2 { margin: 0; font: 900 1.9rem/1.2 var(--font-display); letter-spacing: -.03em; }
 .land-auth-tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink); }
@@ -360,7 +362,9 @@
 .land-auth .land-btn { width: 100%; }
 .land-auth .land-btn-sm { padding: 10px 14px; font-size: 12px; }
 .land-auth-google svg { flex: none; }
-.land-auth-strip { font-size: clamp(.9rem, 1.6vw, 1.15rem); }
+.land-auth-strip { flex: none; font-size: clamp(.9rem, 1.6vw, 1.15rem); }
+.land-auth .land-footer { flex: none; }
+.land-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (hover: hover) {
   .land-auth-tabs button { transition: background-color .18s ease, color .18s ease; }
   .land-auth-tabs button:not(.active):hover { background: var(--tile); color: var(--ink); }
@@ -370,6 +374,9 @@
 @media (max-width: 900px) {
   .land-auth-grid { grid-template-columns: minmax(0, 1fr); }
   .land-auth-intro { display: none; }
-  .land-auth { padding: 0; place-items: stretch; }
-  .land-auth-sheet { width: 100%; border-left: 0; border-right: 0; }
 }
+
+/* brand logo lockup in the top bar */
+.land-brand .land-brand-full{height:28px;width:auto}
+.land-brand .land-brand-mark{height:32px;width:auto;display:none}
+@media (max-width:520px){.land-brand .land-brand-full{display:none}.land-brand .land-brand-mark{display:block;height:30px}}

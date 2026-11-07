@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, ChevronDown, Globe } from "lucide-react";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
+import i18n from "../i18n";
 import "../landing.css";
 
 
@@ -276,7 +277,7 @@ export function LandingPage() {
   const [lang, setLangState] = useState<Lang>(() => {
     try { return localStorage.getItem("adsurf-lang") === "en" ? "en" : "ja"; } catch { return "ja"; }
   });
-  const setLang = (l: Lang) => { setLangState(l); try { localStorage.setItem("adsurf-lang", l); } catch { /* noop */ } };
+  const setLang = (l: Lang) => { setLangState(l); i18n.changeLanguage(l); };
   useEffect(() => {
     document.documentElement.lang = lang;
     return () => { document.documentElement.lang = "ja"; };
@@ -312,7 +313,7 @@ function LandingInner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => voi
     <div className="land">
       <div className="land-sheet">
         <header className="land-topbar">
-          <a className="land-brand" href="#top" aria-label={t("AdSurf トップへ")}>ADS<span className="land-lo">U</span>RF<sup>®</sup></a>
+          <a className="land-brand" href="#top" aria-label={t("AdSurf トップへ")}><img src="/brand-lockup.png" alt="AdSurf" className="brand-img land-brand-full" /><img src="/brand-mark.png" alt="" className="brand-img land-brand-mark" /></a>
           <nav className="land-nav" aria-label={t("メインメニュー")}>
             <a href="#loop">{t("仕組み")}</a>
             <a href="#gallery">{t("作例")}</a>

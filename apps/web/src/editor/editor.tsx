@@ -1308,7 +1308,7 @@ function Canvas() {
       <div className="editor-topbar">
         <div className="editor-group">
           <button className="icon-btn" onClick={() => navigate({ to: "/studio" })} title="戻る"><ArrowLeft size={16} /></button>
-          <div className="editor-brand"><img src="/brand-mark.png" alt="" />AdSurf</div>
+          <div className="editor-brand"><img src="/brand-mark.png" alt="AdSurf" className="brand-img" /><span>AdSurf</span></div>
           <input className="editor-title" value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value)} />
           <span className="save-state">{saveState === "saving" ? "保存中…" : saveState === "dirty" ? "未保存" : saveState === "error" ? "保存エラー" : "保存済み"}</span>
         </div>
