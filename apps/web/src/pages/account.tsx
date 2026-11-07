@@ -95,7 +95,7 @@ export function AccountPage() {
                 <div className="acct-metric acct-metric-primary">
                   <div className="acct-metric-label">{t("閲覧数")}</div>
                   <div className="acct-metric-value">{impact.views.toLocaleString("ja-JP")}</div>
-                  <div className="acct-metric-desc">{t("閲覧した人数")}: {impact.viewUsers.toLocaleString("ja-JP")}</div>
+                  <div className="acct-metric-desc">{t("ログイン済みの閲覧者数")}: {impact.viewUsers.toLocaleString("ja-JP")}</div>
                 </div>
                 <div className="acct-metric">
                   <div className="acct-metric-label">{t("他の人があなたの作品に対して使った累計額")}</div>
@@ -110,7 +110,7 @@ export function AccountPage() {
       {payoutState !== "unregistered" && (
       <section className="acct-section">
         <h2 className="acct-h2">{t("クリエイター収益")}</h2>
-        <p className="acct-section-desc">{t("ワークフロー販売による収益状況")}</p>
+        <p className="acct-section-desc">{t("ワークフローの販売と利用報酬の状況")}</p>
         <div className="card acct-earn">
           {earningsErr ? (
             <p className="acct-error">{t("作者向けの支払い情報を表示できません:")} {earningsErr}</p>
@@ -190,7 +190,7 @@ export function AccountPage() {
                       ? t("Stripeで必要な情報を登録してください。")
                       : payoutState === "unknown"
                         ? t("受取口座の状態を確認できませんでした。")
-                        : t("Stripeで受取口座を登録して、ワークフロー販売による収益を受け取りましょう。")}
+                        : t("Stripeで受取口座を登録して、販売や利用報酬の収益を受け取れるようにしましょう。")}
                 </p>
                 <p className="acct-payout-note">
                   {payoutState === "unknown" ? t("時間をおいて再読み込みしてください。") : t("現在、この環境では出金は利用できません。")}
