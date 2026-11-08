@@ -1,13 +1,23 @@
-// Shared dotted-background link animation (user DOT request 2026-11-08).
+// Shared dotted-background link animation (user DOT request 2026-11-08, revised the
+// same day: momentum-following + irregular connections instead of a circular mesh).
 //
 // Several pages carry a static dot grid as a CSS radial-gradient background
 // (.land-dots on landing/auth, .shell .main on the authenticated pages). This module
 // overlays ONE fixed, pointer-events:none canvas and, while the pointer rests over a
-// visibly dotted empty region, links the grid dots near the pointer with thin ink
-// lines that fade away as it moves on. Decorative only: it never intercepts input,
-// never runs on touch / no-hover devices, and stays fully off under
-// prefers-reduced-motion. Idle cost is zero - the draw loop only runs while the
-// pointer is active over a dotted surface, then stops.
+// visibly dotted empty region, links a few grid dots near the pointer with thin ink
+// lines that trail the pointer's motion and fade away as it moves on.
+//
+// The mesh deliberately avoids a calculated look: the influence region is an
+// irregular blob (fixed angular noise, not a circle) that stretches out behind the
+// direction of movement, the mesh's centre trails the pointer on a slower ease so it
+// visibly follows momentum, and edges are a sparse, stable pseudo-random subset of
+// grid neighbours - mostly short links, a few long reaches - so no perfect circle or
+// regular lattice appears. All randomness is a stable hash of the grid coordinates,
+// so links never change identity frame to frame and there is no flicker.
+//
+// Decorative only: it never intercepts input, never runs on touch / no-hover devices,
+// and stays fully off under prefers-reduced-motion. Idle cost is zero - the draw loop
+// only runs while the pointer is active over a dotted surface, then stops.
 //
 // Mounted by a bare import in pages/landing.tsx, which app.tsx imports eagerly, so the
 // module loads with the main bundle and self-limits to whichever dotted surfaces the
@@ -16,11 +26,38 @@ import "./dot-links.css";
 
 const SURFACE_SELECTOR = ".land-dots, .shell .main";
 const GRID_FALLBACK_PX = 22; // matches background-size on the dotted surfaces
-const RADIUS_PX = 132; // how far around the pointer links appear
-const MAX_EDGE_ALPHA = 0.4; // "not too loud": keep the mesh faint
-const EASE = 0.22; // pointer easing per frame, for a sleek trailing feel
+const RADIUS_PX = 128; // base influence radius before irregularity and momentum stretch
+const MAX_EDGE_ALPHA = 0.38; // "not too loud": keep the mesh faint
+const EASE = 0.2; // pointer easing per frame, for a sleek trailing feel
+const WAKE_EASE = 0.08; // slower trailing point: the mesh follows through behind the pointer
+const VEL_SMOOTH = 0.82; // velocity smoothing, so direction is stable and never jittery
 const FADE_IN = 0.16;
 const FADE_OUT = 0.05;
+
+// Candidate neighbour links as canonical offsets (each unordered pair is drawn from
+// exactly one end) with the probability that the link exists at all. Sparse on
+// purpose; long reaches are rare so the pattern reads organic, not triangulated.
+const DIRS = [
+  [1, 0, 0.5],
+  [0, 1, 0.5],
+  [1, 1, 0.2],
+  [1, -1, 0.2],
+  [2, 0, 0.1],
+  [0, 2, 0.1],
+  [2, 1, 0.07],
+  [2, -1, 0.07],
+  [1, 2, 0.07],
+  [1, -2, 0.07],
+] as const;
+
+// Stable pseudo-random in [0, 1) from integer grid coordinates: a link either exists
+// or not, permanently, for a given pair of dots - no per-frame randomness.
+function hash3(a: number, b: number, c: number): number {
+  let h = (a * 374761393 + b * 668265263 + c * 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
 
 let started = false;
 
@@ -84,7 +121,9 @@ function start(): void {
   rescan();
   new MutationObserver(rescanSoon).observe(document.body, { childList: true, subtree: true });
 
-  let px = 0, py = 0; // eased pointer
+  let px = 0, py = 0; // eased pointer (head)
+  let wx = 0, wy = 0; // slower trailing point (wake): the mesh is drawn around this
+  let svx = 0, svy = 0; // smoothed head velocity, for momentum direction and stretch
   let tx = 0, ty = 0; // raw pointer
   let active = false;
   let fade = 0;
@@ -121,32 +160,59 @@ function start(): void {
 
   const draw = () => {
     raf = 0;
+    const opx = px, opy = py;
     px += (tx - px) * EASE;
     py += (ty - py) * EASE;
+    wx += (tx - wx) * WAKE_EASE;
+    wy += (ty - wy) * WAKE_EASE;
+    svx = svx * VEL_SMOOTH + (px - opx) * (1 - VEL_SMOOTH);
+    svy = svy * VEL_SMOOTH + (py - opy) * (1 - VEL_SMOOTH);
     fade = Math.max(0, Math.min(1, fade + (active ? FADE_IN : -FADE_OUT)));
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
     if (surface && fade > 0.01 && surface.isConnected) {
+      const sp = Math.hypot(svx, svy);
+      const speedN = Math.min(1, sp / 9); // 0..1 momentum strength
+      const hasDir = sp > 0.15;
+      const thV = hasDir ? Math.atan2(svy, svx) : 0;
+
+      // Irregular influence radius at angle th: fixed integer-harmonic noise makes a
+      // lumpy blob rather than a circle (continuous, static - no flicker), and
+      // momentum stretches the region out behind the direction of travel.
+      const radiusAt = (th: number): number => {
+        const irregular =
+          0.78 + 0.16 * Math.sin(2 * th + 1.7) + 0.1 * Math.sin(3 * th + 4.2) + 0.06 * Math.sin(5 * th + 0.5);
+        const trail = hasDir ? Math.max(0, -Math.cos(th - thV)) : 0;
+        return RADIUS_PX * irregular * (1 + 0.85 * speedN * trail);
+      };
+      // 0 at the irregular boundary, rising toward the wake point.
+      const weightAt = (rx: number, ry: number): number => {
+        const d = Math.hypot(rx, ry);
+        const r = radiusAt(Math.atan2(ry, rx));
+        if (d >= r) return 0;
+        return Math.pow(1 - d / r, 1.5);
+      };
+
       const { gs, ox, oy } = gridOf(surface);
-      const kMin = Math.floor((px - RADIUS_PX - ox) / gs) - 1;
-      const kMax = Math.ceil((px + RADIUS_PX - ox) / gs);
-      const mMin = Math.floor((py - RADIUS_PX - oy) / gs) - 1;
-      const mMax = Math.ceil((py + RADIUS_PX - oy) / gs);
-      const DIRS = [ [1, 0, 1], [0, 1, 1], [1, 1, 0.6], [1, -1, 0.6] ] as const;
+      const bound = RADIUS_PX * 2.1 + gs * 3;
+      const kMin = Math.floor((wx - bound - ox) / gs) - 1;
+      const kMax = Math.ceil((wx + bound - ox) / gs);
+      const mMin = Math.floor((wy - bound - oy) / gs) - 1;
+      const mMax = Math.ceil((wy + bound - oy) / gs);
 
       ctx.lineWidth = 1;
       for (let k = kMin; k <= kMax; k++) {
         for (let m = mMin; m <= mMax; m++) {
           const x = ox + gs / 2 + k * gs;
           const y = oy + gs / 2 + m * gs;
-          const d = Math.hypot(x - px, y - py);
-          if (d > RADIUS_PX) continue;
+          const w0 = weightAt(x - wx, y - wy);
+          if (w0 <= 0) continue;
           if (!dotVisible(x, y)) continue;
 
           // highlight the dot itself, slightly
-          const dotA = 0.55 * Math.pow(1 - d / RADIUS_PX, 2) * fade;
+          const dotA = 0.5 * Math.pow(w0, 1.3) * fade;
           if (dotA > 0.02) {
             ctx.fillStyle = `rgba(${ink},${dotA.toFixed(3)})`;
             ctx.beginPath();
@@ -154,13 +220,21 @@ function start(): void {
             ctx.fill();
           }
 
-          for (const [dk, dm, w] of DIRS) {
+          for (let i = 0; i < DIRS.length; i++) {
+            const [dk, dm, prob] = DIRS[i];
+            if (hash3(k, m, i) >= prob) continue; // sparse stable subset
             const nx = x + dk * gs;
             const ny = y + dm * gs;
-            const md = Math.hypot((x + nx) / 2 - px, (y + ny) / 2 - py);
-            if (md > RADIUS_PX) continue;
+            const wMid = weightAt((x + nx) / 2 - wx, (y + ny) / 2 - wy);
+            if (wMid <= 0) continue;
             if (!dotVisible(nx, ny)) continue;
-            const a = MAX_EDGE_ALPHA * w * Math.pow(1 - md / RADIUS_PX, 1.6) * fade;
+            // long reaches must not cross content that hides the dots between ends
+            if (dk * dk + dm * dm > 2 && !dotVisible((x + nx) / 2, (y + ny) / 2)) continue;
+            const ew = 0.55 + 0.45 * hash3(k, m, i + 40); // per-link weight variety
+            const phi = Math.atan2(dm, dk);
+            const align = hasDir ? Math.abs(Math.cos(phi - thV)) : 0.5;
+            const boost = 1 + speedN * 0.4 * (align - 0.5); // motion-aligned links read stronger
+            const a = MAX_EDGE_ALPHA * ew * boost * wMid * fade;
             if (a < 0.015) continue;
             ctx.strokeStyle = `rgba(${ink},${a.toFixed(3)})`;
             ctx.beginPath();
@@ -189,7 +263,7 @@ function start(): void {
       if (s !== surface) { surface = s; readInk(s); visCache.clear(); }
       tx = e.clientX;
       ty = e.clientY;
-      if (!active) { active = true; px = tx; py = ty; fade = 0; }
+      if (!active) { active = true; px = tx; py = ty; wx = tx; wy = ty; svx = 0; svy = 0; fade = 0; }
     } else {
       active = false;
     }
