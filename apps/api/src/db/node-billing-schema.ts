@@ -102,6 +102,27 @@ export const studioBillingCheckoutIntents = pgTable("studio_billing_checkout_int
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("studio_checkout_intents_user_idx").on(t.userId)]);
 
+// EST automatic recovery attempts. Money facts are IMMUTABLE after creation (amount, currency,
+// rate snapshot, covered credits + debt refs): retries reuse the same row keyed by idempotency_key
+// and stripe_payment_intent_id, so a retry can never reprice or double-charge, and purchase/grant
+// offsets are reconciled at settlement against the recorded covered debt only.
+export const studioBillingRecoveryAttempts = pgTable("studio_billing_recovery_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => users.id),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  status: text("status").notNull().default("pending"), // pending | succeeded | failed | superseded
+  amountJpy: integer("amount_jpy").notNull(),
+  currency: text("currency").notNull().default("JPY"),
+  rateTenthsPerCredit: integer("rate_tenths_per_credit").notNull(),
+  coveredCredits: integer("covered_credits").notNull(),
+  coveredDebtRefs: jsonb("covered_debt_refs").notNull(),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  failureCode: text("failure_code"),
+  failureDetail: text("failure_detail"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [index("studio_recovery_attempts_user_idx").on(t.userId)]);
+
 // Paid workflow entitlement + sale record. Owned by payments; backend reads via hasWorkflowPurchase.
 // Money stored in tenths of yen (priceCredits * 56 = creator share) so no rounding policy is baked in;
 // rounding/floor/minimum are UNSET until the user decides, and payouts stay disabled on staging.
