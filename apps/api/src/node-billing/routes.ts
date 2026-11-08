@@ -211,7 +211,11 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       await db.insert(studioBillingStripeEvents)
         .values({ eventId: event.id, type: event.type, livemode: false, outcome: result.outcome, detail: result.detail ?? null })
         .onConflictDoNothing({ target: studioBillingStripeEvents.eventId });
-      return result.outcome === "skipped" ? { received: true, skipped: result.detail } : { received: true };
+      // "pending": durably recorded for app-owned replay (invoice-before-checkout race);
+      // acked so Stripe stops retrying - redelivery is no longer load-bearing.
+      return result.outcome === "skipped" ? { received: true, skipped: result.detail }
+        : result.outcome === "pending" ? { received: true, pending: result.detail }
+        : { received: true };
     } catch (e) {
       if (e instanceof WebhookPermanent) {
         // Permanent (validation/binding/staleness): acknowledge + record for reconcile.
