@@ -181,23 +181,35 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
         </OptionMenu>
       );
     }
-    // numeric: {min, max, default?}; auto sentinel (e.g. duration -1) gets a 自動 toggle; no default = unset means provider decides
+    // numeric: {min, max, default?}; auto sentinel (e.g. duration -1) folds into the control
+    // itself - discrete ranges become the shared dropdown with a 自動 option, wide/fine ranges
+    // keep a spinnerless number field where empty means 自動 (user DUR follow-up).
     if (spec && typeof spec === "object" && "min" in spec) {
       const hasAuto = typeof spec.auto === "number";
       const cur = saved ?? spec.default;
       const isAuto = hasAuto && Number(cur) === spec.auto;
+      const step = typeof spec.step === "number" ? spec.step : 1;
+      const steps = (spec.max - spec.min) / step;
+      if (Number.isInteger(steps) && steps <= 32) {
+        const vals: number[] = [];
+        for (let v = spec.min; v <= spec.max + step / 2; v += step) vals.push(Math.round(v * 1000) / 1000);
+        return (
+          <OptionMenu key={k} disabled={data.modelPickerDisabled} className="nodrag" title={title}
+            value={isAuto ? String(spec.auto) : cur === undefined ? "" : String(Number(cur))}
+            onChange={(e) => change(k, e.target.value === "" ? undefined : Number(e.target.value))}>
+            {hasAuto && <option value={String(spec.auto)}>{t("自動")}</option>}
+            {!hasAuto && cur === undefined && <option value="">{t("自動")}</option>}
+            {vals.map((v) => <option key={String(v)} value={String(v)}>{v}</option>)}
+          </OptionMenu>
+        );
+      }
       return (
         <span key={k} className="nodrag" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
           <span style={{ fontSize: 10, color: "var(--muted)" }}>{labelJa(k)}</span>
-          {hasAuto && (
-            <label title={t("{{label}}を自動にする", { label: labelJa(k) })} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
-              <input disabled={data.modelPickerDisabled} type="checkbox" checked={isAuto} onChange={(e) => change(k, e.target.checked ? spec.auto : (spec.default ?? spec.min))} />{t("自動")}
-            </label>
-          )}
-          <input title={title} type="number" min={spec.min} max={spec.max} step={spec.step} disabled={isAuto || data.modelPickerDisabled}
-            value={isAuto || cur === undefined ? "" : Number(cur)} placeholder={hasAuto ? String(spec.auto) : t("自動")}
-            style={{ width: 56, border: "1px solid var(--line)", borderRadius: 7, fontSize: 11, padding: "3px 6px", background: "var(--paper)" }}
-            onChange={(e) => change(k, e.target.value === "" ? undefined : Number(e.target.value))} />
+          <input title={title} type="number" min={spec.min} max={spec.max} step={spec.step} disabled={data.modelPickerDisabled}
+            className="param-num"
+            value={isAuto || cur === undefined ? "" : Number(cur)} placeholder={t("自動")}
+            onChange={(e) => change(k, e.target.value === "" ? (hasAuto ? spec.auto : undefined) : Number(e.target.value))} />
         </span>
       );
     }
