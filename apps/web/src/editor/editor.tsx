@@ -232,7 +232,14 @@ function Canvas() {
   const router = useRouter();
   // Combined back control (user 2026-11-07, phonemsg-01M6VXW63PXSCW8DR3RKFESHEN):
   // previous in-app page when one exists; direct entry falls back to the studio home.
-  const goBack = () => { if (router.history.canGoBack()) router.history.back(); else navigate({ to: "/studio" }); };
+  const goBack = () => {
+    if (sessionStorage.getItem(`adsurf-checkout-return:${workflowId}`)) {
+      sessionStorage.removeItem(`adsurf-checkout-return:${workflowId}`);
+      navigate({ to: "/studio" });
+      return;
+    }
+    if (router.history.canGoBack()) router.history.back(); else navigate({ to: "/studio" });
+  };
   const rf = useReactFlow();
   zoomBus.rf = rf;
 
@@ -292,6 +299,10 @@ function Canvas() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("checkout") !== "success") return;
+    // NAV: the checkout redirect pushed a fresh entry on top of this same editor, so
+    // history.back() would land on the stale pre-checkout editor instead of exiting.
+    // Mark this load; the back arrow then leaves to the studio list (editor entry point).
+    sessionStorage.setItem(`adsurf-checkout-return:${workflowId}`, "1");
     window.history.replaceState({}, "", `/studio/${workflowId}`);
     toast(t("購入ありがとうございます。クレジットを反映しています…"));
   }, [workflowId, t]);
