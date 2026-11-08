@@ -140,7 +140,8 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
   const keysKey = keys.join(",");
   useEffect(() => { setFits(null); }, [keysKey]);
   useEffect(() => {
-    const el = wrapRef.current;
+    // .parameter-controls is display:contents (no own box), so watch the parent strip.
+    const el = wrapRef.current?.parentElement;
     if (!el) return;
     let w = el.clientWidth;
     const ro = new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; setFits(null); } });
@@ -388,7 +389,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
 
           {data.portCaps === null ? <p className="muted" style={{ fontSize: 10, margin: 0 }}>{t("入力仕様を確認できません。接続は利用できません。")}</p> : null}
           {!!data.connectedText?.length && <ConnectedTextContext items={data.connectedText} />}
-          {def.promptPlaceholder !== null && data.kind !== "upload" && <textarea className="anode-prompt nodrag" ref={el => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }} placeholder={def.promptPlaceholder} value={data.prompt ?? ""} onChange={e => { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; nodeCallbacks.onPromptChange(id, e.target.value); }} />}
+          {def.promptPlaceholder !== null && data.kind !== "upload" && !data.connectedText?.length && <textarea className="anode-prompt nodrag" ref={el => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }} placeholder={def.promptPlaceholder} value={data.prompt ?? ""} onChange={e => { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; nodeCallbacks.onPromptChange(id, e.target.value); }} />}
 
           {data.run?.status === "failed" && data.run.error ? <p className="err-line" role="status">{data.kind === "preview" ? composeUserMessage(data.run) : data.run.error}</p> : null}
           {data.composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{data.composeNotice}</p> : null}
