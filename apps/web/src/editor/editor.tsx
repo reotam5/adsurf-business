@@ -316,6 +316,7 @@ function Canvas() {
   const pendingUploadNode = useRef<string | null>(null);
   const inputOperationEpoch = useRef(0);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const libFileInput = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     const input = fileInput.current;
     const cancel = () => { pendingUploadNode.current = null; };
@@ -1259,7 +1260,6 @@ function Canvas() {
       const node:Node={id:`n-${newId()}`,type:"studio",position:freeSpot(at,"upload",nodesRef.current),data:{label:(fresh.name.replace(/\.[^.]+$/,"")||fresh.name||kindLabel("upload")),kind:"upload",prompt:fresh.name,assetId:fresh.id,outputKind:fresh.kind,outputUrl:fresh.url,uploadResolved:true}};
       nodesRef.current=[...nodesRef.current,node];commit(nodesRef.current,edgesRef.current);
       if(window.matchMedia("(max-width:600px)").matches)setFilesOpen(false);
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{if(current())void fitClearingChrome(rf);}));
     }catch(error:any){if(token===reuseSequence.current&&current())toast(error.message ?? t("ファイルを追加できません。"), true);}
   };
   const dropLibraryFile=(event:React.DragEvent<HTMLDivElement>)=>{
@@ -1447,10 +1447,11 @@ function Canvas() {
         {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>{t("カタログを取得できません:")} {catalogErr}</div>}
       </div>
 
-      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} currentWorkflowId={workflowId} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reloadSignal={filesVersion} onDropFiles={files=>void uploadToLibrary(files)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason={t("アップロードは現在停止中です。")} />}
+      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} currentWorkflowId={workflowId} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reloadSignal={filesVersion} onDropFiles={files=>void uploadToLibrary(files)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} onUpload={()=>libFileInput.current?.click()} />}
       </div>
 
       <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={libFileInput} type="file" multiple accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { void uploadToLibrary([...(e.target.files ?? [])]); e.target.value = ""; }} />
 
       {draft && (
         <div className="card" style={{ position: "absolute", top: 14, left: "50%", transform: "translateX(-50%)", zIndex: 45, display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", maxWidth: 560, width: "min(560px, calc(100% - 28px))" }}>
