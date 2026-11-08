@@ -27,8 +27,8 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  // Watchdog: if the embedded component never renders content (observed with v2
-  // connected accounts: iframe stays at 1px with no error), offer the hosted flow.
+  // Watchdog: offer the hosted flow if embedded content still fails to size or load.
+  // The panel below keeps an initial layout area while Stripe measures its content.
   const [stalled, setStalled] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -63,7 +63,7 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
   return (
     <div role="dialog" aria-modal="true" aria-label={t("受取口座の設定")}
       style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8, overflowY: "auto" }}>
-      <div style={{ position: "relative", width: "100%", maxWidth: 720, maxHeight: "calc(100dvh - 16px)", overflowY: "auto", WebkitOverflowScrolling: "touch", margin: "auto", background: "#fff", border: "2px solid #000", borderRadius: 0, padding: 4 }}>
+      <div style={{ position: "relative", width: "100%", maxWidth: 720, minHeight: "min(400px, calc(100dvh - 16px))", maxHeight: "calc(100dvh - 16px)", overflowY: "auto", WebkitOverflowScrolling: "touch", margin: "auto", background: "#fff", border: "2px solid #000", borderRadius: 0, padding: 4 }}>
         <button type="button" ref={closeRef} onClick={onClose} aria-label={t("口座設定を閉じる")}
           style={{ position: "absolute", top: 6, right: 8, zIndex: 2, border: "2px solid #000", background: "#fff", width: 30, height: 30, fontSize: 18, lineHeight: 1, cursor: "pointer", color: "#000" }}>
           ×
