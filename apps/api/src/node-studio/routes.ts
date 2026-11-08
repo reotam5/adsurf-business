@@ -19,6 +19,7 @@ import { unimplementedBilling, type BillingService } from "./billing-service.js"
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
 import { isOperationModel } from "./operations.js";
 import { validateContainedComposeParameters, containedComposeConfigured, composeAdmissionBlocked, validateSeedanceQuoteInput, validateOperationQuoteInput, validateSunoQuoteInput, resolveVoiceQuotePrompt, resolveMentionQuote, quoteBindingHash, lockWorkflowForOutput, runCurrentForNode, startNodeRun, startStudioRunner, withStorageQuota } from "./execution.js";
+import { findSavedPaymentMethod } from "../node-billing/recovery.js";
 import { composeEnabled } from "./compose.js";
 import { studioRunsEnabled } from "./providers/registry.js";
 import { changedNodeIds, validateGraph } from "./graph.js";
@@ -570,6 +571,14 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         return { quote: null, estimate: { providerCredits: 0, exact: true, source: estimate.source, basis: estimate.basis ?? null } };
       }
       if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
+      if (!estimate.exact) {
+        // Unknown-cost path (settled rule): the actual billable quantity is not known
+        // pre-run, so a saved payment method must exist before a quote is issued.
+        // Presence check only - NOT a chargeability guarantee (auth/decline can still
+        // occur at charge time; recovery handles that honestly).
+        const savedPm = await findSavedPaymentMethod(user.id);
+        if (!savedPm) throw new StudioError(402, "payment_method_required", "このモデルは実際の使用量に応じて課金されるため、実行前にクレジットカードの登録が必要です。アカウントページからカードを登録してください。");
+      }
       const { quote } = await billing.quoteGeneration({
         userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
         providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity,seedanceContext?.identity ?? operationContext?.identity),

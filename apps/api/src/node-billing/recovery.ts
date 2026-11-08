@@ -60,6 +60,28 @@ export async function planRecoveryAttempt(tx: Executor, userId: string): Promise
   return existing ? { attemptId: existing.id } : null;
 }
 
+
+// Saved payment method lookup (presence only - NOT a chargeability guarantee: Stripe can
+// still require authentication or decline at charge time). Order: subscription default,
+// then customer invoice settings, then first card. Returns null when none exists.
+export async function findSavedPaymentMethod(userId: string): Promise<string | null> {
+  const [customer] = await db.select().from(studioBillingCustomers).where(eq(studioBillingCustomers.userId, userId));
+  if (!customer?.stripeTestCustomerId) return null;
+  const client = await getTestStripe();
+  if (customer.stripeSubscriptionId) {
+    const sub = await client.subscriptions.retrieve(customer.stripeSubscriptionId);
+    const pm = (sub.default_payment_method as string | null) ?? null;
+    if (pm) return pm;
+  }
+  const cust = await client.customers.retrieve(customer.stripeTestCustomerId);
+  if (!("deleted" in cust && cust.deleted)) {
+    const pm = (cust.invoice_settings?.default_payment_method as string | null) ?? null;
+    if (pm) return pm;
+  }
+  const pms = await client.paymentMethods.list({ customer: customer.stripeTestCustomerId, type: "card", limit: 1 });
+  return pms.data[0]?.id ?? null;
+}
+
 // Step 2 - AFTER commit (Stripe calls never run inside a DB tx). Idempotent: the Stripe
 // idempotency key is the attempt id, so a crash-and-retry can never mint a second charge.
 export async function executeRecoveryAttempt(attemptId: string): Promise<{ status: string; detail?: string }> {
@@ -107,21 +129,9 @@ export async function executeRecoveryAttempt(attemptId: string): Promise<{ statu
   try { client = await getTestStripe(); } catch (e: any) {
     return failAttempt(attempt.id, "stripe_client_unavailable", String(e?.message ?? e).slice(0, 300));
   }
-  // Saved payment method: subscription default, then customer invoice settings, then first card.
   let paymentMethod: string | null = null;
   try {
-    if (customer.stripeSubscriptionId) {
-      const sub = await client.subscriptions.retrieve(customer.stripeSubscriptionId);
-      paymentMethod = (sub.default_payment_method as string | null) ?? null;
-    }
-    if (!paymentMethod) {
-      const cust = await client.customers.retrieve(customer.stripeTestCustomerId);
-      if (!("deleted" in cust && cust.deleted)) paymentMethod = (cust.invoice_settings?.default_payment_method as string | null) ?? null;
-    }
-    if (!paymentMethod) {
-      const pms = await client.paymentMethods.list({ customer: customer.stripeTestCustomerId, type: "card", limit: 1 });
-      paymentMethod = pms.data[0]?.id ?? null;
-    }
+    paymentMethod = await findSavedPaymentMethod(attempt.userId);
   } catch (e: any) {
     return failAttempt(attempt.id, "payment_method_lookup_failed", String(e?.message ?? e).slice(0, 300));
   }
