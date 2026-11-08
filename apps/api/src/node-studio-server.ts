@@ -5,6 +5,7 @@ import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import rawBody from 'fastify-raw-body';
 import { auth } from './auth.js';
+import { makeSignature } from 'better-auth/crypto';
 import { signupClientIp } from './studio-signup.js';
 import { registerNodeStudioRoutes } from './node-studio/routes.js';
 import { containedMediaProbeClient } from './node-studio/contained-media-probe-client.js';
@@ -53,6 +54,27 @@ app.all('/api/auth/*', async (request, reply) => {
   const cookies = response.headers.getSetCookie();
   if (cookies.length) reply.header('set-cookie', cookies);
   return reply.send(response.body ? await response.text() : null);
+});
+// Dev-only review fixture (mirrors server.ts /api/dev/open-project): loopback +
+// NODE_ENV=development ONLY. Creates a session for the given workflow's owner and sets
+// the signed session cookie, so UI verification can use the app's own auth instead of
+// hand-built cookies. Unavailable (404) in any other environment.
+app.get('/api/studio/dev/open-workflow/:id', async (request: any, reply) => {
+  const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.ip);
+  if (process.env.NODE_ENV !== 'development' || !loopback) return reply.code(404).send({ error: 'Not Found' });
+  const workflow = await loadWorkflow(request.params.id);
+  if (!workflow) return reply.code(404).send({ error: 'Not Found' });
+  const context = await auth.$context;
+  const session = await context.internalAdapter.createSession(workflow.ownerId);
+  const cookie = context.authCookies.sessionToken;
+  const signedToken = `${session.token}.${await makeSignature(session.token, context.secret)}`;
+  const attributes = [
+    'Path=/', 'HttpOnly', `SameSite=${cookie.attributes.sameSite ?? 'Lax'}`,
+    `Max-Age=${Math.max(0, Math.floor((session.expiresAt.getTime() - Date.now()) / 1000))}`,
+    ...(cookie.attributes.secure ? ['Secure'] : []),
+  ];
+  reply.header('Set-Cookie', `${cookie.name}=${encodeURIComponent(signedToken)}; ${attributes.join('; ')}`);
+  return reply.redirect(`${webOrigin}/studio/${workflow.id}`);
 });
 app.addHook('preHandler', async (request, reply) => {
   // Upload storage remains disabled. Copy checks actual graph references after ACL in its route.
