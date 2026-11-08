@@ -15,6 +15,7 @@ export type FilesSidebarProps = {
   onSaveAsset?: (asset: FileLibraryAsset) => void;
   onDragAsset?: (asset: FileLibraryAsset | null) => void;
   onUpload?: () => void; uploadDisabledReason?: string;
+  onDropFiles?: (files: File[]) => void; reloadSignal?: number;
   generatedDropsEnabled?: boolean;
   reuseEnabled?: boolean;
 };
@@ -25,7 +26,7 @@ const OTHER_FOLDER = '__other__';
 const folderKeyOf = (asset: FileLibraryAsset) => asset.workflowId ?? OTHER_FOLDER;
 
 // Sibling of the canvas in a flex row, NOT a modal or canvas overlay.
-export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, onClose, onSelect, onSaveAsset, onDragAsset, onUpload, uploadDisabledReason, generatedDropsEnabled = false, reuseEnabled = false }: FilesSidebarProps) {
+export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, onClose, onSelect, onSaveAsset, onDragAsset, onUpload, uploadDisabledReason, onDropFiles, reloadSignal, generatedDropsEnabled = false, reuseEnabled = false }: FilesSidebarProps) {
   const { t } = useTranslation();
   const library=useFilesLibrary({contextKey,loadPage,active});
   const [searchOpen,setSearchOpen]=useState(false);
@@ -33,6 +34,7 @@ export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, 
   const [search,setSearch]=useState('');
   const [failedPreviews,setFailedPreviews]=useState<Set<string>>(()=>new Set());
   const searchInput=useRef<HTMLInputElement>(null);
+  useEffect(()=>{ if(reloadSignal) void library.reload(); },[reloadSignal]);
   const [clock,setClock]=useState(Date.now);
   const [workflowNames,setWorkflowNames]=useState<Map<string,string>>(()=>new Map());
   const [collapsed,setCollapsed]=useState<Set<string>>(()=>new Set());
@@ -91,7 +93,7 @@ export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, 
       <span className="flow-files-name">{asset.name}</span>{!ready&&!failed&&!expired&&asset.source==='generated'&&onSaveAsset?<button type="button" className="flow-files-save" title={t('ファイルに保存して入力として使えるようにします')} onClick={e=>{e.stopPropagation();onSaveAsset(asset);}}>{t('保存')}</button>:(!ready||failed)&&<span className="flow-files-unavailable" aria-label={expired ? t('プレビュー期限切れです。 一覧を更新.') : t('現在の入力には利用できません')}>!</span>}
     </button>;
   };
-  return <aside className="flow-files" aria-label={t("ファイル")} onKeyDown={event=>{if(event.key==='Delete'||event.key==='Backspace')event.stopPropagation();}}>
+  return <aside className="flow-files" aria-label={t("ファイル")} onKeyDown={event=>{if(event.key==='Delete'||event.key==='Backspace')event.stopPropagation();}} onDragOver={event=>{if(event.dataTransfer.types.includes("Files")){event.preventDefault();event.dataTransfer.dropEffect="copy";}}} onDrop={event=>{if(!event.dataTransfer.types.includes("Files"))return;event.preventDefault();event.stopPropagation();onDropFiles?.([...event.dataTransfer.files]);}}>
     <header className="flow-files-heading"><h2>{t("ファイル")}</h2><div>
       <button type="button" aria-label={t("アップロード")} title={uploadDisabledReason??t("アップロード")} disabled={!onUpload||!!uploadDisabledReason} onClick={onUpload}><Plus size={15}/></button>
       <button type="button" aria-label={t("ファイルを検索")} aria-expanded={searchOpen} onClick={()=>{setSearchOpen(v=>!v);setTimeout(()=>searchInput.current?.focus(),0);}}><Search size={15}/></button>

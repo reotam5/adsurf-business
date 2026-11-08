@@ -239,6 +239,7 @@ function Canvas() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogErr, setCatalogErr] = useState("");
   const [filesOpen,setFilesOpen]=useState(false);
+  const [filesVersion,setFilesVersion] = useState(0);
   const draggedFile=useRef<{asset:FileLibraryAsset;context:string}|null>(null);
   const reuseSequence=useRef(0);
   const loadFiles=useCallback<FileLibraryLoader>((query,signal)=>api<FileLibraryPage>("/api/studio/assets"+(Object.keys(query).length?"?"+new URLSearchParams(query):""),{signal}),[]);
@@ -1167,7 +1168,7 @@ function Canvas() {
     setCtx({session,x:point.x,y:point.y,flowX:flow.x,flowY:flow.y,fromNodeId:from.targetRole?undefined:from.nodeId,toNodeId:from.targetRole?from.nodeId:undefined,toRole:from.targetRole,targetModel:from.targetRole?from.sourceModel:undefined,suggestMedia:from.media as WireType,sourceModel:String(source.data.modelId??""),operationEpoch:inputOperationEpoch.current,workflow:workflowId,userId:userIdRef.current});
   },[catalog,rf,workflowId]);
 
-  const addNode = useCallback((kind: string, at?: { x: number; y: number }, choice?:ConnectionChoice) => {
+  const addNode = useCallback((kind: string, at?: { x: number; y: number }, choice?:ConnectionChoice, opts?: { autoPick?: boolean }): string | undefined => {
     if(!authReadyRef.current||publishOpenRef.current)return;
     if (kind === "upload" && uploadBusyRef.current) { toast(t("アップロードが終わるまでお待ちください。")); return; }
     // The first node has no spatial relationship to preserve. Give it a stable
@@ -1237,10 +1238,11 @@ function Canvas() {
     };
     requestAnimationFrame(() => requestAnimationFrame(reveal));
     if (kind === "upload") {
-      toast(STUDIO_UPLOAD_LIMIT_LABEL);
+      if (opts?.autoPick !== false) toast(STUDIO_UPLOAD_LIMIT_LABEL);
       pendingUploadNode.current = node.id;
-      setTimeout(() => fileInput.current?.click(), 50);
+      if (opts?.autoPick !== false) setTimeout(() => fileInput.current?.click(), 50);
     }
+    return node.id;
   }, [catalog, rf, ctx, commit, workflowId]);
 
   const reuseFile=async(asset:FileLibraryAsset,context:string,point?:{x:number;y:number})=>{
@@ -1269,6 +1271,36 @@ function Canvas() {
     let payload:any;try{payload=JSON.parse(raw);}catch{return;}
     if(!payload||Object.keys(payload).length!==3||payload.version!==1||payload.assetId!==drag.asset.id||payload.contextKey!==drag.context)return;
     void reuseFile(drag.asset,drag.context,{x:event.clientX,y:event.clientY});
+  };
+
+  // OS file drop on the canvas: each media file becomes an upload node at the
+  // drop point and goes through the same validation/probe path as the picker.
+  const dropOsFiles=async(event:React.DragEvent<HTMLDivElement>)=>{
+    if(!event.dataTransfer.types.includes("Files"))return;
+    event.preventDefault();event.stopPropagation();
+    if(!authReadyRef.current||publishOpenRef.current)return;
+    const files=[...event.dataTransfer.files].filter(f=>/^(image|video|audio)\//.test(f.type));
+    if(!files.length){toast(t("画像・動画・音声ファイルをドロップしてください。"),true);return;}
+    const at=rf.screenToFlowPosition({x:event.clientX,y:event.clientY});
+    for(const file of files){
+      if(uploadBusyRef.current)break;
+      const id=addNode("upload",at,undefined,{autoPick:false});
+      if(!id)break;
+      await onUploadFile(file);
+    }
+  };
+
+  // OS file drop on the files sidebar: upload straight into the library.
+  const uploadToLibrary=async(files:File[])=>{
+    if(!authReadyRef.current||publishOpenRef.current)return;
+    const valid=files.filter(f=>/^(image|video|audio)\//.test(f.type));
+    if(!valid.length){toast(t("画像・動画・音声ファイルをドロップしてください。"),true);return;}
+    for(const f of valid){
+      if(f.size>STUDIO_UPLOAD_MAX_BYTES){toast(t("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。"),true);return;}
+      try{await studio.upload(f);}catch(e:any){toast(e.message ?? t("アップロードに失敗しました"),true);return;}
+    }
+    toast(t("アップロードしました。"));
+    setFilesVersion(v=>v+1);
   };
 
   const onPaneContextMenu = useCallback((e: MouseEvent | React.MouseEvent) => {
@@ -1365,7 +1397,7 @@ function Canvas() {
         </div>
       </div>
       <div className="canvas-files-row">
-      <div className="canvas-wrap" onDragOver={event=>{if(event.dataTransfer.types.includes(FILE_LIBRARY_DRAG_TYPE)&&catalog?.files?.reuseEnabled){event.preventDefault();event.dataTransfer.dropEffect="copy";}}} onDrop={dropLibraryFile}>
+      <div className="canvas-wrap" onDragOver={event=>{if(event.dataTransfer.types.includes("Files")||(event.dataTransfer.types.includes(FILE_LIBRARY_DRAG_TYPE)&&catalog?.files?.reuseEnabled)){event.preventDefault();event.dataTransfer.dropEffect="copy";}}} onDrop={event=>{if(event.dataTransfer.types.includes(FILE_LIBRARY_DRAG_TYPE))dropLibraryFile(event);else void dropOsFiles(event);}}>
         <ReactFlow
           nodes={displayNodes}
           edges={displayEdges}
@@ -1415,7 +1447,7 @@ function Canvas() {
         {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>{t("カタログを取得できません:")} {catalogErr}</div>}
       </div>
 
-      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} currentWorkflowId={workflowId} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason={t("アップロードは現在停止中です。")} />}
+      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} currentWorkflowId={workflowId} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reloadSignal={filesVersion} onDropFiles={files=>void uploadToLibrary(files)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} uploadDisabledReason={t("アップロードは現在停止中です。")} />}
       </div>
 
       <input ref={fileInput} type="file" accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />

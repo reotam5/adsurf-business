@@ -226,6 +226,7 @@ const resources = {
     "アップロード": "Upload",
     "アップロードが終わるまでお待ちください。": "Wait for the upload to finish.",
     "アップロードしました。": "Uploaded.",
+    "画像・動画・音声ファイルをドロップしてください。": "Drop an image, video, or audio file.",
     "アップロードに失敗しました": "Upload failed",
     "アップロードは現在停止中です。": "Uploads are currently paused.",
     "アップロード中…": "Uploading…",
