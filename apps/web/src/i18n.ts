@@ -489,6 +489,14 @@ const resources = {
     "実費（従量課金・実行後に確定）": "At cost (metered, finalized after run)",
     "実費（従量課金）": "At cost (metered)",
     "実費（従量）": "At cost (metered)",
+    "＋実費": " + at cost",
+    "＋ 実費（従量課金・実行後に確定）": " + at cost (metered, finalized after run)",
+    "このモデルの料金レートは未確認です。実行前の合計は提示できません。実行後の実測使用量で確定・請求します（予約なし・実費精算）。":
+      "This model's rate is unverified, so no total can be shown before running. The measured actual usage is billed after the run (no holds, at cost).",
+    "文字数から課金量は分かりますが、実際の課金単位は未確認のため、実行前の合計は提示できません。確定した使用量で精算します。":
+      "The billable quantity follows the character count, but the exact billing unit is unverified, so no total is shown before running. The confirmed usage is billed after the run.",
+    "この実行の料金は実行前には確定できません。確定した実使用量で精算します。":
+      "The cost of this run cannot be finalized before execution. The confirmed actual usage is billed after the run.",
     "容量不足で未保存": "Unsaved: storage full",
     "形式": "Format",
     "待機中": "Queued",

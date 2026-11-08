@@ -1034,7 +1034,7 @@ function Canvas() {
         setNodes((ns) => ns.map((x) => x.id === nodeId ? { ...x, data: { ...x.data, composeNotice: undefined } } : x));
       }
       const credits = quote ? quote.credits : 0;
-      const usageBased = estimate?.basis?.startsWith("usage_based_token_rates") === true;
+      const usageBased = estimate ? estimate.exact === false : false; // unknown cost (any basis) renders as usage-based actuals, never a number
       const until=Math.min(Date.now()+30_000,quote?Date.parse(quote.expiresAt):Date.now()+30_000);
       if(!Number.isFinite(until)||until<=Date.now())return null;
       quoteCache.current.set(cacheKey, { credits, until, usageBased });
@@ -1518,12 +1518,12 @@ function Canvas() {
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {i + 1}. {it.label}{it.snippet ? <span className="muted" style={{ fontSize: 11 }}> — {it.snippet}</span> : null}
                   </span>
-                  <b>{it.basis?.startsWith("usage_based_token_rates") ? t("実費（従量）") : <>{it.exact ? "" : t("約")}{it.credits} cr{it.exact ? "" : t("（見積）")}</>}</b>
+                  <b>{it.exact ? <>{it.credits} cr</> : t("実費（従量）")}</b>
                 </div>
               ))}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 10, fontWeight: 700 }}>
-              <span>{t("合計")}</span><span>{confirm.items.every((i) => i.basis?.startsWith("usage_based_token_rates")) ? t("実費（従量課金・実行後に確定）") : <>{confirm.items.some((i) => !i.exact) ? t("約") : ""}{t("{{total}} クレジット", { total: confirm.total })}{confirm.items.some((i) => !i.exact) ? t("（見積もり・実使用量で確定）") : ""}{confirm.items.some((i) => i.basis?.startsWith("usage_based_token_rates")) ? t(" ＋ LLM実費") : ""}</>}</span>
+              <span>{t("合計")}</span><span>{confirm.items.every((i) => !i.exact) ? t("実費（従量課金・実行後に確定）") : <>{t("{{total}} クレジット", { total: confirm.total })}{confirm.items.some((i) => !i.exact) ? t(" ＋ 実費（従量課金・実行後に確定）") : ""}</>}</span>
             </div>
             {[...new Set(confirm.items.map((i) => i.basis).filter((b): b is string => !!b))].map((b) => (
               // Known basis codes render as accurate Japanese; unknown codes get a safe generic
@@ -1532,10 +1532,12 @@ function Canvas() {
                 b.startsWith("usage_based_token_rates")
                   ? t("従量課金: 入力24・キャッシュ入力0.5・出力95クレジット/100万トークン。実行前の合計は提示できません。実行後の実測使用量で確定・請求します（予約なし・実費精算）。")
                   : b.startsWith("conservative_block_estimate")
-                  ? t("1,000文字単位で切り上げた参考見積もりです。実際の課金単位は未確認のため、確定した使用量で精算します。")
+                  ? t("文字数から課金量は分かりますが、実際の課金単位は未確認のため、実行前の合計は提示できません。確定した使用量で精算します。")
+                  : b.startsWith("usage_based_actual_credits")
+                  ? t("このモデルの料金レートは未確認です。実行前の合計は提示できません。実行後の実測使用量で確定・請求します（予約なし・実費精算）。")
                   : b.startsWith("free_local_composition")
                     ? t("ローカル合成のため、クレジットは発生しません。")
-                    : t("このクレジット表示は参考見積もりです。確定した使用量で精算します。")
+                    : t("この実行の料金は実行前には確定できません。確定した実使用量で精算します。")
               }</p>
             ))}
             {confirm.items.some(i => i.quoteId !== null) && <p className="muted" style={{ fontSize: 11, margin: 0 }}>{t("失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。")}</p>}
