@@ -606,7 +606,7 @@ const resources = {
     "用途未設定": "purpose unset",
     "画像": "Image",
     "画像を編集": "Edit image",
-    "画像を説明してください…（編集モデルもここ）": "Describe the image… (editing models too)",
+    "プロンプト…": "Prompt…",
     "画像・テキストの表示時間は現在3秒のみ対応しています。合成の設定を確認してください。": "Image/text display duration currently supports only 3 seconds. Check the compositing settings.",
     "画像・動画・音声 / 1ファイル12 MiBまで": "Images, video, audio / up to 12 MiB per file",
     "画像入力": "Image input",
