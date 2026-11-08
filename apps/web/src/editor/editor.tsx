@@ -1098,6 +1098,8 @@ function Canvas() {
   // remain in the graph and are shown explicitly, never silently dropped.
   const onConnect = useCallback((conn: Connection) => {
     if (!authReadyRef.current || publishOpenRef.current || !conn.source || !conn.target) return;
+    // A node's own output can never feed its own input (user CON follow-up).
+    if (conn.source === conn.target) { toast(t("同じノード同士は接続できません。"), true); return; }
     const target=nodesRef.current.find(n=>n.id===conn.target);
     if(!target)return;
     const intent=conn.targetHandle?inputIntent(target,conn.targetHandle,catalog?.models??[]):null;
