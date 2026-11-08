@@ -339,6 +339,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {data.stale
           ? <span className="status-dot" role="status" aria-label={t("前の生成結果・現在の入力には使えません")} title={t("前の生成結果・現在の入力には使えません")} style={{ background: "#b47e20" }} />
           : status && !busy && <span className={`status-dot ${status.cls}`} title={status.label} />}
+        <button className="icon-btn nodrag anode-del" title={t("削除")} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={12} /></button>
       </div>
       <div className="anode-media">
         <div className="anode-badges" role="status" style={{ pointerEvents: "none" }}>
@@ -406,7 +407,6 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         </div>
       </div>
       </div>
-      {data.kind === "text" && <div className="anode-strip nodrag text-strip"><span style={{ flex: 1 }} /><button className="icon-btn nodrag anode-del" title={t("削除")} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button></div>}
       {data.kind !== "text" && !(data.kind === "upload" && data.uploadResolved) && <div className="anode-strip nodrag">
         {models.length > 0 && (
           <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
@@ -419,7 +419,6 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title={t("ダウンロード")} aria-label={def.media === "video" ? t("動画をダウンロード") : t("出力をダウンロード")}><Download size={14} /></a>
         )}
         {data.stale && (data.run?.output?.assets ?? []).some(a => a.stale) ? <button className="icon-btn nodrag" title={t("ファイルに保存")} aria-label={t("出力をファイルに保存")} disabled={!!data.saveBusy} onClick={() => nodeCallbacks.onSaveOutput(id)}><FolderPlus size={14} /></button> : null}
-        <button className="icon-btn nodrag anode-del" title={t("削除")} disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>}
 
     </div>

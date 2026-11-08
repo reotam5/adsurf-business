@@ -110,6 +110,10 @@ a{color:var(--accent);text-decoration:none}
 .anode.selected .anode-card{outline:2px solid var(--ink);outline-offset:1px}
 .anode-label{display:flex;align-items:center;gap:6px;padding:0 4px;font-size:11px;font-weight:700;color:var(--muted)}
 .anode-label .model{margin-left:auto;font-weight:600;color:var(--ink-2);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.anode-label .anode-del{width:18px;height:18px;min-width:18px;border-radius:0;color:var(--muted);padding:0;flex:none}
+.anode-label .anode-del:hover{color:var(--ink);background:none}
+.anode-label .model:has(~ .anode-del){margin-left:0}
+.anode-label .anode-del{margin-left:auto}
 .anode-media{position:relative}
 .anode-card{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-sm);overflow:hidden;position:relative}
 /* display:contents keeps every control a direct flex item of the strip so model select,
@@ -415,6 +419,7 @@ a{color:var(--accent);text-decoration:none}
  .anode-strip .icon-btn svg{width:16px;height:16px}
  .anode-strip .input-list-btn{font-size:12px}
  .anode-run .run-btn,.anode-run .run-caret{min-height:44px;font-size:14px}
+ .anode-label .anode-del{min-width:44px;min-height:44px}
  .anode-run .run-caret{min-width:36px}
  .run-block-reason{font-size:13px;line-height:1.5}
  .anode-prompt{font-size:13px}
