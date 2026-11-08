@@ -138,9 +138,13 @@ export async function executeRecoveryAttempt(attemptId: string): Promise<{ statu
     }, { idempotencyKey: `recovery-attempt:${attempt.id}` });
   } catch (e: any) {
     const code = e?.code ?? e?.raw?.code ?? "stripe_error";
+    // Audit: keep the failed PaymentIntent id when Stripe returned one (declines usually do).
+    const failedPi = e?.raw?.payment_intent?.id ?? e?.payment_intent?.id ?? null;
+    if (failedPi) await db.update(studioBillingRecoveryAttempts).set({ stripePaymentIntentId: failedPi }).where(eq(studioBillingRecoveryAttempts.id, attempt.id));
     return failAttempt(attempt.id, String(code).slice(0, 80), String(e?.message ?? e).slice(0, 300));
   }
   if (pi.status !== "succeeded") {
+    await db.update(studioBillingRecoveryAttempts).set({ stripePaymentIntentId: pi.id }).where(eq(studioBillingRecoveryAttempts.id, attempt.id));
     return failAttempt(attempt.id, `pi_${pi.status}`.slice(0, 80), `PaymentIntent ${pi.id} status ${pi.status}`);
   }
   // Settlement: grant exactly the covered credits the user paid for (idempotent on attempt id).
