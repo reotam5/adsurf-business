@@ -1,5 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GenerationStatusOverlay } from "./generation-status-overlay";
 import { OptionMenu } from "./option-menu";
@@ -132,11 +132,32 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
       return (ia === -1 ? LEAD_PARAMETER_KEYS.length : ia) - (ib === -1 ? LEAD_PARAMETER_KEYS.length : ib);
     });
   const [paramsExpanded, setParamsExpanded] = useState(false);
+  // Fit-driven expansion (user CFG follow-up): measure whether every control fits on
+  // one strip row; the expand action exists only when they actually wrap. Re-measures
+  // on model/param-set changes and on strip width changes.
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const [fits, setFits] = useState<boolean | null>(null);
+  const keysKey = keys.join(",");
+  useEffect(() => { setFits(null); }, [keysKey]);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    let w = el.clientWidth;
+    const ro = new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; setFits(null); } });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    if (fits !== null) return;
+    const el = wrapRef.current;
+    if (!el) return;
+    const tops = new Set(Array.from(el.children).map((c) => (c as HTMLElement).offsetTop));
+    setFits(tops.size <= 1);
+  });
   if (keys.length === 0) return null;
   const lead = keys.filter(k => LEAD_PARAMETER_KEYS.includes(k));
-  const rest = keys.filter(k => !LEAD_PARAMETER_KEYS.includes(k));
-  // Only offer expansion when the row genuinely overflows; a handful of params all fit inline (user CFG follow-up).
-  const collapsible = rest.length > 0 && keys.length > 3;
+  const collapsed = fits === false && !paramsExpanded;
+  const shown = collapsed ? (lead.length ? lead : keys.slice(0, 2)) : keys;
   const labelJa = (k: string) => t(PARAM_LABEL_JA[k] ?? "追加設定");
   const render = (k: string) => {
     const spec = params[k] as any;
@@ -199,9 +220,9 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
     }
     return null;
   };
-  return <span className="parameter-controls">
-    {(collapsible && !paramsExpanded ? lead : keys).map(render)}
-    {collapsible && <button type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
+  return <span className="parameter-controls" ref={wrapRef}>
+    {shown.map(render)}
+    {fits === false && <button type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
   </span>;
 }
 
