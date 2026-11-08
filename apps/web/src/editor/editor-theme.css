@@ -382,11 +382,11 @@ body.ed-active .anchored-panel .node-input-panel {
    mobile tap-target sizing. Text's action uses the same shared Run geometry. */
 .editor-root .anode .anode-prompt { box-sizing:border-box; min-width:0; max-width:100%; overflow-wrap:anywhere; }
 .editor-root .anode.kind-text .anode-body { grid-template-rows:auto auto; }
-.editor-root .anode .run-btn { min-height:26px; padding:6px 8px; font:700 10px/1 var(--ed-mono); }
-.editor-root .anode.kind-text .text-run-from { padding:6px 8px; font:700 10px/1 var(--ed-mono); }
+.editor-root .anode .run-btn { min-height:24px; padding:5px 10px; font:700 10px/1 var(--ed-mono); }
+.editor-root .anode.kind-text .text-run-from { padding:5px 10px; font:700 10px/1 var(--ed-mono); }
 @media(pointer:coarse) {
- .editor-root .anode .run-btn,.editor-root .anode .run-caret { min-height:44px; font-size:14px; }
- .editor-root .anode.kind-text .text-run-from { font-size:14px; }
+ .editor-root .anode .run-btn,.editor-root .anode .run-caret { min-height:34px; font-size:12px; }
+ .editor-root .anode.kind-text .text-run-from { font-size:12px; }
 }
 /* Output proportions belong inside the preview, not in the node geometry. */
 .editor-root .anode.kind-image .anode-preview,
@@ -400,8 +400,8 @@ body.ed-active .anchored-panel .node-input-panel {
    derived from the generation aspect setting. */
 .editor-root .anode { max-width:calc(100vw - 40px); }
 @media(pointer:coarse) and (max-width:700px) {
- .editor-root .anode-strip .param-control > .option-trigger { min-height:44px; font-size:12px; }
- .editor-root .anode-strip .param-control > label { min-height:44px; font-size:12px!important; }
+ .editor-root .anode-strip .param-control > .option-trigger { min-height:34px; font-size:12px; }
+ .editor-root .anode-strip .param-control > label { min-height:34px; font-size:12px!important; }
  .editor-root .anode-strip .param-control input[type=checkbox] { min-height:16px; width:16px; height:16px; }
 }
 .editor-root .anode-label { align-items:center; flex-wrap:nowrap; }

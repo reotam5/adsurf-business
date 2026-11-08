@@ -409,7 +409,7 @@ a{color:var(--accent);text-decoration:none}
 /* Contextual labels appear only while inspecting a port or dragging a connection. */
 .role-port.connectingto .port-role-label,.react-flow:has(.react-flow__handle.connectingfrom) .role-port .port-role-label{display:block}
 @media(pointer:coarse){
- .option-menu .option-item{min-height:44px;font-size:14px}
+ .option-menu .option-item{min-height:38px;font-size:13px}
  .anode-strip{border:1px solid var(--line);border-radius:9px;justify-content:flex-start;gap:4px}
  .anode-strip>span:empty{display:none}
  .anode-strip .option-field-label{font-size:8px;margin-right:3px}
@@ -417,15 +417,15 @@ a{color:var(--accent);text-decoration:none}
  .anode-strip .icon-btn,.anode-strip .input-list-btn{min-width:28px;min-height:28px}
 }
 @media(pointer:coarse) and (max-width:700px){
- .anode-strip>.option-trigger{min-height:44px;font-size:12px}
+ .anode-strip>.option-trigger{min-height:34px;font-size:12px}
  .anode-strip .option-field-label{font-size:10px}
- .anode-strip .icon-btn,.anode-strip .input-list-btn{min-width:44px;min-height:44px}
- .anode-strip .parameter-controls input{min-height:44px;font-size:12px;box-sizing:border-box}
+ .anode-strip .icon-btn,.anode-strip .input-list-btn{min-width:36px;min-height:36px}
+ .anode-strip .parameter-controls input{min-height:34px;font-size:12px;box-sizing:border-box}
  .anode-strip .icon-btn svg{width:16px;height:16px}
  .anode-strip .input-list-btn{font-size:12px}
- .anode-run .run-btn,.anode-run .run-caret{min-height:44px;font-size:14px}
- .anode-label .anode-del{min-width:44px;min-height:44px}
- .anode-run .run-caret{min-width:36px}
+ .anode-run .run-btn,.anode-run .run-caret{min-height:34px;font-size:12px}
+ .anode-label .anode-del{min-width:36px;min-height:36px}
+ .anode-run .run-caret{min-width:32px}
  .run-block-reason{font-size:13px;line-height:1.5}
  .anode-prompt{font-size:13px}
 }
@@ -647,3 +647,10 @@ a{color:var(--accent);text-decoration:none}
 .brand-img{display:block}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .brand-img{filter:invert(1)}}
 :root[data-theme="dark"] .brand-img{filter:invert(1)}
+
+/* Touch: the edge delete disc keeps its 18px visual but gains a reliable hit ring;
+   the enlarged 44px state still applies when geometry is confirmed unambiguous. */
+@media(pointer:coarse){
+ .edge-control .edge-delete-icon{width:32px;height:32px}
+ .edge-control .edge-delete-icon.edge-delete-touch{width:44px;height:44px}
+}

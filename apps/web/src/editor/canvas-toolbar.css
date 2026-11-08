@@ -54,7 +54,7 @@
 :root[data-theme="dark"] .actb-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
 :root[data-theme="dark"] .actb-btn.active { background: #3a3835; color: var(--ink); }
 @media (pointer: coarse) {
-  .actb-btn { width: 44px; height: 44px; }
+  .actb-btn { width: 38px; height: 38px; }
   
 }
 
