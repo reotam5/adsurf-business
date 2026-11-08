@@ -135,6 +135,8 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
   if (keys.length === 0) return null;
   const lead = keys.filter(k => LEAD_PARAMETER_KEYS.includes(k));
   const rest = keys.filter(k => !LEAD_PARAMETER_KEYS.includes(k));
+  // Only offer expansion when the row genuinely overflows; a handful of params all fit inline (user CFG follow-up).
+  const collapsible = rest.length > 0 && keys.length > 3;
   const labelJa = (k: string) => t(PARAM_LABEL_JA[k] ?? "追加設定");
   const render = (k: string) => {
     const spec = params[k] as any;
@@ -198,8 +200,8 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
     return null;
   };
   return <span className="parameter-controls">
-    {(paramsExpanded ? keys : lead).map(render)}
-    {rest.length > 0 && <button type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
+    {(collapsible && !paramsExpanded ? lead : keys).map(render)}
+    {collapsible && <button type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
   </span>;
 }
 
