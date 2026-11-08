@@ -10,7 +10,7 @@
   align-items: center;
   gap: 8px;
   z-index: 15;
-  max-width: calc(100vw - 16px);
+  max-width: calc(100% - 16px);
   flex-wrap: nowrap;
   justify-content: center;
   /* floats over the canvas: only the button groups take pointer events */
