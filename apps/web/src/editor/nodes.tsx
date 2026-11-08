@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { memo, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { GenerationStatusOverlay } from "./generation-status-overlay";
 import { OptionMenu } from "./option-menu";
 import { ModelPicker } from "./model-picker";
@@ -232,8 +233,8 @@ function NodePanel({ open, title, onClose, returnFocus, children }: { open: bool
   const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 699px), (pointer: coarse)").matches);
   useEffect(() => { const q = window.matchMedia("(max-width: 699px), (pointer: coarse)"), changed = () => setNarrow(q.matches); q.addEventListener("change", changed); return () => q.removeEventListener("change", changed); }, []);
   if (!open) return null;
-  if (!narrow && zoom < 1.5) return <>{children}</>;
-  return <Dialog.Root open onOpenChange={v => { if (!v) onClose(); }}><Dialog.Portal><Dialog.Overlay style={{ position: "fixed", inset: 0, background: "#0004", zIndex: 10010 }} /><Dialog.Content onEscapeKeyDown={e => { if (nestedEscape.current) e.preventDefault(); }} className="mobile-node-panel nodrag nopan nowheel" aria-describedby={undefined} onCloseAutoFocus={e => { e.preventDefault(); returnFocus(); }} style={{ position: "fixed", top: 116, maxHeight: "calc(100dvh - 128px)", left: 12, right: 12, zIndex: 10011, maxWidth: 520, margin: "0 auto", display: "flex", flexDirection: "column", overflow: "hidden", overscrollBehavior: "contain", touchAction: "pan-y", background: "var(--paper)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 12, padding: 12, boxShadow: "var(--shadow)" }}>
+  if (!narrow && zoom < 1.5) return <>{createPortal(<div className="popup-veil popup-veil--panel" aria-hidden="true" />, document.body)}{children}</>;
+  return <Dialog.Root open onOpenChange={v => { if (!v) onClose(); }}><Dialog.Portal><Dialog.Overlay className="popup-veil" style={{ zIndex: 10010 }} /><Dialog.Content onEscapeKeyDown={e => { if (nestedEscape.current) e.preventDefault(); }} className="mobile-node-panel nodrag nopan nowheel" aria-describedby={undefined} onCloseAutoFocus={e => { e.preventDefault(); returnFocus(); }} style={{ position: "fixed", top: 116, maxHeight: "calc(100dvh - 128px)", left: 12, right: 12, zIndex: 10011, maxWidth: 520, margin: "0 auto", display: "flex", flexDirection: "column", overflow: "hidden", overscrollBehavior: "contain", touchAction: "pan-y", background: "var(--paper)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 12, padding: 12, boxShadow: "var(--shadow)" }}>
     <Dialog.Title style={{ fontSize: 14, margin: "0 44px 12px 0", flexShrink: 0 }}>{title}</Dialog.Title><Dialog.Close aria-label={t("パネルを閉じる")} style={{ position: "absolute", right: 8, top: 6, width: 44, height: 44, border: 0, background: "none", color: "var(--ink)", fontSize: 20 }}>×</Dialog.Close>
     <style>{`.option-menu{z-index:10020}.mobile-node-panel .node-detail-panel{position:static;min-width:0;max-width:none;max-height:none!important;overflow:visible;padding:0;border:0;box-shadow:none}.mobile-node-panel button,.mobile-node-panel input,.mobile-node-panel select{min-height:44px;font-size:13px}.mobile-node-panel .node-detail-heading{display:none}.mobile-node-panel .node-detail-panel{display:flex;flex-direction:column;align-items:stretch}.mobile-node-panel .node-detail-panel input{max-width:100%}`}</style><div className="mobile-node-panel-scroll" style={{ overflowY: "auto", minHeight: 0, overscrollBehavior: "contain", touchAction: "pan-y" }}>{children}</div>
   </Dialog.Content></Dialog.Portal></Dialog.Root>;

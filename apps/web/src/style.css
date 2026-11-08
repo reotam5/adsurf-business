@@ -157,9 +157,11 @@ a{color:var(--accent);text-decoration:none}
 
 .dialog-veil{position:fixed;inset:0;background:rgba(20,19,18,.45);display:grid;grid-template-columns:minmax(0,1fr);place-items:center;z-index:100;padding:20px}
 /* Shared popup veil treatment (FOC2): one backdrop policy for every canvas popup
-   layer. Per-type veils tune it through the shared var (model-picker.css keeps the
-   lighter 1.5px picker blur); VeilDialog modals and NodePanel panels both sit on it. */
-.dialog-veil,.model-picker-veil{backdrop-filter:blur(var(--popup-veil-blur,2.5px));-webkit-backdrop-filter:blur(var(--popup-veil-blur,2.5px))}
+   layer. Per-type veils tune it through the shared vars (.popup-veil--panel in
+   model-picker.css keeps the lighter 1.5px picker/panel look); VeilDialog modals
+   and anchored panels both sit on this. */
+.popup-veil{position:fixed;inset:0;z-index:1100;background:var(--popup-veil-bg,rgba(20,19,18,.35))}
+.dialog-veil,.popup-veil{backdrop-filter:blur(var(--popup-veil-blur,2.5px));-webkit-backdrop-filter:blur(var(--popup-veil-blur,2.5px))}
 .dialog{width:440px;max-width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;background:var(--paper);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
 .dialog h2{margin:0;font-size:17px}
 .seg{display:flex;background:var(--canvas);border-radius:10px;padding:3px}
