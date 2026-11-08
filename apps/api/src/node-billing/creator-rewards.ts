@@ -16,13 +16,30 @@ export const USAGE_REWARD_TENTHS_PER_CREDIT = Math.round(CREDIT_YEN * 10 * (USAG
 
 // Accrue inside the settlement transaction (same tx = atomic with the charge).
 // Self-use, non-opted-in workflows and zero-charge runs never accrue. Attribution:
-// imported copies point at the original via entitlementWorkflowId; the reward always
-// lands with the original workflow's owner.
+// PAID imports point at the original via entitlementWorkflowId. FREE copies carry no
+// entitlement (a copy only gets one when the source requires purchase), so a free copy
+// attributes through its copiedFromId lineage instead - otherwise the only shape a
+// usage-reward workflow can have (opting in clears the price) would never accrue.
+// copiedFromId names the IMMEDIATE source, so a copy of a copy chains one hop per copy;
+// walk the chain to its root (bounded, cycle-safe) so every downstream run accrues to
+// the original workflow and its owner, never to an intermediate copier. The root of a
+// same-owner duplicate chain is the owner's own origin, so owner == payer and the
+// self-use guard below skips it.
 export async function accrueUsageReward(tx: any, input: { ticketId: string; payerId: string; workflowId: string | null; creditsCharged: number }): Promise<void> {
   if (!input.workflowId || input.creditsCharged <= 0) return;
-  const [run] = await tx.select({ entitlementWorkflowId: studioWorkflows.entitlementWorkflowId }).from(studioWorkflows).where(eq(studioWorkflows.id, input.workflowId));
+  const [run] = await tx.select({ entitlementWorkflowId: studioWorkflows.entitlementWorkflowId, copiedFromId: studioWorkflows.copiedFromId }).from(studioWorkflows).where(eq(studioWorkflows.id, input.workflowId));
   if (!run) return;
-  const originalId = run.entitlementWorkflowId ?? input.workflowId;
+  let originalId = run.entitlementWorkflowId ?? input.workflowId;
+  if (!run.entitlementWorkflowId && run.copiedFromId) {
+    const seen = new Set<string>([input.workflowId]);
+    let cursor: string | null = run.copiedFromId;
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor);
+      originalId = cursor;
+      const [next] = await tx.select({ copiedFromId: studioWorkflows.copiedFromId }).from(studioWorkflows).where(eq(studioWorkflows.id, cursor));
+      cursor = next?.copiedFromId ?? null;
+    }
+  }
   const [origin] = await tx.select({ ownerId: studioWorkflows.ownerId, usageReward: studioWorkflows.usageReward }).from(studioWorkflows).where(eq(studioWorkflows.id, originalId));
   if (!origin || !origin.usageReward || origin.ownerId === input.payerId) return;
   await tx.insert(studioCreatorUsageRewards).values({
