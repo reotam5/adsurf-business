@@ -742,7 +742,7 @@ const resources = {
     "＋LLM実費": " + LLM at cost",
     "アカウント情報とクリエイター収益を管理できます。": "Manage your account info and creator earnings.",
     "クリエイター収益": "Creator earnings",
-    "ワークフローの販売と利用報酬の状況": "Workflow sales and usage rewards",
+    "ワークフロー販売による収益状況": "Your earnings from workflow sales",
     "出金可能額": "Available for payout",
     "現在受け取れる金額": "Currently available to you",
     "保留中の収益": "Pending earnings",
