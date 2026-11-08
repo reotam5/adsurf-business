@@ -104,13 +104,24 @@ function freeSpot(prefer: { x: number; y: number }, kind: string, existing: Node
   if (!rects.some((r) => overlaps(cand, r))) return { x: cand.x, y: cand.y };
   // Walk a downward-then-right spiral of candidate slots until one is free.
   const stepX = NODE_W + GAP;
+  const stepY = (KIND_H[kind] ?? 340) + GAP;
+  // Nearest free slot wins: candidates are tried in ascending distance from the
+  // drop point, so the card lands where the user dropped it instead of walking
+  // rightward into an obstacle and ending up far away (then the reveal pan
+  // makes it feel like it appeared in a random place).
+  const slots: { x: number; y: number; d: number }[] = [];
   for (let ring = 1; ring <= 24; ring++) {
     for (let dy = 0; dy <= ring; dy++) {
-      for (const dx of [ring - dy, -(ring - dy)]) {
-        const c: Rect = { x: prefer.x + dx * stepX, y: prefer.y + dy * (KIND_H[kind] ?? 340) + dy * GAP, w: cand.w, h: cand.h };
-        if (c.x<=maxX&&!rects.some((r) => overlaps(c, r))) return { x: c.x, y: c.y };
+      for (const dx of dy === ring ? [0] : [ring - dy, -(ring - dy)]) {
+        const x = prefer.x + dx * stepX, y = prefer.y + dy * stepY;
+        slots.push({ x, y, d: (dx * stepX) ** 2 + (dy * stepY) ** 2 });
       }
     }
+  }
+  slots.sort((a, b) => a.d - b.d || b.x - a.x);
+  for (const sl of slots) {
+    const c: Rect = { x: sl.x, y: sl.y, w: cand.w, h: cand.h };
+    if (c.x<=maxX&&!rects.some((r) => overlaps(c, r))) return { x: c.x, y: c.y };
   }
   // Fallback: below the lowest occupied bound.
   const bottom = Math.max(...rects.map((r) => r.y + r.h), prefer.y);
