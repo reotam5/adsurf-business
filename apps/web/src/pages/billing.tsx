@@ -171,7 +171,6 @@ export function BillingPage() {
                   </span>
                   <span className="plan-divider" />
                   <span className="plan-spec">{t("ストレージ {{gb}} GB", { gb: gb(p.storageQuotaBytes) })}</span>
-                  <span className="plan-spec">{t("1クレジットあたり 約 {{price}}", { price: `¥${(p.priceJpy / p.creditsPerMonth).toFixed(2)}` })}</span>
                   <button
                     className={`btn ${recommended && available ? "btn-primary" : ""} plan-cta`}
                     disabled={!!busy || current || !available}

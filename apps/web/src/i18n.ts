@@ -598,7 +598,6 @@ const resources = {
     " / 月": " / month",
     "{{approx}}{{credits}} クレジット / 月": "{{approx}}{{credits}} credits / month",
     "ストレージ {{gb}} GB": "Storage {{gb}} GB",
-    "1クレジットあたり 約 {{price}}": "approx. {{price}} per credit",
     "クレジットを追加": "Add credits",
     "月額契約なし。必要なときだけ購入できます。": "No subscription. Buy only when you need to.",
     "買い切り": "One-time",
