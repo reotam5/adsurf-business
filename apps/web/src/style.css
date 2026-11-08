@@ -101,7 +101,7 @@ a{color:var(--accent);text-decoration:none}
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:none;color:var(--ink-2)}
 .icon-btn:hover{background:var(--canvas)}
 .icon-btn:disabled{opacity:.4}
-.canvas-wrap{flex:1;position:relative;padding-bottom:76px;box-sizing:border-box}
+.canvas-wrap{flex:1;position:relative;box-sizing:border-box}
 .react-flow{background:var(--canvas)}
 
 
@@ -611,7 +611,6 @@ a{color:var(--accent);text-decoration:none}
   .save-state{display:none}
   .icon-btn{width:30px;height:30px}
   .btn-sm{padding:5px 9px;font-size:12px;gap:4px}
-  .canvas-wrap{padding-bottom:64px}
 }
 
 /* mono brand assets: invert on dark themes */
