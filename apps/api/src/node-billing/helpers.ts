@@ -27,6 +27,9 @@ import { planRecoveryAttempt, executeRecoveryAttempt } from "./recovery.js";
 export type QuoteInput = {
   userId: string; workflowId: string; nodeId: string; modelId: string;
   providerCredits: number; parametersHash: string;
+
+  // True only for declared unknown-cost models (estimate.exact === false): a zero estimate is a valid quote.
+  allowZeroEstimate?: boolean;
 };
 export type QuoteResult = { quote: { id: string; credits: number; kieCredits: number; expiresAt: Date; modelId?: string } };
 
@@ -54,8 +57,11 @@ async function lockUser(tx: any, userId: string) {
 
 export async function quoteGeneration(input: QuoteInput): Promise<QuoteResult> {
   const kie = Math.ceil(Number(input.providerCredits));
-  if (!Number.isFinite(kie) || kie <= 0) throw new BillingError("invalid_quote", "見積もりのKIEクレジットが不正です。");
-  const credits = kieToAppCredits(kie);
+  // Unknown-cost quotes (settled rule: verified formula but billable quantity unknown
+  // pre-run) may carry a ZERO estimate; settle charges the actual server-verified usage.
+  // Any other non-positive estimate still fails closed.
+  if (!Number.isFinite(kie) || kie < 0 || (kie === 0 && !input.allowZeroEstimate)) throw new BillingError("invalid_quote", "見積もりのKIEクレジットが不正です。");
+  const credits = kie === 0 ? 0 : kieToAppCredits(kie);
   const [quote] = await db.insert(studioBillingQuotes).values({
     userId: input.userId,
     workflowId: input.workflowId,
