@@ -40,8 +40,14 @@ export async function planRecoveryAttempt(tx: Executor, userId: string): Promise
   // the covered amount itself is the computed shortfall, not a sum of these rows).
   const negRefs = await tx.select({ id: studioBillingLedger.id, idempotencyKey: studioBillingLedger.idempotencyKey })
     .from(studioBillingLedger)
-    .where(and(eq(studioBillingLedger.userId, userId), lt(studioBillingLedger.amount, 0)));
-  const idempotencyKey = `recovery:${userId}:${coveredCredits}:${rate.numerator}/${rate.denominator}`;
+    .where(and(eq(studioBillingLedger.userId, userId), lt(studioBillingLedger.amount, 0)))
+    .orderBy(sql`${studioBillingLedger.createdAt} DESC`);
+  // Episode-scoped idempotency: the newest negative entry binds this debt episode, so a
+  // retry of the same settle replays to the same attempt while a LATER debt of the same
+  // size/rate is a new episode with a new attempt (never a stale succeeded/superseded row).
+  // coveredCredits is part of the key so a partial-offset re-plan for the same episode is a
+  // distinct attempt from the superseded full-debt one.
+  const idempotencyKey = `recovery:${userId}:${negRefs[0]?.id ?? "none"}:${coveredCredits}:${rate.numerator}/${rate.denominator}`;
   const [attempt] = await tx.insert(studioBillingRecoveryAttempts).values({
     userId, idempotencyKey, amountJpy, currency: "JPY",
     rateNumerator: rate.numerator, rateDenominator: rate.denominator,
