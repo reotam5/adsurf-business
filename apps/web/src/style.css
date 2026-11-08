@@ -615,7 +615,6 @@ a{color:var(--accent);text-decoration:none}
 .image-node .anode-media>.react-flow__handle.source,.video-node .anode-media>.react-flow__handle.source,.voice-node .anode-media>.react-flow__handle.source,.sfx-node .anode-media>.react-flow__handle.source,.asset-node:not(.asset-square-node) .anode-media>.react-flow__handle.source{right:-13px}
 
 /* Aspect-ratio-shaped node media area: generated media fills the ratio box. */
-.anode-preview.ratio-locked img,.anode-preview.ratio-locked video{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover}
 
 /* phone: keep topbar controls reachable without horizontal pan */
 @media (max-width:560px){
