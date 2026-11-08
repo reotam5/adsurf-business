@@ -47,39 +47,12 @@
 .actb-btn.active { background: #e9e8e4; color: var(--ink); }
 .actb-btn:disabled { opacity: 0.45; cursor: default; }
 .actb-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.actb-menu {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
-  min-width: 180px;
-  z-index: 40;
-  overflow: hidden;
-  padding: 4px;
-}
-.actb-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 7px;
-  cursor: pointer;
-  color: var(--ink);
-  outline: none;
-  user-select: none;
-}
-.actb-item[data-highlighted] { background: var(--canvas); }
-.actb-item[data-disabled] { opacity: 0.45; cursor: default; }
-.actb-sep { height: 1px; background: var(--line); margin: 4px 6px; }
 :root[data-theme="dark"] .actb-btn { color: var(--ink); }
 :root[data-theme="dark"] .actb-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
 :root[data-theme="dark"] .actb-btn.active { background: #3a3835; color: var(--ink); }
-:root[data-theme="dark"] .actb-item[data-highlighted] { background: rgba(255, 255, 255, 0.06); }
 @media (pointer: coarse) {
   .actb-btn { width: 44px; height: 44px; }
-  .actb-item { min-height: 44px; display: flex; align-items: center; }
+  
 }
 
 .actb-group:first-child{flex:none;overflow:visible}
