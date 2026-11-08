@@ -68,7 +68,7 @@ function Shell() {
   const nav = [
     { icon: LayoutGrid, label: t("マイワークフロー"), path: "/studio" },
     { icon: Compass, label: t("みんなのワークフロー"), path: "/explore" },
-    { icon: CreditCard, label: t("料金・クレジット"), path: "/billing" },
+    { icon: CreditCard, label: t("nav.billing"), path: "/billing" },
     { icon: UserRound, label: t("アカウント"), path: "/account" },
   ];
   if (isAdmin) nav.push({ icon: ShieldCheck, label: t("運営"), path: "/admin" });
