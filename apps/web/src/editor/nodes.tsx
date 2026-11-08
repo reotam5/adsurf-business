@@ -199,7 +199,7 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
   };
   return <span className="parameter-controls">
     {(paramsExpanded ? keys : lead).map(render)}
-    {rest.length > 0 && <button type="button" className="icon-btn nodrag param-toggle" aria-expanded={paramsExpanded} aria-label={paramsExpanded ? t("設定を折りたたむ") : t("その他の設定")} title={paramsExpanded ? t("設定を折りたたむ") : t("その他の設定")} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>}
+    {rest.length > 0 && <button type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
   </span>;
 }
 
