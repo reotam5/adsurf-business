@@ -15,7 +15,6 @@ import { LegalPage } from "./pages/legal";
 import { LandingPage } from "./pages/landing";
 import { Toasts } from "./toasts";
 import { useTranslation } from "react-i18next";
-import { LanguageSelect } from "./language-select";
 
 type Session = { user?: { id: string; name?: string; email?: string } } | null;
 
@@ -91,7 +90,6 @@ function Shell() {
           </button>
         ))}
         <div className="sidebar-foot">
-          <LanguageSelect />
           <div className="credit-pill"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Coins size={14} />{t("残高")}</span><span>{credits === null ? "—" : credits.toLocaleString("ja-JP")} {t("クレジット")}</span></div>
           <button className="nav-item" onClick={async () => { await authClient.signOut(); navigate({ to: "/login", search: { next: "/" } }); }}>
             <LogOut size={16} />{t("ログアウト")}

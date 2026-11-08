@@ -3,7 +3,8 @@ import { billing, type CreatorEarnings, type CreatorImpact } from "../api";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
-import { Mail } from "lucide-react";
+import { Globe, Mail } from "lucide-react";
+import { LanguageSelect } from "../language-select";
 
 function formatCash(tenths: number | undefined): string {
   if(tenths===undefined||!Number.isSafeInteger(tenths)||tenths<0)return "確認できません";
@@ -217,6 +218,14 @@ export function AccountPage() {
               <span className="acct-setting-label">{t("メールアドレス")}</span>
               <span className="acct-setting-desc">{user?.email ?? ""}</span>
             </span>
+          </div>
+          <div className="acct-setting">
+            <Globe size={20} strokeWidth={1.8} />
+            <span className="acct-setting-text">
+              <span className="acct-setting-label">{t("言語")}</span>
+              <span className="acct-setting-desc">{t("アプリの表示言語を選択できます。")}</span>
+            </span>
+            <LanguageSelect />
           </div>
         </div>
       </section>

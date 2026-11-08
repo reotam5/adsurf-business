@@ -269,7 +269,7 @@ function Canvas() {
   publishOpenRef.current = publishOpen; // keyboard deletes bypass the dialog veil
   const [busyNodes, setBusyNodes] = useState<Set<string>>(new Set());
   const activeRunLocks = useRef(new Set<string>());
-  const [mode, setMode] = useState<"select" | "pan">("select");
+  const [mode, setMode] = useState<"select" | "pan">("pan");
   const [confirm, setConfirm] = useState<ConfirmRun>(null);
   const confirmRef = useRef<ConfirmRun>(null);
   confirmRef.current = confirm;
