@@ -571,17 +571,17 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         return { quote: null, estimate: { providerCredits: 0, exact: true, source: estimate.source, basis: estimate.basis ?? null } };
       }
       if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
-      if (!estimate.exact) {
-        // Unknown-cost path (settled rule): the actual billable quantity is not known
-        // pre-run, so a saved payment method must exist before a quote is issued.
-        // Presence check only - NOT a chargeability guarantee (auth/decline can still
-        // occur at charge time; recovery handles that honestly).
-        const savedPm = await findSavedPaymentMethod(user.id);
-        if (!savedPm) throw new StudioError(402, "payment_method_required", "このモデルは実際の使用量に応じて課金されるため、実行前にクレジットカードの登録が必要です。アカウントページからカードを登録してください。");
-      }
+      // Saved-PM gate (user original: generation is not possible without a valid payment
+      // method set). Applies to ALL billed generation - even exact-cost runs can go
+      // negative via concurrent-run exposure, and recovery needs a PM. Presence check
+      // only - NOT a chargeability guarantee (auth/decline can still occur at charge
+      // time; recovery handles that honestly). Free preview/local-compose is exempt.
+      const savedPm = await findSavedPaymentMethod(user.id);
+      if (!savedPm) throw new StudioError(402, "payment_method_required", "生成を実行するには事前にクレジットカードの登録が必要です。アカウントページからカードを登録してください。");
       const { quote } = await billing.quoteGeneration({
         userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
         providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity,seedanceContext?.identity ?? operationContext?.identity),
+        allowZeroEstimate: !estimate.exact,
       });
       // exact=false => 見積もり (UI shows 約Nクレジット; settle charges ACTUAL usage)
       return { quote, estimate: { providerCredits: estimate.providerCredits, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };
@@ -602,6 +602,12 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const isPreview = node.data.kind === "preview"; // ticketless 0-credit path: no quoteId
       if (!isPreview && (typeof body.quoteId !== "string" || !body.quoteId)) throw new StudioError(400, "invalid_request", "quoteId が必要です。");
       if (typeof body.idempotencyKey !== "string" || body.idempotencyKey.length < 8 || body.idempotencyKey.length > 200) throw new StudioError(400, "invalid_request", "idempotencyKey が必要です。");
+      if (!isPreview) {
+        // Re-enforce the saved-PM requirement at actual start: the quote-time check can
+        // go stale (card removed within the 15-minute quote TTL). Free preview exempt.
+        const savedPm = await findSavedPaymentMethod(user.id);
+        if (!savedPm) throw new StudioError(402, "payment_method_required", "生成を実行するには事前にクレジットカードの登録が必要です。アカウントページからカードを登録してください。");
+      }
       const run = await startNodeRun({ billing }, { user, workflow, graph, node, quoteId: isPreview ? null : String(body.quoteId), idempotencyKey: body.idempotencyKey });
       return { run: await runDto(run) };
     } catch (e) { return handleError(reply, e); }
