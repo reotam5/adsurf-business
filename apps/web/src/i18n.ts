@@ -519,6 +519,8 @@ const resources = {
     "接続先が変わりました。もう一度ドラッグしてください。": "The connection target changed. Drag again.",
     "接続先に実行対象がありません。": "Nothing runnable downstream.",
     "支払方法: クレジットカード（Stripe）。": "Payment method: credit card (Stripe).",
+    "生成にはクレジットカードの登録が必要です": "A credit card is required to run generation",
+    "プランまたはクレジットパックを購入すると、カードが保存されて生成を実行できるようになります。": "Buy a plan or a credit pack to save your card and run generation.",
     "新しいタブで開く": "Open in new tab",
     "新規として復元": "Restore as new",
     "新規ワークフロー": "New workflow",

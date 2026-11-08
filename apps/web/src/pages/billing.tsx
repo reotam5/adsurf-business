@@ -7,15 +7,15 @@ import { useTranslation } from "react-i18next";
 const gb = (bytes: number) => Math.round(bytes / 2 ** 30); // server quotas are GiB-based; display same unit so 10 GiB never renders as 11 GB
 
 // Display tier names by catalog key (server nameJa stays the admin-facing label).
-const PLAN_LABELS: Record<string, string> = { plan_intro: "STARTER", plan_mid: "PRO", plan_pro: "BUSINESS" };
-const PACK_LABELS: Record<string, string> = { pack_small: "SMALL", pack_medium: "MEDIUM", pack_large: "LARGE" };
-const RECOMMENDED_PLAN = "plan_mid";
+export const PLAN_LABELS: Record<string, string> = { plan_intro: "STARTER", plan_mid: "PRO", plan_pro: "BUSINESS" };
+export const PACK_LABELS: Record<string, string> = { pack_small: "SMALL", pack_medium: "MEDIUM", pack_large: "LARGE" };
+export const RECOMMENDED_PLAN = "plan_mid";
 
 // EMB: Stripe embedded checkout (inline styles only - keeps this component independent of
 // shared stylesheets owned by other work lanes). Completing payment redirects to
 // /billing?checkout=success via the session return_url; closing abandons the session
 // (the next purchase reuses the same open session server-side).
-function EmbeddedCheckoutModal({ clientSecret, publishableKey, onClose }: { clientSecret: string; publishableKey: string; onClose: () => void }) {
+export function EmbeddedCheckoutModal({ clientSecret, publishableKey, onClose }: { clientSecret: string; publishableKey: string; onClose: () => void }) {
   const { t } = useTranslation();
   const mountRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);

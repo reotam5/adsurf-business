@@ -16,6 +16,7 @@ import { nodeTypes, nodeCallbacks, type DisplayQuote } from "./nodes";
 import { requiredParamMissing, roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors, inputIntent, SOURCE_OUTPUT_UNVERIFIED } from "./model-ports";
 import { PALETTE_ORDER, kindIcon, kindLabel } from "./node-definition";
 import { toast } from "../toasts";
+import { PurchaseModal } from "./purchase-modal";
 import { useTranslation } from "react-i18next";
 import { authClient } from "../auth";
 
@@ -283,6 +284,17 @@ function Canvas() {
   const activeRunLocks = useRef(new Set<string>());
   const [mode, setMode] = useState<"select" | "pan">("pan");
   const [confirm, setConfirm] = useState<ConfirmRun>(null);
+  // BUY: saved-PM prerequisite (server code payment_method_required) opens the purchase
+  // chooser instead of a dead-end toast. Purchase is always the user's explicit choice.
+  const [purchaseOpen, setPurchaseOpen] = useState(false);
+  // Return from an embedded checkout started in the purchase modal (returnTo whitelisted
+  // server-side to app paths). The credit grant and card attachment settle via webhook.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") !== "success") return;
+    window.history.replaceState({}, "", `/studio/${workflowId}`);
+    toast(t("購入ありがとうございます。クレジットを反映しています…"));
+  }, [workflowId, t]);
   // Node/connection deletion always goes through a confirm dialog first (user DEL follow-up).
   const [deleteConfirm, setDeleteConfirm] = useState<{ nodes: Node[]; edges: Edge[] } | null>(null);
   const confirmRef = useRef<ConfirmRun>(null);
@@ -833,6 +845,7 @@ function Canvas() {
       return applyTerminal(nodeId, current);
     } catch (e: any) {
       if (pinComposeNotice(nodeId, e?.code)) return false;
+      if (e?.code === "payment_method_required") { setPurchaseOpen(true); return false; }
       toast(e.message ?? t("実行を開始できませんでした"), true);
       return false;
     } finally {
@@ -939,6 +952,7 @@ function Canvas() {
         total += quote ? quote.credits : 0;
       } catch (e: any) {
         if (pinComposeNotice(id, e?.code)) return;
+        if (e?.code === "payment_method_required") { setPurchaseOpen(true); return; }
         toast(e.message ?? t("クレジット見積もりを取得できませんでした"), true);
         return;
       }
@@ -1509,6 +1523,9 @@ function Canvas() {
         </div>
       )}
 
+      {purchaseOpen && (
+        <PurchaseModal workflowId={workflowId} onClose={() => setPurchaseOpen(false)} />
+      )}
       {confirm && (
         <VeilDialog label={t("実行の確認")} onClose={() => setConfirm(null)}>
             <h2>{t("実行の確認")}</h2>
