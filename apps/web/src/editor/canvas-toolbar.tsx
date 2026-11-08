@@ -14,6 +14,8 @@ import {
   Video,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { kindLabel } from "./node-definition";
 import "./canvas-toolbar.css";
 import { useTranslation } from "react-i18next";
@@ -65,6 +67,9 @@ const OVERFLOW_KINDS = [
 
 export function CanvasToolbar({ mode, onModeChange, onAddNode, onComment, disabled, availableKinds }: CanvasToolbarProps) {
   const { t } = useTranslation();
+  // Shared menu veil (FOC2): Radix Portal is asChild and slots onto its single child,
+  // so the veil portals separately while the menu is open; Radix semantics unchanged.
+  const [overflowOpen, setOverflowOpen] = useState(false);
   const gated = availableKinds ? new Set<string>(availableKinds) : null;
   const primary = gated ? PRIMARY.filter(({ kind }) => gated.has(kind)) : PRIMARY;
   const overflowKinds = gated ? OVERFLOW_KINDS.filter(({ kind }) => gated.has(kind)) : OVERFLOW_KINDS;
@@ -108,7 +113,8 @@ export function CanvasToolbar({ mode, onModeChange, onAddNode, onComment, disabl
             <Icon size={15} />
           </button>
         ))}
-        <DropdownMenu.Root>
+        {overflowOpen && createPortal(<div className="popup-veil popup-veil--menu" aria-hidden="true" />, document.body)}
+        <DropdownMenu.Root open={overflowOpen} onOpenChange={setOverflowOpen}>
           <DropdownMenu.Trigger asChild>
             <button type="button" className="actb-btn" title={t("その他")} aria-label={t("その他のノードとツール")} disabled={disabled}>
               <MoreHorizontal size={15} />

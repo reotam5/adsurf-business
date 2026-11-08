@@ -77,7 +77,8 @@ body.ed-active .model-picker-tags button:focus-visible { outline-color: var(--ed
 /* buttons adopt the theme's mono uppercase geometry */
 /* body.ed-active keeps the same treatment on VeilDialog's portaled dialogs. */
 .editor-root .btn,
-body.ed-active .dialog .btn {
+body.ed-active .dialog .btn,
+body.ed-active .anchored-panel .btn {
   border: 1px solid var(--ed-line);
   border-radius: 0;
   background: var(--ed-sheet);
@@ -88,11 +89,14 @@ body.ed-active .dialog .btn {
   box-shadow: none;
 }
 .editor-root .btn:hover,
-body.ed-active .dialog .btn:hover { background: var(--ed-tile); border-color: var(--ed-line); box-shadow: none; }
+body.ed-active .dialog .btn:hover,
+body.ed-active .anchored-panel .btn:hover { background: var(--ed-tile); border-color: var(--ed-line); box-shadow: none; }
 .editor-root .btn-primary,
-body.ed-active .dialog .btn-primary { background: var(--ed-ink); border-color: var(--ed-ink); color: var(--ed-sheet); }
+body.ed-active .dialog .btn-primary,
+body.ed-active .anchored-panel .btn-primary { background: var(--ed-ink); border-color: var(--ed-ink); color: var(--ed-sheet); }
 .editor-root .btn-primary:hover:not(:disabled),
-body.ed-active .dialog .btn-primary:hover:not(:disabled) { background: var(--ed-lime); border-color: var(--ed-ink); color: #0A0A0A; opacity: 1; }
+body.ed-active .dialog .btn-primary:hover:not(:disabled),
+body.ed-active .anchored-panel .btn-primary:hover:not(:disabled) { background: var(--ed-lime); border-color: var(--ed-ink); color: #0A0A0A; opacity: 1; }
 .editor-root .editor-group .btn-sm { padding: 7px 10px; }
 .editor-root .editor-group .btn svg { flex: none; }
 
@@ -171,7 +175,8 @@ body.ed-active .option-menu {
 }
 body.ed-active .option-item { border-radius: 0; }
 body.ed-active .option-item[data-highlighted] { background: var(--ed-lime); color: #0A0A0A; }
-.editor-root .option-trigger { border-radius: 0; }
+.editor-root .option-trigger,
+body.ed-active .anchored-panel .option-trigger { border-radius: 0; }
 
 /* ---- dialogs (publish / confirm / draft) ---- */
 /* .editor-root covers in-tree dialogs; body.ed-active covers the same dialogs
@@ -200,14 +205,16 @@ body.ed-active .dialog .seg button {
 .editor-root .seg button.active,
 body.ed-active .dialog .seg button.active { background: var(--ed-ink); color: var(--ed-sheet); box-shadow: none; }
 .editor-root .input,
-body.ed-active .dialog .input {
+body.ed-active .dialog .input,
+body.ed-active .anchored-panel .input {
   border: 1px solid var(--ed-line);
   border-radius: 0;
   background: var(--ed-sheet);
   color: var(--ed-ink);
 }
 .editor-root .input:focus,
-body.ed-active .dialog .input:focus { outline: 2px solid var(--ed-ink); outline-offset: -1px; border-color: transparent; }
+body.ed-active .dialog .input:focus,
+body.ed-active .anchored-panel .input:focus { outline: 2px solid var(--ed-ink); outline-offset: -1px; border-color: transparent; }
 .editor-root .card {
   border: 1px solid var(--ed-line);
   border-radius: 0;
@@ -339,7 +346,9 @@ body.ed-active .model-picker-icon { border-radius: 0; background: var(--ed-tile)
 .editor-root .role-tabs button { border-radius: 0; border-color: var(--ed-line); font-family: var(--ed-mono); }
 .editor-root .role-tabs button.active { background: var(--ed-ink); border-color: var(--ed-ink); color: var(--ed-sheet); }
 .editor-root .node-input-panel,
-.editor-root .node-detail-panel {
+.editor-root .node-detail-panel,
+body.ed-active .anchored-panel .node-input-panel,
+body.ed-active .anchored-panel .node-detail-panel {
   border: 1px solid var(--ed-line);
   border-radius: 0;
   background: var(--ed-sheet);
