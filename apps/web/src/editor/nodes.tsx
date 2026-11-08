@@ -228,6 +228,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const [scopeInfo, setScopeInfo] = useState<{ from: ScopeDisplay; till: ScopeDisplay }>({ from: { status: "loading" }, till: { status: "loading" } });
   const [hoverCost, setHoverCost] = useState<DisplayQuote | null>(null);
   const [quoteClock, setQuoteClock] = useState(Date.now);
+  // Run-block reasons (missing settings / unconnected required inputs) appear
+  // only after the user actually tries to run; a fresh node is not an error.
+  const [runAttempted, setRunAttempted] = useState(false);
   useEffect(() => { const times = [hoverCost?.until, ...Object.values(scopeInfo).flatMap(s => s.status === "ready" ? [s.info.until] : [])].filter((n): n is number => typeof n === "number" && n > Date.now()); if (!times.length) return; const timer = setTimeout(() => setQuoteClock(Date.now()), Math.max(1, Math.min(...times) - Date.now() + 1)); return () => clearTimeout(timer); }, [hoverCost, scopeInfo, quoteClock]);
   // any edit invalidates the displayed estimate; the next hover re-quotes
   const editSig = `${data.modelId}|${data.prompt}|${JSON.stringify(data.parameters ?? {})}|${data.quoteDisplayContext ?? ""}`;
@@ -277,7 +280,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         // a successful quote clears the notice and Run returns without reload. No ETA promises.
         <button className="run-recheck" onClick={() => nodeCallbacks.quoteNode(id, { fresh: true })}>{t("再確認")}</button>
       )}
-      <button className="run-btn" aria-label={busy ? data.run?.status === "queued" ? t("実行（待機中）") : t("実行（生成中）") : undefined} disabled={!!missingSettings.length || !!data.run?.composePaused || busy || !!data.portErrors?.length || !!modelDisabled(model) || !!data.composeNotice} onClick={() => nodeCallbacks.onRun(id, "one")} onMouseEnter={showCost}
+      <button className="run-btn" aria-label={busy ? data.run?.status === "queued" ? t("実行（待機中）") : t("実行（生成中）") : undefined} disabled={!!data.run?.composePaused || busy || !!modelDisabled(model) || !!data.composeNotice} onClick={() => { if (missingSettings.length || data.portErrors?.length) { setRunAttempted(true); return; } nodeCallbacks.onRun(id, "one"); }} onMouseEnter={showCost}
         title={data.composeNotice ?? modelDisabled(model) ?? (hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("この実行は従量課金です（実測使用量で確定・請求）") : t("この実行には {{credits}} クレジットかかります（見積もり）", { credits: hoverCost?.credits })) : undefined)}>
         {data.run?.composePaused ? t("停止中") : busy ? t("実行") : modelDisabled(model) ? t("価格確認中") : hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("実行（実費）") : t("実行（{{credits}} cr）", { credits: hoverCost?.credits })) : t("実行")}
       </button>
@@ -361,8 +364,8 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
 
           {data.run?.status === "failed" && data.run.error ? <p className="err-line" role="status">{data.kind === "preview" ? composeUserMessage(data.run) : data.run.error}</p> : null}
           {data.composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{data.composeNotice}</p> : null}
-          {!busy && !!missingSettings.length && <p className="run-block-reason" role="status">{t("実行前に{{settings}}を選択してください。", { settings: missingSettings.join(t("・")) })}</p>}
-          {!busy && !!data.portErrors?.length && <p className="run-block-reason" role="status">{t("実行できません: {{errors}}", { errors: [...new Set(data.portErrors)].join(" / ") })}</p>}
+          {runAttempted && !busy && !!missingSettings.length && <p className="run-block-reason" role="status">{t("実行前に{{settings}}を選択してください。", { settings: missingSettings.join(t("・")) })}</p>}
+          {runAttempted && !busy && !!data.portErrors?.length && <p className="run-block-reason" role="status">{t("実行できません: {{errors}}", { errors: [...new Set(data.portErrors)].join(" / ") })}</p>}
           {data.kind === "text" ? <button className="run-btn text-run-from nodrag" disabled={!!data.modelPickerDisabled || busy} onClick={() => nodeCallbacks.onRun(id, "from")}>{t("ここから実行")}</button> : renderRun()}
         </div>
       </div>
