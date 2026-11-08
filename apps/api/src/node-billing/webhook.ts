@@ -147,7 +147,7 @@ export async function failCheckoutIntent(intentId: string) {
 // an old open session for a different item is expired BEFORE a fresh intent is created, so it
 // can never be paid afterwards.
 export async function resolveCheckoutSession(client: Stripe, input: {
-  userId: string; itemKey: string; kind: "pack" | "plan"; stripePriceId: string; webUrl: string;
+  userId: string; userEmail?: string | null; itemKey: string; kind: "pack" | "plan"; stripePriceId: string; webUrl: string; returnTo?: string | null;
 }): Promise<{ sessionId: string; url: string | null; clientSecret: string | null }> {
   let begin = await beginCheckoutIntent(input);
   if (begin.outcome === "existing" && begin.sessionId) {
@@ -159,6 +159,7 @@ export async function resolveCheckoutSession(client: Stripe, input: {
         // client_secret) can be mounted in-page. A hosted remnant from before the
         // switch falls through: expired so it can never be paid, then recreated embedded.
         if (!sess.url && sess.client_secret) {
+          await ensureCustomerEmail(client, begin.stripeCustomerId, input.userEmail);
           return { sessionId: sess.id, url: null, clientSecret: sess.client_secret };
         }
       }
@@ -183,11 +184,13 @@ export async function resolveCheckoutSession(client: Stripe, input: {
   let customerId = begin.stripeCustomerId;
   if (!customerId) {
     const created = await client.customers.create(
-      { metadata: { userId: input.userId } },
+      { ...(input.userEmail ? { email: input.userEmail } : {}), metadata: { userId: input.userId } },
       { idempotencyKey: `studio-cust:${input.userId}` },
     );
     customerId = created.id;
     await attachStripeCustomer(begin.intentId, input.userId, customerId);
+  } else {
+    await ensureCustomerEmail(client, customerId, input.userEmail);
   }
   try {
     const session = await client.checkout.sessions.create({
@@ -195,7 +198,7 @@ export async function resolveCheckoutSession(client: Stripe, input: {
       // EMB: embedded in-page checkout (probe 2026-11-08 confirmed compatible with the
       // current Managed Payments setup for both payment and subscription modes).
       ui_mode: "embedded",
-      return_url: `${input.webUrl}/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      return_url: `${input.webUrl}${input.returnTo ?? "/billing"}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       customer: customerId,
       line_items: [{ price: input.stripePriceId, quantity: 1 }],
       metadata: { userId: input.userId, itemKey: input.itemKey },
@@ -208,6 +211,17 @@ export async function resolveCheckoutSession(client: Stripe, input: {
     // keep the intent pending so the next attempt retries with the SAME idempotency key.
     if (e?.type === "StripeInvalidRequestError") await failCheckoutIntent(begin.intentId);
     throw e;
+  }
+}
+
+// BUY: fill a MISSING Stripe customer email from the AdSurf account email so Checkout
+// renders it prefilled and not editable. Never overwrite an existing Stripe-side
+// billing email; a deleted customer or fetch failure must not block checkout.
+async function ensureCustomerEmail(client: Stripe, customerId: string | null, email: string | null | undefined): Promise<void> {
+  if (!customerId || !email) return;
+  const existing = await client.customers.retrieve(customerId);
+  if (!("deleted" in existing && existing.deleted) && !existing.email) {
+    await client.customers.update(customerId, { email }, { idempotencyKey: `studio-cust-email:${customerId}:${email}` });
   }
 }
 

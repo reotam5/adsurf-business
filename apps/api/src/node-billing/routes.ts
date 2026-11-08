@@ -161,10 +161,14 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const client = await (deps.getStripeClient ?? getTestStripe)();
       const priceId = await findTestPriceId(client, stripeLookupKey(itemKey));
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
+      // BUY: the canvas purchase modal sends returnTo so the buyer lands back on the editor.
+      // Whitelist in-app paths only - never an arbitrary redirect target.
+      const returnTo = typeof req.body?.returnTo === "string" ? req.body.returnTo : null;
+      if (returnTo !== null && !/^\/(billing|account|explore|studio)(\/[A-Za-z0-9_-]+)?$/.test(returnTo)) throw new BillingError("invalid_return_to", "戻り先が不正です。", 400);
       // Durable intent first, external-session verification before any fresh session, same-key
       // retry after timeouts - see resolveCheckoutSession in ./webhook.ts (security 2026-11-04).
       const session = await resolveCheckoutSession(client, {
-        userId: user.id, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId, webUrl,
+        userId: user.id, userEmail: (user as { email?: string }).email ?? null, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId, webUrl, returnTo,
       });
       return { checkout: { id: session.sessionId, url: session.url, clientSecret: session.clientSecret, publishableKey: process.env.STRIPE_TEST_PUBLISHABLE_KEY ?? null } };
     } catch (e) { return handleError(reply, e); }
