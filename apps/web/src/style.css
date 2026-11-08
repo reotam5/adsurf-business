@@ -117,7 +117,8 @@ a{color:var(--accent);text-decoration:none}
    children's offsetTop (the span itself has no box). */
 .parameter-controls{display:contents}
 /* Connected-input notice rows: icon and message need real spacing (user CPY follow-up). */
-.connected-text-value{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);padding:2px 0}
+.connected-text-context{align-self:center;min-height:31px;display:flex;flex-direction:column}
+.connected-text-value{display:flex;align-items:flex-start;font-size:11px;line-height:1.45;color:var(--muted);padding:0}
 .anode-strip .param-toggle{order:99;flex-basis:100%;display:inline-flex;align-items:center;justify-content:flex-start;gap:4px;font:inherit;font-size:10px;color:var(--muted);background:none;border:none;border-radius:0;padding:3px 0;cursor:pointer;min-height:0}
 .anode-strip .param-toggle:hover{color:var(--ink);text-decoration:underline}
 .anode-strip .param-toggle:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
@@ -563,7 +564,7 @@ a{color:var(--accent);text-decoration:none}
 .anode.kind-text .anode-body{min-height:0;aspect-ratio:3/2;box-sizing:border-box;display:grid;grid-template-columns:1fr;grid-template-rows:1fr auto;padding:10px}
 .anode.kind-text .anode-prompt{align-self:start;min-height:0;height:100%;width:100%;box-sizing:border-box}
 /* No radius here: the shared .editor-root .run-btn theme rule owns the square shape. */
-.anode.kind-text .text-run-from{justify-self:end;align-self:end;font-weight:400;padding:4px 7px;font-size:10px}
+.anode.kind-text .text-run-from{justify-self:end;align-self:end;font-weight:700;padding:5px 8px;font-size:10px}
 .image-node .anode-preview:has(.generation-placeholder),.video-node .anode-preview:has(.generation-placeholder){aspect-ratio:16/9;min-height:0;background:#fafafa}
 .anode.kind-text .anode-body,.image-node .anode-body,.video-node .anode-body{background:#fff}
 .anode.kind-text .anode-body{aspect-ratio:auto;min-height:127.5px}
