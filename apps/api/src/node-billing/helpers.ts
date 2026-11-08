@@ -19,6 +19,7 @@ import { requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
 import { invalidateMoneySchemaCache, isMoneySchemaReady, pgSchemaErrorCode } from "./money-stripe.js";
 import { BillingError } from "./errors.js";
 import { accrueUsageReward } from "./creator-rewards.js";
+import { planRecoveryAttempt, executeRecoveryAttempt } from "./recovery.js";
 
 // Binding fields are REQUIRED (security/backend 2026-11-04): the backend /quote derives
 // providerCredits from its own server catalog for this exact workflow/node/model/params
@@ -111,7 +112,8 @@ export async function authorizeGeneration(input: AuthorizeInput): Promise<Author
 // settled -> refunded (once, when a late failure arrives); refunded is terminal.
 // providerRunId binds on first settle that carries it; a later mismatch is rejected.
 export async function settleGeneration(input: SettleInput): Promise<SettleResult> {
-  return db.transaction(async (tx) => {
+  let recoveryPlan: { attemptId: string } | null = null;
+  const result: SettleResult = await db.transaction(async (tx) => {
     const [ticket] = await tx.select().from(studioBillingTickets).where(eq(studioBillingTickets.id, input.ticketId)).for("no key update");
     if (!ticket) throw new BillingError("ticket_not_found", "実行チケットが見つかりません。", 404);
     await lockUser(tx, ticket.userId); // serialize per account before any lot mutation
@@ -196,8 +198,16 @@ export async function settleGeneration(input: SettleInput): Promise<SettleResult
       await accrueUsageReward(tx, { ticketId: ticket.id, payerId: ticket.userId, workflowId: quote?.workflowId ?? null, creditsCharged: charged });
     }
     const lots = await getLotBalances(tx, ticket.userId);
+    if (totalBalance(lots) < 0) recoveryPlan = await planRecoveryAttempt(tx, ticket.userId);
     return { settlement: { ticketId: ticket.id, status: "settled", creditsCharged: charged, balance: totalBalance(lots) } };
   });
+  // Automatic recovery runs AFTER commit (Stripe outside any tx) and never fails the settle.
+  const plan = recoveryPlan as { attemptId: string } | null;
+  if (plan) {
+    try { await executeRecoveryAttempt(plan.attemptId); }
+    catch (e) { console.error("[recovery] execution error", e); }
+  }
+  return result;
 }
 
 // Lazy one-time signup bonus: granted on first balance read / authorization once the user's
