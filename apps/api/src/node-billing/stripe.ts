@@ -28,12 +28,59 @@ export async function getTestStripe(): Promise<Stripe> {
       accountLinks: { create: async () => { throw new BillingError("stripe_mock_refused", "ローカルモックでは外部アカウントを作成しません。", 503); } },
     } as unknown as Stripe;
   }
+  const key = await getTestStripeKey();
+  if (!cached || cached.key !== key) cached = { key, client: new Stripe(key) };
+  return cached.client;
+}
+
+export async function getTestStripeKey(): Promise<string> {
+  if (!isDevEnvironment) {
+    throw new BillingError("billing_disabled_in_this_environment", "この環境では決済は無効です。", 503);
+  }
   const key = await getManagedSecret("stripe-test-secret-key");
   if (!key || (!key.startsWith("sk_test_") && !key.startsWith("rk_test_"))) {
     throw new BillingError("stripe_test_not_configured", "Stripeテストモードが設定されていません。", 503);
   }
-  if (!cached || cached.key !== key) cached = { key, client: new Stripe(key) };
-  return cached.client;
+  return key;
+}
+
+// Accounts v2 (POST /v2/core/accounts): Stripe rejects Accounts v1 creation for Connect
+// integrations enabled after the v2 recommendation. Stripe documents v1 interop for v2
+// account IDs (AccountSession, accounts.retrieve), so embedded onboarding and the hosted
+// AccountLink fallback below are unchanged. Verified against the sandbox 2026-11-08.
+// NOTE: v2 requires merchant.card_payments together with recipient.stripe_transfers;
+// the capability is requested but the platform never routes customer charges to
+// connected accounts (payout-only by design).
+export async function createConnectRecipientAccountV2(userId: string, contactEmail: string): Promise<string> {
+  const key = await getTestStripeKey();
+  const res = await fetch("https://api.stripe.com/v2/core/accounts", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Stripe-Version": "2026-10-28.preview",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      display_name: `AdSurf creator ${userId}`,
+      contact_email: contactEmail,
+      dashboard: "express",
+      identity: { country: "jp", entity_type: "individual" },
+      configuration: {
+        recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } },
+        merchant: { capabilities: { card_payments: { requested: true } } },
+      },
+      defaults: {
+        currency: "jpy",
+        locales: ["ja-JP"],
+        responsibilities: { fees_collector: "application", losses_collector: "application" },
+      },
+    }),
+  });
+  const json: any = await res.json().catch(() => null);
+  if (!res.ok || !json?.id) {
+    throw new BillingError("stripe_connect_create_failed", "Stripeの受取アカウントを作成できませんでした。時間をおいてもう一度お試しください。", 502);
+  }
+  return json.id as string;
 }
 
 export async function getTestWebhookSecret(): Promise<string> {

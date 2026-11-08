@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { loadConnectAndInitialize } from "@stripe/connect-js";
 import { billing, type CreatorEarnings, type CreatorImpact } from "../api";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
@@ -10,6 +11,77 @@ function formatCash(tenths: number | undefined): string {
   if(tenths===undefined||!Number.isSafeInteger(tenths)||tenths<0)return "確認できません";
   const exact=BigInt(tenths),whole=exact/10n,fraction=exact%10n;
   return "¥"+whole.toLocaleString("ja-JP")+(fraction?"."+fraction.toString():"");
+}
+
+// EMB: embedded Stripe Connect onboarding/management (inline styles only - independent of
+// shared stylesheets). Falls back to the hosted AccountLink when no clientSecret comes back.
+// Connect instances are single-claim and their components must be created once:
+// cache instance AND component per clientSecret so React StrictMode's double effect
+// shares one claim and one component instead of re-claiming (400) or double-creating
+// (component renders collapsed at 1px).
+const connectComponentCache = new Map<string, { instance: unknown; comp: any }>();
+
+function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUrl, onClose }: { clientSecret: string; publishableKey: string; mode: "onboarding" | "management"; onboardingUrl: string | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const mountRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // Watchdog: if the embedded component never renders content (observed with v2
+  // connected accounts: iframe stays at 1px with no error), offer the hosted flow.
+  const [stalled, setStalled] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const f = mountRef.current?.querySelector("iframe");
+      if (!f || f.getBoundingClientRect().height < 40) setStalled(true);
+    }, 9000);
+    return () => window.clearTimeout(timer);
+  }, [clientSecret]);
+  useEffect(() => {
+    const close = () => {
+      connectComponentCache.delete(clientSecret);
+      onCloseRef.current();
+    };
+    let entry = connectComponentCache.get(clientSecret);
+    if (!entry) {
+      const instance = loadConnectAndInitialize({ publishableKey, fetchClientSecret: async () => clientSecret });
+      const comp: any = (instance as any).create(mode === "management" ? "account-management" : "account-onboarding");
+      if (mode !== "management" && comp?.setOnExit) comp.setOnExit(() => close());
+      entry = { instance, comp };
+      connectComponentCache.set(clientSecret, entry);
+    }
+    const comp = entry.comp;
+    mountRef.current?.appendChild(comp as Node);
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      try { comp?.remove?.(); } catch { /* detach best-effort */ }
+    };
+  }, [clientSecret, publishableKey, mode]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={t("受取口座の設定")}
+      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8, overflowY: "auto" }}>
+      <div style={{ position: "relative", width: "100%", maxWidth: 720, maxHeight: "calc(100dvh - 16px)", overflowY: "auto", WebkitOverflowScrolling: "touch", margin: "auto", background: "#fff", border: "2px solid #000", borderRadius: 0, padding: 4 }}>
+        <button type="button" ref={closeRef} onClick={onClose} aria-label={t("口座設定を閉じる")}
+          style={{ position: "absolute", top: 6, right: 8, zIndex: 2, border: "2px solid #000", background: "#fff", width: 30, height: 30, fontSize: 18, lineHeight: 1, cursor: "pointer", color: "#000" }}>
+          ×
+        </button>
+        <div ref={mountRef} style={stalled ? { display: "none" } : undefined} />
+        {stalled && (
+          <div style={{ padding: "32px 20px", textAlign: "center" }}>
+            <p style={{ margin: "0 0 16px" }}>{t("埋め込み画面を読み込めませんでした。Stripeの設定ページで続きを行えます。")}</p>
+            {onboardingUrl && (
+              <a href={onboardingUrl} style={{ display: "inline-block", border: "2px solid #000", background: "#000", color: "#fff", padding: "10px 20px", textDecoration: "none" }}>
+                {t("設定ページを開く")}
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function AccountPage() {
@@ -35,10 +107,19 @@ export function AccountPage() {
 
   useEffect(loadEarnings, []);
 
+  const [connectEmbedded, setConnectEmbedded] = useState<{ clientSecret: string; publishableKey: string; mode: "onboarding" | "management"; onboardingUrl: string | null } | null>(null);
+  // Stable identity: the modal effect depends on onClose; an inline arrow would re-mount
+  // the Stripe component on every parent render.
+  const closeConnectEmbedded = useCallback(() => setConnectEmbedded(null), []);
+
   const startConnect = async () => {
     setBusy(true);
     try {
       const { connect } = await billing.creatorConnectLink();
+      if (connect?.clientSecret && connect.publishableKey) {
+        setConnectEmbedded({ clientSecret: connect.clientSecret, publishableKey: connect.publishableKey, mode: connect.embeddedMode === "management" ? "management" : "onboarding", onboardingUrl: connect.onboardingUrl ?? null });
+        return;
+      }
       if (connect?.onboardingUrl) {
         window.location.href = connect.onboardingUrl;
         return;
@@ -229,6 +310,16 @@ export function AccountPage() {
           </div>
         </div>
       </section>
+
+      {connectEmbedded && (
+        <EmbeddedConnectModal
+          clientSecret={connectEmbedded.clientSecret}
+          publishableKey={connectEmbedded.publishableKey}
+          mode={connectEmbedded.mode}
+          onboardingUrl={connectEmbedded.onboardingUrl}
+          onClose={closeConnectEmbedded}
+        />
+      )}
 
       <footer className="acct-legal">
         <h2 className="acct-legal-title">{t("法的情報")}</h2>

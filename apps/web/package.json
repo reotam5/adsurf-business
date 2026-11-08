@@ -21,6 +21,7 @@
     "@radix-ui/react-slot": "^1.2.3",
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
+    "@stripe/connect-js": "^3.5.0",
     "@stripe/stripe-js": "^7.10.0",
     "@tanstack/react-router": "^1.170.45",
     "@vitejs/plugin-react": "^5.0.2",

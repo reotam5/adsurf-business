@@ -292,7 +292,7 @@ export const billing = {
     api<{ checkout: { orderId: string; id: string; url: string | null } }>(`/api/studio/billing/workflow-checkout`, { method: "POST", body: JSON.stringify({ workflowId }) }),
   creatorEarnings: () => api<CreatorEarnings>("/api/studio/billing/creator/earnings"),
   creatorImpact: () => api<CreatorImpact>("/api/studio/billing/creator/impact"),
-  creatorConnectLink: () => api<{ connect: { accountId: string; onboardingUrl: string } }>("/api/studio/billing/creator/connect", { method: "POST" }),
+  creatorConnectLink: () => api<{ connect: { accountId: string; onboardingUrl: string; clientSecret?: string | null; embeddedMode?: "onboarding" | "management"; publishableKey?: string | null } }>("/api/studio/billing/creator/connect", { method: "POST" }),
 };
 
 export const fmtCredits = (n: number) => `${n.toLocaleString("ja-JP")} ${i18n.t("クレジット")}`;

@@ -18,7 +18,7 @@ import { studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalance
 import { studioNodeRuns, studioWorkflows, studioWorkflowViews } from "../db/node-studio-schema.js";
 import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CREDITS, BILLING_POLICY, stripeLookupKey } from "./catalog.js";
 import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
-import { findTestPriceId, getTestStripe, getTestWebhookSecret } from "./stripe.js";
+import { createConnectRecipientAccountV2, findTestPriceId, getTestStripe, getTestWebhookSecret } from "./stripe.js";
 import { processStripeEvent, resolveCheckoutSession } from "./webhook.js";
 import { createHash } from "node:crypto";
 import { marketplacePurchaseCapability, requireMarketplacePurchasesEnabled } from "./marketplace-gate.js";
@@ -413,8 +413,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const [existing] = await db.select().from(studioCreatorBalances).where(eq(studioCreatorBalances.creatorId, user.id));
       let accountId = existing?.stripeConnectAccountId;
       if (!accountId) {
-        const account = await client.accounts.create({ type: "express", country: "JP", capabilities: { transfers: { requested: true } }, metadata: { userId: user.id } });
-        accountId = account.id;
+        accountId = await createConnectRecipientAccountV2(user.id, (user as { email?: string }).email ?? "");
         await db.insert(studioCreatorBalances).values({ creatorId: user.id, stripeConnectAccountId: accountId })
           .onConflictDoUpdate({ target: studioCreatorBalances.creatorId, set: { stripeConnectAccountId: accountId, updatedAt: new Date() } });
       }
@@ -425,7 +424,22 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
         account: accountId, type: existing?.connectDetailsSubmitted ? "account_update" : "account_onboarding",
         refresh_url: `${webUrl}/account?connect=refresh`, return_url: `${webUrl}/account?connect=return`,
       });
-      return { connect: { accountId, onboardingUrl: link.url } };
+      // EMB: embedded onboarding (Account Sessions + connect-js). The hosted AccountLink
+      // stays as the fallback whenever an AccountSession cannot be created.
+      let clientSecret: string | null = null;
+      const embeddedMode = existing?.connectDetailsSubmitted ? "management" : "onboarding";
+      try {
+        const accountSession = await client.accountSessions.create({
+          account: accountId,
+          components: embeddedMode === "management"
+            ? { account_management: { enabled: true } }
+            : { account_onboarding: { enabled: true } },
+        });
+        clientSecret = accountSession.client_secret ?? null;
+      } catch (e) {
+        req.log?.warn({ err: String(e) }, "connect account session unavailable; hosted link fallback");
+      }
+      return { connect: { accountId, onboardingUrl: link.url, clientSecret, embeddedMode, publishableKey: process.env.STRIPE_TEST_PUBLISHABLE_KEY ?? null } };
     } catch (e) { return handleError(reply, e); }
   });
 
