@@ -112,7 +112,9 @@ a{color:var(--accent);text-decoration:none}
 .anode-label .model{margin-left:auto;font-weight:600;color:var(--ink-2);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .anode-media{position:relative}
 .anode-card{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-sm);overflow:hidden;position:relative}
-.parameter-controls{display:contents}
+/* Real flex wrapper so overflow can be measured: params wrap inside this box, and the
+   expand action is rendered only when the controls actually wrap to a second row. */
+.parameter-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
 .anode-strip .param-toggle{order:99;flex-basis:100%;display:inline-flex;align-items:center;justify-content:flex-start;gap:4px;font:inherit;font-size:10px;color:var(--muted);background:none;border:none;border-radius:0;padding:3px 0;cursor:pointer;min-height:0}
 .anode-strip .param-toggle:hover{color:var(--ink);text-decoration:underline}
 .anode-strip .param-toggle:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
