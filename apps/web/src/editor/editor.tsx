@@ -271,6 +271,8 @@ function Canvas() {
   const activeRunLocks = useRef(new Set<string>());
   const [mode, setMode] = useState<"select" | "pan">("pan");
   const [confirm, setConfirm] = useState<ConfirmRun>(null);
+  // Node/connection deletion always goes through a confirm dialog first (user DEL follow-up).
+  const [deleteConfirm, setDeleteConfirm] = useState<{ nodes: Node[]; edges: Edge[] } | null>(null);
   const confirmRef = useRef<ConfirmRun>(null);
   confirmRef.current = confirm;
   // Any graph mutation invalidates an open estimate: never execute a graph different from the quoted one.
@@ -728,13 +730,24 @@ function Canvas() {
 
   nodeCallbacks.onDelete = useCallback((id: string) => {
     if (uploadBusyRef.current) { toast(t("アップロードが終わるまでお待ちください。")); return; }
-    const ns = markDownstreamStale(id,nodesRef.current,edgesRef.current).filter((n) => n.id !== id);
-    const es = edgesRef.current.filter((e) => e.source !== id && e.target !== id);
+    const target = nodesRef.current.find((n) => n.id === id);
+    if (!target) return;
+    setDeleteConfirm({ nodes: [target], edges: edgesRef.current.filter((e) => e.source === id || e.target === id) });
+  }, []);
+
+  // Single graph/history transaction after the user confirms in the dialog.
+  const performDelete = useCallback((removedNodes: Node[], removedEdges: Edge[]) => {
+    const ids = new Set(removedNodes.map((n) => n.id)), edgeIds = new Set(removedEdges.map((e) => e.id));
+    let ns = nodesRef.current;
+    for (const id of ids) ns = markDownstreamStale(id, ns, edgesRef.current);
+    for (const e of edgesRef.current.filter((e) => edgeIds.has(e.id))) ns = markSelfAndDownstreamStale(e.target, ns);
+    ns = ns.filter((n) => !ids.has(n.id));
+    const es = edgesRef.current.filter((e) => !edgeIds.has(e.id) && !ids.has(e.source) && !ids.has(e.target));
     // Panel close/focus can synchronously emit ReactFlow selection changes.
     // Publish the deleted graph to those callbacks before the React render.
-    nodesRef.current=ns;edgesRef.current=es;
+    nodesRef.current = ns; edgesRef.current = es;
     commit(ns, es);
-  }, [commit,markDownstreamStale]);
+  }, [commit, markDownstreamStale, markSelfAndDownstreamStale]);
 
   // ---- run execution: quote -> visible estimate -> confirm -> sequential topo runs ----
   const setNodeRun = useCallback((id: string, patch: Record<string, unknown>) => {
@@ -1348,13 +1361,8 @@ function Canvas() {
           onBeforeDelete={async ({nodes:removedNodes,edges:removedEdges})=>{
             if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current)return false;
             if(!removedNodes.length&&!removedEdges.length)return false;
-            const ids=new Set(removedNodes.map(n=>n.id)),edgeIds=new Set(removedEdges.map(e=>e.id));
-            let ns=nodesRef.current;
-            for(const id of ids)ns=markDownstreamStale(id,ns,edgesRef.current);
-            for(const e of edgesRef.current.filter(e=>edgeIds.has(e.id)))ns=markSelfAndDownstreamStale(e.target,ns);
-            ns=ns.filter(n=>!ids.has(n.id));
-            const es=edgesRef.current.filter(e=>!edgeIds.has(e.id)&&!ids.has(e.source)&&!ids.has(e.target));
-            commit(ns,es);return false; // one graph/history transaction, not separate node/edge removals
+            setDeleteConfirm({nodes:removedNodes,edges:removedEdges});
+            return false; // actual removal happens only via the confirm dialog
           }}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
@@ -1488,6 +1496,23 @@ function Canvas() {
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button className="btn btn-sm" onClick={() => setConfirm(null)}>{t("キャンセル")}</button>
               <button className="btn btn-sm btn-primary" onClick={executeConfirmed}>{t("実行する")}</button>
+            </div>
+        </VeilDialog>
+      )}
+
+      {deleteConfirm && (
+        <VeilDialog label={t("削除の確認")} onClose={() => setDeleteConfirm(null)}>
+            <h2>{t("ノードを削除しますか？")}</h2>
+            <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+              {deleteConfirm.nodes.length > 1
+                ? t("{{count}}件のノードと接続が削除されます。", { count: deleteConfirm.nodes.length })
+                : deleteConfirm.nodes.length === 1
+                  ? t("「{{label}}」とその接続が削除されます。", { label: String(deleteConfirm.nodes[0]?.data?.displayLabel ?? deleteConfirm.nodes[0]?.data?.label ?? "") })
+                  : t("接続を削除しますか？")}
+            </p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button className="btn btn-sm" onClick={() => setDeleteConfirm(null)}>{t("キャンセル")}</button>
+              <button className="btn btn-sm btn-primary" onClick={() => { const d = deleteConfirm; setDeleteConfirm(null); performDelete(d.nodes, d.edges); }}>{t("削除する")}</button>
             </div>
         </VeilDialog>
       )}
