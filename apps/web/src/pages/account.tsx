@@ -15,10 +15,9 @@ function formatCash(tenths: number | undefined): string {
 
 // EMB: embedded Stripe Connect onboarding/management (inline styles only - independent of
 // shared stylesheets). Falls back to the hosted AccountLink when no clientSecret comes back.
-// Connect instances are single-claim and their components must be created once:
-// cache instance AND component per clientSecret so React StrictMode's double effect
-// shares one claim and one component instead of re-claiming (400) or double-creating
-// (component renders collapsed at 1px).
+// Cache the instance/component across development effect replay. A mounted Stripe
+// custom element must not be disconnected and reused: its channel is disposed on
+// disconnect. Real DOM removal disposes the element and removes the cache entry.
 const connectComponentCache = new Map<string, { instance: unknown; comp: any }>();
 
 function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUrl, onClose }: { clientSecret: string; publishableKey: string; mode: "onboarding" | "management"; onboardingUrl: string | null; onClose: () => void }) {
@@ -31,11 +30,17 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
   // The panel below keeps an initial layout area while Stripe measures its content.
   const [stalled, setStalled] = useState(false);
   useEffect(() => {
+    // A slow network is not a failed component. Keep the mount in layout so
+    // Stripe can finish measuring, even after we offer the hosted alternative.
+    const mount = mountRef.current;
+    const observer = new ResizeObserver(() => {
+      if (mount && mount.getBoundingClientRect().height >= 40) setStalled(false);
+    });
+    if (mount) observer.observe(mount);
     const timer = window.setTimeout(() => {
-      const f = mountRef.current?.querySelector("iframe");
-      if (!f || f.getBoundingClientRect().height < 40) setStalled(true);
+      if (!mount || mount.getBoundingClientRect().height < 40) setStalled(true);
     }, 9000);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); observer.disconnect(); };
   }, [clientSecret]);
   useEffect(() => {
     const close = () => {
@@ -65,13 +70,23 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
       connectComponentCache.set(clientSecret, entry);
     }
     const comp = entry.comp;
-    mountRef.current?.appendChild(comp as Node);
+    const mount = mountRef.current;
+    // StrictMode replays effects without removing this DOM mount. Moving an already
+    // connected Stripe custom element would disconnect its message channel.
+    if (mount && comp.parentNode !== mount) mount.appendChild(comp as Node);
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      try { comp?.remove?.(); } catch { /* detach best-effort */ }
+      // React's development effect replay is not a real unmount. Defer disposal
+      // until DOM removal is observable; never detach and reattach a used element.
+      queueMicrotask(() => {
+        if (!mount?.isConnected) {
+          try { comp?.remove?.(); } catch { /* detach best-effort */ }
+          connectComponentCache.delete(clientSecret);
+        }
+      });
     };
   }, [clientSecret, publishableKey, mode]);
   return (
@@ -82,7 +97,7 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
           style={{ position: "absolute", top: 6, right: 8, zIndex: 2, border: "2px solid #000", background: "#fff", width: 30, height: 30, fontSize: 18, lineHeight: 1, cursor: "pointer", color: "#000" }}>
           ×
         </button>
-        <div ref={mountRef} style={stalled ? { display: "none" } : undefined} />
+        <div ref={mountRef} />
         {stalled && (
           <div style={{ padding: "32px 20px", textAlign: "center" }}>
             <p style={{ margin: "0 0 16px" }}>{t("埋め込み画面を読み込めませんでした。Stripeの設定ページで続きを行えます。")}</p>
