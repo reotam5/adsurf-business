@@ -77,7 +77,7 @@ export class UploadNodeDefinition extends NodeDefinition {
 /** Registered node kinds. image/video/voice/sfx/bgm/llm are model kinds;
  *  preview is the local composition model kind; text/upload are utility nodes. */
 export const NODE_DEFINITIONS: NodeDefinition[] = [
-  new ModelNodeDefinition("image", i18n.t("画像生成"), Image, "image", ["image", "text"], i18n.t("画像を説明してください…（編集モデルもここ）")),
+  new ModelNodeDefinition("image", i18n.t("画像生成"), Image, "image", ["image", "text"], i18n.t("プロンプト…")),
   new ModelNodeDefinition("video", i18n.t("動画生成"), Video, "video", ["image", "text"], i18n.t("動画を説明してください…")),
   new ModelNodeDefinition("voice", i18n.t("音声生成"), Mic, "audio", ["text"], i18n.t("読み上げる文章を入力…")),
   new ModelNodeDefinition("sfx", i18n.t("効果音"), Sparkles, "audio", ["text"], i18n.t("効果音を説明してください…")),
