@@ -178,6 +178,9 @@ a{color:var(--accent);text-decoration:none}
 /* Menus must sit above the menu veil: option-menu is 10000, actb-menu was 40. */
 .actb-menu{z-index:10000}
 .dialog{width:440px;max-width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;background:var(--paper);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
+/* Neutral themed keyboard focus on modal dialogs instead of the UA blue ring. */
+.dialog:focus{outline:none}
+.dialog:focus-visible,.dialog:focus-within{outline:2px solid var(--ink);outline-offset:2px}
 .dialog h2{margin:0;font-size:17px}
 .seg{display:flex;background:var(--canvas);border-radius:10px;padding:3px}
 .seg button{flex:1;border:none;background:none;padding:8px;border-radius:8px;font-weight:600;color:var(--muted);font-size:13px}
