@@ -85,6 +85,7 @@ export const studioBillingPendingEvents = pgTable("studio_billing_pending_events
   detail: text("detail"),
   eventCreated: timestamp("event_created").notNull(),
   recordedAt: timestamp("recorded_at").notNull().defaultNow(),
+  claimedAt: timestamp("claimed_at"), // replay lease; stale claims are reclaimable (crash recovery)
   resolvedAt: timestamp("resolved_at"),
 }, (t) => [index("studio_billing_pending_events_sub_state_idx").on(t.subscriptionId, t.state)]);
 

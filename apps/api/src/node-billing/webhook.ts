@@ -19,7 +19,7 @@
 //   Stripe stops retrying; they stay visible in studio_billing_stripe_events for reconcile.
 //   Genuinely transient states (owned intent not committed yet within the retry window,
 //   internal errors) return 500 so Stripe retries. NO automatic grant, ever.
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lt, or } from "drizzle-orm";
 import type Stripe from "stripe";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
@@ -325,14 +325,17 @@ async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log): Pro
     .where(eq(studioBillingCheckoutIntents.stripeSubscriptionId, String(subId)));
   if (!intent || intent.userId !== userId) {
     // Commit-ordering race (invoice.paid before checkout.session.completed persisted the
-    // association): record a DURABLE pending event and ack, then reconcile app-side when the
-    // association lands - provider redelivery is no longer load-bearing (RDY 2026-11-08:
-    // Stripe's retry never arrived in 4.5h). Older events stay permanent skips for reconcile.
-    if (Date.now() - event.created * 1000 < WEBHOOK_RETRY_WINDOW_MS) {
-      await recordPendingInvoicePaid(event, String(subId), log);
-      return { outcome: "pending", detail: "unknown_subscription_association" };
-    }
-    throw new WebhookPermanent("unknown_subscription_association", "管理外のサブスクリプション関連付けです。");
+    // association): record a DURABLE pending event and ack - reconciliation is app-owned, so
+    // provider redelivery is never load-bearing (RDY 2026-11-08: Stripe's retry never arrived
+    // in 4.5h). NO age gate: an event outside the retry window is still recorded pending (and
+    // replayed if a valid owned association EVER commits later), so a late-but-valid
+    // association is never silently lost. Replay re-runs every binding check; a subscription
+    // that never associates never grants, and the row stays visible for reconcile.
+    await recordPendingInvoicePaid(event, String(subId), log,
+      Date.now() - event.created * 1000 < WEBHOOK_RETRY_WINDOW_MS
+        ? "unknown_subscription_association"
+        : "unknown_subscription_association_late");
+    return { outcome: "pending", detail: "unknown_subscription_association" };
   }
   if (intent!.itemKey !== planKey) throw new WebhookPermanent("subscription_binding_mismatch", "プラン項目が一致しません。");
   const [customer] = await db.select().from(studioBillingCustomers)
@@ -412,14 +415,21 @@ async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log): Pro
 
 // Durable pending record for the invoice-before-checkout race. Idempotent by event id; a
 // Stripe redelivery of the same event hits the events-table dedupe before reaching this.
-async function recordPendingInvoicePaid(event: Stripe.Event, subId: string, log: Log) {
+async function recordPendingInvoicePaid(event: Stripe.Event, subId: string, log: Log, detail: string) {
+  // Awaited BEFORE the endpoint acks: no ACK-200 exists without the durable row committed.
+  // onConflictDoNothing keeps a post-crash redelivery (pending row written, stripe_events row
+  // lost) idempotent - the row is simply reused and stays replayable.
   await db.insert(studioBillingPendingEvents).values({
     eventId: event.id, type: event.type, subscriptionId: subId,
-    payload: event as any, state: "pending", detail: "unknown_subscription_association",
+    payload: event as any, state: "pending", detail,
     eventCreated: new Date(event.created * 1000),
   }).onConflictDoNothing({ target: studioBillingPendingEvents.eventId });
-  log("warn", { eventId: event.id, subId }, "invoice.paid recorded pending: checkout association not committed yet");
+  log("warn", { eventId: event.id, subId, detail }, "invoice.paid recorded pending: checkout association not committed yet");
 }
+
+// A replay claim leases the row; a crash while "replaying" strands it, so claims older than
+// this are reclaimable by any later trigger.
+const REPLAY_CLAIM_LEASE_MS = 10 * 60 * 1000;
 
 // Application-owned reconciliation for pending invoice.paid events. Runs when the owned
 // association commits (checkout.session.completed) or a later same-subscription invoice
@@ -427,14 +437,19 @@ async function recordPendingInvoicePaid(event: Stripe.Event, subId: string, log:
 // price, period); grants stay exactly-once via ledger idempotency keys. The row is marked
 // "replaying" before re-entry so the self-heal trigger inside onInvoicePaid cannot recurse.
 async function replayPendingInvoicePaid(client: Stripe, subId: string, log: Log) {
+  const claimable = or(
+    eq(studioBillingPendingEvents.state, "pending"),
+    and(eq(studioBillingPendingEvents.state, "replaying"),
+      lt(studioBillingPendingEvents.claimedAt, new Date(Date.now() - REPLAY_CLAIM_LEASE_MS))),
+  );
   const pendings = await db.select().from(studioBillingPendingEvents)
-    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), eq(studioBillingPendingEvents.state, "pending")));
+    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), claimable));
   for (const p of pendings) {
     const claimed = await db.update(studioBillingPendingEvents)
-      .set({ state: "replaying" })
-      .where(and(eq(studioBillingPendingEvents.eventId, p.eventId), eq(studioBillingPendingEvents.state, "pending")))
+      .set({ state: "replaying", claimedAt: new Date() })
+      .where(and(eq(studioBillingPendingEvents.eventId, p.eventId), claimable))
       .returning({ eventId: studioBillingPendingEvents.eventId });
-    if (claimed.length === 0) continue; // another worker took it
+    if (claimed.length === 0) continue; // claimed by a concurrent replay
     const event = p.payload as unknown as Stripe.Event;
     try {
       await onInvoicePaid(client, event, log);
@@ -457,7 +472,7 @@ async function replayPendingInvoicePaid(client: Stripe, subId: string, log: Log)
       } else {
         // Transient again (Stripe/API/DB): back to pending for the next trigger.
         await db.update(studioBillingPendingEvents)
-          .set({ state: "pending" })
+          .set({ state: "pending", claimedAt: null })
           .where(eq(studioBillingPendingEvents.eventId, p.eventId));
         log("error", { err: String(e), eventId: p.eventId }, "pending invoice.paid replay failed transiently; kept pending");
       }
@@ -496,4 +511,31 @@ async function onSubscriptionLifecycle(client: Stripe, event: Stripe.Event, log:
     }).where(eq(studioBillingCustomers.userId, userId));
   });
   return { outcome: "processed" };
+}
+
+// Crash backstop (RDY 2026-11-08): if the process died between the association commit and the
+// replay call, or while a row was claimed "replaying", the primary triggers may not fire again
+// for that subscription until its next renewal. The sweeper reclaims stale claims and replays
+// any pending invoice.paid whose OWNED association now exists - app-owned, no provider
+// redelivery. Subscriptions without an owned intent never replay and never grant.
+export function startPendingInvoicePaidSweeper(log: Log) {
+  const tick = async () => {
+    const cutoff = new Date(Date.now() - REPLAY_CLAIM_LEASE_MS);
+    const rows = await db.selectDistinct({ subscriptionId: studioBillingPendingEvents.subscriptionId })
+      .from(studioBillingPendingEvents)
+      .where(or(eq(studioBillingPendingEvents.state, "pending"),
+        and(eq(studioBillingPendingEvents.state, "replaying"), lt(studioBillingPendingEvents.claimedAt, cutoff))));
+    if (rows.length === 0) return;
+    const { getTestStripe } = await import("./stripe.js");
+    const client = await getTestStripe();
+    for (const r of rows) {
+      const [intent] = await db.select({ id: studioBillingCheckoutIntents.id })
+        .from(studioBillingCheckoutIntents)
+        .where(eq(studioBillingCheckoutIntents.stripeSubscriptionId, r.subscriptionId));
+      if (!intent) continue; // no owned association yet: stays pending, never grants
+      await replayPendingInvoicePaid(client, r.subscriptionId, log);
+    }
+  };
+  const t = setInterval(() => { void tick().catch((e) => log("error", { err: String(e) }, "pending invoice.paid sweep failed")); }, 120_000);
+  t.unref?.();
 }

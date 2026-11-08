@@ -10,6 +10,7 @@ import { signupClientIp } from './studio-signup.js';
 import { registerNodeStudioRoutes } from './node-studio/routes.js';
 import { containedMediaProbeClient } from './node-studio/contained-media-probe-client.js';
 import { registerNodeBillingRoutes } from './node-billing/routes.js';
+import { startPendingInvoicePaidSweeper } from './node-billing/webhook.js';
 import { workflowCheckoutCapability } from './node-billing/money-stripe.js';
 import * as billing from './node-billing/helpers.js';
 import { BillingError } from './node-billing/errors.js';
@@ -127,4 +128,11 @@ app.get('/api/me', async (request, reply) => {
 });
 // Staging deploy remains gated on current feature modules and browser verification.
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3100);
-if (process.argv[1]?.endsWith('node-studio-server.js')) await app.listen({ port, host: '0.0.0.0' });
+if (process.argv[1]?.endsWith('node-studio-server.js')) {
+  // RDY crash backstop: reconcile durable pending invoice.paid events app-side (see webhook.ts).
+  startPendingInvoicePaidSweeper((level, obj, msg) => {
+    const line = { ...obj, msg };
+    if (level === 'error') console.error(line); else console.warn(line);
+  });
+  await app.listen({ port, host: '0.0.0.0' });
+}
