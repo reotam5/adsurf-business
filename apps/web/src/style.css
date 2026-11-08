@@ -654,3 +654,8 @@ a{color:var(--accent);text-decoration:none}
  .edge-control .edge-delete-icon{width:32px;height:32px}
  .edge-control .edge-delete-icon.edge-delete-touch{width:44px;height:44px}
 }
+
+/* Touch edge deletion: the enlarged state also enlarges the visible disc and
+   disables double-tap page zoom over the control so rapid taps stay taps. */
+.edge-control{touch-action:manipulation}
+.edge-control .edge-delete-icon.edge-delete-touch .edge-delete-disc{width:24px;height:24px}
