@@ -112,9 +112,12 @@ a{color:var(--accent);text-decoration:none}
 .anode-label .model{margin-left:auto;font-weight:600;color:var(--ink-2);max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .anode-media{position:relative}
 .anode-card{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-sm);overflow:hidden;position:relative}
-/* Real flex wrapper so overflow can be measured: params wrap inside this box, and the
-   expand action is rendered only when the controls actually wrap to a second row. */
-.parameter-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
+/* display:contents keeps every control a direct flex item of the strip so model select,
+   params and actions share rows naturally. Wrap measurement happens in JS over the
+   children's offsetTop (the span itself has no box). */
+.parameter-controls{display:contents}
+/* Connected-input notice rows: icon and message need real spacing (user CPY follow-up). */
+.connected-text-value{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);padding:2px 0}
 .anode-strip .param-toggle{order:99;flex-basis:100%;display:inline-flex;align-items:center;justify-content:flex-start;gap:4px;font:inherit;font-size:10px;color:var(--muted);background:none;border:none;border-radius:0;padding:3px 0;cursor:pointer;min-height:0}
 .anode-strip .param-toggle:hover{color:var(--ink);text-decoration:underline}
 .anode-strip .param-toggle:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
@@ -556,7 +559,8 @@ a{color:var(--accent);text-decoration:none}
    button column). Single column: prompt fills the node width, run button below right. */
 .anode.kind-text .anode-body{min-height:0;aspect-ratio:3/2;box-sizing:border-box;display:grid;grid-template-columns:1fr;grid-template-rows:1fr auto;padding:10px}
 .anode.kind-text .anode-prompt{align-self:start;min-height:0;height:100%;width:100%;box-sizing:border-box}
-.anode.kind-text .text-run-from{justify-self:end;align-self:end;border-radius:5px;font-weight:400;padding:4px 7px;font-size:10px}
+/* No radius here: the shared .editor-root .run-btn theme rule owns the square shape. */
+.anode.kind-text .text-run-from{justify-self:end;align-self:end;font-weight:400;padding:4px 7px;font-size:10px}
 .image-node .anode-preview:has(.generation-placeholder),.video-node .anode-preview:has(.generation-placeholder){aspect-ratio:16/9;min-height:0;background:#fafafa}
 .anode.kind-text .anode-body,.image-node .anode-body,.video-node .anode-body{background:#fff}
 .anode.kind-text .anode-body{aspect-ratio:auto;min-height:127.5px}
