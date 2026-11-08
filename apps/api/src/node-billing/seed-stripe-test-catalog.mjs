@@ -26,7 +26,7 @@ for (const item of items) {
     console.log(`exists  ${item.lookup_key} -> ${existing.data[0].id}`);
     continue;
   }
-  const product = await stripe.products.create({ name: item.name, metadata: { lookup_key: item.lookup_key, revamp: "node-studio" } });
+  const product = await stripe.products.create({ name: item.name, tax_code: "txcd_10103000", metadata: { lookup_key: item.lookup_key, revamp: "node-studio" } }); // tax_code: TEST-mode Managed Payments eligibility, not a live tax policy statement
   const price = await stripe.prices.create({
     product: product.id, currency: "jpy", unit_amount: item.jpy,
     tax_behavior: "inclusive", // TEST catalog baseline: exercise the webhook exact-total guard with tax-inclusive totals. Not a live pricing/tax policy statement.
