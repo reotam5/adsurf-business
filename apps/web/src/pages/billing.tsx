@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { loadStripe } from "@stripe/stripe-js";
 import { billing, fmtYen, type BillingBalance, type BillingCatalog } from "../api";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
@@ -10,22 +11,85 @@ const PLAN_LABELS: Record<string, string> = { plan_intro: "STARTER", plan_mid: "
 const PACK_LABELS: Record<string, string> = { pack_small: "SMALL", pack_medium: "MEDIUM", pack_large: "LARGE" };
 const RECOMMENDED_PLAN = "plan_mid";
 
+// EMB: Stripe embedded checkout (inline styles only - keeps this component independent of
+// shared stylesheets owned by other work lanes). Completing payment redirects to
+// /billing?checkout=success via the session return_url; closing abandons the session
+// (the next purchase reuses the same open session server-side).
+function EmbeddedCheckoutModal({ clientSecret, publishableKey, onClose }: { clientSecret: string; publishableKey: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const mountRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let checkout: { destroy: () => void } | null = null;
+    (async () => {
+      const stripe = await loadStripe(publishableKey);
+      if (!stripe || cancelled) return;
+      const ec = await stripe.initEmbeddedCheckout({ clientSecret });
+      if (cancelled) { ec.destroy(); return; }
+      checkout = ec;
+      if (mountRef.current) ec.mount(mountRef.current);
+    })();
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => { cancelled = true; window.removeEventListener("keydown", onKey); checkout?.destroy(); };
+  }, [clientSecret, publishableKey, onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={t("お支払い")}
+      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8 }}>
+      <div style={{ position: "relative", width: "100%", maxWidth: 480, maxHeight: "96vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "#fff", border: "2px solid #000", borderRadius: 0, padding: 4 }}>
+        <button type="button" ref={closeRef} onClick={onClose} aria-label={t("決済を閉じる")}
+          style={{ position: "absolute", top: 6, right: 8, zIndex: 2, border: "2px solid #000", background: "#fff", width: 30, height: 30, fontSize: 18, lineHeight: 1, cursor: "pointer", color: "#000" }}>
+          ×
+        </button>
+        <div ref={mountRef} />
+      </div>
+    </div>
+  );
+}
+
 export function BillingPage() {
   const { t } = useTranslation();
   const [balance, setBalance] = useState<BillingBalance | null>(null);
   const [catalog, setCatalog] = useState<BillingCatalog | null>(null);
   const [catalogErr, setCatalogErr] = useState("");
   const [busy, setBusy] = useState("");
+  const [embedded, setEmbedded] = useState<{ clientSecret: string; publishableKey: string } | null>(null);
+  // Stable identity: the modal effect depends on onClose; an inline arrow would re-run
+  // initEmbeddedCheckout on every parent render and thrash the Stripe mount.
+  const closeEmbedded = useCallback(() => setEmbedded(null), []);
 
   useEffect(() => {
     billing.balance().then(setBalance).catch(() => setBalance(null));
     billing.catalog().then(setCatalog).catch((e) => setCatalogErr(e.message ?? t("価格情報を取得できません")));
   }, []);
 
+  // EMB: return from an embedded checkout completion (?checkout=success). The credit
+  // grant arrives via webhook, which can lag the redirect by a moment, so the balance
+  // is refetched a few times before settling.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") !== "success") return;
+    window.history.replaceState({}, "", "/billing");
+    toast(t("購入ありがとうございます。クレジットを反映しています…"));
+    let n = 0;
+    const timer = setInterval(() => {
+      n += 1;
+      billing.balance().then(setBalance).catch(() => {});
+      if (n >= 5) clearInterval(timer);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, []);
+
   const buy = async (itemKey: string) => {
     setBusy(itemKey);
     try {
       const r = await billing.checkout(itemKey);
+      if (r.checkout?.clientSecret && r.checkout.publishableKey) {
+        setEmbedded({ clientSecret: r.checkout.clientSecret, publishableKey: r.checkout.publishableKey });
+        return;
+      }
       if (r.checkout?.url) {
         window.location.href = r.checkout.url;
         return;
@@ -146,6 +210,14 @@ export function BillingPage() {
           </div>
         )}
       </section>
+
+      {embedded && (
+        <EmbeddedCheckoutModal
+          clientSecret={embedded.clientSecret}
+          publishableKey={embedded.publishableKey}
+          onClose={closeEmbedded}
+        />
+      )}
 
       <section className="billing-section">
         <h2 className="section-title">{t("よくある質問")}</h2>

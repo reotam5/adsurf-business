@@ -166,7 +166,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       const session = await resolveCheckoutSession(client, {
         userId: user.id, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId, webUrl,
       });
-      return { checkout: { id: session.sessionId, url: session.url } };
+      return { checkout: { id: session.sessionId, url: session.url, clientSecret: session.clientSecret, publishableKey: process.env.STRIPE_TEST_PUBLISHABLE_KEY ?? null } };
     } catch (e) { return handleError(reply, e); }
   });
 
