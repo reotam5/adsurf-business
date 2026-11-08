@@ -502,6 +502,7 @@ const resources = {
     "接続の条件を確認してください。": "Check the connection conditions.",
     "接続元": "Source",
     "接続元で編集": "edit at source",
+    "接続されたノードから入力されます": "Input is provided by the connected node",
     "接続元のテキストは更新が必要です。先に再生成してください": "Source text needs updating. Regenerate it first",
     "接続元の出力が未確認です。生成またはアップロードを完了してください": "Source output unverified. Finish generation or upload first",
     "接続先": "Target",

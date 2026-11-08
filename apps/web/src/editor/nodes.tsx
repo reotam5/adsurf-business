@@ -236,7 +236,7 @@ const unavailableInput = (role: string) => role === "reference_videos" ? i18n.t(
 
 function ConnectedTextContext({ items }: { items: NonNullable<StudioNodeType["data"]["connectedText"]> }) {
   const { t } = useTranslation();
-  const row = (item: typeof items[number]) => <div key={item.edgeId} role="listitem" className={`connected-text-value${item.available ? "" : " is-unavailable"}`} title={t("{{label}}からの入力（接続元で編集）", { label: item.label })}><TextIcon size={12} aria-hidden="true" /><span>{item.available ? (item.text || t("空のテキスト")) : t("テキスト出力を確認できません。接続元を更新してください。")}</span><small>{item.label} · {t("接続元で編集")}</small></div>;
+  const row = (item: typeof items[number]) => <div key={item.edgeId} role="listitem" className={`connected-text-value${item.available ? "" : " is-unavailable"}`} title={t("{{label}}からの入力（接続元で編集）", { label: item.label })}><TextIcon size={12} aria-hidden="true" /><span>{item.available ? t("接続されたノードから入力されます") : t("テキスト出力を確認できません。接続元を更新してください。")}</span></div>;
   return <div className="connected-text-context nodrag nopan nowheel" role="list" aria-label={t("接続されたテキスト")}>{items.slice(0, 1).map(row)}{items.length > 1 && <div role="listitem"><details className="connected-text-more"><summary>{t("ほかの接続テキスト {{n}} 件", { n: items.length - 1 })}{items.slice(1).some(c => !c.available) && t("・要確認 {{n}} 件", { n: items.slice(1).filter(c => !c.available).length })}</summary><div role="list">{items.slice(1).map(row)}</div></details></div>}</div>;
 }
 
