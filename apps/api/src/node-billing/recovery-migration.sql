@@ -1,6 +1,6 @@
 -- EST automatic recovery attempts (sandbox development; consent wording review precedes rollout).
 -- One row per automatic-collection attempt for a negative-balance debt. IMMUTABLE money facts
--- (amount_jpy, currency, rate_tenths_per_credit, covered_credits, covered_debt_refs) are written
+-- (amount_jpy, currency, rate_numerator/denominator, covered_credits, covered_debt_refs) are written
 -- once at creation and never updated: retries reuse the same attempt, later catalog changes never
 -- reprice it, and purchase/grant offsets are reconciled at settlement time against the recorded
 -- covered debt only - never double-recovered.
@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS studio_billing_recovery_attempts (
   status text NOT NULL DEFAULT 'pending', -- pending | succeeded | failed | superseded
   amount_jpy integer NOT NULL,        -- immutable
   currency text NOT NULL DEFAULT 'JPY', -- immutable
-  rate_tenths_per_credit integer NOT NULL, -- immutable snapshot of recoveryRateTenthsPerCredit() at creation
+  rate_numerator integer NOT NULL,   -- immutable: exact rational rate snapshot (JPY per credit)
+  rate_denominator integer NOT NULL, -- immutable: recoveryRatePerCredit() at creation
   covered_credits integer NOT NULL,   -- immutable: negative credits this attempt covers
   covered_debt_refs jsonb NOT NULL,   -- immutable: ledger entry ids / base keys whose debt is covered
   stripe_payment_intent_id text,

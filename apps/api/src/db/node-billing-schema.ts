@@ -113,7 +113,8 @@ export const studioBillingRecoveryAttempts = pgTable("studio_billing_recovery_at
   status: text("status").notNull().default("pending"), // pending | succeeded | failed | superseded
   amountJpy: integer("amount_jpy").notNull(),
   currency: text("currency").notNull().default("JPY"),
-  rateTenthsPerCredit: integer("rate_tenths_per_credit").notNull(),
+  rateNumerator: integer("rate_numerator").notNull(), // exact rational JPY-per-credit snapshot
+  rateDenominator: integer("rate_denominator").notNull(),
   coveredCredits: integer("covered_credits").notNull(),
   coveredDebtRefs: jsonb("covered_debt_refs").notNull(),
   stripePaymentIntentId: text("stripe_payment_intent_id"),

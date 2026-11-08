@@ -9,7 +9,7 @@ import {
 import { users } from "../db/schema.js";
 import {
   BILLING_POLICY, CREDIT_YEN, CREATOR_SHARE_TENTHS_PER_CREDIT, PLATFORM_SHARE_TENTHS_PER_CREDIT,
-  PLANS, QUOTE_TTL_MS, SIGNUP_BONUS_CREDITS, kieToAppCredits, recoveryRateTenthsPerCredit,
+  PLANS, QUOTE_TTL_MS, SIGNUP_BONUS_CREDITS, kieToAppCredits, recoveryRatePerCredit,
 } from "./catalog.js";
 import {
   GENERATION_LOT_ORDER, PURCHASE_LOT_ORDER, applyEntry, debitCredits,
@@ -184,10 +184,10 @@ export async function settleGeneration(input: SettleInput): Promise<SettleResult
     const { charged } = await debitCredits(tx, ticket.userId, {
       amount: credits, entryType: "debit_generation", idempotencyKey: baseKey,
       lotOrder: GENERATION_LOT_ORDER, allowNegative: true, refType: "generation", refId: baseKey,
-      // Immutable rate snapshot on the charge (EST user-settled rule): the recovery rate
-      // in effect at charge time travels with the ledger entry, so a later catalog change
-      // never reprices debt this charge created.
-      metadata: { actualKieCredits: rawKie, recoveryRateTenthsPerCredit: recoveryRateTenthsPerCredit() },
+      // Immutable rate snapshot on the charge (EST user-settled rule): the exact rational
+      // recovery rate in effect at charge time travels with the ledger entry, so a later
+      // catalog change never reprices debt this charge created.
+      metadata: { actualKieCredits: rawKie, recoveryRatePerCredit: recoveryRatePerCredit() },
     });
     await tx.update(studioBillingTickets).set({ status: "settled", creditsCharged: charged, settledAt: new Date() }).where(eq(studioBillingTickets.id, ticket.id));
     // Creator usage reward accrues atomically with the charge (policy: creator-rewards.ts).

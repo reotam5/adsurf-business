@@ -84,22 +84,26 @@ export const stripeLookupKey = (itemKey: string) => `studio_${itemKey}`;
 
 // Recovery rate for negative balances (EST user-settled rule): the HIGHEST per-credit
 // rate among canonical additional packs, derived from PACKS - never a hardcoded constant.
-// The max is picked by exact cross-multiplied rational comparison (priceJpy/credits), so
-// arbitrary future pack prices/credit counts compare correctly. The rate is expressed in
-// exact tenths of JPY per credit; a future pack whose rate is NOT an integral tenth throws
-// loudly here (widen snapshot precision deliberately then) instead of silently rounding.
-export function recoveryRateTenthsPerCredit(): number {
+// Kept as an EXACT reduced rational (numerator/denominator JPY per credit) so arbitrary
+// future pack prices/credit counts are represented without rounding. The max is picked by
+// cross-multiplied rational comparison. Rounding happens exactly ONCE, when a charge
+// amount is minted (recoveryAmountJpy: round-half-up to integer JPY); the rational itself
+// is never rounded, so snapshot and charge can never silently diverge.
+export function recoveryRatePerCredit(): { numerator: number; denominator: number; packKey: PackKey } {
   const packs = Object.values(PACKS);
   if (packs.length === 0) throw new Error("recovery rate undefined: no canonical packs");
   const best = packs.reduce((a, b) => (a.priceJpy * b.credits >= b.priceJpy * a.credits ? a : b));
-  const tenthsNum = best.priceJpy * 10;
-  if (tenthsNum % best.credits !== 0) {
-    throw new Error(
-      `recovery rate for ${best.key} (${best.priceJpy} JPY / ${best.credits} credits) is not an exact tenth of JPY; ` +
-      "widen the snapshot precision deliberately instead of rounding silently",
-    );
-  }
-  return tenthsNum / best.credits;
+  const g = gcd(best.priceJpy, best.credits);
+  return { numerator: best.priceJpy / g, denominator: best.credits / g, packKey: best.key };
+}
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
+}
+// The ONLY rounding rule for recovery money: credits * rate, round-half-up to integer JPY,
+// applied once when the charge amount is minted from a snapshotted rate.
+export function recoveryAmountJpy(credits: number, rate: { numerator: number; denominator: number }): number {
+  if (!Number.isInteger(credits) || credits < 0) throw new Error("recovery credits must be a non-negative integer");
+  return Math.round((credits * rate.numerator) / rate.denominator);
 }
 
 // Server-authoritative conversion. Estimate AND charge both use this one rate.
