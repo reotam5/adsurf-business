@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { GenerationStatusOverlay } from "./generation-status-overlay";
 import { OptionMenu } from "./option-menu";
 import { ModelPicker } from "./model-picker";
+import { AnchoredPanel } from "./anchored-panel";
 import { Handle, Position, useUpdateNodeInternals, useViewport, type NodeProps, type Node } from "@xyflow/react";
 import { MoreHorizontal, ChevronDown, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus } from "lucide-react";
 import { VideoPlayer } from "./video-player";
@@ -219,21 +220,23 @@ function ConnectedTextContext({ items }: { items: NonNullable<StudioNodeType["da
 }
 
 // Node-local controls remain inline on desktop; narrow screens get a viewport-sized dialog.
-function NodePanel({ open, title, onClose, returnFocus, children }: { open: boolean; title: string; onClose: () => void; returnFocus: () => void; children: React.ReactNode }) {
+// Desktop uses the shared AnchoredPanel (FOC2): the panel portals to <body> so it
+// escapes React Flow's transformed stacking context and stays sharp above the veil -
+// no z-index inside the canvas can do that.
+function NodePanel({ open, title, anchor, onClose, returnFocus, children }: { open: boolean; title: string; anchor: React.RefObject<HTMLButtonElement | null>; onClose: () => void; returnFocus: () => void; children: React.ReactNode }) {
   const { t } = useTranslation();
   const { zoom } = useViewport();
   const nestedEscape = useRef(false);
   useEffect(() => {
     if (!open) return;
     const capture = (e: KeyboardEvent) => { if (e.key === "Escape") { nestedEscape.current = !!(e.target as Element)?.closest?.('[role="listbox"],[role="menu"]'); setTimeout(() => { nestedEscape.current = false }, 0); } };
-    const escape = (e: KeyboardEvent) => { if (e.key === "Escape" && !nestedEscape.current) { onClose(); returnFocus(); } };
-    document.addEventListener("keydown", capture, true); document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("keydown", capture, true); document.removeEventListener("keydown", escape); };
-  }, [open, onClose, returnFocus]);
+    document.addEventListener("keydown", capture, true);
+    return () => { document.removeEventListener("keydown", capture, true); };
+  }, [open]);
   const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 699px), (pointer: coarse)").matches);
   useEffect(() => { const q = window.matchMedia("(max-width: 699px), (pointer: coarse)"), changed = () => setNarrow(q.matches); q.addEventListener("change", changed); return () => q.removeEventListener("change", changed); }, []);
   if (!open) return null;
-  if (!narrow && zoom < 1.5) return <>{createPortal(<div className="popup-veil popup-veil--panel" aria-hidden="true" />, document.body)}{children}</>;
+  if (!narrow && zoom < 1.5) return <AnchoredPanel open={open} anchor={anchor} onClose={(restore) => { onClose(); if (restore) returnFocus(); }} label={title} className="anchored-node-panel" width={360} maxHeightCap={Math.max(320, window.innerHeight - 24)}>{children}</AnchoredPanel>;
   return <Dialog.Root open onOpenChange={v => { if (!v) onClose(); }}><Dialog.Portal><Dialog.Overlay className="popup-veil" style={{ zIndex: 10010 }} /><Dialog.Content onEscapeKeyDown={e => { if (nestedEscape.current) e.preventDefault(); }} className="mobile-node-panel nodrag nopan nowheel" aria-describedby={undefined} onCloseAutoFocus={e => { e.preventDefault(); returnFocus(); }} style={{ position: "fixed", top: 116, maxHeight: "calc(100dvh - 128px)", left: 12, right: 12, zIndex: 10011, maxWidth: 520, margin: "0 auto", display: "flex", flexDirection: "column", overflow: "hidden", overscrollBehavior: "contain", touchAction: "pan-y", background: "var(--paper)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 12, padding: 12, boxShadow: "var(--shadow)" }}>
     <Dialog.Title style={{ fontSize: 14, margin: "0 44px 12px 0", flexShrink: 0 }}>{title}</Dialog.Title><Dialog.Close aria-label={t("パネルを閉じる")} style={{ position: "absolute", right: 8, top: 6, width: 44, height: 44, border: 0, background: "none", color: "var(--ink)", fontSize: 20 }}>×</Dialog.Close>
     <style>{`.option-menu{z-index:10020}.mobile-node-panel .node-detail-panel{position:static;min-width:0;max-width:none;max-height:none!important;overflow:visible;padding:0;border:0;box-shadow:none}.mobile-node-panel button,.mobile-node-panel input,.mobile-node-panel select{min-height:44px;font-size:13px}.mobile-node-panel .node-detail-heading{display:none}.mobile-node-panel .node-detail-panel{display:flex;flex-direction:column;align-items:stretch}.mobile-node-panel .node-detail-panel input{max-width:100%}`}</style><div className="mobile-node-panel-scroll" style={{ overflowY: "auto", minHeight: 0, overscrollBehavior: "contain", touchAction: "pan-y" }}>{children}</div>
@@ -312,7 +315,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {data.run?.composePaused ? t("停止中") : busy ? t("実行") : modelDisabled(model) ? t("価格確認中") : hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("実行（実費）") : t("実行（{{credits}} cr）", { credits: hoverCost?.credits })) : t("実行")}
       </button>
       <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={t("{{label}}の実行方法", { label: data.label || def.label })} disabled={busy || !!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
-    </div><DropdownMenu.Portal><DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e => e.stopPropagation()} style={{ minWidth: 260, maxWidth: "calc(100vw - 24px)", fontSize: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}>
+    </div>{menuOpen && createPortal(<div className="popup-veil popup-veil--menu" aria-hidden="true" />, document.body)}<DropdownMenu.Portal><DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e => e.stopPropagation()} style={{ minWidth: 260, maxWidth: "calc(100vw - 24px)", fontSize: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}>
         {([["one", t("このノードだけ実行"), hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("実費（従量課金）") : t("{{credits}} クレジット", { credits: hoverCost?.credits })) : t("このノードのみ再生成します")], ["from", t("ここから実行"), scopeDetail("from")], ["till", t("ここまで実行"), scopeDetail("till")]] as const).map(([scope, label, detail]) => <DropdownMenu.Item className="option-item" key={scope} onSelect={() => { setMenuOpen(false); nodeCallbacks.onRun(id, scope); }} style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", gap: 3, minHeight: 52, padding: "10px 12px", borderRadius: 5, cursor: "pointer", outlineOffset: -2 }}><span style={{ fontWeight: 600 }}>{label}</span><small className="run-scope-quote" style={{ fontSize: 11, color: "var(--muted)" }}>{detail}</small></DropdownMenu.Item>)}
       </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
   ) : null;
@@ -410,7 +413,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {hasAdvancedControls(model) && <button ref={detailTriggerRef} className="icon-btn nodrag" title={t("詳細設定")} onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen}><MoreHorizontal size={14} /></button>}
         <button className="icon-btn nodrag anode-del" title={t("削除")} disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>}
-      <NodePanel open={settingsOpen && hasAdvancedControls(model)} title={t("{{label}} 詳細設定", { label: data.displayLabel ?? data.label ?? def.label })} onClose={() => setSettingsOpen(false)} returnFocus={() => detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setSettingsOpen(false); detailTriggerRef.current?.focus(); } }}><div className="node-detail-heading">{t("詳細設定")}<button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label={t("閉じる")}>×</button></div>{model ? <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced /> : <p role="status" className="muted">{t("モデルを選択すると詳細設定を確認できます。")}</p>}<div className="sfx-detail-actions"><button className="btn btn-sm nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => { if (data.uploadBusy || data.modelPickerDisabled) return; setSettingsOpen(false); nodeCallbacks.onDelete(id); }}>{t("ノードを削除")}</button></div></div></NodePanel>
+      <NodePanel open={settingsOpen && hasAdvancedControls(model)} anchor={detailTriggerRef} title={t("{{label}} 詳細設定", { label: data.displayLabel ?? data.label ?? def.label })} onClose={() => setSettingsOpen(false)} returnFocus={() => detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setSettingsOpen(false); detailTriggerRef.current?.focus(); } }}><div className="node-detail-heading">{t("詳細設定")}<button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label={t("閉じる")}>×</button></div>{model ? <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced /> : <p role="status" className="muted">{t("モデルを選択すると詳細設定を確認できます。")}</p>}<div className="sfx-detail-actions"><button className="btn btn-sm nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => { if (data.uploadBusy || data.modelPickerDisabled) return; setSettingsOpen(false); nodeCallbacks.onDelete(id); }}>{t("ノードを削除")}</button></div></div></NodePanel>
     </div>
   );
 });

@@ -162,6 +162,13 @@ a{color:var(--accent);text-decoration:none}
    and anchored panels both sit on this. */
 .popup-veil{position:fixed;inset:0;z-index:1100;background:var(--popup-veil-bg,rgba(20,19,18,.35))}
 .dialog-veil,.popup-veil{backdrop-filter:blur(var(--popup-veil-blur,2.5px));-webkit-backdrop-filter:blur(var(--popup-veil-blur,2.5px))}
+/* Anchored popup panels (model picker, node settings) portal to body and sit above
+   their veil; menu veils layer above panels so an open menu dims the panel beneath. */
+.anchored-panel{z-index:1200;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
+.anchored-panel>.node-detail-panel{position:static;inset:auto;min-width:0;width:100%;max-width:none;max-height:none;overflow:visible}
+.popup-veil--menu{z-index:1300}
+/* Menus must sit above the menu veil: option-menu is 10000, actb-menu was 40. */
+.actb-menu{z-index:10000}
 .dialog{width:440px;max-width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;background:var(--paper);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
 .dialog h2{margin:0;font-size:17px}
 .seg{display:flex;background:var(--canvas);border-radius:10px;padding:3px}
