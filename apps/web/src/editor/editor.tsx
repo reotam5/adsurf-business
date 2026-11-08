@@ -295,6 +295,16 @@ function Canvas() {
     window.history.replaceState({}, "", `/studio/${workflowId}`);
     toast(t("購入ありがとうございます。クレジットを反映しています…"));
   }, [workflowId, t]);
+  // NAV: after a completed checkout the back arrow may restore the pre-checkout page
+  // from the back/forward cache with the purchase modal still open. Close any stale
+  // modal on a cached restore; the purchase itself already settled via webhook.
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setPurchaseOpen(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
   // Node/connection deletion always goes through a confirm dialog first (user DEL follow-up).
   const [deleteConfirm, setDeleteConfirm] = useState<{ nodes: Node[]; edges: Edge[] } | null>(null);
   const confirmRef = useRef<ConfirmRun>(null);
