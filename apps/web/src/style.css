@@ -549,13 +549,16 @@ a{color:var(--accent);text-decoration:none}
 
 /* Text raw170 at89%:185x124CSScard, no detached controls. */
 .text-node{width:193.25px}.text-node .anode-card{background:#fff}
-.text-node .anode-body{min-height:0;aspect-ratio:3/2;box-sizing:border-box;grid-template-columns:1fr;grid-template-rows:1fr auto;padding:10px}
-.text-node .anode-prompt{align-self:start;min-height:0;height:100%;box-sizing:border-box}
-.text-node .text-run-from{justify-self:end;align-self:end;border-radius:5px;font-weight:400;padding:4px 7px;font-size:10px}
+/* kind-text: these rules were keyed on a .text-node class the markup never emits, so the
+   text node fell back to the generic two-column body grid (squashed prompt, wasted
+   button column). Single column: prompt fills the node width, run button below right. */
+.anode.kind-text .anode-body{min-height:0;aspect-ratio:3/2;box-sizing:border-box;display:grid;grid-template-columns:1fr;grid-template-rows:1fr auto;padding:10px}
+.anode.kind-text .anode-prompt{align-self:start;min-height:0;height:100%;width:100%;box-sizing:border-box}
+.anode.kind-text .text-run-from{justify-self:end;align-self:end;border-radius:5px;font-weight:400;padding:4px 7px;font-size:10px}
 .image-node .anode-preview:has(.generation-placeholder),.video-node .anode-preview:has(.generation-placeholder){aspect-ratio:16/9;min-height:0;background:#fafafa}
-.text-node .anode-body,.image-node .anode-body,.video-node .anode-body{background:#fff}
-.text-node .anode-body{aspect-ratio:auto;min-height:127.5px}
-.text-node .anode-prompt{height:auto;min-height:72px}
+.anode.kind-text .anode-body,.image-node .anode-body,.video-node .anode-body{background:#fff}
+.anode.kind-text .anode-body{aspect-ratio:auto;min-height:127.5px}
+.anode.kind-text .anode-prompt{height:auto;min-height:72px}
 .image-node .anode-body,.video-node .anode-body{min-height:42px}
 
 /* Official Flows doc TTS observed voice-row above prompt, narrower thanVideo. */
