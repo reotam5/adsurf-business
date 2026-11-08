@@ -49,6 +49,12 @@ a{color:var(--accent);text-decoration:none}
 .credit-pill{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;background:var(--canvas);width:100%}
 .main{flex:1;min-width:0;padding:28px 32px}
 .main-inner{max-width:1080px}
+/* NAV: mobile top bar carries only the menu button + brand; the sidebar becomes the
+   drawer. The veil shares the canvas popup backdrop treatment (--popup-veil-blur). */
+.shell-topbar{display:none}
+.nav-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid var(--line);border-radius:0;background:var(--paper);color:var(--ink);cursor:pointer}
+.nav-menu-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-veil{position:fixed;inset:0;z-index:1250;background:rgba(20,19,18,.35);backdrop-filter:blur(var(--popup-veil-blur,2.5px));-webkit-backdrop-filter:blur(var(--popup-veil-blur,2.5px))}
 .page-title{font-size:22px;font-weight:700;margin:0 0 4px}
 .page-sub{color:var(--muted);margin:0 0 22px;font-size:13px}
 
@@ -291,12 +297,20 @@ a{color:var(--accent);text-decoration:none}
 .anode-strip .node-model-select{field-sizing:content;width:auto;min-width:85px;max-width:230px}
 
 /* Flows shell proportions, retaining AdSurf account/billing navigation. */
-.shell{flex-direction:column;background:var(--paper)}
-.sidebar{width:100%;height:auto;position:static;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:10px 24px;gap:5px;flex-wrap:wrap}
-.sidebar-brand{padding:0 20px 0 0}.sidebar .nav-item{width:auto;font-size:11px;padding:7px 9px}.sidebar-foot{margin-left:auto;margin-top:0;flex-direction:row;align-items:center}.sidebar-foot .credit-pill{min-width:130px;gap:12px}
 .main{width:100%;padding:30px 36px}.main-inner{max-width:1180px;margin:0 auto}.dash-head .page-sub{margin-bottom:0}.dash-head{margin-bottom:30px}.flow-card{border:0;padding:0;gap:9px;background:none}.flow-card:hover{box-shadow:none;transform:none}.flow-thumb{height:auto;aspect-ratio:16/9;border-radius:12px}.flow-name{font-size:13px}.grid-cards{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:25px 18px}.flow-meta{font-size:11px}
 .library-search{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--muted)}.library-search input{flex:1;min-width:0;background:none;border:0;outline:none;font-size:12px}.library-filters{display:flex;gap:8px;margin:9px 0 20px}.library-filters select{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;background:var(--paper)}
-@media(max-width:700px){.sidebar{padding:10px;gap:3px}.sidebar-brand{padding-right:5px}.sidebar-foot{margin-left:0;width:100%;justify-content:flex-end}.main{padding:24px 16px}.sidebar .nav-item{font-size:10px;padding:6px}.anode-strip .node-model-select{max-width:198px}}
+/* NAV drawer <=700px: top bar with menu button; sidebar slides in from the left. */
+@media(max-width:700px){
+  .shell{flex-direction:column}
+  .shell-topbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:900}
+  .shell-topbar .brand-img{height:18px;width:auto}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:min(272px,82vw);height:auto;border-right:1px solid var(--line);padding:14px 10px;transform:translateX(-102%);visibility:hidden;transition:transform .18s ease,visibility 0s .18s;z-index:1300;box-shadow:6px 0 0 rgba(10,10,10,.12)}
+  .sidebar.open{transform:none;visibility:visible;transition:transform .18s ease}
+  .sidebar-brand{padding:6px 10px 14px}
+  .sidebar-foot{margin-left:0;margin-top:auto;flex-direction:column;align-items:stretch}
+  .main{padding:24px 16px}
+  .anode-strip .node-model-select{max-width:198px}
+}
 .sidebar-foot .nav-item{white-space:nowrap;flex:none}.sidebar-foot .credit-pill{width:auto;flex:none}.sidebar-foot{flex-shrink:0}
 
 .input-list-btn{border:0;background:none;font-size:10px;padding:3px 5px;color:var(--ink-2);white-space:nowrap;border-radius:4px}.input-list-btn:focus-visible,.role-port:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
