@@ -223,7 +223,13 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       promptInfluence: { min: 0, max: 1, step: 0.01, default: 0.3 },
       outputFormat: { values: ["mp3_22050_32","mp3_44100_32","mp3_44100_64","mp3_44100_96","mp3_44100_128","mp3_44100_192","pcm_8000","pcm_16000","pcm_22050","pcm_24000","pcm_44100","pcm_48000","ulaw_8000","alaw_8000","opus_48000_32","opus_48000_64","opus_48000_96","opus_48000_128","opus_48000_192"], default: "mp3_44100_128" },
     },
-    estimateProviderCredits: () => null, // SFX price STILL unqualified (re-verified live 2026-11-05): official pricing table https://kie.ai/pricing searches "sound-effect" and "sound" render "No pricing data found" (only a Suno sounds row matches); the docs page https://docs.kie.ai/market/elevenlabs/sound-effect-v2 is a live 404 in-browser. Absence of evidence, not proof of removal: availability stays UNCONFIRMED. Fail closed until an owner price or owner clarification lands.
+    // Unknown-cost path (user-settled rule 2026-11-08, phonemsg originals on file): rate
+    // unverified (kie.ai/pricing has no sound-effect row; docs page 404s, re-verified
+    // 2026-11-05), so NO pre-run estimate exists - this is the unknown-cost branch, not a
+    // ban: a saved PM is required (route gate) and settle bills the ACTUAL creditsConsumed
+    // the KIE task-status payload reports (model-agnostic extraction). If KIE omits
+    // creditsConsumed for this endpoint, settle goes pending_usage - never a guessed bill.
+    estimateProviderCredits: () => ({ providerCredits: 0, exact: false, source: "SFX rate unverified 2026-11-05 (kie.ai/pricing no row, docs 404)", basis: "usage_based_actual_credits" }),
   },
   {
     id: "ai-music-api/generate",
