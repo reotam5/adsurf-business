@@ -28,6 +28,7 @@ import {
 } from "../db/node-billing-schema.js";
 import { BILLING_POLICY, PACKS, PLANS, stripeLookupKey, type PlanKey } from "./catalog.js";
 import { grantCredits, resetPlanLot } from "./ledger.js";
+import { planRecoveryAttempt, executeRecoveryAttempt } from "./recovery.js";
 import { BillingError, WebhookPermanent, WebhookTransient } from "./errors.js";
 import { findTestPriceId } from "./stripe.js";
 import { onMoneyRefundOrDispute, tryMoneyCheckoutCompleted, type GrantRecheck } from "./money-stripe.js";
@@ -381,6 +382,16 @@ async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log): Pro
       metadata: { planKey, periodStart, mode: "accumulate" },
     });
   }
+  // Renewal-time recovery wiring (implementation consistency with settleGeneration):
+  // after the monthly grant lands, reconcile the TOTAL spendable balance across lots.
+  // planRecoveryAttempt is the same locked/idempotent planner: null when the total is
+  // non-negative or the debt is under RECOVERY_MIN_JPY (carries), and it reuses an
+  // existing pending attempt with its immutable amount/rate snapshot instead of repricing.
+  const recoveryPlan = await db.transaction(async (tx) => {
+    await lockUser(tx, userId);
+    return planRecoveryAttempt(tx, userId);
+  });
+  if (recoveryPlan) await executeRecoveryAttempt(recoveryPlan.attemptId);
   return { outcome: "processed" };
 }
 
