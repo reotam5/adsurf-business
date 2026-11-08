@@ -84,10 +84,22 @@ export const stripeLookupKey = (itemKey: string) => `studio_${itemKey}`;
 
 // Recovery rate for negative balances (EST user-settled rule): the HIGHEST per-credit
 // rate among canonical additional packs, derived from PACKS - never a hardcoded constant.
-// Exact tenths of JPY per credit (all current packs divide exactly; a future non-exact
-// pack rounds to the nearest tenth here, at snapshot time, never per-charge drift).
+// The max is picked by exact cross-multiplied rational comparison (priceJpy/credits), so
+// arbitrary future pack prices/credit counts compare correctly. The rate is expressed in
+// exact tenths of JPY per credit; a future pack whose rate is NOT an integral tenth throws
+// loudly here (widen snapshot precision deliberately then) instead of silently rounding.
 export function recoveryRateTenthsPerCredit(): number {
-  return Math.max(...Object.values(PACKS).map((p) => Math.round((p.priceJpy * 10) / p.credits)));
+  const packs = Object.values(PACKS);
+  if (packs.length === 0) throw new Error("recovery rate undefined: no canonical packs");
+  const best = packs.reduce((a, b) => (a.priceJpy * b.credits >= b.priceJpy * a.credits ? a : b));
+  const tenthsNum = best.priceJpy * 10;
+  if (tenthsNum % best.credits !== 0) {
+    throw new Error(
+      `recovery rate for ${best.key} (${best.priceJpy} JPY / ${best.credits} credits) is not an exact tenth of JPY; ` +
+      "widen the snapshot precision deliberately instead of rounding silently",
+    );
+  }
+  return tenthsNum / best.credits;
 }
 
 // Server-authoritative conversion. Estimate AND charge both use this one rate.
