@@ -346,9 +346,7 @@ body.ed-active .model-picker-icon { border-radius: 0; background: var(--ed-tile)
 .editor-root .role-tabs button { border-radius: 0; border-color: var(--ed-line); font-family: var(--ed-mono); }
 .editor-root .role-tabs button.active { background: var(--ed-ink); border-color: var(--ed-ink); color: var(--ed-sheet); }
 .editor-root .node-input-panel,
-.editor-root .node-detail-panel,
-body.ed-active .anchored-panel .node-input-panel,
-body.ed-active .anchored-panel .node-detail-panel {
+body.ed-active .anchored-panel .node-input-panel {
   border: 1px solid var(--ed-line);
   border-radius: 0;
   background: var(--ed-sheet);

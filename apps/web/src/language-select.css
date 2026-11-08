@@ -1,4 +1,4 @@
-/* Shared LanguageSelect styles (single source; used by landing, login and app shell).
+/* Shared LanguageSelect styles (single source; used by landing, login and account page).
    Same tokens as the landing design; scoped under .langsel. */
 .langsel {
   --ls-sheet: #FFFFFF;

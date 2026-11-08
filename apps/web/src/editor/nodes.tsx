@@ -1,13 +1,11 @@
-import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GenerationStatusOverlay } from "./generation-status-overlay";
 import { OptionMenu } from "./option-menu";
 import { ModelPicker } from "./model-picker";
-import { AnchoredPanel } from "./anchored-panel";
-import { Handle, Position, useUpdateNodeInternals, useViewport, type NodeProps, type Node } from "@xyflow/react";
-import { MoreHorizontal, ChevronDown, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus } from "lucide-react";
+import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
+import { ChevronDown, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus } from "lucide-react";
 import { VideoPlayer } from "./video-player";
 import { AudioPlayer } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
@@ -117,28 +115,23 @@ const VALUE_LABEL_JA: Record<string, string> = {
   adaptive: "自動", auto: "自動", landscape: "横", portrait: "縦", square: "正方形",
 };
 
-// Parameters promoted from the 詳細設定 panel to the node strip.
-const PRIMARY_PARAMETER_KEYS = ["aspectRatio", "aspect", "resolution", "size", "duration"];
-
-function hasAdvancedControls(model?: ModelInfo) {
-  return Object.entries(model?.parameters ?? {}).some(([k, spec]: [string, any]) => {
-    if (!spec || [...PRIMARY_PARAMETER_KEYS, "referenceImages", "maxPromptChars"].includes(k)) return false;
-    return Array.isArray(spec) || typeof spec === "object" && (Array.isArray(spec.values) || Array.isArray(spec.options) || "min" in spec || ["string", "boolean", "bool"].includes(spec.type) || typeof spec.default === "string" || typeof spec.default === "boolean" || typeof spec.maxChars === "number" && !["prompt", "text"].includes(k));
-  });
-}
+// Inline parameter ordering: common shape/duration settings lead the node's
+// configuration strip; every other catalog parameter follows in catalog order.
+const LEAD_PARAMETER_KEYS = ["aspectRatio", "aspect", "resolution", "size", "duration"];
 
 /** Catalog-driven generation parameter controls. Arrays and {values}/{options}
  *  become selects, {min,max} become number inputs, strings and booleans get
  *  their matching input; anything else renders nothing. No model-id branches. */
-function ParamControls({ id, model, data, advanced = false }: { id: string; model: ModelInfo; data: FlowNodeData & { modelPickerDisabled?: boolean; modelPickerContext?: string }; advanced?: boolean }) {
+function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data: FlowNodeData & { modelPickerDisabled?: boolean; modelPickerContext?: string } }) {
   const { t } = useTranslation();
   const change = (key: string, value: unknown) => { if (!data.modelPickerDisabled) nodeCallbacks.onParamChange(id, key, value, data.modelPickerContext, model.id); };
   const params = (model.parameters ?? {}) as Record<string, unknown>;
-  const keys = Object.keys(params).filter((k) => {
-    const spec: any = params[k];
-    if (!spec || k === "referenceImages" || k === "maxPromptChars") return false;
-    return advanced ? !PRIMARY_PARAMETER_KEYS.includes(k) : PRIMARY_PARAMETER_KEYS.includes(k);
-  });
+  const keys = Object.keys(params)
+    .filter((k) => { const spec: any = params[k]; return !!spec && k !== "referenceImages" && k !== "maxPromptChars"; })
+    .sort((a, b) => {
+      const ia = LEAD_PARAMETER_KEYS.indexOf(a), ib = LEAD_PARAMETER_KEYS.indexOf(b);
+      return (ia === -1 ? LEAD_PARAMETER_KEYS.length : ia) - (ib === -1 ? LEAD_PARAMETER_KEYS.length : ib);
+    });
   if (keys.length === 0) return null;
   const labelJa = (k: string) => t(PARAM_LABEL_JA[k] ?? "追加設定");
   const render = (k: string) => {
@@ -202,7 +195,7 @@ function ParamControls({ id, model, data, advanced = false }: { id: string; mode
     }
     return null;
   };
-  return <span className="parameter-controls" style={advanced ? { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8 } : undefined}>{keys.map(render)}</span>;
+  return <span className="parameter-controls">{keys.map(render)}</span>;
 }
 
 function modelDisabled(model?: ModelInfo): string | null {
@@ -219,30 +212,6 @@ function ConnectedTextContext({ items }: { items: NonNullable<StudioNodeType["da
   return <div className="connected-text-context nodrag nopan nowheel" role="list" aria-label={t("接続されたテキスト")}>{items.slice(0, 1).map(row)}{items.length > 1 && <div role="listitem"><details className="connected-text-more"><summary>{t("ほかの接続テキスト {{n}} 件", { n: items.length - 1 })}{items.slice(1).some(c => !c.available) && t("・要確認 {{n}} 件", { n: items.slice(1).filter(c => !c.available).length })}</summary><div role="list">{items.slice(1).map(row)}</div></details></div>}</div>;
 }
 
-// Node-local controls remain inline on desktop; narrow screens get a viewport-sized dialog.
-// Desktop uses the shared AnchoredPanel (FOC2): the panel portals to <body> so it
-// escapes React Flow's transformed stacking context and stays sharp above the veil -
-// no z-index inside the canvas can do that.
-function NodePanel({ open, title, anchor, onClose, returnFocus, children }: { open: boolean; title: string; anchor: React.RefObject<HTMLButtonElement | null>; onClose: () => void; returnFocus: () => void; children: React.ReactNode }) {
-  const { t } = useTranslation();
-  const { zoom } = useViewport();
-  const nestedEscape = useRef(false);
-  useEffect(() => {
-    if (!open) return;
-    const capture = (e: KeyboardEvent) => { if (e.key === "Escape") { nestedEscape.current = !!(e.target as Element)?.closest?.('[role="listbox"],[role="menu"]'); setTimeout(() => { nestedEscape.current = false }, 0); } };
-    document.addEventListener("keydown", capture, true);
-    return () => { document.removeEventListener("keydown", capture, true); };
-  }, [open]);
-  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 699px), (pointer: coarse)").matches);
-  useEffect(() => { const q = window.matchMedia("(max-width: 699px), (pointer: coarse)"), changed = () => setNarrow(q.matches); q.addEventListener("change", changed); return () => q.removeEventListener("change", changed); }, []);
-  if (!open) return null;
-  if (!narrow && zoom < 1.5) return <AnchoredPanel open={open} anchor={anchor} onClose={(restore) => { onClose(); if (restore) returnFocus(); }} label={title} className="anchored-node-panel" width={360} maxHeightCap={Math.max(320, window.innerHeight - 24)}>{children}</AnchoredPanel>;
-  return <Dialog.Root open onOpenChange={v => { if (!v) onClose(); }}><Dialog.Portal><Dialog.Overlay className="popup-veil" style={{ zIndex: 10010 }} /><Dialog.Content onEscapeKeyDown={e => { if (nestedEscape.current) e.preventDefault(); }} className="mobile-node-panel nodrag nopan nowheel" aria-describedby={undefined} onCloseAutoFocus={e => { e.preventDefault(); returnFocus(); }} style={{ position: "fixed", top: 116, maxHeight: "calc(100dvh - 128px)", left: 12, right: 12, zIndex: 10011, maxWidth: 520, margin: "0 auto", display: "flex", flexDirection: "column", overflow: "hidden", overscrollBehavior: "contain", touchAction: "pan-y", background: "var(--paper)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 12, padding: 12, boxShadow: "var(--shadow)" }}>
-    <Dialog.Title style={{ fontSize: 14, margin: "0 44px 12px 0", flexShrink: 0 }}>{title}</Dialog.Title><Dialog.Close aria-label={t("パネルを閉じる")} style={{ position: "absolute", right: 8, top: 6, width: 44, height: 44, border: 0, background: "none", color: "var(--ink)", fontSize: 20 }}>×</Dialog.Close>
-    <style>{`.option-menu{z-index:10020}.mobile-node-panel .node-detail-panel{position:static;min-width:0;max-width:none;max-height:none!important;overflow:visible;padding:0;border:0;box-shadow:none}.mobile-node-panel button,.mobile-node-panel input,.mobile-node-panel select{min-height:44px;font-size:13px}.mobile-node-panel .node-detail-heading{display:none}.mobile-node-panel .node-detail-panel{display:flex;flex-direction:column;align-items:stretch}.mobile-node-panel .node-detail-panel input{max-width:100%}`}</style><div className="mobile-node-panel-scroll" style={{ overflowY: "auto", minHeight: 0, overscrollBehavior: "contain", touchAction: "pan-y" }}>{children}</div>
-  </Dialog.Content></Dialog.Portal></Dialog.Root>;
-}
-
 /** The base node: one generic component renders every node kind from its
  *  NodeDefinition (label/icon/media) and the selected model's capabilities
  *  (ports/parameters/output). Model-specific behavior does not belong here;
@@ -251,10 +220,8 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const { t } = useTranslation();
   const def = nodeDefinition(data.kind);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [rename, setRename] = useState<{ value: string; context?: string } | null>(null);
-  const detailTriggerRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { setRename(null); setSettingsOpen(false); }, [data.modelPickerContext, data.modelPickerDisabled]);
+  useEffect(() => { setRename(null); }, [data.modelPickerContext, data.modelPickerDisabled]);
   const startRename = () => { if (!data.modelPickerDisabled) setRename({ value: data.label ?? def.label, context: data.modelPickerContext }); };
   const finishRename = () => { if (rename && rename.context === data.modelPickerContext && !data.modelPickerDisabled) { const value = rename.value.trim(); if (value && value !== data.label) nodeCallbacks.onRename(id, value, rename.context); } setRename(null); };
 
@@ -410,10 +377,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title={t("ダウンロード")} aria-label={def.media === "video" ? t("動画をダウンロード") : t("出力をダウンロード")}><Download size={14} /></a>
         )}
         {data.stale && (data.run?.output?.assets ?? []).some(a => a.stale) ? <button className="icon-btn nodrag" title={t("ファイルに保存")} aria-label={t("出力をファイルに保存")} disabled={!!data.saveBusy} onClick={() => nodeCallbacks.onSaveOutput(id)}><FolderPlus size={14} /></button> : null}
-        {hasAdvancedControls(model) && <button ref={detailTriggerRef} className="icon-btn nodrag" title={t("詳細設定")} onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen}><MoreHorizontal size={14} /></button>}
         <button className="icon-btn nodrag anode-del" title={t("削除")} disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button>
       </div>}
-      <NodePanel open={settingsOpen && hasAdvancedControls(model)} anchor={detailTriggerRef} title={t("{{label}} 詳細設定", { label: data.displayLabel ?? data.label ?? def.label })} onClose={() => setSettingsOpen(false)} returnFocus={() => detailTriggerRef.current?.focus()}><div className="node-detail-panel nodrag" onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setSettingsOpen(false); detailTriggerRef.current?.focus(); } }}><div className="node-detail-heading">{t("詳細設定")}<button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label={t("閉じる")}>×</button></div>{model ? <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} advanced /> : <p role="status" className="muted">{t("モデルを選択すると詳細設定を確認できます。")}</p>}<div className="sfx-detail-actions"><button className="btn btn-sm nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => { if (data.uploadBusy || data.modelPickerDisabled) return; setSettingsOpen(false); nodeCallbacks.onDelete(id); }}>{t("ノードを削除")}</button></div></div></NodePanel>
+
     </div>
   );
 });

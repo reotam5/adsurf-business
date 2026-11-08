@@ -116,7 +116,7 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
               <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>{t("共有リンク")}</div>
               <div style={{ display: "flex", gap: 6 }}>
                 <input className="input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
-                <button type="button" className="btn btn-sm" onClick={() => void copyLink()} disabled={busy}>{t("コピー")}</button>
+                <button type="button" className="btn btn-sm" style={{ flex: "none", whiteSpace: "nowrap" }} onClick={() => void copyLink()} disabled={busy}>{t("コピー")}</button>
               </div>
             </div>
             <label style={{ fontSize: 12, fontWeight: 600 }}>
