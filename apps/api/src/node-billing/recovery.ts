@@ -60,6 +60,39 @@ export async function executeRecoveryAttempt(attemptId: string): Promise<{ statu
   const [attempt] = await db.select().from(studioBillingRecoveryAttempts).where(eq(studioBillingRecoveryAttempts.id, attemptId));
   if (!attempt) return { status: "not_found" };
   if (attempt.status !== "pending") return { status: attempt.status };
+  // PRE-CHARGE recheck under the user lock (reconciliation-safe): a purchase or monthly
+  // grant landing between plan and charge offsets the debt, and the immutable amount must
+  // never over-collect. Full offset -> supersede, NO charge. Partial offset -> this
+  // attempt's amount is stale: supersede it and re-plan for the actual shortfall (subject
+  // to the sub-50 carry rule). Charge only when the debt still covers the recorded amount.
+  const precheck = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT 1 FROM "user" WHERE id = ${attempt.userId} FOR NO KEY UPDATE`);
+    const [cur] = await tx.select({ status: studioBillingRecoveryAttempts.status })
+      .from(studioBillingRecoveryAttempts).where(eq(studioBillingRecoveryAttempts.id, attempt.id)).for("no key update");
+    if (!cur || cur.status !== "pending") return { action: "skip" as const };
+    const lots = await getLotBalances(tx, attempt.userId);
+    const shortfall = -totalBalance(lots);
+    if (shortfall <= 0) {
+      await tx.update(studioBillingRecoveryAttempts)
+        .set({ status: "superseded", failureCode: "offset_before_charge", failureDetail: "debt fully offset by purchase/grant before charge; no collection", updatedAt: new Date() })
+        .where(eq(studioBillingRecoveryAttempts.id, attempt.id));
+      return { action: "superseded" as const };
+    }
+    if (shortfall < attempt.coveredCredits) {
+      await tx.update(studioBillingRecoveryAttempts)
+        .set({ status: "superseded", failureCode: "partial_offset_before_charge", failureDetail: "shortfall " + shortfall + " < covered " + attempt.coveredCredits + "; re-planned for actual debt", updatedAt: new Date() })
+        .where(eq(studioBillingRecoveryAttempts.id, attempt.id));
+      const replanned = await planRecoveryAttempt(tx, attempt.userId);
+      return { action: "replanned" as const, attemptId: replanned?.attemptId ?? null };
+    }
+    return { action: "charge" as const };
+  });
+  if (precheck.action === "skip") return { status: "skipped_not_pending" };
+  if (precheck.action === "superseded") return { status: "superseded" };
+  if (precheck.action === "replanned") {
+    if (!precheck.attemptId) return { status: "superseded", detail: "partial offset; remainder below auto-charge threshold, carries" };
+    return executeRecoveryAttempt(precheck.attemptId); // bounded: the re-planned amount matches live shortfall
+  }
   const [customer] = await db.select().from(studioBillingCustomers).where(eq(studioBillingCustomers.userId, attempt.userId));
   if (!customer?.stripeTestCustomerId) {
     return failAttempt(attempt.id, "no_stripe_customer", "no Stripe customer for recovery charge");
