@@ -580,11 +580,13 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!savedPm) throw new StudioError(402, "payment_method_required", "生成を実行するには事前にクレジットカードの登録が必要です。アカウントページからカードを登録してください。");
       const { quote } = await billing.quoteGeneration({
         userId: user.id, workflowId: workflow.id, nodeId: normNode.id, modelId: model.id,
-        providerCredits: estimate.providerCredits, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity,seedanceContext?.identity ?? operationContext?.identity),
+        // exact=false (unknown cost): the quote stores ZERO credits. A computed number is
+        // never issued or displayed for unknown cost (user-settled rule: cost is either
+        // known exactly or unknown - no guessed middle estimate). Settle charges ACTUAL usage.
+        providerCredits: estimate.exact ? estimate.providerCredits : 0, parametersHash: quoteBindingHash(workflow, normNode, normNode.data.kind === "voice" ? effectivePrompt : undefined,mentionIdentity,seedanceContext?.identity ?? operationContext?.identity),
         allowZeroEstimate: !estimate.exact,
       });
-      // exact=false => 見積もり (UI shows 約Nクレジット; settle charges ACTUAL usage)
-      return { quote, estimate: { providerCredits: estimate.providerCredits, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };
+      return { quote, estimate: { providerCredits: estimate.exact ? estimate.providerCredits : 0, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };
     } catch (e) { return handleError(reply, e); }
   });
 

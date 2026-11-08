@@ -302,7 +302,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     for (const scope of ["from", "till"] as const) nodeCallbacks.quoteScope(id, scope).then(info => { if (live) setScopeInfo(s => ({ ...s, [scope]: info ? { status: "ready", info } : { status: "unavailable" } })); }, () => { if (live) setScopeInfo(s => ({ ...s, [scope]: { status: "unavailable" } })); });
     return () => { live = false; };
   }, [menuOpen, id, data.quoteDisplayContext]);
-  const scopeDetail = (scope: "from" | "till") => { const result = scopeInfo[scope]; return result.status === "ready" && result.info.until > Date.now() ? t("{{credits}} クレジット{{usage}}・{{count}} ノード", { credits: result.info.credits, usage: result.info.usageBased ? t("＋LLM実費") : "", count: result.info.count }) : result.status === "loading" ? t("見積もりを確認中…") : t("見積もりを確認できません。実行前に再確認します。"); };
+  const scopeDetail = (scope: "from" | "till") => { const result = scopeInfo[scope]; return result.status === "ready" && result.info.until > Date.now() ? t("{{credits}} クレジット{{usage}}・{{count}} ノード", { credits: result.info.credits, usage: result.info.usageBased ? t("＋実費") : "", count: result.info.count }) : result.status === "loading" ? t("見積もりを確認中…") : t("見積もりを確認できません。実行前に再確認します。"); };
 
   const Icon = def.icon;
   const PortIcon = (type: string | null | undefined) => ({ image: ImageIcon, video: VideoIcon, audio: AudioLines, text: TextIcon }[type ?? ""] ?? CircleHelp);
