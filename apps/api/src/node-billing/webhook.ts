@@ -25,6 +25,7 @@ import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
 import {
   studioBillingCheckoutIntents, studioBillingCustomers,
+  studioBillingPendingEvents, studioBillingStripeEvents,
 } from "../db/node-billing-schema.js";
 import { BILLING_POLICY, PACKS, PLANS, stripeLookupKey, type PlanKey } from "./catalog.js";
 import { grantCredits, resetPlanLot } from "./ledger.js";
@@ -212,7 +213,7 @@ export async function resolveCheckoutSession(client: Stripe, input: {
 
 // ---------- Webhook processing ----------
 
-export type WebhookOutcome = { outcome: "processed" | "skipped"; detail?: string };
+export type WebhookOutcome = { outcome: "processed" | "skipped" | "pending"; detail?: string };
 type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
 
 export async function processStripeEvent(client: Stripe, event: Stripe.Event, log: Log, opts?: { payloadSha256?: string; recheck?: GrantRecheck; copyRevoker?: (tx: unknown, buyerId: string, workflowId: string) => Promise<number> }): Promise<WebhookOutcome> {
@@ -299,6 +300,9 @@ async function onCheckoutCompleted(client: Stripe, event: Stripe.Event, log: Log
     }
     throw e;
   }
+  // Association is now durable: reconcile any pending invoice.paid that arrived before it
+  // (invoice-before-checkout race). No-op in normal order.
+  await replayPendingInvoicePaid(client, subId, log);
   // Credits are granted on invoice.paid per billing cycle, not here.
   return { outcome: "processed" };
 }
@@ -320,7 +324,15 @@ async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log): Pro
   const [intent] = await db.select().from(studioBillingCheckoutIntents)
     .where(eq(studioBillingCheckoutIntents.stripeSubscriptionId, String(subId)));
   if (!intent || intent.userId !== userId) {
-    unknownReference(event.created, "unknown_subscription_association", "管理外のサブスクリプション関連付けです。");
+    // Commit-ordering race (invoice.paid before checkout.session.completed persisted the
+    // association): record a DURABLE pending event and ack, then reconcile app-side when the
+    // association lands - provider redelivery is no longer load-bearing (RDY 2026-11-08:
+    // Stripe's retry never arrived in 4.5h). Older events stay permanent skips for reconcile.
+    if (Date.now() - event.created * 1000 < WEBHOOK_RETRY_WINDOW_MS) {
+      await recordPendingInvoicePaid(event, String(subId), log);
+      return { outcome: "pending", detail: "unknown_subscription_association" };
+    }
+    throw new WebhookPermanent("unknown_subscription_association", "管理外のサブスクリプション関連付けです。");
   }
   if (intent!.itemKey !== planKey) throw new WebhookPermanent("subscription_binding_mismatch", "プラン項目が一致しません。");
   const [customer] = await db.select().from(studioBillingCustomers)
@@ -392,7 +404,65 @@ async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log): Pro
     return planRecoveryAttempt(tx, userId);
   });
   if (recoveryPlan) await executeRecoveryAttempt(recoveryPlan.attemptId);
+  // Self-heal: a successful same-subscription invoice means the association exists, so any
+  // older pending invoice for this subscription can be reconciled now (exactly-once via keys).
+  await replayPendingInvoicePaid(client, String(subId), log);
   return { outcome: "processed" };
+}
+
+// Durable pending record for the invoice-before-checkout race. Idempotent by event id; a
+// Stripe redelivery of the same event hits the events-table dedupe before reaching this.
+async function recordPendingInvoicePaid(event: Stripe.Event, subId: string, log: Log) {
+  await db.insert(studioBillingPendingEvents).values({
+    eventId: event.id, type: event.type, subscriptionId: subId,
+    payload: event as any, state: "pending", detail: "unknown_subscription_association",
+    eventCreated: new Date(event.created * 1000),
+  }).onConflictDoNothing({ target: studioBillingPendingEvents.eventId });
+  log("warn", { eventId: event.id, subId }, "invoice.paid recorded pending: checkout association not committed yet");
+}
+
+// Application-owned reconciliation for pending invoice.paid events. Runs when the owned
+// association commits (checkout.session.completed) or a later same-subscription invoice
+// processes. Replay re-runs the FULL onInvoicePaid checks (owned intent, customer, amount,
+// price, period); grants stay exactly-once via ledger idempotency keys. The row is marked
+// "replaying" before re-entry so the self-heal trigger inside onInvoicePaid cannot recurse.
+async function replayPendingInvoicePaid(client: Stripe, subId: string, log: Log) {
+  const pendings = await db.select().from(studioBillingPendingEvents)
+    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), eq(studioBillingPendingEvents.state, "pending")));
+  for (const p of pendings) {
+    const claimed = await db.update(studioBillingPendingEvents)
+      .set({ state: "replaying" })
+      .where(and(eq(studioBillingPendingEvents.eventId, p.eventId), eq(studioBillingPendingEvents.state, "pending")))
+      .returning({ eventId: studioBillingPendingEvents.eventId });
+    if (claimed.length === 0) continue; // another worker took it
+    const event = p.payload as unknown as Stripe.Event;
+    try {
+      await onInvoicePaid(client, event, log);
+      await db.update(studioBillingPendingEvents)
+        .set({ state: "replayed", detail: null, resolvedAt: new Date() })
+        .where(eq(studioBillingPendingEvents.eventId, p.eventId));
+      await db.update(studioBillingStripeEvents)
+        .set({ outcome: "processed", detail: "replayed_after_association" })
+        .where(eq(studioBillingStripeEvents.eventId, p.eventId));
+      log("warn", { eventId: p.eventId, subId }, "pending invoice.paid replayed after association");
+    } catch (e) {
+      if (e instanceof WebhookPermanent) {
+        await db.update(studioBillingPendingEvents)
+          .set({ state: "rejected", detail: e.code, resolvedAt: new Date() })
+          .where(eq(studioBillingPendingEvents.eventId, p.eventId));
+        await db.update(studioBillingStripeEvents)
+          .set({ outcome: "skipped", detail: e.code })
+          .where(eq(studioBillingStripeEvents.eventId, p.eventId));
+        log("warn", { eventId: p.eventId, code: e.code }, "pending invoice.paid rejected on replay");
+      } else {
+        // Transient again (Stripe/API/DB): back to pending for the next trigger.
+        await db.update(studioBillingPendingEvents)
+          .set({ state: "pending" })
+          .where(eq(studioBillingPendingEvents.eventId, p.eventId));
+        log("error", { err: String(e), eventId: p.eventId }, "pending invoice.paid replay failed transiently; kept pending");
+      }
+    }
+  }
 }
 
 async function onSubscriptionLifecycle(client: Stripe, event: Stripe.Event, log: Log, deleted: boolean): Promise<WebhookOutcome> {

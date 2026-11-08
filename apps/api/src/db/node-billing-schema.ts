@@ -70,6 +70,24 @@ export const studioBillingStripeEvents = pgTable("studio_billing_stripe_events",
   processedAt: timestamp("processed_at").notNull().defaultNow(),
 });
 
+// Durable pending webhook events (application-owned reconciliation, RDY review 2026-11-08):
+// an invoice.paid that arrives BEFORE its owned checkout association commits (commit-ordering
+// race) is recorded here with the signature-verified payload and ACKed, so reconciliation no
+// longer depends on Stripe redelivery. Replayed only by the app when the association lands
+// (checkout.session.completed) or a later same-subscription invoice succeeds. A pending row
+// never grants by itself: replay re-runs the full onInvoicePaid binding checks.
+export const studioBillingPendingEvents = pgTable("studio_billing_pending_events", {
+  eventId: text("event_id").primaryKey(),
+  type: text("type").notNull(),
+  subscriptionId: text("subscription_id").notNull(),
+  payload: jsonb("payload").notNull(), // the signature-verified Stripe event (audit + replay)
+  state: text("state").notNull().default("pending"), // pending | replaying | replayed | rejected
+  detail: text("detail"),
+  eventCreated: timestamp("event_created").notNull(),
+  recordedAt: timestamp("recorded_at").notNull().defaultNow(),
+  resolvedAt: timestamp("resolved_at"),
+}, (t) => [index("studio_billing_pending_events_sub_state_idx").on(t.subscriptionId, t.state)]);
+
 // Stripe customer + subscription state per user (test mode only on staging).
 export const studioBillingCustomers = pgTable("studio_billing_customers", {
   userId: text("user_id").primaryKey().references(() => users.id),
