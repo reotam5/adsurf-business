@@ -31,6 +31,25 @@ export function PurchaseModal({ workflowId, onClose }: { workflowId: string; onC
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // PAY: a purchaser whose card was never saved (pre-fix pack checkout) can register a
+  // card for free instead of paying again. Server enforces completed-purchase eligibility.
+  const registerCard = async () => {
+    setBusy("card");
+    try {
+      const r = await billing.cardSetup(`/studio/${workflowId}`);
+      if (r.checkout?.clientSecret && r.checkout.publishableKey) {
+        setEmbedded({ clientSecret: r.checkout.clientSecret, publishableKey: r.checkout.publishableKey });
+        return;
+      }
+      if (r.checkout?.url) { window.location.href = r.checkout.url; return; }
+      toast(t("カード登録の準備がまだできていません。"), true);
+    } catch (e: any) {
+      toast(e.message ?? t("カード登録を開始できませんでした"), true);
+    } finally {
+      setBusy("");
+    }
+  };
+
   const buy = async (itemKey: string) => {
     setBusy(itemKey);
     try {
@@ -116,6 +135,13 @@ export function PurchaseModal({ workflowId, onClose }: { workflowId: string; onC
             </div>
           </>
         )}
+        <div style={{ marginTop: 12, borderTop: "1px solid #000", paddingTop: 10 }}>
+          <p style={{ margin: "0 0 6px", fontSize: 12, lineHeight: 1.6, opacity: 0.85 }}>{t("すでに購入済みの場合、カードのみの登録は無料です。この登録で料金は発生しません。カードは保存され、次回以降の購入に利用できます。")}</p>
+          <button type="button" disabled={!!busy} onClick={registerCard}
+            style={{ border: "2px solid #000", background: "#fff", color: "#000", padding: "6px 12px", fontSize: 13, cursor: busy ? "default" : "pointer" }}>
+            {busy === "card" ? t("処理中…") : t("カードだけ登録する（無料）")}
+          </button>
+        </div>
       </div>
       {embedded && (
         <EmbeddedCheckoutModal

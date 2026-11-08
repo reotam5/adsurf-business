@@ -14,7 +14,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { db } from "../db/index.js";
-import { studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalances, studioMoneyOrders, studioWorkflowPurchases } from "../db/node-billing-schema.js";
+import { studioBillingCheckoutIntents, studioBillingCustomers, studioBillingStripeEvents, studioCreatorBalances, studioMoneyOrders, studioWorkflowPurchases } from "../db/node-billing-schema.js";
 import { studioNodeRuns, studioWorkflows, studioWorkflowViews } from "../db/node-studio-schema.js";
 import { PACKS, PLANS, CREDIT_YEN, KIE_CREDITS_PER_APP_CREDIT, SIGNUP_BONUS_CREDITS, BILLING_POLICY, stripeLookupKey } from "./catalog.js";
 import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
@@ -171,6 +171,45 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
         userId: user.id, userEmail: (user as { email?: string }).email ?? null, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId, webUrl, returnTo,
       });
       return { checkout: { id: session.sessionId, url: session.url, clientSecret: session.clientSecret, publishableKey: process.env.STRIPE_TEST_PUBLISHABLE_KEY ?? null } };
+    } catch (e) { return handleError(reply, e); }
+  });
+
+  // PAY: free card registration for users who already completed a purchase. The saved-PM
+  // Run gate must be satisfiable without a second payment; a completed pack/plan checkout
+  // is the eligibility proof (the legacy rule allowed plan subscribers only). Setup-mode
+  // Checkout saves the card for future use; no charge is made here.
+  app.post("/api/studio/billing/card-setup", async (req: any, reply) => {
+    try {
+      const user = await requireUser(req, reply); if (!user) return;
+      await rejectSuspended(deps, user.id);
+      const [prior] = await db.select({ id: studioBillingCheckoutIntents.id }).from(studioBillingCheckoutIntents)
+        .where(and(eq(studioBillingCheckoutIntents.userId, user.id), eq(studioBillingCheckoutIntents.status, "completed"))).limit(1);
+      if (!prior) throw new BillingError("purchase_required", "カードの登録はプランまたはクレジットパックの購入後にご利用いただけます。", 402);
+      const returnTo = typeof req.body?.returnTo === "string" ? req.body.returnTo : null;
+      if (returnTo !== null && !/^\/(billing|account|explore|studio)(\/[A-Za-z0-9_-]+)?$/.test(returnTo)) throw new BillingError("invalid_return_to", "戻り先が不正です。", 400);
+      const client = await (deps.getStripeClient ?? getTestStripe)();
+      const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
+      const [cust] = await db.select().from(studioBillingCustomers).where(eq(studioBillingCustomers.userId, user.id)).limit(1);
+      let customerId = cust?.stripeTestCustomerId ?? null;
+      if (!customerId) {
+        const email = (user as { email?: string }).email ?? null;
+        const created = await client.customers.create({ ...(email ? { email } : {}), metadata: { userId: user.id } }, { idempotencyKey: `studio-cust:${user.id}` });
+        customerId = created.id;
+        await db.insert(studioBillingCustomers).values({ userId: user.id, stripeTestCustomerId: customerId })
+          .onConflictDoUpdate({ target: studioBillingCustomers.userId, set: { stripeTestCustomerId: customerId, updatedAt: new Date() } });
+      }
+      const session = await client.checkout.sessions.create({
+        mode: "setup", ui_mode: "embedded", currency: "jpy", locale: "ja", customer: customerId,
+        return_url: `${webUrl}${returnTo ?? "/billing"}?card=ready`,
+        metadata: { userId: user.id, source: "card-setup" },
+        // Managed Payments is account-default on this Stripe account and rejects setup mode;
+        // disable per-session, matching the legacy billing endpoint's setup sessions.
+        managed_payments: { enabled: false },
+      // No fixed idempotency key: setup sessions are free and re-runnable (registering a
+      // new card later must not collide with an earlier key). Matches the legacy endpoint.
+      } as never);
+      if (!session.client_secret) throw new BillingError("setup_unavailable", "カード登録ページを開始できませんでした。", 502);
+      return { checkout: { id: session.id, url: session.url ?? null, clientSecret: session.client_secret, publishableKey: process.env.STRIPE_TEST_PUBLISHABLE_KEY ?? null } };
     } catch (e) { return handleError(reply, e); }
   });
 

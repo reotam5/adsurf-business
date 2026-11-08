@@ -306,6 +306,13 @@ function Canvas() {
     window.history.replaceState({}, "", `/studio/${workflowId}`);
     toast(t("購入ありがとうございます。クレジットを反映しています…"));
   }, [workflowId, t]);
+  // PAY: return from free card registration (setup-mode checkout returnTo).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("card") !== "ready") return;
+    window.history.replaceState({}, "", `/studio/${workflowId}`);
+    toast(t("カードを登録しました。生成を実行できます。"));
+  }, [workflowId, t]);
   // NAV: after a completed checkout the back arrow may restore the pre-checkout page
   // from the back/forward cache with the purchase modal still open. Close any stale
   // modal on a cached restore; the purchase itself already settled via webhook.

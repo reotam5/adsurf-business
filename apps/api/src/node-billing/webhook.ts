@@ -202,7 +202,14 @@ export async function resolveCheckoutSession(client: Stripe, input: {
       customer: customerId,
       line_items: [{ price: input.stripePriceId, quantity: 1 }],
       metadata: { userId: input.userId, itemKey: input.itemKey },
-      ...(input.kind === "plan" ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey } } } : {}),
+      ...(input.kind === "plan"
+        ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey } } }
+        : // PAY: a pack purchase must SAVE the card - the Run gate (payment_method_required)
+          // and the purchase modal's own copy both promise it. Without setup_future_usage
+          // Stripe collects the payment but detaches no card, leaving the buyer blocked.
+          // Saved on_session only: saving a card grants no off-session recovery authority
+          // while EST consent is unresolved.
+          { payment_intent_data: { setup_future_usage: "on_session" as const } }),
     }, { idempotencyKey: `studio-intent:${begin.intentId}` });
     await attachCheckoutSession(begin.intentId, session.id);
     return { sessionId: session.id, url: session.url ?? null, clientSecret: session.client_secret ?? null };
