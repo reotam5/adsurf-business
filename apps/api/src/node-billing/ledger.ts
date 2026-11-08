@@ -150,12 +150,14 @@ export async function resetPlanLot(userId: string, planAmount: number, idempoten
   return db.transaction(async (tx) => {
     await lockUser(tx, userId);
     const lots = await getLotBalances(tx, userId);
-    const delta = planAmount - lots.plan;
+    // Settled rule: carried negative debt OFFSETS the monthly grant (it is never forgiven),
+    // while positive leftovers do not roll over. -5 -> +165 (ends 160); 50 -> +115 (ends 165).
+    const delta = planAmount - Math.max(lots.plan, 0);
     // Always record the cycle marker, even at delta 0: the idempotency key is what stops a
     // later replay of the same cycle from granting again after the user has spent credits.
     const applied = await applyEntry(tx, {
       userId, lot: "plan", amount: delta, entryType: "grant_plan_monthly",
-      idempotencyKey, refType: "plan_cycle", refId, metadata: { ...(metadata ?? {}), delta },
+      idempotencyKey, refType: "plan_cycle", refId, metadata: { ...(metadata ?? {}), delta, debtOffset: lots.plan < 0 ? -lots.plan : 0 },
     });
     return { applied, lots: await getLotBalances(tx, userId) };
   });
