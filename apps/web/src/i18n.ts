@@ -520,6 +520,12 @@ const resources = {
     "接続先に実行対象がありません。": "Nothing runnable downstream.",
     "支払方法: クレジットカード（Stripe）。": "Payment method: credit card (Stripe).",
     "生成にはクレジットカードの登録が必要です": "A credit card is required to run generation",
+
+    "すでに購入済みの場合、カードのみの登録は無料です。この登録で料金は発生しません。カードは保存され、次回以降の購入に利用できます。": "Already purchased? Registering only a card is free. No charge is made now. Your card will be saved and can be used for future purchases you make.",
+    "カードだけ登録する（無料）": "Register card only (free)",
+    "カード登録の準備がまだできていません。": "Card registration is not ready yet.",
+    "カード登録を開始できませんでした": "Could not start card registration.",
+    "カードを登録しました。生成を実行できます。": "Card registered. You can run generation now.",
     "プランまたはクレジットパックを購入すると、カードが保存されて生成を実行できるようになります。": "Buy a plan or a credit pack to save your card and run generation.",
     "新しいタブで開く": "Open in new tab",
     "新規として復元": "Restore as new",
