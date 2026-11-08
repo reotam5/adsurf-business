@@ -172,7 +172,13 @@
   box-shadow: none;
 }
 @media (max-width: 700px) {
-  .shell .sidebar .nav-item { font-size: 10px; padding: 7px 7px; }
+  /* NAV corrective (user 2026-11-07): drawer typography was too small against the
+     whitespace - 16px nav baseline, readable footer controls, 48px tap targets.
+     Mono-uppercase theme preserved; desktop sizes untouched. */
+  .shell .sidebar .nav-item { font-size: 16px; padding: 12px; min-height: 48px; }
+  .shell .sidebar .nav-item svg { width: 18px; height: 18px; }
+  .shell .sidebar .credit-pill { font-size: 14px; padding: 12px; min-height: 48px; }
+  .shell .sidebar .langsel-btn { font-size: 14px; padding: 12px; min-height: 48px; }
 }
 
 /* card inner spacing: metadata padded like landing panels */
