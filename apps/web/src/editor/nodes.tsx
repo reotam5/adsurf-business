@@ -3,9 +3,8 @@ import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GenerationStatusOverlay } from "./generation-status-overlay";
 import { OptionMenu } from "./option-menu";
-import { ModelPicker } from "./model-picker";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
-import { ChevronDown, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus } from "lucide-react";
 import { VideoPlayer } from "./video-player";
 import { AudioPlayer } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
@@ -132,7 +131,10 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
       const ia = LEAD_PARAMETER_KEYS.indexOf(a), ib = LEAD_PARAMETER_KEYS.indexOf(b);
       return (ia === -1 ? LEAD_PARAMETER_KEYS.length : ia) - (ib === -1 ? LEAD_PARAMETER_KEYS.length : ib);
     });
+  const [paramsExpanded, setParamsExpanded] = useState(false);
   if (keys.length === 0) return null;
+  const lead = keys.filter(k => LEAD_PARAMETER_KEYS.includes(k));
+  const rest = keys.filter(k => !LEAD_PARAMETER_KEYS.includes(k));
   const labelJa = (k: string) => t(PARAM_LABEL_JA[k] ?? "追加設定");
   const render = (k: string) => {
     const spec = params[k] as any;
@@ -195,7 +197,10 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
     }
     return null;
   };
-  return <span className="parameter-controls">{keys.map(render)}</span>;
+  return <span className="parameter-controls">
+    {(paramsExpanded ? keys : lead).map(render)}
+    {rest.length > 0 && <button type="button" className="icon-btn nodrag param-toggle" aria-expanded={paramsExpanded} aria-label={paramsExpanded ? t("設定を折りたたむ") : t("その他の設定")} title={paramsExpanded ? t("設定を折りたたむ") : t("その他の設定")} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>}
+  </span>;
 }
 
 function modelDisabled(model?: ModelInfo): string | null {
@@ -372,7 +377,9 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       </div>
       {data.kind !== "text" && !(data.kind === "upload" && data.uploadResolved) && <div className="anode-strip nodrag">
         {models.length > 0 && (
-          <ModelPicker key={data.modelPickerContext} models={models} value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onValueChange={modelId => nodeCallbacks.onModelChange(id, modelId, data.modelPickerContext ?? "")} />
+          <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
+            {models.map(m => <option key={m.id} value={m.id} disabled={!!modelDisabled(m)}>{m.label}</option>)}
+          </OptionMenu>
         )}
         {model && <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} />}
         <span style={{ flex: 1 }} />

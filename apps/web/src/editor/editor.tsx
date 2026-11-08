@@ -1379,7 +1379,7 @@ function Canvas() {
 
         {ctx && (
           <>
-            <button style={{ position: "fixed", inset: 0, zIndex: 39, background: "none", border: "none", cursor: "default" }} onClick={closeConnectionMenu} aria-hidden />
+            <div className="popup-veil popup-veil--menu" style={{ zIndex: 39 }} onClick={closeConnectionMenu} aria-hidden />
             <div className="ctx-menu" style={{ left: Math.max(8, Math.min(ctx.x, window.innerWidth - 336)), width: Math.min(328,window.innerWidth-16), maxHeight: Math.max(0,window.innerHeight-24-Math.max(8,Math.min(ctx.y,window.innerHeight-340))), overflowY:"auto", top: Math.max(8, Math.min(ctx.y, window.innerHeight - 340)) }}>
               <div className="ctx-title">{ctx.suggestMedia ? t("次のノードを追加") : t("ノードを追加")}</div>
               {ctx.suggestMedia ? <>

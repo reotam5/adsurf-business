@@ -44,8 +44,6 @@ body.ed-active {
 /* focus accents: theme ink instead of the old orange */
 .editor-root :focus-visible,
 body.ed-active .option-item[data-highlighted],
-body.ed-active .model-picker-row:focus-visible,
-body.ed-active .model-picker-tags button:focus-visible { outline-color: var(--ed-ink); }
 
 /* ---- floating chrome pills ---- */
 .editor-root .editor-group {
@@ -265,36 +263,6 @@ body.ed-active .anchored-panel .input:focus { outline: 2px solid var(--ed-ink); 
   letter-spacing: .04em;
 }
 .editor-root .flow-files-search:focus-within { box-shadow: inset 0 -2px var(--ed-ink); }
-
-/* ---- model picker (portaled) ---- */
-body.ed-active .model-picker-panel {
-  border: 1px solid var(--ed-line);
-  border-radius: 0;
-  background: var(--ed-sheet);
-  color: var(--ed-ink);
-  box-shadow: var(--ed-shadow);
-  font-family: var(--ed-sans);
-}
-body.ed-active .model-picker-search { background: var(--ed-tile); border-radius: 0; }
-body.ed-active .model-picker-search:focus-within { outline: 2px solid var(--ed-ink); }
-body.ed-active .model-picker-tags button {
-  border-radius: 0;
-  background: var(--ed-tile);
-  font: 500 10px/1.4 var(--ed-mono);
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-body.ed-active .model-picker-tags button[aria-pressed="true"] { background: var(--ed-ink); color: var(--ed-sheet); }
-body.ed-active .model-picker-results h4 {
-  font: 500 9px/1.5 var(--ed-mono);
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--ed-mute);
-}
-body.ed-active .model-picker-row { border-radius: 0; }
-body.ed-active .model-picker-row.is-active,
-body.ed-active .model-picker-row:hover:not(:disabled) { background: var(--ed-tile); }
-body.ed-active .model-picker-icon { border-radius: 0; background: var(--ed-tile); }
 
 /* ---- nodes ---- */
 .editor-root .anode-label {

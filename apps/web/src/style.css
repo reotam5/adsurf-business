@@ -46,7 +46,7 @@ a{color:var(--accent);text-decoration:none}
 .nav-item:hover{background:var(--canvas)}
 .nav-item.active{background:var(--accent-soft);color:var(--accent-ink)}
 .sidebar-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
-.credit-pill{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;background:var(--canvas);width:100%}
+.credit-pill{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;row-gap:2px;line-height:1.35;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;background:var(--canvas);width:100%}
 .main{flex:1;min-width:0;padding:28px 32px}
 .main-inner{max-width:1080px}
 /* NAV: mobile top bar carries only the menu button + brand; the sidebar becomes the
@@ -170,6 +170,8 @@ a{color:var(--accent);text-decoration:none}
    their veil; menu veils layer above panels so an open menu dims the panel beneath. */
 .anchored-panel{z-index:1200;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
 .popup-veil--menu{z-index:1300}
+/* Lighter backdrop under anchored panels (moved from model-picker.css). */
+.popup-veil--panel{--popup-veil-bg:rgba(120,120,120,.10);--popup-veil-blur:1.5px}
 /* Menus must sit above the menu veil: option-menu is 10000, actb-menu was 40. */
 .actb-menu{z-index:10000}
 .dialog{width:440px;max-width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;background:var(--paper);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
@@ -348,8 +350,8 @@ a{color:var(--accent);text-decoration:none}
 /* Shared catalog menus and node-local connections. No OS popup or detached list. */
 .option-trigger{display:inline-flex;align-items:center;gap:6px;justify-content:space-between;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);font:inherit;font-size:11px;padding:5px 8px;max-width:100%;cursor:pointer}
 .option-trigger>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.option-trigger:focus-visible,.option-item[data-highlighted]{outline:2px solid var(--ink);outline-offset:1px}.option-trigger:disabled{opacity:.5;cursor:default}
-.option-menu{z-index:10000;max-height:min(320px,var(--radix-select-content-available-height));min-width:var(--radix-select-trigger-width);max-width:calc(100vw - 24px);border:1px solid var(--line);border-radius:10px;padding:5px;background:var(--paper);color:var(--ink);box-shadow:0 8px 28px #00000024;font-size:12px;overflow:hidden}
-.option-item{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:30px;padding:6px 10px;border-radius:5px;cursor:pointer;outline:none}.option-item[data-highlighted]{background:var(--accent-lime);color:#0A0A0A}.option-item[data-disabled]{opacity:.4;pointer-events:none}
+.option-menu{z-index:10000;max-height:min(320px,var(--radix-select-content-available-height));min-width:var(--radix-select-trigger-width);max-width:calc(100vw - 24px);border:1px solid var(--ink);border-radius:0;padding:4px;background:var(--paper);color:var(--ink);box-shadow:4px 4px 0 var(--ink);font-size:12px;overflow:hidden}
+.option-item{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:30px;padding:6px 10px;border-radius:0;cursor:pointer;outline:none}.option-item[data-highlighted]{background:var(--accent-lime);color:#0A0A0A}.option-item[data-disabled]{opacity:.4;pointer-events:none}
 .node-local-inputs{padding:10px;border-top:1px solid var(--line);background:var(--paper);border-radius:0 0 12px 12px;max-height:270px;overflow:auto;min-width:0;color:var(--ink)}
 .node-local-inputs .node-detail-heading{font-size:11px}.role-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.role-tabs button{border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:10px;background:var(--paper);color:var(--muted);cursor:pointer}.role-tabs button.active{background:var(--bg);color:var(--ink);border-color:var(--accent)}.role-tabs small{opacity:.7}
 .node-local-inputs .input-role-row{padding:6px 0;border:0;display:block}.node-local-inputs .input-role-row>label{font-size:11px;display:block;margin-bottom:6px}.node-local-inputs .input-role-row p{font-size:11px;line-height:1.5}.node-local-inputs .input-connect-row{display:flex;flex-wrap:wrap;gap:5px}.node-local-inputs .input-connect-row button{font-size:10px}.local-connection{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:11px;padding:5px 0}.local-connection small{display:block;color:var(--red);font-size:10px}

@@ -294,6 +294,8 @@ const resources = {
     "ボイス: {{name}}": "Voice: {{name}}",
     "マイワークフロー": "My Workflows",
         "モデル": "Model",
+        "その他の設定": "More settings",
+        "設定を折りたたむ": "Collapse settings",
     "モデルの絞り込み": "Filter models",
     "モデルを検索": "Search models",
     "モデルを選択してください。": "Select a model.",
