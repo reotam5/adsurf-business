@@ -82,6 +82,14 @@ export const PLANS: Record<PlanKey, { key: PlanKey; nameJa: string; priceJpy: nu
 
 export const stripeLookupKey = (itemKey: string) => `studio_${itemKey}`;
 
+// Recovery rate for negative balances (EST user-settled rule): the HIGHEST per-credit
+// rate among canonical additional packs, derived from PACKS - never a hardcoded constant.
+// Exact tenths of JPY per credit (all current packs divide exactly; a future non-exact
+// pack rounds to the nearest tenth here, at snapshot time, never per-charge drift).
+export function recoveryRateTenthsPerCredit(): number {
+  return Math.max(...Object.values(PACKS).map((p) => Math.round((p.priceJpy * 10) / p.credits)));
+}
+
 // Server-authoritative conversion. Estimate AND charge both use this one rate.
 export function kieToAppCredits(kieCredits: number): number {
   return Math.max(1, Math.ceil(kieCredits / KIE_CREDITS_PER_APP_CREDIT));
