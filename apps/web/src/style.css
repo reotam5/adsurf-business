@@ -123,6 +123,9 @@ a{color:var(--accent);text-decoration:none}
 .anode-strip .param-toggle:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .anode-strip{display:flex;align-items:center;gap:6px;padding:5px 10px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sm);width:fit-content;max-width:100%;flex-wrap:wrap}
 .anode-strip select{border:1px solid var(--line);border-radius:7px;background:var(--paper);font-size:11px;padding:3px 8px;max-width:140px}
+/* Spinnerless numeric param field; empty means 自動. Matches the strip selects. */
+.anode-strip .param-num{width:56px;border:1px solid var(--line);border-radius:7px;font-size:11px;padding:3px 6px;background:var(--paper);appearance:textfield;-moz-appearance:textfield}
+.anode-strip .param-num::-webkit-outer-spin-button,.anode-strip .param-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .anode-strip .icon-btn{width:26px;height:26px}
 /* Delete stays clearly visible and comfortably tappable in every strip (user 2026-11-07). */
 .anode-strip .icon-btn.anode-del{width:32px;height:32px;color:var(--ink)}
