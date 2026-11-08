@@ -337,7 +337,9 @@ async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log): Pro
   }
   // Verified matching line item: catalog price id, and the period comes ONLY from this line.
   const expectedPriceId = intent!.stripePriceId ?? (await findTestPriceId(client, stripeLookupKey(planKey)));
-  const line = (inv.lines?.data ?? []).find((l: any) => l?.price?.id === expectedPriceId);
+  // Basil: line.price is gone; the price id lives at line.pricing.price_details.price
+  // (verified against a live test invoice 2026-11-08). Keep the legacy path as fallback.
+  const line = (inv.lines?.data ?? []).find((l: any) => (l?.pricing?.price_details?.price ?? l?.price?.id) === expectedPriceId);
   if (!line) throw new WebhookPermanent("price_mismatch", "請求明細の価格IDがカタログと一致しません。");
   const periodStart = Number(line.period?.start);
   const periodEnd = Number(line.period?.end);
