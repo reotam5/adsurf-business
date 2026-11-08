@@ -279,8 +279,18 @@ body.ed-active .anchored-panel .input:focus { outline: 2px solid var(--ed-ink); 
   box-shadow: none;
 }
 .editor-root .anode.selected .anode-card { outline: 2px solid var(--ed-ink); outline-offset: 1px; }
-/* Text node body floats borderless (user TXT follow-up); selection outline remains the visible frame. */
-.editor-root .anode.kind-text .anode-card { border: none; }
+/* Text node: the prompt box itself must carry no border (user TXT follow-up) - the node card keeps its frame.
+   Kills UA (notably iOS) textarea borders too, in every state. */
+.editor-root .anode.kind-text .anode-prompt,
+.editor-root .anode.kind-text .anode-prompt:focus,
+.editor-root .anode.kind-text .anode-prompt:focus-visible {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
 .editor-root .anode-preview { background: var(--ed-tile); }
 .editor-root .anode-body,
 .editor-root .text-node .anode-body,
