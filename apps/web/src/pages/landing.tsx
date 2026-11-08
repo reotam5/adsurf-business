@@ -6,6 +6,10 @@ import { toast } from "../toasts";
 import i18n from "../i18n";
 import { LanguageSelect } from "../language-select";
 import "../landing.css";
+// Registers the shared dotted-background link animation (dot-links.ts). This file is
+// imported eagerly by app.tsx, so the effect loads with the main bundle and self-limits
+// to the dotted surfaces of whatever route is showing.
+import "../dot-links";
 
 
 type Lang = "ja" | "en";

@@ -289,6 +289,21 @@
 .shell .pack-kind { font: 500 10.5px/1.6 var(--ap-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ap-mute); margin-bottom: 14px; }
 .shell .pack-cta { width: 100%; margin-top: auto; }
 
+/* pricing cards: restrained hover lift so the purchasable cards read as selectable
+   (user HOV 2026-11-08). Visual affordance only - the card itself stays non-clickable;
+   the plan/pack button remains the sole action. Matches the flow-card lift language. */
+@media (hover: hover) {
+  .shell .plan-card, .shell .pack-card { transition: transform .18s ease, box-shadow .18s ease; }
+  .shell .plan-card:hover, .shell .pack-card:hover,
+  .shell .plan-card:focus-within, .shell .pack-card:focus-within {
+    transform: translate(-2px, -2px);
+    box-shadow: 4px 4px 0 var(--ap-ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .plan-card, .shell .pack-card { transition: none; }
+}
+
 /* FAQ */
 .shell .faq { border-top: 1px solid var(--ap-line); margin-top: 14px; }
 .shell .faq details { border-bottom: 1px solid var(--ap-line); }
