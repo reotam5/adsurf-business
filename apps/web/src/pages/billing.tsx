@@ -37,8 +37,8 @@ function EmbeddedCheckoutModal({ clientSecret, publishableKey, onClose }: { clie
   }, [clientSecret, publishableKey, onClose]);
   return (
     <div role="dialog" aria-modal="true" aria-label={t("お支払い")}
-      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8 }}>
-      <div style={{ position: "relative", width: "100%", maxWidth: 480, maxHeight: "96vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "#fff", border: "2px solid #000", borderRadius: 0, padding: 4 }}>
+      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8, overflowY: "auto" }}>
+      <div style={{ position: "relative", width: "100%", maxWidth: 480, maxHeight: "calc(100dvh - 16px)", overflowY: "auto", WebkitOverflowScrolling: "touch", margin: "auto", background: "#fff", border: "2px solid #000", borderRadius: 0, padding: 4 }}>
         <button type="button" ref={closeRef} onClick={onClose} aria-label={t("決済を閉じる")}
           style={{ position: "absolute", top: 6, right: 8, zIndex: 2, border: "2px solid #000", background: "#fff", width: 30, height: 30, fontSize: 18, lineHeight: 1, cursor: "pointer", color: "#000" }}>
           ×
