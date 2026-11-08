@@ -22,7 +22,6 @@ export function ConnectionEdge(props:EdgeProps){
  useSyncExternalStore(subscribeOwners,()=>`${keyboardOwner===props.id}|${!!keyboardOwner}|${pointerOwner===props.id}`,()=>"false|false|false");
  const [touchTarget,setTouchTarget]=useState(false);
  const groupRef=useRef<SVGGElement|null>(null);
- const touchClearRef=useRef<()=>boolean>(()=>false);
  const pointerDown=useRef<{kind:string;x:number;y:number}|null>(null);
  const edges=useStore(s=>s.edges);
  const {zoom,x:viewportX,y:viewportY}=useViewport();
@@ -34,7 +33,7 @@ export function ConnectionEdge(props:EdgeProps){
   const owns=(target:Element|null)=>target?.closest('.edge-control')?.getAttribute('data-edge-id')===props.id||target?.closest('.react-flow__edge')?.getAttribute('data-id')===props.id;
   const focus=(e:FocusEvent)=>setKeyboardOwner(focusedId(e.target as Element));
   const blur=(e:FocusEvent)=>setKeyboardOwner(focusedId(e.relatedTarget as Element|null));
-  const pointer=(e:PointerEvent)=>{if(!owns(e.target as Element)&&keyboardOwner===props.id)setKeyboardOwner(null);if(owns(e.target as Element)){setTouchTarget(e.pointerType==='touch');if(e.pointerType==='touch')setTouchSafe(touchClearRef.current())}else if(e.pointerType!=='touch'){setTouchTarget(false);setTouchSafe(false)}};
+  const pointer=(e:PointerEvent)=>{if(!owns(e.target as Element)&&keyboardOwner===props.id)setKeyboardOwner(null);if(owns(e.target as Element)){if(e.pointerType==='touch')setTouchTarget(true)}else if(e.pointerType!=='touch')setTouchTarget(false)};
   document.addEventListener('focusin',focus);document.addEventListener('focusout',blur);document.addEventListener('pointerdown',pointer);
   return()=>{if(pointerOwner===props.id)setPointerOwner(null);if(keyboardOwner===props.id)setKeyboardOwner(null);document.removeEventListener('focusin',focus);document.removeEventListener('focusout',blur);document.removeEventListener('pointerdown',pointer)};
  },[props.id]);
@@ -76,30 +75,20 @@ export function ConnectionEdge(props:EdgeProps){
   }
   return false;
  };
- const [touchSafe,setTouchSafe]=useState(false);
- const touchClear=()=>{
-  const root=groupRef.current?.closest('.react-flow');if(!root)return false;
-  const rect=root.getBoundingClientRect(),ax=boundedX*zoom+viewportX+rect.left,ay=boundedY*zoom+viewportY+rect.top;
-  if(ambiguous(ax,ay,30))return false;
-  for(const port of root.querySelectorAll('.react-flow__handle')){const r=port.getBoundingClientRect();if(ax>=r.left-24&&ax<=r.right+24&&ay>=r.top-24&&ay<=r.bottom+24)return false;}
-  return true;
- };
- // Touch enlargement is event-computed and revoked whenever geometry moves.
- useEffect(()=>{setTouchSafe(false)},[path,zoom,viewportX,viewportY,width,height,edges,graphNodes]);
- touchClearRef.current=touchClear;
- const enlargedTouch=touchTarget&&exactOwner===props.id&&touchSafe;
+ // Touch selection always gets the enlarged delete target: the badge sits on the
+ // selected (highlighted) wire, and only a deliberate tap on it deletes.
+ const enlargedTouch=touchTarget&&exactOwner===props.id;
  const enter=(e:React.PointerEvent)=>{if(e.pointerType==='touch'||keyboardOwner||selected.length===1||multipleSelected)return;if(ambiguous(e.clientX,e.clientY)){setPointerOwner(null);return;}setPointerOwner(props.id)};
  const leave=()=>{if(pointerOwner!==props.id)return;if(leaveTimer)clearTimeout(leaveTimer);leaveTimer=setTimeout(()=>{leaveTimer=null;if(pointerOwner===props.id){pointerOwner=null;notifyOwners()}},120)};
  const enterControl=()=>{if(pointerOwner===props.id)setPointerOwner(props.id)};
  const onDiscPointerDown=(e:React.PointerEvent<HTMLButtonElement>)=>{
   const r=e.currentTarget.getBoundingClientRect();const inside=Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2))<=9;
   pointerDown.current={kind:e.pointerType,x:e.clientX,y:e.clientY};
-  if(e.pointerType==='touch'&&enlargedTouch&&!touchClearRef.current()){e.preventDefault();e.stopPropagation();pointerDown.current=null;setTouchSafe(false);return;}
   if(e.pointerType!=='touch'&&!inside){e.preventDefault();e.stopPropagation();pointerDown.current=null;}
  };
  const remove=(id:string)=>{nodeCallbacks.onDeleteConnection(id);requestAnimationFrame(()=>{const target=document.querySelector<HTMLElement>(`[data-id="${CSS.escape(props.target)}"]`);const el=target?.querySelector<HTMLElement>(".input-list-btn,button,textarea,input")??target??document.querySelector<HTMLElement>(".react-flow__pane");if(el){if(!el.hasAttribute("tabindex")&&!el.matches("button,input,textarea"))el.tabIndex=-1;el.focus();}});};
  const description=(e:{id?:string;source?:string;target?:string;targetHandle?:string|null;data?:Record<string,unknown>})=>String(e.data?.description??i18n.t("{{source}}から{{target}}への接続", { source: nodeLookup.get(e.source??"")?.data.label ?? e.source ?? i18n.t("接続元"), target: nodeLookup.get(e.target??"")?.data.label ?? e.target ?? i18n.t("接続先") }));
  const accessibleLabel=`${props.data?.invalid ? i18n.t('未対応の接続・要確認 / ') : ''}${description(props)} / ${roleLabel(props.targetHandleId??'').replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, i18n.t('入力')) || i18n.t('用途未設定')}${i18n.t('を削除')}`;
- return <><g ref={groupRef} onPointerEnter={enter} onPointerMove={enter} onPointerLeave={leave}><BaseEdge path={path} markerEnd={props.markerEnd} interactionWidth={28} style={props.style}/></g>{showControl&&<EdgeLabelRenderer><div data-edge-id={props.id} className="edge-control nodrag nopan nowheel" onPointerEnter={enterControl} onPointerLeave={leave} style={{position:'absolute',pointerEvents:'all',zIndex:5,transform:`translate(-50%,-50%) translate(${boundedX}px,${boundedY}px) scale(${1/zoom})`,transformOrigin:'center'}} onKeyDown={e=>e.stopPropagation()}><button className={`edge-delete-icon${enlargedTouch?' edge-delete-touch':''}`} onPointerDown={onDiscPointerDown} aria-label={accessibleLabel} title={accessibleLabel} onClick={e=>{e.stopPropagation();if(e.detail!==0){const down=pointerDown.current;pointerDown.current=null;if(!down)return;if(down.kind==='touch'&&enlargedTouch&&!touchClearRef.current()){setTouchSafe(false);return;}const r=e.currentTarget.getBoundingClientRect();if(down.kind!=='touch'&&Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2))>9)return;}remove(props.id)}}><span className="edge-delete-disc" aria-hidden="true"><X size={12} strokeWidth={2}/></span></button></div></EdgeLabelRenderer>}</>;
+ return <><g ref={groupRef} onPointerEnter={enter} onPointerMove={enter} onPointerLeave={leave}><BaseEdge path={path} markerEnd={props.markerEnd} interactionWidth={28} style={props.style}/></g>{showControl&&<EdgeLabelRenderer><div data-edge-id={props.id} className="edge-control nodrag nopan nowheel" onPointerEnter={enterControl} onPointerLeave={leave} style={{position:'absolute',pointerEvents:'all',zIndex:5,transform:`translate(-50%,-50%) translate(${boundedX}px,${boundedY}px) scale(${1/zoom})`,transformOrigin:'center'}} onKeyDown={e=>e.stopPropagation()}><button className={`edge-delete-icon${enlargedTouch?' edge-delete-touch':''}`} onPointerDown={onDiscPointerDown} aria-label={accessibleLabel} title={accessibleLabel} onClick={e=>{e.stopPropagation();if(e.detail!==0){const down=pointerDown.current;pointerDown.current=null;if(!down)return;const r=e.currentTarget.getBoundingClientRect();if(down.kind!=='touch'&&Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2))>9)return;}remove(props.id)}}><span className="edge-delete-disc" aria-hidden="true"><X size={12} strokeWidth={2}/></span></button></div></EdgeLabelRenderer>}</>;
 }
 export const connectionEdgeTypes={connection:ConnectionEdge};
