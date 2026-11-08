@@ -109,8 +109,6 @@ ssh root@adsurf.store \
   'cd /opt/adsurf-business && docker compose logs --tail=100 api worker db-migrate'
 ```
 
-The PostgreSQL backup script is `deploy/backup-postgres.sh`. It creates a custom-format dump, restores it into a disposable database to verify it, then uploads it to R2. The systemd timer runs daily at 03:17 UTC. Check the service and timer on the VPS if backup status is in question.
-
 ## Configuration source of truth
 
 - `.env.example` documents variable names for development; it is not the production configuration.
