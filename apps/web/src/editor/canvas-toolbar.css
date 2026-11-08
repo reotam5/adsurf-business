@@ -13,7 +13,10 @@
   max-width: calc(100vw - 16px);
   flex-wrap: nowrap;
   justify-content: center;
+  /* floats over the canvas: only the button groups take pointer events */
+  pointer-events: none;
 }
+.actb-bar .actb-group { pointer-events: auto; }
 .actb-group {
   display: flex;
   align-items: center;
