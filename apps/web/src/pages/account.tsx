@@ -44,7 +44,21 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
     };
     let entry = connectComponentCache.get(clientSecret);
     if (!entry) {
-      const instance = loadConnectAndInitialize({ publishableKey, fetchClientSecret: async () => clientSecret });
+      // The initial session came from the user-initiated request. Every SDK refresh
+      // must obtain a new AccountSession, never replay the already-claimed secret.
+      let initialSessionAvailable = true;
+      const instance = loadConnectAndInitialize({ publishableKey, fetchClientSecret: async () => {
+        if (initialSessionAvailable) {
+          initialSessionAvailable = false;
+          return clientSecret;
+        }
+        const { connect } = await billing.creatorConnectLink();
+        if (!connect?.clientSecret || connect.publishableKey !== publishableKey ||
+          (connect.embeddedMode === "management" ? "management" : "onboarding") !== mode) {
+          throw new Error("Stripe Connect session refresh failed");
+        }
+        return connect.clientSecret;
+      } });
       const comp: any = (instance as any).create(mode === "management" ? "account-management" : "account-onboarding");
       if (mode !== "management" && comp?.setOnExit) comp.setOnExit(() => close());
       entry = { instance, comp };
