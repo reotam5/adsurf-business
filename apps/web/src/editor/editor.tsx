@@ -935,7 +935,7 @@ function Canvas() {
         const { quote, estimate } = await studio.quoteNode(workflowId, id);
         if(!stillCurrent())return;
         // local-compose: quote is null, estimate carries providerCredits 0 (ticketless free run)
-        items.push({ id, quoteId: quote ? quote.id : null, credits: quote ? quote.credits : (estimate?.providerCredits ?? 0), label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true, basis: estimate?.basis ?? (estimate && estimate.exact === false ? "usage_based_actual_credits" : null) });
+        items.push({ id, quoteId: quote ? quote.id : null, credits: quote ? quote.credits : (estimate?.providerCredits ?? 0), label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true, basis: estimate?.basis ?? (estimate && estimate.exact === false ? "unknown_pre_total" : null) });
         total += quote ? quote.credits : 0;
       } catch (e: any) {
         if (pinComposeNotice(id, e?.code)) return;
