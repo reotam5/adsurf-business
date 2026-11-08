@@ -402,10 +402,11 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {data.composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{data.composeNotice}</p> : null}
           {runAttempted && !busy && !!missingSettings.length && <p className="run-block-reason" role="status">{t("実行前に{{settings}}を選択してください。", { settings: missingSettings.join(t("・")) })}</p>}
           {runAttempted && !busy && !!data.portErrors?.length && <p className="run-block-reason" role="status">{t("実行できません: {{errors}}", { errors: [...new Set(data.portErrors)].join(" / ") })}</p>}
-          {data.kind === "text" ? <div className="text-actions nodrag"><button className="icon-btn anode-del" title={t("削除")} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button><button className="run-btn text-run-from" disabled={!!data.modelPickerDisabled || busy} onClick={() => nodeCallbacks.onRun(id, "from")}>{t("ここから実行")}</button></div> : renderRun()}
+          {data.kind === "text" ? <button className="run-btn text-run-from nodrag" disabled={!!data.modelPickerDisabled || busy} onClick={() => nodeCallbacks.onRun(id, "from")}>{t("ここから実行")}</button> : renderRun()}
         </div>
       </div>
       </div>
+      {data.kind === "text" && <div className="anode-strip nodrag text-strip"><span style={{ flex: 1 }} /><button className="icon-btn nodrag anode-del" title={t("削除")} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={14} /></button></div>}
       {data.kind !== "text" && !(data.kind === "upload" && data.uploadResolved) && <div className="anode-strip nodrag">
         {models.length > 0 && (
           <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
