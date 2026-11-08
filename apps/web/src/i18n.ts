@@ -10,6 +10,7 @@ export function storedLang(): Lang {
 // ja needs no entries: a missing key renders the key itself, which is the Japanese copy.
 const resources = {
   ja: { translation: {
+    "nav.billing": "料金・クレジット",
     "auth.back": "戻る",
     "auth.backHome": "トップに戻る",
     "auth.brandTop": "AdSurf トップへ",
@@ -556,6 +557,7 @@ const resources = {
     "月額プランのクレジット条件が未確定のため、プラン購入はまだ有効化されていません。": "Plan purchases aren't enabled yet because the monthly plan credit terms aren't finalized.",
     "決済機能はまだ有効化されていません。": "Checkout isn't enabled on the server yet.",
     "料金・クレジット": "Pricing & Credits",
+    "nav.billing": "credits",
     "制作スタイルに合わせて、お好きなプランをお選びください。": "Choose the plan that fits how you create.",
     "現在の残高": "Your balance",
     "月額プラン": "Monthly plans",
