@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRootRoute, createRoute, createRouter, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { LayoutGrid, Compass, CreditCard, UserRound, ShieldCheck, LogOut, Coins } from "lucide-react";
+import { LayoutGrid, Compass, CreditCard, UserRound, ShieldCheck, LogOut, Coins, Menu } from "lucide-react";
 import { authClient } from "./auth";
 import { billing, studio } from "./api";
 import { AuthPage } from "./pages/auth";
@@ -38,6 +38,21 @@ function Shell() {
   }, [i18n, path]);
   const [credits, setCredits] = useState<number | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  // NAV (user phonemsg-01M6W2XGENNPV0DRHZSAVPDHQW): page navigation lives in the left
+  // sidebar on desktop; <=700px the sidebar is a drawer behind this menu button so the
+  // top header no longer carries the nav. Shares the canvas popup dismissal policy:
+  // Esc/veil-click close, focus into the drawer on open, focus restored on close.
+  const [navOpen, setNavOpen] = useState(false);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const firstNavRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setNavOpen(false); }, [path]);
+  useEffect(() => {
+    if (!navOpen) return;
+    firstNavRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setNavOpen(false); menuRef.current?.focus(); } };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [navOpen]);
 
   useEffect(() => {
     if (!session) return;
@@ -61,10 +76,17 @@ function Shell() {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
+      <div className="shell-topbar">
+        <button ref={menuRef} type="button" className="nav-menu-btn" aria-label={t("メニュー")} aria-expanded={navOpen} aria-controls="app-sidebar" onClick={() => setNavOpen((v) => !v)}>
+          <Menu size={18} />
+        </button>
+        <img src="/brand-lockup.png" alt="AdSurf" className="brand-img" />
+      </div>
+      {navOpen && <div className="nav-veil" aria-hidden="true" onClick={() => { setNavOpen(false); menuRef.current?.focus(); }} />}
+      <aside id="app-sidebar" className={`sidebar${navOpen ? " open" : ""}`}>
         <div className="sidebar-brand"><img src="/brand-lockup.png" alt="AdSurf" className="brand-img" /></div>
-        {nav.map((n) => (
-          <button key={n.path} className={`nav-item ${path === n.path || (n.path === "/studio" && path.startsWith("/studio")) ? "active" : ""}`} onClick={() => navigate({ to: n.path })}>
+        {nav.map((n, i) => (
+          <button key={n.path} ref={i === 0 ? firstNavRef : undefined} className={`nav-item ${path === n.path || (n.path === "/studio" && path.startsWith("/studio")) ? "active" : ""}`} onClick={() => navigate({ to: n.path })}>
             <n.icon size={16} />{n.label}
           </button>
         ))}
