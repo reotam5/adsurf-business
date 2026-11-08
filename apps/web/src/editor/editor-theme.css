@@ -279,11 +279,12 @@ body.ed-active .anchored-panel .input:focus { outline: 2px solid var(--ed-ink); 
   box-shadow: none;
 }
 .editor-root .anode.selected .anode-card { outline: 2px solid var(--ed-ink); outline-offset: 1px; }
-/* Text node: the prompt box itself must carry no border (user TXT follow-up) - the node card keeps its frame.
-   Kills UA (notably iOS) textarea borders too, in every state. */
-.editor-root .anode.kind-text .anode-prompt,
-.editor-root .anode.kind-text .anode-prompt:focus,
-.editor-root .anode.kind-text .anode-prompt:focus-visible {
+/* Every node's prompt box carries no border of its own (user TXT follow-up, all node
+   types) - the node card keeps the outer frame. Kills UA (notably iOS) textarea
+   borders in every state; focus stays usable without a nested black rectangle. */
+.editor-root .anode .anode-prompt,
+.editor-root .anode .anode-prompt:focus,
+.editor-root .anode .anode-prompt:focus-visible {
   border: none;
   outline: none;
   box-shadow: none;
