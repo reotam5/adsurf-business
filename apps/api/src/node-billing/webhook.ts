@@ -146,16 +146,21 @@ export async function failCheckoutIntent(intentId: string) {
 // can never be paid afterwards.
 export async function resolveCheckoutSession(client: Stripe, input: {
   userId: string; itemKey: string; kind: "pack" | "plan"; stripePriceId: string; webUrl: string;
-}): Promise<{ sessionId: string; url: string | null }> {
+}): Promise<{ sessionId: string; url: string | null; clientSecret: string | null }> {
   let begin = await beginCheckoutIntent(input);
   if (begin.outcome === "existing" && begin.sessionId) {
     const sess = await client.checkout.sessions.retrieve(begin.sessionId);
     if (sess.status === "open") {
       if (begin.itemKey === input.itemKey) {
         // Continue the SAME session: no new external object, no duplicate charge path.
-        return { sessionId: sess.id, url: sess.url ?? null };
+        // Embedded checkout (EMB): only an embedded session (no redirect url, has
+        // client_secret) can be mounted in-page. A hosted remnant from before the
+        // switch falls through: expired so it can never be paid, then recreated embedded.
+        if (!sess.url && sess.client_secret) {
+          return { sessionId: sess.id, url: null, clientSecret: sess.client_secret };
+        }
       }
-      // Different item: expire the old session first so it can never be paid.
+      // Different item or hosted remnant: expire the old session first so it can never be paid.
       await client.checkout.sessions.expire(sess.id);
       await closeCheckoutIntent(begin.intentId, "expired");
     } else if (sess.status === "expired") {
@@ -185,15 +190,17 @@ export async function resolveCheckoutSession(client: Stripe, input: {
   try {
     const session = await client.checkout.sessions.create({
       mode: input.kind === "pack" ? "payment" : "subscription",
+      // EMB: embedded in-page checkout (probe 2026-11-08 confirmed compatible with the
+      // current Managed Payments setup for both payment and subscription modes).
+      ui_mode: "embedded",
+      return_url: `${input.webUrl}/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       customer: customerId,
       line_items: [{ price: input.stripePriceId, quantity: 1 }],
-      success_url: `${input.webUrl}/billing?checkout=success`,
-      cancel_url: `${input.webUrl}/billing?checkout=cancel`,
       metadata: { userId: input.userId, itemKey: input.itemKey },
       ...(input.kind === "plan" ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey } } } : {}),
     }, { idempotencyKey: `studio-intent:${begin.intentId}` });
     await attachCheckoutSession(begin.intentId, session.id);
-    return { sessionId: session.id, url: session.url ?? null };
+    return { sessionId: session.id, url: session.url ?? null, clientSecret: session.client_secret ?? null };
   } catch (e: any) {
     // Deterministic rejection: close the intent. Timeout/5xx: Stripe may have accepted -
     // keep the intent pending so the next attempt retries with the SAME idempotency key.

@@ -280,7 +280,7 @@ export const billing = {
   balance: () => api<BillingBalance>("/api/studio/billing/balance"),
   catalog: () => api<BillingCatalog>("/api/studio/billing/catalog"),
   checkout: (itemKey: string) =>
-    api<{ checkout: { id: string; url: string } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey }) }),
+    api<{ checkout: { id: string; url: string | null; clientSecret: string | null; publishableKey: string | null } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey }) }),
   purchaseWorkflow: (workflowId: string) =>
     api<{ purchase: { id: string; status: string } }>(`/api/studio/billing/purchases`, { method: "POST", body: JSON.stringify({ workflowId }) }),
   // Real-money workflow checkout (user 2026-11-04). Returns a Stripe checkout URL; the UI
