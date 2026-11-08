@@ -221,7 +221,7 @@ export function AccountPage() {
       {payoutState !== "unregistered" && (
       <section className="acct-section">
         <h2 className="acct-h2">{t("クリエイター収益")}</h2>
-        <p className="acct-section-desc">{t("ワークフローの販売と利用報酬の状況")}</p>
+        <p className="acct-section-desc">{t("ワークフロー販売による収益状況")}</p>
         <div className="card acct-earn">
           {earningsErr ? (
             <p className="acct-error">{t("作者向けの支払い情報を表示できません:")} {earningsErr}</p>
@@ -241,13 +241,6 @@ export function AccountPage() {
                   <div className="acct-metric-value">{t(formatCash(earnings.cashWithdrawableTenthsJpy))}</div>
                   <div className="acct-metric-desc">{t("現在受け取れる金額")}</div>
                 </div>
-                {earnings.usageRewardTenthsJpy != null && (
-                  <div className="acct-metric">
-                    <div className="acct-metric-label">{t("利用報酬")}</div>
-                    <div className="acct-metric-value">{t(formatCash(earnings.usageRewardTenthsJpy))}</div>
-                    <div className="acct-metric-desc">{t("他のユーザーによる利用分の報酬")}</div>
-                  </div>
-                )}
                 <div className="acct-metric">
                   <div className="acct-metric-label">{t("保留中の収益")}</div>
                   <div className="acct-metric-value">{t(formatCash(earnings.cashHeldTenthsJpy))}</div>
