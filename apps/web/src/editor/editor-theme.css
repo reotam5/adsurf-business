@@ -369,3 +369,42 @@ body.ed-active .anchored-panel .node-input-panel {
 .editor-root .input-connect-row select,
 .editor-root .role-tabs button { border-radius: 0; }
 .editor-root .input-list-btn { border-radius: 0; }
+
+/* Inline settings share the model row. The strip has the node's real width,
+   never a shrink-to-fit width determined by its currently visible children. */
+.editor-root .anode-strip { width:100%; box-sizing:border-box; align-self:stretch; align-items:center; gap:6px; }
+.editor-root .anode-strip .param-control { display:inline-flex; align-items:center; flex:none; max-width:100%; min-width:0; }
+.editor-root .anode-strip .option-trigger { flex:none; min-width:0; max-width:100%; }
+.editor-root .anode-strip .node-model-select { max-width:180px; }
+.editor-root .anode-strip .param-toggle { flex-basis:100%; order:99; }
+.editor-root .anode-strip .param-num { border-radius:0; color:var(--ed-ink); }
+/* Prompt and action stay inside the card, including long unbroken input and
+   mobile tap-target sizing. Text's action uses the same shared Run geometry. */
+.editor-root .anode .anode-prompt { box-sizing:border-box; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.editor-root .anode.kind-text .anode-body { grid-template-rows:auto auto; }
+.editor-root .anode .run-btn { min-height:26px; padding:6px 8px; font:700 10px/1 var(--ed-mono); }
+.editor-root .anode.kind-text .text-run-from { padding:6px 8px; font:700 10px/1 var(--ed-mono); }
+@media(pointer:coarse) {
+ .editor-root .anode .run-btn,.editor-root .anode .run-caret { min-height:44px; font-size:14px; }
+ .editor-root .anode.kind-text .text-run-from { font-size:14px; }
+}
+/* Output proportions belong inside the preview, not in the node geometry. */
+.editor-root .anode.kind-image .anode-preview,
+.editor-root .anode.kind-video .anode-preview { height:191px; min-height:191px; overflow:hidden; }
+.editor-root .anode.kind-image .anode-preview > img,
+.editor-root .anode.kind-video .anode-preview video { height:100%; width:100%; max-height:100%; object-fit:contain; }
+.editor-root .anode.kind-video .anode-preview > .vid-player { height:100%; min-height:0; }
+.editor-root .anode.kind-video .anode-preview > .vid-player > video { flex:1; min-height:0; height:0; max-height:none; }
+.editor-root .anode.kind-video .vid-controls { flex:none; }
+/* Keep controls readable at a normal zoom on phones; viewport width is not
+   derived from the generation aspect setting. */
+.editor-root .anode { max-width:calc(100vw - 40px); }
+@media(pointer:coarse) and (max-width:700px) {
+ .editor-root .anode-strip .param-control > .option-trigger { min-height:44px; font-size:12px; }
+ .editor-root .anode-strip .param-control > label { min-height:44px; font-size:12px!important; }
+ .editor-root .anode-strip .param-control input[type=checkbox] { min-height:16px; width:16px; height:16px; }
+}
+.editor-root .anode-label { align-items:center; flex-wrap:nowrap; }
+.editor-root .anode.kind-image .anode-preview,
+.editor-root .anode.kind-video .anode-preview { grid-template-rows:minmax(0,1fr); }
+.editor-root .anode.kind-image .anode-preview > img { min-width:0; min-height:0; }

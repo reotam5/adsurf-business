@@ -126,39 +126,55 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
   const change = (key: string, value: unknown) => { if (!data.modelPickerDisabled) nodeCallbacks.onParamChange(id, key, value, data.modelPickerContext, model.id); };
   const params = (model.parameters ?? {}) as Record<string, unknown>;
   const keys = Object.keys(params)
-    .filter((k) => { const spec: any = params[k]; return !!spec && k !== "referenceImages" && k !== "maxPromptChars"; })
+    .filter((k) => { const spec: any = params[k]; return !!spec && k !== "referenceImages" && k !== "maxPromptChars" && k !== "prompt" && k !== "text" && (Array.isArray(spec) || (typeof spec === "object" && (spec.values || spec.options || "min" in spec || spec.type === "string" || typeof spec.default === "string" || spec.maxChars || spec.type === "boolean" || spec.type === "bool" || typeof spec.default === "boolean"))); })
     .sort((a, b) => {
       const ia = LEAD_PARAMETER_KEYS.indexOf(a), ib = LEAD_PARAMETER_KEYS.indexOf(b);
       return (ia === -1 ? LEAD_PARAMETER_KEYS.length : ia) - (ib === -1 ? LEAD_PARAMETER_KEYS.length : ib);
     });
   const [paramsExpanded, setParamsExpanded] = useState(false);
-  // Fit-driven expansion (user CFG follow-up): measure whether every control fits on
-  // one strip row; the expand action exists only when they actually wrap. Re-measures
-  // on model/param-set changes and on strip width changes.
   const wrapRef = useRef<HTMLSpanElement>(null);
-  const [fits, setFits] = useState<boolean | null>(null);
-  const keysKey = keys.join(",");
-  useEffect(() => { setFits(null); }, [keysKey]);
+  // Measure all controls at their natural width before hiding any. Counting wrapped
+  // rows after hiding controls made the old fit result stale on resize/model changes.
+  const [fitCount, setFitCount] = useState<number | null>(null);
+  const measureKey = `${model.id}:${JSON.stringify(data.parameters)}:${i18n.language}`;
+  useLayoutEffect(() => { setFitCount(null); }, [measureKey]);
   useEffect(() => {
-    // .parameter-controls is display:contents (no own box), so watch the parent strip.
-    const el = wrapRef.current?.parentElement;
-    if (!el) return;
-    let w = el.clientWidth;
-    const ro = new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; setFits(null); } });
-    ro.observe(el);
+    const changed = () => setFitCount(null);
+    document.fonts.addEventListener("loadingdone", changed);
+    return () => document.fonts.removeEventListener("loadingdone", changed);
+  }, []);
+  useLayoutEffect(() => {
+    const strip = wrapRef.current?.parentElement;
+    if (!strip) return;
+    let width = strip.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (strip.clientWidth !== width) { width = strip.clientWidth; setFitCount(null); }
+    });
+    ro.observe(strip);
     return () => ro.disconnect();
   }, []);
   useLayoutEffect(() => {
-    if (fits !== null) return;
-    const el = wrapRef.current;
-    if (!el) return;
-    const tops = new Set(Array.from(el.children).map((c) => (c as HTMLElement).offsetTop));
-    setFits(tops.size <= 1);
+    if (fitCount !== null) return;
+    const strip = wrapRef.current?.parentElement;
+    if (!strip) return;
+    const style = getComputedStyle(strip);
+    const gap = parseFloat(style.columnGap) || 0;
+    const width = strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const controls = Array.from(wrapRef.current!.children) as HTMLElement[];
+    const others = Array.from(strip.children).filter(el => el !== wrapRef.current && !(el as HTMLElement).dataset.paramToggle) as HTMLElement[];
+    let used = others.reduce((n, el) => n + el.offsetWidth, 0) + Math.max(0, others.length - 1) * gap;
+    let count = 0;
+    for (const control of controls) {
+      const next = control.offsetWidth + (used ? gap : 0);
+      if (used + next > width + 1) break;
+      used += next;
+      count++;
+    }
+    setFitCount(count);
   });
   if (keys.length === 0) return null;
-  const lead = keys.filter(k => LEAD_PARAMETER_KEYS.includes(k));
-  const collapsed = fits === false && !paramsExpanded;
-  const shown = collapsed ? (lead.length ? lead : keys.slice(0, 2)) : keys;
+  const overflows = fitCount !== null && fitCount < keys.length;
+  const shown = overflows && !paramsExpanded ? keys.slice(0, fitCount!) : keys;
   const labelJa = (k: string) => t(PARAM_LABEL_JA[k] ?? "追加設定");
   const render = (k: string) => {
     const spec = params[k] as any;
@@ -233,10 +249,11 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
     }
     return null;
   };
-  return <span className="parameter-controls" ref={wrapRef}>
-    {shown.map(render)}
-    {fits === false && <button type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
-  </span>;
+  return <><span className="parameter-controls" ref={wrapRef}>
+    {shown.map(k => <span className="param-control" key={k}>{render(k)}</span>)}
+  </span>
+    {overflows && <button data-param-toggle="true" type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
+  </>;
 }
 
 function modelDisabled(model?: ModelInfo): string | null {
@@ -413,7 +430,6 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           </OptionMenu>
         )}
         {model && <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} />}
-        <span style={{ flex: 1 }} />
         {data.outputUrl && (
           <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title={t("ダウンロード")} aria-label={def.media === "video" ? t("動画をダウンロード") : t("出力をダウンロード")}><Download size={14} /></a>
         )}
