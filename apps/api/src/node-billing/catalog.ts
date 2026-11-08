@@ -10,11 +10,11 @@ export const QUOTE_TTL_MS = 15 * 60 * 1000;
 // UNRESOLVED POLICIES - flagged, not silently decided (main 2026-11-04).
 // Anything gated on these must fail closed on the affected commitment only.
 export const BILLING_POLICY = {
-  // PRD shows plan credits as 約165/500/1650 (approximate). Provisional values below; user confirm pending.
-  planCreditsConfirmed: false,
-  // PRD "毎月更新" read as reset-to-plan-amount; rollover vs reset is UNRESOLVED.
+  // Plan credits/prices confirmed by Reo's 2026-11-07 pricing spec (STARTER 980/165, PRO 2980/500, BUSINESS 9800/1650 JPY per month).
+  planCreditsConfirmed: true,
+  // Reo 2026-11-07 (iMessage): monthly plan credits do NOT roll over; they reset to the plan amount each month.
   planCreditGrantMode: "reset" as "reset" | "accumulate",
-  planCreditGrantModeConfirmed: false,
+  planCreditGrantModeConfirmed: true,
   // Free/bonus credits buying paid workflows: UNRESOLVED. Fail closed = bonus lot excluded from purchases.
   marketplaceBonusEligible: false,
   marketplaceBonusEligibleConfirmed: false,

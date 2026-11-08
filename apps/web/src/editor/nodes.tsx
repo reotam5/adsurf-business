@@ -406,7 +406,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         </div>
       </div>
       </div>
-      {data.kind !== "text" && !(data.kind === "upload" && data.uploadResolved) && <div className="anode-strip nodrag">
+      {data.kind !== "text" && data.kind !== "upload" && <div className="anode-strip nodrag">
         {models.length > 0 && (
           <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
             {models.map(m => <option key={m.id} value={m.id} disabled={!!modelDisabled(m)}>{m.label}</option>)}
