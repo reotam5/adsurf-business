@@ -145,6 +145,7 @@ a{color:var(--accent);text-decoration:none}
 .run-btn:hover{opacity:.86}
 .run-btn:disabled{opacity:.45}
 .run-caret{background:var(--ink);color:var(--canvas);border:none;border-left:1px solid rgba(255,255,255,.3);border-radius:0 8px 8px 0;padding:6px 8px}
+.run-caret svg{display:block}
 .run-menu{position:absolute;right:0;bottom:calc(100% + 6px);background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);min-width:240px;z-index:30;overflow:hidden;text-align:left}
 .run-menu button{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;border:none;background:none;padding:10px 12px;font-size:12px;font-weight:600}
 .run-menu button:hover{background:var(--canvas)}
@@ -414,6 +415,7 @@ a{color:var(--accent);text-decoration:none}
  .anode-strip .icon-btn svg{width:16px;height:16px}
  .anode-strip .input-list-btn{font-size:12px}
  .anode-run .run-btn,.anode-run .run-caret{min-height:44px;font-size:14px}
+ .anode.kind-text .text-actions .anode-del{min-width:44px;min-height:44px}
  .anode-run .run-caret{min-width:36px}
  .run-block-reason{font-size:13px;line-height:1.5}
  .anode-prompt{font-size:13px}
@@ -564,7 +566,9 @@ a{color:var(--accent);text-decoration:none}
 .anode.kind-text .anode-body{min-height:0;aspect-ratio:3/2;box-sizing:border-box;display:grid;grid-template-columns:1fr;grid-template-rows:1fr auto;padding:10px}
 .anode.kind-text .anode-prompt{align-self:start;min-height:0;height:100%;width:100%;box-sizing:border-box}
 /* No radius here: the shared .editor-root .run-btn theme rule owns the square shape. */
-.anode.kind-text .text-run-from{justify-self:end;align-self:end;font-weight:700;padding:5px 8px;font-size:10px}
+.anode.kind-text .text-actions{display:flex;align-items:center;gap:6px;justify-self:end;align-self:end}
+.anode.kind-text .text-actions .anode-del{width:24px;height:24px;min-width:24px;border-radius:0;color:var(--muted)}
+.anode.kind-text .text-run-from{font-weight:700;padding:5px 8px;font-size:10px}
 .image-node .anode-preview:has(.generation-placeholder),.video-node .anode-preview:has(.generation-placeholder){aspect-ratio:16/9;min-height:0;background:#fafafa}
 .anode.kind-text .anode-body,.image-node .anode-body,.video-node .anode-body{background:#fff}
 .anode.kind-text .anode-body{aspect-ratio:auto;min-height:127.5px}
