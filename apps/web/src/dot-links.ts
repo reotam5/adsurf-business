@@ -15,6 +15,14 @@
 // regular lattice appears. All randomness is a stable hash of the grid coordinates,
 // so links never change identity frame to frame and there is no flicker.
 //
+// Masking: content sitting on the dots is collected into occlusion rectangles
+// (painted, bordered, media or text-bearing descendants of the dotted surface), kept
+// in document coordinates and refreshed on DOM changes and about once a second while
+// drawing. Dots inside a rect are skipped and a link segment that touches any rect is
+// not drawn, so the mesh never crosses cards, media or text - including content that
+// is pointer-events:none, which elementFromPoint cannot see (e.g. the landing demo
+// board), and cards whose background is painted by a sibling layer.
+//
 // Decorative only: it never intercepts input, never runs on touch / no-hover devices,
 // and stays fully off under prefers-reduced-motion. Idle cost is zero - the draw loop
 // only runs while the pointer is active over a dotted surface, then stops.
@@ -33,6 +41,8 @@ const WAKE_EASE = 0.08; // slower trailing point: the mesh follows through behin
 const VEL_SMOOTH = 0.82; // velocity smoothing, so direction is stable and never jittery
 const FADE_IN = 0.16;
 const FADE_OUT = 0.05;
+const RECT_PAD = 2; // links keep this much clearance from content boxes
+const RECOLLECT_MS = 1000; // occlusion refresh cadence while the loop is live
 
 // Candidate neighbour links as canonical offsets (each unordered pair is drawn from
 // exactly one end) with the probability that the link exists at all. Sparse on
@@ -68,9 +78,10 @@ function hasDirectText(el: Element): boolean {
   return false;
 }
 
-// The dotted point under (x, y), or null when the point is covered by content:
-// every element between the hit target and the dotted surface must be transparent
-// and carry no direct text, so links only appear where the dots are actually visible.
+// The dotted surface under (x, y) according to the hit-test chain, or null when a
+// visibly painted ancestor stands between the hit target and the surface. Content
+// that hit-testing cannot see (pointer-events:none) is handled by the occlusion
+// rectangles instead - this walk only identifies WHICH surface is under the pointer.
 function dottedSurfaceAt(x: number, y: number): HTMLElement | null {
   const hit = document.elementFromPoint(x, y);
   let node: Element | null = hit;
@@ -104,22 +115,8 @@ function start(): void {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(window.innerWidth * dpr);
     canvas.height = Math.round(window.innerHeight * dpr);
-    visCache.clear();
+    collectOccluders();
   };
-
-  // SPA routes add/remove dotted containers; dot visibility is cached per point, so
-  // forget the cache whenever the DOM changes (debounced).
-  let rescanTimer = 0;
-  const visCache = new Map<string, boolean>();
-  const rescan = () => {
-    visCache.clear();
-  };
-  const rescanSoon = () => {
-    window.clearTimeout(rescanTimer);
-    rescanTimer = window.setTimeout(rescan, 250);
-  };
-  rescan();
-  new MutationObserver(rescanSoon).observe(document.body, { childList: true, subtree: true });
 
   let px = 0, py = 0; // eased pointer (head)
   let wx = 0, wy = 0; // slower trailing point (wake): the mesh is drawn around this
@@ -136,6 +133,94 @@ function start(): void {
     if (m) ink = m[1].split(",").slice(0, 3).join(",");
   };
 
+  // Occlusion rectangles over the dotted surface, in DOCUMENT coordinates so they
+  // survive scrolling without recollection. A descendant counts as content when it
+  // paints a background, has a visible border, is raster media, or carries text.
+  type Rect = { l: number; t: number; r: number; b: number };
+  let occluders: Rect[] = [];
+  let occluderAt = 0;
+  const collectOccluders = () => {
+    occluders = [];
+    occluderAt = performance.now();
+    if (!surface || !surface.isConnected) return;
+    const sx = window.scrollX, sy = window.scrollY;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    for (const el of surface.querySelectorAll("*")) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      if (r.right < -60 || r.bottom < -60 || r.left > vw + 60 || r.top > vh + 60) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || cs.opacity === "0") continue;
+      const tag = el.tagName;
+      const media = tag === "IMG" || tag === "VIDEO" || tag === "CANVAS" || tag === "IFRAME";
+      const painted =
+        cs.backgroundImage !== "none" ||
+        (cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent");
+      const bordered =
+        (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== "none") ||
+        (parseFloat(cs.borderRightWidth) > 0 && cs.borderRightStyle !== "none") ||
+        (parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== "none") ||
+        (parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== "none");
+      if (media || painted || bordered || hasDirectText(el)) {
+        occluders.push({
+          l: r.left + sx - RECT_PAD,
+          t: r.top + sy - RECT_PAD,
+          r: r.right + sx + RECT_PAD,
+          b: r.bottom + sy + RECT_PAD,
+        });
+      }
+    }
+  };
+
+  const pointBlocked = (x: number, y: number): boolean => {
+    const dx = x + window.scrollX, dy = y + window.scrollY;
+    for (const rc of occluders) {
+      if (dx > rc.l && dx < rc.r && dy > rc.t && dy < rc.b) return true;
+    }
+    return false;
+  };
+
+  // Liang-Barsky segment-vs-rect clip; true when the segment touches any content box.
+  const segBlocked = (x1: number, y1: number, x2: number, y2: number): boolean => {
+    const sx = window.scrollX, sy = window.scrollY;
+    const ax = x1 + sx, ay = y1 + sy, bx = x2 + sx, by = y2 + sy;
+    const minX = Math.min(ax, bx), maxX = Math.max(ax, bx);
+    const minY = Math.min(ay, by), maxY = Math.max(ay, by);
+    const dx = bx - ax, dy = by - ay;
+    for (const rc of occluders) {
+      if (maxX < rc.l || minX > rc.r || maxY < rc.t || minY > rc.b) continue;
+      let t0 = 0, t1 = 1, hit = true;
+      const p = [-dx, dx, -dy, dy];
+      const q = [ax - rc.l, rc.r - ax, ay - rc.t, rc.b - ay];
+      for (let i = 0; i < 4; i++) {
+        if (p[i] === 0) {
+          if (q[i] < 0) { hit = false; break; }
+        } else {
+          const t = q[i] / p[i];
+          if (p[i] < 0) {
+            if (t > t1) { hit = false; break; }
+            if (t > t0) t0 = t;
+          } else {
+            if (t < t0) { hit = false; break; }
+            if (t < t1) t1 = t;
+          }
+        }
+      }
+      if (hit && t0 <= t1) return true;
+    }
+    return false;
+  };
+
+  // SPA routes add/remove dotted containers and content moves; refresh the occlusion
+  // boxes whenever the DOM changes (debounced). Scroll needs no refresh (document
+  // coordinates), and the draw loop re-collects about once a second while live.
+  let rescanTimer = 0;
+  const rescanSoon = () => {
+    window.clearTimeout(rescanTimer);
+    rescanTimer = window.setTimeout(collectOccluders, 250);
+  };
+  new MutationObserver(rescanSoon).observe(document.body, { childList: true, subtree: true });
+
   // Grid geometry for a surface, in viewport coordinates. Dotted backgrounds tile a
   // centered dot per background-size cell from the padding-box origin.
   const gridOf = (el: HTMLElement) => {
@@ -147,15 +232,6 @@ function start(): void {
       ox: rect.left + (parseFloat(cs.borderLeftWidth) || 0),
       oy: rect.top + (parseFloat(cs.borderTopWidth) || 0),
     };
-  };
-
-  const dotVisible = (x: number, y: number): boolean => {
-    const key = `${Math.round(x)}:${Math.round(y)}`;
-    const hit = visCache.get(key);
-    if (hit !== undefined) return hit;
-    const ok = dottedSurfaceAt(x, y) === surface;
-    visCache.set(key, ok);
-    return ok;
   };
 
   const draw = () => {
@@ -173,6 +249,7 @@ function start(): void {
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
     if (surface && fade > 0.01 && surface.isConnected) {
+      if (performance.now() - occluderAt > RECOLLECT_MS) collectOccluders();
       const sp = Math.hypot(svx, svy);
       const speedN = Math.min(1, sp / 9); // 0..1 momentum strength
       const hasDir = sp > 0.15;
@@ -209,7 +286,7 @@ function start(): void {
           const y = oy + gs / 2 + m * gs;
           const w0 = weightAt(x - wx, y - wy);
           if (w0 <= 0) continue;
-          if (!dotVisible(x, y)) continue;
+          if (pointBlocked(x, y)) continue;
 
           // highlight the dot itself, slightly
           const dotA = 0.5 * Math.pow(w0, 1.3) * fade;
@@ -227,9 +304,7 @@ function start(): void {
             const ny = y + dm * gs;
             const wMid = weightAt((x + nx) / 2 - wx, (y + ny) / 2 - wy);
             if (wMid <= 0) continue;
-            if (!dotVisible(nx, ny)) continue;
-            // long reaches must not cross content that hides the dots between ends
-            if (dk * dk + dm * dm > 2 && !dotVisible((x + nx) / 2, (y + ny) / 2)) continue;
+            if (segBlocked(x, y, nx, ny)) continue; // never cross cards, media or text
             const ew = 0.55 + 0.45 * hash3(k, m, i + 40); // per-link weight variety
             const phi = Math.atan2(dm, dk);
             const align = hasDir ? Math.abs(Math.cos(phi - thV)) : 0.5;
@@ -260,10 +335,14 @@ function start(): void {
     if (e.pointerType === "touch") return;
     const s = dottedSurfaceAt(e.clientX, e.clientY);
     if (s) {
-      if (s !== surface) { surface = s; readInk(s); visCache.clear(); }
-      tx = e.clientX;
-      ty = e.clientY;
-      if (!active) { active = true; px = tx; py = ty; wx = tx; wy = ty; svx = 0; svy = 0; fade = 0; }
+      if (s !== surface) { surface = s; readInk(s); collectOccluders(); }
+      if (pointBlocked(e.clientX, e.clientY)) {
+        active = false; // over card / media / text: let any live mesh fade out
+      } else {
+        tx = e.clientX;
+        ty = e.clientY;
+        if (!active) { active = true; px = tx; py = ty; wx = tx; wy = ty; svx = 0; svy = 0; fade = 0; }
+      }
     } else {
       active = false;
     }
@@ -272,7 +351,7 @@ function start(): void {
 
   window.addEventListener("pointerdown", () => { active = false; poke(); }, { passive: true });
   document.documentElement.addEventListener("pointerleave", () => { active = false; poke(); }, { passive: true });
-  window.addEventListener("scroll", () => { if (fade > 0.01) { visCache.clear(); poke(); } }, { capture: true, passive: true });
+  window.addEventListener("scroll", () => { if (fade > 0.01) poke(); }, { capture: true, passive: true });
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
