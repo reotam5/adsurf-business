@@ -12,6 +12,12 @@ import { createPortal } from "react-dom";
 // Anchored panels (model picker, node settings) share the same policies through
 // NodePanel; transient menus (parameter selects, add-node) keep native menu
 // semantics and no veil, which is the distinction that matters for those types.
+// PRC (todo-01M6Z9SMRMQK9HWQ60ZWC23W5P; user phonemsg-01M6Z9SBBVBB1H8M5DMSB7RRK5):
+// this shell portals to document.body, but React still bubbles synthetic events
+// through the component tree, so a right-click inside a popup reached the pane's
+// onPaneContextMenu and opened the canvas menu instead of the native one.
+// Stop only propagation - default is untouched, so the native context menu
+// (e.g. the image menu in the media preview) keeps working.
 export function VeilDialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -42,8 +48,8 @@ export function VeilDialog({ label, onClose, children }: { label: string; onClos
     }
   };
   return createPortal(
-    <div className="dialog-veil" onClick={onClose}>
-      <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className="dialog" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
+    <div className="dialog-veil" onClick={onClose} onContextMenu={(e) => e.stopPropagation()}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className="dialog" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()} onKeyDown={onKey}>
         {children}
       </div>
     </div>,
