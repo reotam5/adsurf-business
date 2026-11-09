@@ -789,7 +789,9 @@ a{color:var(--accent);text-decoration:none}
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px 0;
+  /* bottom padding: overflow-x auto makes the container a vertical clip box
+     too; without room the item's bottom border is cut off (user 2026-11-08) */
+  padding: 4px 6px 4px;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: thin;
