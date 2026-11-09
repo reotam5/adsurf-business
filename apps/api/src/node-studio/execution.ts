@@ -815,8 +815,17 @@ async function resolvePreviewClips(user: SessionUser, workflow: WorkflowRow, nod
     : [];
   const latestByNode = new Map<string, RunRow>();
   for (const r of runs) if (!latestByNode.has(r.nodeId)) latestByNode.set(r.nodeId, r);
-  // Currency filter (same rule as resolveInputs).
-  for (const [nodeId, run] of latestByNode) if (!runCurrentForNode(graph, byId.get(nodeId), run)) latestByNode.delete(nodeId);
+  // User-ruled 2026-11-08 (settled via main): after ordinary model/param/prompt
+  // edits an upstream node's latest SUCCEEDED output stays bound downstream -
+  // configuration currency never silently drops a retained input. Only durable
+  // exclusions apply: wrong node kind (reused node id), durable invalidation,
+  // and non-succeeded runs (excluded by the query above). Expiry/admission and
+  // compose-time ACL revalidation are unchanged. Explicit pins still win via
+  // the pin resolution in resolveInputs/role binding; invalid pins reject.
+  for (const [nodeId, run] of latestByNode) {
+    const n = byId.get(nodeId);
+    if (!n || run.outputInvalidated || run.nodeType !== n.data.kind) latestByNode.delete(nodeId);
+  }
   const runIds = [...latestByNode.values()].map((r) => r.id);
   const assetRows = runIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds)) : [];
   const assetByRunId = new Map(assetRows.map((a) => [a.runId, a]));
