@@ -861,6 +861,9 @@ a{color:var(--accent);text-decoration:none}
 /* HIS: text-run thumbs carry the version label alone (user 2026-11-08: no text snippet previews, plain centered label, no box) */
 .anode-history-ver.text-only{position:static;color:inherit;text-shadow:none;font-size:11px;padding:0}
 
+/* BTN: run-from-here busy/disabled must stay readable over media - the base
+   disabled rule made it transparent with faint text (invisible over images). */
+.asset-node .asset-run-from:disabled,.asset-square-node .asset-run-from:disabled,.asset-run-from:disabled{background:#171717;color:#fff;text-shadow:none;opacity:1;cursor:not-allowed}
 
 /* CFG (user 2026-11-08, ElevenLabs reference): borderless compact configuration
    bar - plain text pickers and ghost icon actions, no boxed container. The
