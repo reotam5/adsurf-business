@@ -154,10 +154,20 @@ a{color:var(--accent);text-decoration:none}
 .anode-preview audio{width:92%;margin:10px 0}
 .anode-preview.compact{min-height:0}
 .anode-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
-.anode-prompt{width:100%;border:none;background:none;resize:none;font-size:13px;min-height:38px;max-height:260px;overflow-y:auto;field-sizing:content}
+.anode-prompt{width:100%;border:none;background:none;resize:none;font-size:13px;min-height:38px;overflow:hidden;field-sizing:content}
 /* Long prompts (user report 2026-11-08): the prompt editor spans the full body
    width and grows with its content - no blank side strip, no clipped text. */
-.anode-body>.anode-prompt{grid-column:1/-1;align-self:start;max-height:min(300px,45vh)}
+.anode-body>.anode-prompt-scroll{grid-column:1/-1;align-self:start}
+/* Long prompts (user report 2026-11-08): a Radix scroll area caps the prompt
+   editor height with a slim overlay scrollbar; native editing and touch
+   scrolling are preserved, no inner border. */
+.anode-prompt-scroll{position:relative;overflow:hidden;width:100%;max-height:min(300px,45vh)}
+.anode-prompt-viewport{width:100%;height:100%;max-height:inherit;border-radius:inherit}
+.anode-prompt-viewport>div{display:block !important}
+.anode-scrollbar{display:flex;user-select:none;touch-action:none;padding:2px;width:9px;background:transparent}
+.anode-scrollbar[data-state="hidden"]{display:none}
+.anode-scrollbar-thumb{flex:1;background:rgba(0,0,0,.22);border-radius:4px;position:relative}
+.anode-scrollbar-thumb::before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:100%;height:100%;min-width:8px;min-height:24px}
 .anode-body>.anode-run{justify-self:end}
 .anode-prompt:focus{outline:none}
 .anode-foot{display:flex;align-items:center;gap:6px;padding:8px 12px;border-top:1px solid var(--line);flex-wrap:wrap;position:relative}
@@ -637,7 +647,7 @@ a{color:var(--accent);text-decoration:none}
 .image-node .reference-prompt-paint,.image-node .reference-prompt textarea{padding-left:0;padding-right:0}
 
 .anode-run.is-busy .run-btn:disabled{opacity:1;background:#242424;color:#fff}
-.voice-node .anode-body>.anode-prompt{grid-column:1/-1}
+.voice-node .anode-body>.anode-prompt-scroll{grid-column:1/-1}
 .video-node .anode-preview:has(.gso) .reference-tile{border-radius:4px;border:1px solid #fff}
 .video-node .anode-preview:has(.gso) .reference-tile img{border-radius:3px}
 /* Reference output centers sit outside the card; inputs are unchanged. */
