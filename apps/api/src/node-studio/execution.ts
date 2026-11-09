@@ -1156,6 +1156,41 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
   }
 }
 
+// Orphaned LLM dispatch recovery. A sync LLM run is claimed queued->running by
+// the in-process runner below and finished by the same process. If that process
+// dies mid-dispatch (dev hot-reload restart, crash, deploy), the row stays
+// "running" forever: no provider task id exists to poll and no sweeper covers
+// it (reconcileUncertainStarts only handles "queued"). The provider fetch is
+// bounded end to end by a 120s AbortSignal (undici ties the signal to the body
+// stream, so request + response body are covered). Recovery is billing follow-through only: the
+// outcome is UNKNOWN (the call may or may not have reached the provider), so it
+// settles as pending_usage and ends terminal failed - NEVER resend, NEVER
+// auto-refund - the same semantics as the unknown-outcome path in runLlmQueue.
+// Process boot time: an LLM run still "running" with updatedAt BEFORE this
+// process started was claimed by a process that no longer exists (node --watch
+// kills the old child before the new one boots). Only those rows are safe to
+// reclaim - a live dispatch in THIS process is never touched, whatever its age.
+const llmRunnerBootAt = new Date();
+async function recoverOrphanedLlmRuns(deps: { billing: BillingService }): Promise<void> {
+  const stale = await db.select().from(studioNodeRuns)
+    .where(and(eq(studioNodeRuns.status, "running"), eq(studioNodeRuns.nodeType, "llm"), sql`${studioNodeRuns.kieTaskId} is null`, lt(studioNodeRuns.updatedAt, llmRunnerBootAt), sql`${studioNodeRuns.updatedAt} < now() - interval '3 minutes'`))
+    .limit(10);
+  for (const run of stale) {
+    try {
+      await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: undefined, providerRunId: run.id });
+      await db.update(studioNodeRuns).set({
+        status: "failed", usagePending: true, billingStatus: "pending_usage",
+        errorMessage: "実行が中断され、LLM呼び出しの結果を確認できませんでした。プロバイダ側で処理された可能性があるため照合が必要です。クレジットは未確定です。",
+        updatedAt: new Date(),
+      }).where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running")));
+      console.error("STUDIO LLM ORPHAN RECOVERED - process died mid-dispatch; usage reconcile needed; no automatic resend", { runId: run.id });
+    } catch (settleErr) {
+      console.error("STUDIO SETTLE FAILED - reconcile pending", { runId: run.id, err: String((settleErr as any)?.message ?? settleErr) });
+      await db.update(studioNodeRuns).set({ billingStatus: "reconcile", updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id));
+    }
+  }
+}
+
 // Sync LLM runs execute here (no provider task id). PAID dispatch: gated by
 // STUDIO_RUNS_ENABLED, same as the HTTP start path - a disabled gate means no
 // queue consumption at all. Billing is exact per-token when the provider returns
@@ -2075,6 +2110,7 @@ export async function pollStudioRuns(deps: { billing: BillingService }): Promise
   polling = true;
   try {
     try { await reconcileCommittedComposeAcks(); } catch(error) {console.error("compose ACK reconciliation unavailable",error);} // must never skip billing follow-through
+    await recoverOrphanedLlmRuns(deps); // orphan recovery: billing follow-through, no resend
     await runLlmQueue(deps);          // paid dispatch: internally gated
     await runComposeQueue(deps);      // free local composition: internally gated
     await pollKieTasks(deps);         // provider status read + settle
