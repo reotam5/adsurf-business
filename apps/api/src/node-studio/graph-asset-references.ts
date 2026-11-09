@@ -28,7 +28,11 @@ export async function guardGraphAssetReferences(tx:any,userId:string,graph:Studi
 export async function currentGeneratedReferences(tx:any,userId:string,assets:ReferenceAsset[],authorizedTargetId?:string,allowSuspendedTarget=false):Promise<Set<string>>{
  const ids=assets.map(a=>a.id);const current=new Set<string>();if(!ids.length)return current;
  const rows=await tx.select({asset:studioAssets,run:studioNodeRuns,workflow:studioWorkflows}).from(studioAssets).innerJoin(studioNodeRuns,eq(studioNodeRuns.id,studioAssets.runId)).innerJoin(studioWorkflows,eq(studioWorkflows.id,studioNodeRuns.workflowId)).where(inArray(studioAssets.id,ids));
- for(const {asset,run,workflow}of rows){if(asset.userId!==userId||run.userId!==userId||(workflow.ownerId!==userId&&workflow.id!==authorizedTargetId)||(workflow.status!=='active'&&!(allowSuspendedTarget&&workflow.id===authorizedTargetId))||asset.workflowId!==workflow.id||run.status!=='succeeded'||(asset.expiresAt&&asset.expiresAt.getTime()<=Date.now()))continue;try{if(!run.outputInvalidated)current.add(asset.id);}catch{}}
+ // outputInvalidated intentionally NOT checked here: the column has no writers
+ // (revocation acts at asset level via stale+expiresAt, and the expiry leg above
+ // keeps that enforced), so a blanket block on it would only strand ordinary
+ // historical files. Ownership/provenance/active-wf/succeeded/expiry still gate.
+ for(const {asset,run,workflow}of rows){if(asset.userId!==userId||run.userId!==userId||(workflow.ownerId!==userId&&workflow.id!==authorizedTargetId)||(workflow.status!=='active'&&!(allowSuspendedTarget&&workflow.id===authorizedTargetId))||asset.workflowId!==workflow.id||run.status!=='succeeded'||(asset.expiresAt&&asset.expiresAt.getTime()<=Date.now()))continue;current.add(asset.id);}
  return current;
 }
 

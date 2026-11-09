@@ -36,7 +36,9 @@ export async function assetLibraryPage(rows: LibraryRow[], userId: string, now: 
   const assets: LibraryAsset[] = [];
   for (const r of page) {
     const generatedCurrent = r.source !== 'generated' || !!(await currentGeneratedAsset?.(r.id));
-    const reusable = !r.stale && generatedCurrent;
+    // User-settled (2026-11-08): generated outputs stay reusable until expiry
+    // irrespective of output currency; expiry is enforced above for both kinds.
+    const reusable = r.source === 'generated' ? generatedCurrent : !r.stale;
     const mintAt = clock();
     const ttl = Math.min(ASSET_LIBRARY_URL_TTL_SECONDS, r.expiresAt ? Math.floor((r.expiresAt.getTime() - mintAt) / 1000) : ASSET_LIBRARY_URL_TTL_SECONDS);
     if (ttl < 1) continue;
@@ -44,9 +46,9 @@ export async function assetLibraryPage(rows: LibraryRow[], userId: string, now: 
     // A delayed signer must not publish a URL after asset expiry.
     if (r.expiresAt && r.expiresAt.getTime() <= clock()) continue;
     assets.push({ id: r.id, kind: r.kind as LibraryAsset['kind'], source: r.source as LibraryAsset['source'], name: r.fileName, mimeType: r.contentType, sizeBytes: r.sizeBytes, workflowId: r.workflowId ?? r.uploadedViaWorkflowId ?? folderOf?.(r.id) ?? null, // FIL: owning workflow, explicit upload origin, then actual single reference; never a guessed origin
-      stale: r.stale || !generatedCurrent, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt?.toISOString() ?? null,
+      stale: r.source === 'generated' ? !generatedCurrent : (r.stale || !generatedCurrent), createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt?.toISOString() ?? null,
       previewUrl, previewExpiresAt: new Date(Math.min(mintAt + ttl * 1000, r.expiresAt?.getTime() ?? Infinity)).toISOString(),
-      reusable, unavailableReason: r.stale ? '以前の出力のため、そのまま入力として追加できません。' : !generatedCurrent ? '現在の出力か確認できないため、入力として追加できません。' : null });
+      reusable, unavailableReason: r.source !== 'generated' && r.stale ? '以前の出力のため、そのまま入力として追加できません。' : !generatedCurrent ? '現在の出力か確認できないため、入力として追加できません。' : null });
   }
   return { assets, nextCursor: eligible.length > ASSET_LIBRARY_PAGE_SIZE ? page[page.length - 1].id : null };
 }
