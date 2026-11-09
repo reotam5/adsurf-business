@@ -9,6 +9,7 @@ import { registerNodeHistoryRoutes } from "./history-routes.js";
 import { graphAssetIds, lockGraphAssetReferences, guardGraphAssetReferences, guardAdmissionAssets, currentGeneratedReferences } from "./graph-asset-references.js";
 import { registerAssetLibraryRoutes } from "./asset-library-routes.js";
 import { registerAssetDeleteRoutes } from "./asset-delete-routes.js";
+import { registerAssetMediaRoutes } from "./asset-media-route.js";
 import { uploadAcquisition, workflowCopyAcquisition } from "./asset-provenance.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -151,6 +152,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   registerAssetLibraryRoutes(app);
   registerAssetDeleteRoutes(app);
   registerAssetReuseRoutes(app, billing);
+  registerAssetMediaRoutes(app);
   const saleCap = () => deps.saleCapability?.() ?? { enabled: false, note: "購入機能はまだ接続されていません。" };
   startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
 
