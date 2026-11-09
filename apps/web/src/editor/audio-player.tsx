@@ -10,8 +10,20 @@ import { useTranslation } from "react-i18next";
 
 const BAR_COUNT = 72;
 
+// PRV: R2 presigned URLs carry no CORS headers, so fetch() must go through the
+// same-origin API proxy; direct <audio> playback keeps the signed URL.
+function waveformFetchUrl(url: string): string {
+  try {
+    const u = new URL(url, window.location.origin);
+    if (u.origin !== window.location.origin && u.hostname.endsWith(".r2.cloudflarestorage.com")) {
+      return `/api/studio/media/${u.pathname.replace(/^\/+/, "")}`;
+    }
+  } catch { /* keep original URL */ }
+  return url;
+}
+
 async function decodePeaks(url: string, bars: number): Promise<Float32Array> {
-  const res = await fetch(url);
+  const res = await fetch(waveformFetchUrl(url));
   if (!res.ok) throw new Error(`http ${res.status}`);
   const buf = await res.arrayBuffer();
   const Ctx: typeof AudioContext | undefined = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
