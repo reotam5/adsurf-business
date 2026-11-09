@@ -789,7 +789,9 @@ a{color:var(--accent);text-decoration:none}
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px 0;
+  /* bottom padding: overflow-x auto makes the container a vertical clip box
+     too; without room the item's bottom border is cut off (user 2026-11-08) */
+  padding: 4px 6px 4px;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -849,3 +851,12 @@ a{color:var(--accent);text-decoration:none}
 
 /* CFG: "..." overflow menu trigger on the node configuration strip */
 .anode-strip-more { margin-left: auto; }
+
+/* HIS: version overlay on history thumbs (v1 oldest, stable across new runs).
+   User 2026-11-08: keep the thumbnail background; the version number is a
+   CENTERED overlay on it, not a separate boxed badge. */
+.anode-history-item{position:relative}
+.anode-history-ver{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;line-height:1;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.65),0 0 5px rgba(0,0,0,.45);pointer-events:none}
+
+/* HIS: text-run thumbs carry the version label alone (user 2026-11-08: no text snippet previews, plain centered label, no box) */
+.anode-history-ver.text-only{position:static;color:inherit;text-shadow:none;font-size:11px;padding:0}

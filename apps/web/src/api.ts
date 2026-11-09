@@ -169,6 +169,7 @@ export type Quote = { id: string; credits: number; kieCredits: number; expiresAt
 export type QuoteEstimate = { providerCredits: number; exact: boolean; source: string; basis?: string | null };
 export type RunAsset = { id: string; url: string; downloadUrl?: string; kind: string; mimeType: string; sizeBytes: number; stale?: boolean; expiresAt?: string | null };
 export type Run = {
+  version?: number; // HIS: stable chronological rank among the node's succeeded runs (newest = highest)
   stale?: boolean;
   id: string;
   workflowId: string;
