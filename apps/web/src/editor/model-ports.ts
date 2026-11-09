@@ -42,10 +42,13 @@ export function outputType(n: Node, models: ModelInfo[]): WireType | null {
 }
 export function usableMedia(source: Node): boolean {
   const d=source.data;
-  if(d.stale || d.runReadError)return false;
+  // Same user ruling: output-currency staleness (d.stale / run.stale) is a
+  // display badge only, never a run blocker. Genuine unavailability stays
+  // blocked: read failure, missing output, revoked/expired asset (asset.stale).
+  if(d.runReadError)return false;
   if(d.kind==="upload")return !!d.assetId && d.uploadResolved===true && !!d.outputUrl && ["image","video","audio"].includes(String(d.outputKind));
   const run=d.run as any,asset=run?.status==="succeeded"?run.output?.assets?.[0]:null;
-  return run?.stale!==true && !!asset && !asset.stale && ["image","video","audio"].includes(asset.kind);
+  return !!asset && !asset.stale && ["image","video","audio"].includes(asset.kind);
 }
 /** The input role a connection targets, resolved only from the target model's
  *  capabilities. Unknown or disabled handles have no intent. */
@@ -101,7 +104,11 @@ export function nodePortErrors(node: Node, checks: EdgeCheck[], models: ModelInf
     const source=nodes.find(n=>n.id===c.edge.source);
     if(!source || repairedSources.has(source.id))continue;
     if(source.data.kind==="llm") {
-      if(source.data.stale || (source.data.run as any)?.stale || source.data.runReadError)errors.push(i18n.t("接続元のテキストは更新が必要です。先に再生成してください"));
+      // User-ruled (2026-11-08): config-edit currency (data.stale / run.stale)
+      // must NOT block downstream runs - the saved output stays bindable and
+      // the server enforces genuinely unavailable/expired/revoked inputs.
+      // Block only when there is nothing to bind: read failure or no output.
+      if(source.data.runReadError || (!source.data.outputText && !(source.data.run as any)))errors.push(i18n.t("接続元のテキストは更新が必要です。先に再生成してください"));
       continue;
     }
     if(source.data.kind==="text")continue;
