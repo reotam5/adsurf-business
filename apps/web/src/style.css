@@ -707,7 +707,9 @@ a{color:var(--accent);text-decoration:none}
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
   pointer-events: none;
-  z-index: 6;
+  /* Below the 26px port sockets (.react-flow__handle z-index:6) so the frame
+     never covers a socket icon; sockets stay visible and connectable. */
+  z-index: 5;
   animation: anode-frame-hue 2.4s linear infinite;
 }
 @keyframes run-spin { to { transform: rotate(360deg); } }
