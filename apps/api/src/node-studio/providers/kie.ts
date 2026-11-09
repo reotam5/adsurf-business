@@ -125,14 +125,27 @@ export function parseLlmUsage(u: any): LlmUsage | null {
 // (chat/completions: prompt_tokens/completion_tokens + prompt_tokens_details.cached_tokens;
 // responses-style: input_tokens/output_tokens + input_tokens_details.cached_tokens).
 // Usage missing from the response -> null -> caller settles pending_usage.
-export async function kieChatCompletion(endpoint: string, providerId: string, prompt: string): Promise<{ text: string; usage: LlmUsage | null }> {
+export async function kieChatCompletion(endpoint: string, providerId: string, prompt: string, images?: string[]): Promise<{ text: string; usage: LlmUsage | null }> {
   // Only this exact model has a qualified Responses schema. Other model adapters
   // retain their existing wire format; this does not enable dormant models.
   const responses = providerId === "deepseek-v4-1-flash";
+  // Image input is wired only where Kie docs declare input_image (today:
+  // deepseek-v4-1-flash on the Responses endpoint). Fail closed for every
+  // other adapter rather than inventing a wire format.
+  if (images?.length && !responses) throw new Error("このLLMモデルは画像入力に対応していません");
   const response = await fetch(`${endpoint}/${responses ? "responses" : "chat/completions"}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await kieKey()}`, "Content-Type": "application/json" },
-    body: JSON.stringify(responses ? { model: providerId, input: prompt, stream: false }
+    body: JSON.stringify(responses
+      ? {
+          model: providerId, stream: false,
+          // https://docs.kie.ai/market/deepseek-v4-1-flash (2026-11-08): mixed
+          // input_text + input_image parts in one user message; image_url takes
+          // a publicly reachable URL (signed GET URLs qualify).
+          input: images?.length
+            ? [{ role: "user", content: [{ type: "input_text", text: prompt }, ...images.map((image_url) => ({ type: "input_image", image_url }))] }]
+            : prompt,
+        }
       : { model: providerId, messages: [{ role: "user", content: prompt }] }),
     signal: AbortSignal.timeout(120000),
   });

@@ -30,7 +30,7 @@ export interface GenerationProvider {
   outputUrls(raw: any): string[];
   downloadOutput(rawUrl: string, signal?: AbortSignal): Promise<ProviderDownload>;
   // Sync chat models (OpenAI-compatible or provider-specific shapes).
-  chatCompletion(endpoint: string, providerId: string, prompt: string): Promise<{ text: string; usage: LlmUsage | null }>;
+  chatCompletion(endpoint: string, providerId: string, prompt: string, images?: string[]): Promise<{ text: string; usage: LlmUsage | null }>;
   // Token-usage billing: exact owner-published rates only; null = no qualified
   // rates -> settle pending_usage (never a guessed bill).
   llmCreditsForUsage(providerId: string, usage: LlmUsage): number | null;

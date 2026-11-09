@@ -68,7 +68,10 @@ export const mockKieProvider: GenerationProvider = {
   async downloadOutput(_rawUrl: string): Promise<ProviderDownload> {
     return { bytes: Buffer.from(MOCK_PNG_B64, "base64"), contentType: "image/png" };
   },
-  async chatCompletion(_endpoint: string, _providerId: string, prompt: string) {
+  async chatCompletion(_endpoint: string, _providerId: string, prompt: string, images?: string[]) {
+    // Local verification evidence: record the image-input shape the real
+    // dispatch resolved (count + URL scheme only; signed URLs redacted).
+    console.log(`MOCK_LLM_CALL images=${images?.length ?? 0} schemes=${(images ?? []).map((u) => u.split(":")[0]).join(",")}`);
     return { text: `[mock] ${prompt.slice(0, 200)}`, usage: { inputTokens: 128, outputTokens: 32, cachedInputTokens: 0 } };
   },
   // Token billing reuses Kie's exact published-rate logic - no duplicated math.

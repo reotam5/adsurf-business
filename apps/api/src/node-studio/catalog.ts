@@ -17,7 +17,7 @@ import { filesReuseEnabled } from './files-gates.js';
 // estimate_unavailable rather than inventing a number (PRD requires pre-run cost display).
 import { IMAGE_MODELS, imageEstimate } from "../image-models.js";
 import { CHAT_MODELS } from "../chat-models.js";
-import { CAPABILITY_CONTRACT_VERSION, MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, type ModelCapabilities } from "./capabilities.js";
+import { CAPABILITY_CONTRACT_VERSION, MODEL_CAPABILITIES, llmCapabilitiesFor, type ModelCapabilities } from "./capabilities.js";
 import { estimateOperationCredits } from "./operations.js";
 
 export type NodeKind = "image" | "video" | "voice" | "sfx" | "bgm" | "text" | "llm" | "upload" | "preview";
@@ -355,7 +355,7 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     executable: m.endpoint.includes("/openai/"), // codex endpoint shape unverified without AI SDK: fail closed
     disabledReason: m.endpoint.includes("/openai/") ? undefined : "このエンドポイント形式は未検証のため無効です",
     execution: "kie-chat" as const,
-    capabilities: LLM_MODEL_CAPABILITIES,
+    capabilities: llmCapabilitiesFor(m.id),
     parameters: { prompt: { maxChars: 20000 } },
     // Usage-based display (2026-11-06): exact per-token owner rates are qualified (input 24 /
     // cached-input 0.5 / output 95 credits per 1M tokens, https://kie.ai/deepseek-v4-1-Flash,

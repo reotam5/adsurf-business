@@ -31,7 +31,7 @@ import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
 import { nodeSemanticHash, parametersHash, upstreamNodeIds } from "./graph.js";
-import { MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, legacyRoleFor, buildSeedanceInput, type WireType, type ModelCapabilities } from "./capabilities.js";
+import { MODEL_CAPABILITIES, llmCapabilitiesFor, legacyRoleFor, buildSeedanceInput, type WireType, type ModelCapabilities } from "./capabilities.js";
 import { isOperationModel, validateOperationMedia, buildOperationInput, type OperationMediaInfo } from "./operations.js";
 import { providerFor, studioRunsEnabled } from "./providers/registry.js";
 import { withComposeOwner, validateComposeDirectUrl, COMPOSE_RECOVERY_GRACE_SECONDS, type ComposeOwner } from "./compose-ownership.js";
@@ -236,6 +236,11 @@ const MEDIA_RULES: Record<string, Record<string, { types: string[]; maxBytes: nu
     source_image: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10_000_000, label: "元画像" },
     speech_audio: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/ogg"], maxBytes: 10_000_000, label: "音声" },
   },
+  // deepseek-v4-1-flash image input (docs.kie.ai/market/deepseek-v4-1-flash +
+  // api-docs.deepseek.com/guides/vision.md, 2026-11-08): jpeg/png/gif/webp, <=32MiB each.
+  "deepseek-v4-1-flash": {
+    images: { types: ["image/jpeg", "image/png", "image/webp", "image/gif"], maxBytes: 33_554_432, label: "参照画像" },
+  },
   "wan/2-7-videoedit": {
     source_video: { types: ["video/mp4", "video/quicktime"], maxBytes: 100_000_000, label: "元動画" },
     reference_image: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: null, label: "参照画像" },
@@ -243,7 +248,7 @@ const MEDIA_RULES: Record<string, Record<string, { types: string[]; maxBytes: nu
 };
 
 function modelCapabilitiesFor(node: StudioNode): ModelCapabilities | null {
-  if (node.data.kind === "llm") return LLM_MODEL_CAPABILITIES;
+  if (node.data.kind === "llm") return llmCapabilitiesFor(node.data.modelId ?? "");
   const modelId = node.data.modelId ?? "";
   return MODEL_CAPABILITIES[modelId] ?? null;
 }
@@ -542,7 +547,7 @@ export async function validateSunoQuoteInput(user: SessionUser, workflow: Workfl
   buildSunoCustomInput(node, effectiveNodePrompt(node, inputs.texts));
 }
 
-type ProviderTask = { mode: "kie-task"; model: string; input: Record<string, unknown> } | { mode: "kie-chat"; endpoint: string; providerId: string; prompt: string };
+type ProviderTask = { mode: "kie-task"; model: string; input: Record<string, unknown> } | { mode: "kie-chat"; endpoint: string; providerId: string; prompt: string; images?: string[] };
 
 async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: string[], ctx?: { user: SessionUser; workflow: WorkflowRow; graph: StudioGraph; bound?: BoundReferences }): Promise<ProviderTask> {
   const kind = node.data.kind;
@@ -652,7 +657,11 @@ async function buildProviderTask(node: StudioNode, assets: AssetRow[], texts: st
     if (!prompt) throw new StudioError(400, "invalid_parameters", "プロンプトが空です。");
     const chatModel = CHAT_MODELS.find((m) => m.id === modelId);
     if (!chatModel) throw new StudioError(400, "invalid_model", "未対応のLLMモデルです。");
-    return { mode: "kie-chat", endpoint: chatModel.endpoint, providerId: chatModel.providerId, prompt };
+    // Image bindings (capabilities contract role "images") ride the run
+    // snapshot as asset:// URIs; the queued dispatcher signs FRESH URLs so a
+    // replay never depends on an expired signature.
+    const imageRefs = (resolved?.assets["images"] ?? []).map((a) => `asset://${a.id}`);
+    return { mode: "kie-chat", endpoint: chatModel.endpoint, providerId: chatModel.providerId, prompt, ...(imageRefs.length ? { images: imageRefs } : {}) };
   }
   throw new StudioError(400, "node_not_executable", "このノードは実行対象ではありません。");
 }
@@ -665,7 +674,7 @@ function redactedSnapshot(task: ProviderTask): Record<string, unknown> {
     if (Array.isArray(v)) return v.map((x) => (typeof x === "string" && x.startsWith("https://") ? "<url>" : x));
     return v;
   };
-  if (task.mode === "kie-chat") return { mode: task.mode, endpoint: task.endpoint, providerId: task.providerId, prompt: task.prompt };
+  if (task.mode === "kie-chat") return { mode: task.mode, endpoint: task.endpoint, providerId: task.providerId, prompt: task.prompt, ...(task.images?.length ? { images: task.images } : {}) };
   const input: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(task.input)) input[k] = redact(v);
   return { mode: task.mode, model: task.model, input };
@@ -1151,9 +1160,18 @@ export async function runLlmQueue(deps: { billing: BillingService }): Promise<vo
       .where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "queued"))).returning({ id: studioNodeRuns.id });
     if (!claimed.length) continue;
     try {
-      const snapshot = run.requestSnapshot as { endpoint?: string; providerId?: string; prompt?: string } | null;
+      const snapshot = run.requestSnapshot as { endpoint?: string; providerId?: string; prompt?: string; images?: string[] } | null;
       if (!snapshot?.endpoint || !snapshot.providerId || !snapshot.prompt) throw new StudioError(400, "invalid_request", "LLM実行の内容を復元できませんでした。");
-      const { text, usage } = await withRunLicenseDispatch(run,deps.billing,()=>providerFor(studioModel(run.modelId ?? "")!).chatCompletion(snapshot.endpoint!, snapshot.providerId!, snapshot.prompt!));
+      // Re-resolve asset:// image bindings to FRESH signed URLs at dispatch;
+      // ownership and staleness are re-checked against the current DB.
+      const imageIds = (snapshot.images ?? []).map((u) => (typeof u === "string" && u.startsWith("asset://") ? u.slice("asset://".length) : ""));
+      if (imageIds.some((id) => !id)) throw new StudioError(400, "invalid_request", "LLM実行の画像を復元できませんでした。");
+      const imageAssets = imageIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.id, imageIds)) : [];
+      if (imageAssets.length !== imageIds.length || imageAssets.some((a) => a.userId !== run.userId || a.stale))
+        throw new StudioError(400, "invalid_request", "LLM実行の画像を復元できませんでした。");
+      const assetById = new Map(imageAssets.map((a) => [a.id, a]));
+      const imageUrls = await Promise.all(imageIds.map((id) => signedGetUrl(assetById.get(id)!.objectKey, 3600)));
+      const { text, usage } = await withRunLicenseDispatch(run,deps.billing,()=>providerFor(studioModel(run.modelId ?? "")!).chatCompletion(snapshot.endpoint!, snapshot.providerId!, snapshot.prompt!, imageUrls));
       // Exact per-token charge when both usage and qualified rates exist; else pending_usage.
       const actualKieCredits = usage ? providerFor(studioModel(run.modelId ?? "")!).llmCreditsForUsage(snapshot.providerId, usage) : null;
       try {
