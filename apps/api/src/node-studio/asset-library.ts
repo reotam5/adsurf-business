@@ -18,6 +18,7 @@ export type LibraryRow = AssetProvenanceRow & {
   id: string; userId: string; kind: string; source: string; objectKey: string;
   fileName: string; contentType: string; sizeBytes: number; stale: boolean;
   createdAt: Date; expiresAt: Date | null;
+  uploadedViaWorkflowId?: string | null;
 };
 export type LibraryAsset = {
   id: string; kind: 'image' | 'video' | 'audio'; source: 'upload' | 'generated';
@@ -27,7 +28,7 @@ export type LibraryAsset = {
   workflowId: string | null;
 };
 export type LibraryPage = { assets: LibraryAsset[]; nextCursor: string | null };
-export async function assetLibraryPage(rows: LibraryRow[], userId: string, now: Date, sign: (key: string, ttl: number) => Promise<string>, currentGeneratedAsset?: (assetId: string) => Promise<boolean>, clock: () => number = Date.now): Promise<LibraryPage> {
+export async function assetLibraryPage(rows: LibraryRow[], userId: string, now: Date, sign: (key: string, ttl: number) => Promise<string>, currentGeneratedAsset?: (assetId: string) => Promise<boolean>, clock: () => number = Date.now, folderOf?: (assetId: string) => string | null): Promise<LibraryPage> {
   // Query is owner-scoped. Fail closed if an adapter ever violates that promise.
   if (rows.length > ASSET_LIBRARY_PAGE_SIZE + 1 || rows.some(r => r.userId !== userId)) throw new StudioError(500, 'asset_library_scope', 'ファイル一覧を取得できません。');
   const eligible = rows.filter(r => acquisitionEligibleForLibrary(r) && (!r.expiresAt || r.expiresAt.getTime() > now.getTime()) && ['image', 'video', 'audio'].includes(r.kind) && ['upload', 'generated'].includes(r.source));
@@ -42,7 +43,7 @@ export async function assetLibraryPage(rows: LibraryRow[], userId: string, now: 
     const previewUrl = await sign(r.objectKey, ttl);
     // A delayed signer must not publish a URL after asset expiry.
     if (r.expiresAt && r.expiresAt.getTime() <= clock()) continue;
-    assets.push({ id: r.id, kind: r.kind as LibraryAsset['kind'], source: r.source as LibraryAsset['source'], name: r.fileName, mimeType: r.contentType, sizeBytes: r.sizeBytes, workflowId: r.workflowId ?? null,
+    assets.push({ id: r.id, kind: r.kind as LibraryAsset['kind'], source: r.source as LibraryAsset['source'], name: r.fileName, mimeType: r.contentType, sizeBytes: r.sizeBytes, workflowId: r.workflowId ?? r.uploadedViaWorkflowId ?? folderOf?.(r.id) ?? null, // FIL: owning workflow, explicit upload origin, then actual single reference; never a guessed origin
       stale: r.stale || !generatedCurrent, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt?.toISOString() ?? null,
       previewUrl, previewExpiresAt: new Date(Math.min(mintAt + ttl * 1000, r.expiresAt?.getTime() ?? Infinity)).toISOString(),
       reusable, unavailableReason: r.stale ? '以前の出力のため、そのまま入力として追加できません。' : !generatedCurrent ? '現在の出力か確認できないため、入力として追加できません。' : null });

@@ -230,9 +230,11 @@ export const studio = {
   reportShared: (id: string, reason: string) =>
     api<{ report: { id: string; status: string } }>(`/api/studio/shared/${id}/report`, { method: "POST", body: JSON.stringify({ reason }) }),
 
-  upload: (file: File) => {
+  upload: (file: File, workflowId?: string) => {
     if (file.size > STUDIO_UPLOAD_MAX_BYTES) return Promise.reject(new StudioError(413, "upload_too_large", i18n.t("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。")));
     const fd = new FormData();
+    // workflowId first: multipart fields are parsed in order, before the file part.
+    if (workflowId) fd.append("workflowId", workflowId);
     fd.append("file", file);
     return api<{ asset: Asset }>("/api/studio/uploads", { method: "POST", body: fd }).catch((error: unknown) => {
       if (error instanceof StudioError && (error.status === 413 || error.code === "upload_too_large")) throw new StudioError(413, "upload_too_large", i18n.t("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。"));
@@ -247,6 +249,10 @@ export const studio = {
     api<unknown>(`/api/studio/admin/workflows/${workflowId}/unpublish`, { method: "POST" }),
   adminSuspend: (userId: string, reason: string) =>
     api<unknown>(`/api/studio/admin/users/${userId}/suspend`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  // ---- FIL (2026-11-08): Files panel reference check + delete. Append-only. ----
+  assetReferences: (id: string) => api<{ references: { workflowId: string; name: string }[] }>(`/api/studio/assets/${id}/references`),
+  deleteAsset: (id: string) => api<{ ok: boolean }>(`/api/studio/assets/${id}`, { method: "DELETE" }),
 };
 
 export type AdminReport = {
