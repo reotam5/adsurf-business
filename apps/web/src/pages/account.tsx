@@ -1,11 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadConnectAndInitialize } from "@stripe/connect-js";
-import { billing, type CreatorEarnings, type CreatorImpact } from "../api";
+import { billing, type CreatorEarnings, type CreatorImpact, type CreditHistoryEvent } from "../api";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
 import { Globe, Mail } from "lucide-react";
 import { LanguageSelect } from "../language-select";
+import { dateLocale } from "../i18n";
+
+// CRH: credit usage history row label per ledger entry type (unknown types pass through).
+function historyLabel(type: string, t: (s: string) => string): string {
+  switch (type) {
+    case "debit_generation": return t("生成の利用");
+    case "refund_generation": return t("生成の返金");
+    case "grant_plan_monthly": return t("月額プランのクレジット");
+    case "purchase_pack": return t("クレジットパックの購入");
+    case "grant_pack": return t("クレジットパックの付与");
+    case "grant_signup_bonus": return t("登録ボーナス");
+    case "debit_workflow_purchase": return t("ワークフローの購入");
+    case "recovery_payment": return t("未払い分の回収");
+    case "adjustment":
+    case "adjustment_manual": return t("調整");
+    default: return type;
+  }
+}
+function historyLotLabel(lot: string, t: (s: string) => string): string {
+  switch (lot) {
+    case "plan": return t("プラン");
+    case "signup_bonus": return t("ボーナス");
+    case "pack": return t("パック");
+    default: return lot;
+  }
+}
 
 function formatCash(tenths: number | undefined): string {
   if(tenths===undefined||!Number.isSafeInteger(tenths)||tenths<0)return "確認できません";
@@ -122,6 +148,36 @@ export function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [impact, setImpact] = useState<CreatorImpact["impact"] | null>(null);
   const [impactErr, setImpactErr] = useState("");
+  const [history, setHistory] = useState<CreditHistoryEvent[] | null>(null);
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyErr, setHistoryErr] = useState("");
+  const [historyBusy, setHistoryBusy] = useState(false);
+
+  const loadHistory = () => {
+    setHistory(null);
+    setHistoryErr("");
+    setHistoryCursor(null);
+    billing.history()
+      .then((r) => { setHistory(r.events); setHistoryCursor(r.nextCursor); })
+      .catch((e) => setHistoryErr(e.message ?? t("履歴を取得できませんでした。")));
+  };
+
+  const loadMoreHistory = async () => {
+    if (!historyCursor || historyBusy) return;
+    setHistoryBusy(true);
+    try {
+      const r = await billing.history(historyCursor);
+      setHistory((prev) => [...(prev ?? []), ...r.events]);
+      setHistoryCursor(r.nextCursor);
+    } catch (e: any) {
+      setHistoryErr(e.message ?? t("履歴を取得できませんでした。"));
+    } finally {
+      setHistoryBusy(false);
+    }
+  };
+
+  const formatHistoryDate = (iso: string) =>
+    new Date(iso).toLocaleString(dateLocale(), { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
   const loadEarnings = () => {
     setEarnings(null);
@@ -135,6 +191,7 @@ export function AccountPage() {
   };
 
   useEffect(loadEarnings, []);
+  useEffect(loadHistory, []);
 
   const [connectEmbedded, setConnectEmbedded] = useState<{ clientSecret: string; publishableKey: string; mode: "onboarding" | "management"; onboardingUrl: string | null } | null>(null);
   // Stable identity: the modal effect depends on onClose; an inline arrow would re-mount
@@ -308,6 +365,48 @@ export function AccountPage() {
                 </button>
               )}
             </div>
+          )}
+        </div>
+      </section>
+
+      <section className="acct-section">
+        <h2 className="acct-h2">{t("クレジット利用履歴")}</h2>
+        <p className="acct-section-desc">{t("確定したクレジットの増減です。実行前の見積もりは含まれません。")}</p>
+        <div className="card acct-hist">
+          {historyErr ? (
+            <p className="acct-error">{t("履歴を取得できませんでした。")} {historyErr}</p>
+          ) : !history ? (
+            <div className="acct-skel-group" aria-label={t("読み込み中…")}>
+              <span className="acct-skel" style={{ width: "40%", height: 12 }} />
+              <span className="acct-skel" style={{ width: "70%", height: 12 }} />
+              <span className="acct-skel" style={{ width: "55%", height: 12 }} />
+            </div>
+          ) : history.length === 0 ? (
+            <p className="acct-hist-empty">{t("まだ履歴がありません。")}</p>
+          ) : (
+            <>
+              <ul className="acct-hist-list">
+                {history.map((e) => (
+                  <li className="acct-hist-row" key={e.id}>
+                    <span className="acct-hist-when">{formatHistoryDate(e.occurredAt)}</span>
+                    <span className="acct-hist-label">
+                      {historyLabel(e.type, t)}
+                      {Object.keys(e.lots).length > 1 && (
+                        <span className="acct-hist-lots">
+                          {Object.entries(e.lots).map(([lot, n]) => `${historyLotLabel(lot, t)} ${n > 0 ? "+" : ""}${n}`).join(" / ")}
+                        </span>
+                      )}
+                    </span>
+                    <span className={"acct-hist-amt" + (e.credits > 0 ? " pos" : "")}>{e.credits > 0 ? "+" : ""}{e.credits}</span>
+                  </li>
+                ))}
+              </ul>
+              {historyCursor && (
+                <button type="button" className="btn acct-hist-more" onClick={loadMoreHistory} disabled={historyBusy}>
+                  {historyBusy ? t("読み込み中…") : t("もっと見る")}
+                </button>
+              )}
+            </>
           )}
         </div>
       </section>

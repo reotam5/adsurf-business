@@ -103,6 +103,10 @@ export type FlowNodeData = {
   prompt?: string;
   parameters?: Record<string, unknown>;
   assetId?: string;
+  // HIS: user-pinned history run (persisted). When set, this run's output is
+  // what the node displays and what downstream dispatch binds; a pin pointing
+  // at an unusable run fails closed server-side rather than falling back.
+  selectedRunId?: string;
   // runtime-only fields (never persisted; stripRuntime whitelists the persisted keys)
   run?: Run | null;
   runReadError?: string | null;
@@ -216,6 +220,10 @@ export const studio = {
   getRun: (runId: string) => api<{ run: Run }>(`/api/studio/runs/${runId}`),
   // latest runs per node for output restore after reload (backend-added; shape coordinated via lead)
   workflowRuns: (workflowId: string) => api<{ runs: Run[] }>(`/api/studio/workflows/${workflowId}/runs`),
+  // HIS: per-node generation history for the selectable history strip
+  // (workflowRuns returns latest-per-node only).
+  nodeRuns: (workflowId: string, nodeId: string) =>
+    api<{ runs: Run[] }>(`/api/studio/workflows/${workflowId}/nodes/${nodeId}/runs`),
 
   marketplace: () => api<{ workflows: Workflow[] }>("/api/studio/marketplace"),
   shared: (id: string) => api<SharedResponse>(`/api/studio/shared/${id}`),
@@ -280,6 +288,16 @@ export type CreatorImpact = {
 export type CreatorEarnings = {
   creator: { balanceTenthsJpy: number; connectDetailsSubmitted: boolean; connectAccountExists?: boolean; connectRequirementsDue?: boolean | null; connectRestricted?: boolean | null; connectPayoutsEnabled?: boolean | null; connectStatusLive?: boolean; entries?: unknown[]; cashTenthsJpy?: number | null; cashHeldTenthsJpy?: number; cashWithdrawableTenthsJpy?: number; cashNextReleaseAt?: string | null; usageRewardTenthsJpy?: number | null; usageRewardHeldTenthsJpy?: number | null };
 };
+// CRH: credit usage history (account page). Confirmed ledger movements only.
+export type CreditHistoryEvent = {
+  id: string;
+  occurredAt: string;
+  type: string;
+  credits: number;
+  lots: Record<string, number>;
+};
+export type CreditHistory = { events: CreditHistoryEvent[]; nextCursor: string | null };
+
 export const billing = {
   balance: () => api<BillingBalance>("/api/studio/billing/balance"),
   catalog: () => api<BillingCatalog>("/api/studio/billing/catalog"),
@@ -300,6 +318,9 @@ export const billing = {
   creatorEarnings: () => api<CreatorEarnings>("/api/studio/billing/creator/earnings"),
   creatorImpact: () => api<CreatorImpact>("/api/studio/billing/creator/impact"),
   creatorConnectLink: () => api<{ connect: { accountId: string; onboardingUrl: string; clientSecret?: string | null; embeddedMode?: "onboarding" | "management"; publishableKey?: string | null } }>("/api/studio/billing/creator/connect", { method: "POST" }),
+  // CRH
+  history: (cursor?: string | null) =>
+    api<CreditHistory>("/api/studio/billing/history" + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : "")),
 };
 
 export const fmtCredits = (n: number) => `${n.toLocaleString("ja-JP")} ${i18n.t("クレジット")}`;
