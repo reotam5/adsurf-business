@@ -925,3 +925,7 @@ a{color:var(--accent);text-decoration:none}
    stretch to the 34px bar height, flush corners inside the segmented bar. */
 .editor-root .anode .anode-strip{border-radius:7px}
 .editor-root .anode .anode-strip .icon-btn{width:auto;height:auto;min-width:0;min-height:0;flex:none;align-self:stretch;border-radius:0;padding:0 10px}
+/* CFG v2 fix 5: the parameter-controls wrapper must not carry the segment's
+   12px padding - the inner trigger paints the hover fill, so wrapper padding
+   showed as white gutters between the fill and the hairline dividers. */
+.editor-root .anode .anode-strip>.parameter-controls{padding:0}
