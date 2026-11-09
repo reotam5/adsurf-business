@@ -1501,6 +1501,20 @@ function Canvas() {
     toast(t("貼り付けました。"));
   }, [catalog, commit, t, userId]);
 
+  // SEL: an ordinary click must REPLACE the selection - multi-select only while a
+  // modifier is genuinely held. React Flow's multi-select follows an internal key
+  // watcher whose state can go stale when the OS swallows a modifier keyup without
+  // blurring the window; it never reconciles with the real event. Enforce exclusivity
+  // from the click's own modifier flags: no modifier held => exactly this node is
+  // selected. A genuinely held modifier keeps RF's additive behavior, and group drag
+  // is untouched (drag selection applies at drag start; this runs only on a real click).
+  const onNodeClick = useCallback((e: React.MouseEvent, node: Node) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const ns = nodesRef.current.map((n) => ({ ...n, selected: n.id === node.id }));
+    const es = edgesRef.current.map((e2) => (e2.selected ? { ...e2, selected: false } : e2));
+    nodesRef.current = ns; edgesRef.current = es; setNodes(ns); setEdges(es);
+  }, []);
+
   const onNodeContextMenu = useCallback((e: React.MouseEvent, node: Node) => {
     e.preventDefault();
     activeConnectionMenu.current = null;
@@ -1649,6 +1663,7 @@ function Canvas() {
           onPaneContextMenu={onPaneContextMenu}
           onNodeContextMenu={onNodeContextMenu}
           onPaneClick={closeConnectionMenu}
+          onNodeClick={onNodeClick}
           panOnDrag={mode === "pan" ? true : [1, 2]}
           selectionOnDrag={mode === "select"}
           onInit={(rfi) => { zoomBus.rf = rfi; }}
