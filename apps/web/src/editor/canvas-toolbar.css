@@ -53,6 +53,13 @@
 :root[data-theme="dark"] .actb-btn { color: var(--ink); }
 :root[data-theme="dark"] .actb-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
 :root[data-theme="dark"] .actb-btn.active { background: #3a3835; color: var(--ink); }
+/* Narrow screens (user report 2026-11-08): let the two pill groups wrap onto
+   two rows so every tool stays reachable instead of being cut off. */
+@media (max-width:640px) {
+  .actb-bar { flex-wrap: wrap; gap: 6px; bottom: 12px; }
+  .actb-group { max-width: 100%; }
+}
+
 @media (pointer: coarse) {
   .actb-btn { width: 38px; height: 38px; }
   
