@@ -912,3 +912,16 @@ a{color:var(--accent);text-decoration:none}
    (.anode-strip .parameter-controls .param-control>.option-trigger = 0,6,0). */
 .editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger:hover,.editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger[data-state="open"]{background:#111;color:#fff}
 :root[data-theme="dark"] .editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger:hover,:root[data-theme="dark"] .editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger[data-state="open"]{background:var(--ed-ink);color:var(--ed-sheet)}
+/* CFG v2 fix 3: full untruncated model/param names in the bar (approved design).
+   Old theme caps the trigger text with max-width + ellipsis; lift both on the
+   trigger and any inner text wrapper; the fit-content pill grows instead. */
+.editor-root .anode .anode-strip .option-trigger{max-width:none;overflow:visible}
+.editor-root .anode .anode-strip .option-trigger>*{max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap}
+
+/* CFG v2 fix 4: product-consistent corners + icon button sizing.
+   Pill radius matches the product option-trigger controls (7px); strip icon
+   buttons shed the global .icon-btn fixed 34px box and old 20x22 strip
+   overrides - they size from the pinned 14px glyph + 10px side padding and
+   stretch to the 34px bar height, flush corners inside the segmented bar. */
+.editor-root .anode .anode-strip{border-radius:7px}
+.editor-root .anode .anode-strip .icon-btn{width:auto;height:auto;min-width:0;min-height:0;flex:none;align-self:stretch;border-radius:0;padding:0 10px}
