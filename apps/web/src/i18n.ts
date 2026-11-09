@@ -769,7 +769,7 @@ const resources = {
     "登録を完了する": "Finish registration",
     "アカウント設定": "Account settings",
     "クレジット利用履歴": "Credit usage history",
-    "確定したクレジットの増減です。実行前の見積もりは含まれません。": "Confirmed credit changes. Pre-run estimates are not included.",
+    "確定したクレジットの増減です。": "Confirmed credit changes.",
     "履歴を取得できませんでした。": "Could not load your history.",
     "まだ履歴がありません。": "No history yet.",
     "もっと見る": "Load more",

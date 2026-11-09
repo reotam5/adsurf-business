@@ -371,7 +371,7 @@ export function AccountPage() {
 
       <section className="acct-section">
         <h2 className="acct-h2">{t("クレジット利用履歴")}</h2>
-        <p className="acct-section-desc">{t("確定したクレジットの増減です。実行前の見積もりは含まれません。")}</p>
+        <p className="acct-section-desc">{t("確定したクレジットの増減です。")}</p>
         <div className="card acct-hist">
           {historyErr ? (
             <p className="acct-error">{t("履歴を取得できませんでした。")} {historyErr}</p>
@@ -391,6 +391,7 @@ export function AccountPage() {
                     <span className="acct-hist-when">{formatHistoryDate(e.occurredAt)}</span>
                     <span className="acct-hist-label">
                       {historyLabel(e.type, t)}
+                      {e.model && <span className="acct-hist-model">{e.model}</span>}
                       {Object.keys(e.lots).length > 1 && (
                         <span className="acct-hist-lots">
                           {Object.entries(e.lots).map(([lot, n]) => `${historyLotLabel(lot, t)} ${n > 0 ? "+" : ""}${n}`).join(" / ")}
