@@ -39,6 +39,14 @@ function quoteGraphContext(userId:string|null|undefined,workflowId:string,operat
  return JSON.stringify([userId,workflowId,operation,authReady,catalog?.models.map(m=>[m.id,m.kind,m.executable,m.disabledReason,m.parameters,m.capabilities]),catalog?.nodeTypes,nodes.map(n=>[n.id,n.data.kind,n.data.modelId,n.data.prompt,n.data.parameters,n.data.assetId,n.data.outputText,n.data.stale,n.data.runReadError,(n.data.run as Run|undefined)?.id,(n.data.run as Run|undefined)?.status,(n.data.run as Run|undefined)?.stale,(n.data.run as Run|undefined)?.output,n.data.uploadResolved]),edges.map(e=>[e.id,e.source,e.target,e.sourceHandle,e.targetHandle])]);
 }
 
+// CPY: app-session node clipboard. Module scope so the buffer survives editor
+// unmount/remount when navigating between workflows in the same signed-in
+// session; tagged with the copying user and dropped on account switch, and
+// never written to localStorage or the OS clipboard (no cross-account or
+// cross-session graph leakage). A full page reload clears it naturally.
+type NodeClipData = { nodes: Array<{ kind: string; label?: string; prompt?: string; modelId?: string; parameters?: Record<string, unknown>; assetId?: string; dx: number; dy: number }>; edges: Array<{ source: number; target: number; sourceHandle?: string | null; targetHandle?: string | null }>; external: Array<{ dir: "in" | "out"; selIdx: number; otherId: string; sourceHandle?: string | null; targetHandle?: string | null }>; anchorX: number; anchorY: number; generation: number };
+const nodeClipboardStore: { current: (NodeClipData & { userId: string | null }) | null } = { current: null };
+
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 // Fallback only - the server catalog's nodeTypes[].executable is the source of truth (preview is
 // a non-executable utility kind there; quoting it server-side returns node_not_executable).
@@ -1407,7 +1415,7 @@ function Canvas() {
   // Cmd/Ctrl+C/V. Only persistable data crosses the clipboard (kind/label/
   // prompt/modelId/parameters/assetId); run state, history pins and
   // display-derived fields never do. Edges between copied nodes are kept.
-  const nodeClipboard = useRef<{ nodes: Array<{ kind: string; label?: string; prompt?: string; modelId?: string; parameters?: Record<string, unknown>; assetId?: string; dx: number; dy: number }>; edges: Array<{ source: number; target: number; sourceHandle?: string | null; targetHandle?: string | null }>; anchorX: number; anchorY: number; generation: number } | null>(null);
+  const clipReady = !!(nodeClipboardStore.current && nodeClipboardStore.current.userId === userId && nodeClipboardStore.current.nodes.length);
   const [nodeCtx, setNodeCtx] = useState<{ x: number; y: number } | null>(null);
 
   const copySelectedNodes = useCallback(() => {
@@ -1415,7 +1423,8 @@ function Canvas() {
     if (!sel.length) return false;
     const minX = Math.min(...sel.map((n) => n.position.x)), minY = Math.min(...sel.map((n) => n.position.y));
     const ids = new Set(sel.map((n) => n.id));
-    nodeClipboard.current = {
+    nodeClipboardStore.current = {
+      userId,
       nodes: sel.map((n) => ({
         kind: String(n.data.kind),
         label: n.data.label ? String(n.data.label) : undefined,
@@ -1429,17 +1438,23 @@ function Canvas() {
       edges: edgesRef.current
         .filter((e) => ids.has(e.source) && ids.has(e.target))
         .map((e) => ({ source: sel.findIndex((n) => n.id === e.source), target: sel.findIndex((n) => n.id === e.target), sourceHandle: e.sourceHandle, targetHandle: e.targetHandle })),
+      // User decision 2026-11-08 (iMessage): pasted nodes keep INCOMING connections only,
+      // so a copy gets the same inputs without changing what downstream nodes receive.
+      external: edgesRef.current
+        .filter((e) => ids.has(e.target) && !ids.has(e.source))
+        .map((e) => ({ dir: "in" as const, selIdx: sel.findIndex((n) => n.id === e.target), otherId: e.source, sourceHandle: e.sourceHandle, targetHandle: e.targetHandle })),
       anchorX: minX,
       anchorY: minY,
       generation: 0,
     };
     toast(t("コピーしました。"));
     return true;
-  }, [t]);
+  }, [t, userId]);
 
   const pasteNodes = useCallback(() => {
     if (!authReadyRef.current || publishOpenRef.current) return;
-    const clip = nodeClipboard.current;
+    let clip = nodeClipboardStore.current;
+    if (clip && clip.userId !== userId) { nodeClipboardStore.current = null; clip = null; }
     if (!clip || !clip.nodes.length) return;
     clip.generation += 1;
     const off = 40 * clip.generation;
@@ -1458,9 +1473,30 @@ function Canvas() {
     // as-is; the editor's continuous validation surfaces real problems. Gating on a fresh
     // checkEdges here would drop edges whose pasted source asset has not re-resolved yet.
     es = [...es, ...pastedEdges];
+    // External edges: re-connect pasted nodes to the same other-end nodes when those
+    // still exist here (same workflow), gated by the normal connection rules. The
+    // unresolved-asset reason is transient for pasted sources, so it does not block.
+    const unresolvedReason = t("入出力の仕様またはファイル種類が未確認です");
+    const extCand: Edge[] = (clip.external ?? [])
+      .filter((x) => newIds[x.selIdx] && ns.some((n) => n.id === x.otherId))
+      .map((x) => ({
+        id: `e-${newId()}`,
+        source: x.dir === "in" ? x.otherId : newIds[x.selIdx],
+        target: x.dir === "in" ? newIds[x.selIdx] : x.otherId,
+        sourceHandle: x.sourceHandle ?? undefined,
+        targetHandle: x.targetHandle ?? undefined,
+      }));
+    if (extCand.length) {
+      const extChecks = checkEdges(ns, [...es, ...extCand], catalog?.models ?? []);
+      const ok = extCand.filter((ce) => {
+        const c = extChecks.find((c2) => c2.edge.id === ce.id);
+        return !!c && (c.valid || c.reason === unresolvedReason);
+      });
+      es = [...es, ...ok];
+    }
     commit(ns, es);
     toast(t("貼り付けました。"));
-  }, [catalog, commit, t]);
+  }, [catalog, commit, t, userId]);
 
   const onNodeContextMenu = useCallback((e: React.MouseEvent, node: Node) => {
     e.preventDefault();
@@ -1632,6 +1668,7 @@ function Canvas() {
                 {ctx.choiceKind?typedChoices.filter(c=>c.kind===ctx.choiceKind).map(choice=>{const I=kindIcon(choice.kind);return <button key={choice.key} className="ctx-item" style={{whiteSpace:"normal",textAlign:"left"}} onClick={()=>addNode(choice.kind,{x:ctx.flowX,y:ctx.flowY},choice)}><I size={15}/>{choice.label}</button>}):[...new Set(typedChoices.map(c=>c.kind))].map(kind=>{const choices=typedChoices.filter(c=>c.kind===kind),I=kindIcon(kind),label=kind==="image"&&ctx.suggestMedia==="image"&&!ctx.toNodeId ? t("画像を編集") : kindLabel(kind);return <button key={kind} className="ctx-item" onClick={()=>{if(choices.length===1)addNode(kind,{x:ctx.flowX,y:ctx.flowY},choices[0]);else setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:kind}:current);}}><I size={15}/>{label}{choices.length>1?" ›":""}</button>})}
                 {!typedChoices.length&&<div role="status" className="muted" style={{padding:12}}>{t("この出力から作成できるノードはありません。既存ノードの入力へ接続してください。")}</div>}
               </> : palette.map(k=>{const I=kindIcon(k);return <button key={k} className="ctx-item" onClick={()=>addNode(k,{x:ctx.flowX,y:ctx.flowY})}><I size={15}/>{kindLabel(k)}</button>})}
+              {!ctx.suggestMedia && <button className="ctx-item" disabled={!clipReady} onClick={() => { pasteNodes(); setCtx(null); }}>{t("貼り付け")}</button>}
             </div>
           </>
         )}
@@ -1641,7 +1678,7 @@ function Canvas() {
             <div className="popup-veil popup-veil--menu" style={{ zIndex: 39 }} onClick={() => setNodeCtx(null)} aria-hidden />
             <div className="ctx-menu" style={{ left: Math.max(8, Math.min(nodeCtx.x, window.innerWidth - 200)), top: Math.max(8, Math.min(nodeCtx.y, window.innerHeight - 120)) }}>
               <button className="ctx-item" onClick={() => { copySelectedNodes(); setNodeCtx(null); }}>{t("コピー")}</button>
-              <button className="ctx-item" disabled={!nodeClipboard.current?.nodes.length} onClick={() => { pasteNodes(); setNodeCtx(null); }}>{t("貼り付け")}</button>
+              <button className="ctx-item" disabled={!clipReady} onClick={() => { pasteNodes(); setNodeCtx(null); }}>{t("貼り付け")}</button>
             </div>
           </>
         )}
