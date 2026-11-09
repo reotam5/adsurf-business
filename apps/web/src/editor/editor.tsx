@@ -1172,8 +1172,12 @@ function Canvas() {
       if(role&&role.accepts.length===1)pendingFrom.current={nodeId:params.nodeId,media:role.accepts[0],targetRole:params.handleId,workflow:workflowId,userId:userIdRef.current,operationEpoch:inputOperationEpoch.current,sourceModel:String(n?.data.modelId??"")};
     }
   },[catalog,workflowId]);
-  const onConnectEnd: OnConnectEnd = useCallback(event=>{
+  const onConnectEnd: OnConnectEnd = useCallback((event, connectionState)=>{
     const from=pendingFrom.current;pendingFrom.current=null;
+    // User report 2026-11-08: dropping near a socket still connected via the
+    // snap radius while the pointer-up landed on the pane, wrongly opening the
+    // add-node menu after a successful (or attempted socket) connection.
+    if (connectionState && "toNode" in connectionState && connectionState.toNode) return;
     if(!from||!authReadyRef.current||publishOpenRef.current||from.workflow!==workflowId||from.userId!==userIdRef.current||from.operationEpoch!==inputOperationEpoch.current)return;
     const point=connectionEndPoint(event);if(!point)return;
     for(const control of document.querySelectorAll(".editor-topbar,.actb-bar,.react-flow__controls,[role=dialog],[role=menu]")){
