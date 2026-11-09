@@ -121,6 +121,11 @@ export const studioAssets = pgTable("studio_assets", {
   // media-normalization.ts). Set only on derivative rows; originals stay NULL.
   // Acquisition facts stay in the copied_* columns above - this is not lineage.
   normalizedFromAssetId: uuid("normalized_from_asset_id"),
+  // Explicit upload-origin workflow association (FIL 2026-11-08): uploads
+  // keep workflow_id NULL (direct_upload provenance contract); this nullable
+  // column records the workflow an upload was made from for grouping, without
+  // touching the strict provenance fields.
+  uploadedViaWorkflowId: uuid("uploaded_via_workflow_id").references(() => studioWorkflows.id, { onDelete: "set null" }),
   entitlementWorkflowId:uuid("entitlement_workflow_id"),
   objectKey: text("object_key").notNull().unique(),
   fileName: text("file_name").notNull(),
