@@ -1743,6 +1743,7 @@ function Canvas() {
           panOnDrag={mode === "pan" ? true : [1, 2]}
           selectionOnDrag={mode === "select"}
           onInit={(rfi) => { zoomBus.rf = rfi; }}
+          minZoom={0.1}
           proOptions={{ hideAttribution: true }}
           deleteKeyCode={["Backspace", "Delete"]}
         >
