@@ -97,8 +97,9 @@ a{color:var(--accent);text-decoration:none}
 .editor-brand img{width:20px;height:20px}
 .editor-title{border:none;background:none;font-weight:700;font-size:14px;padding:6px 8px;border-radius:8px;min-width:40px;max-width:320px;flex:1 1 auto;resize:none;overflow:hidden;line-height:1.3;font-family:inherit;white-space:pre-wrap;word-break:break-word}
 .editor-title:hover,.editor-title:focus{background:var(--canvas);outline:none}
-.editor-title:not(:focus){max-height:2.6em}
-.editor-title:focus{max-height:none}
+.editor-title-display{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;line-clamp:1;overflow:hidden;cursor:text;user-select:none}
+.editor-title-display:hover{background:var(--canvas)}
+.anode-output-text{padding:14px;display:block;text-align:left;white-space:pre-wrap;max-height:220px;overflow-y:auto;cursor:text;user-select:text;overscroll-behavior:contain}
 .save-state{font-size:11px;color:var(--muted);min-width:56px}
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:none;color:var(--ink-2)}
 .icon-btn:hover{background:var(--canvas)}
@@ -671,7 +672,7 @@ a{color:var(--accent);text-decoration:none}
   .editor-brand{display:none}
   .editor-topbar button{min-height:40px}
   .editor-topbar .icon-btn,.editor-topbar .editor-back{min-width:40px}
-  .editor-title:not(:focus){max-height:2.8em}
+  .editor-title-display{-webkit-line-clamp:2;line-clamp:2}
   .save-state{display:none}
   .icon-btn{width:30px;height:30px}
   .anode-strip .param-toggle{padding:6px 0}
