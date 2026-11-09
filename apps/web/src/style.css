@@ -95,7 +95,7 @@ a{color:var(--accent);text-decoration:none}
 .zoom-menu button:hover{background:var(--canvas)}
 .editor-brand{display:flex;align-items:center;gap:8px;font-weight:700;padding-right:6px;border-right:1px solid var(--line);margin-right:2px}
 .editor-brand img{width:20px;height:20px}
-.editor-title{border:none;background:none;font-weight:700;font-size:14px;padding:6px 8px;border-radius:8px;min-width:40px;max-width:320px;flex:1 1 auto}
+.editor-title{border:none;background:none;font-weight:700;font-size:14px;padding:6px 8px;border-radius:8px;min-width:40px;max-width:320px;flex:1 1 auto;resize:none;overflow:hidden;line-height:1.3;font-family:inherit;white-space:pre-wrap;word-break:break-word;field-sizing:content;max-height:2.6em}
 .editor-title:hover,.editor-title:focus{background:var(--canvas);outline:none}
 .save-state{font-size:11px;color:var(--muted);min-width:56px}
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:none;color:var(--ink-2)}

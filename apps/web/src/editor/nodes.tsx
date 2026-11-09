@@ -64,6 +64,7 @@ export type NodeCallbacks = {
   onRun: (id: string, scope: "one" | "from" | "till") => void;
   quoteNode: (id: string, opts?: { fresh?: boolean }) => Promise<DisplayQuote | null>;
   quoteScope: (id: string, scope: "from" | "till") => Promise<ScopeInfo>;
+  scopeCount: (id: string, scope: "one" | "from" | "till") => number;
   isExecutable: (kind: string) => boolean;
   models: ModelInfo[];
   busyNodes: Set<string>;
@@ -72,7 +73,7 @@ export type NodeCallbacks = {
 export const nodeCallbacks: NodeCallbacks = {
   onChooseUpload: () => {}, onRename: () => {}, onPromptChange: () => {}, onModelChange: () => {},
   onParamChange: () => {}, onDelete: () => {}, onDeleteConnection: () => {}, onRunAssetFrom: () => {}, onSaveOutput: () => {},
-  onRun: () => {}, quoteNode: async () => null, quoteScope: async () => null,
+  onRun: () => {}, quoteNode: async () => null, quoteScope: async () => null, scopeCount: () => 0,
   isExecutable: () => false, models: [], busyNodes: new Set(),
 };
 
@@ -319,7 +320,8 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
     for (const scope of ["from", "till"] as const) nodeCallbacks.quoteScope(id, scope).then(info => { if (live) setScopeInfo(s => ({ ...s, [scope]: info ? { status: "ready", info } : { status: "unavailable" } })); }, () => { if (live) setScopeInfo(s => ({ ...s, [scope]: { status: "unavailable" } })); });
     return () => { live = false; };
   }, [menuOpen, id, data.quoteDisplayContext]);
-  const scopeDetail = (scope: "from" | "till") => { const result = scopeInfo[scope]; return result.status === "ready" && result.info.until > Date.now() ? t("{{count}} ノード", { count: result.info.count }) : result.status === "loading" ? t("見積もりを確認中…") : t("見積もりを確認できません。実行前に再確認します。"); };
+  // scope count is graph-derived and always shown; only the credit total waits on quotes.
+  const scopeDetail = (scope: "from" | "till") => { const count = nodeCallbacks.scopeCount(id, scope); const result = scopeInfo[scope]; return result.status === "ready" && result.info.until > Date.now() ? t("{{count}} ノード", { count: result.info.count }) : t("{{count}} ノード", { count }); };
 
   const Icon = def.icon;
   const PortIcon = (type: string | null | undefined) => ({ image: ImageIcon, video: VideoIcon, audio: AudioLines, text: TextIcon }[type ?? ""] ?? CircleHelp);
