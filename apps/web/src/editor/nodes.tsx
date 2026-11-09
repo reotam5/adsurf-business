@@ -7,6 +7,7 @@ import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } f
 import { ChevronDown, ChevronUp, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus, Sparkles } from "lucide-react";
 import { VideoPlayer } from "./video-player";
 import { AudioPlayer } from "./audio-player";
+import * as ScrollArea from "@radix-ui/react-scroll-area";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
 import { requiredParamMissing, roleLabel } from "./model-ports";
 import { nodeDefinition } from "./node-definition";
@@ -409,7 +410,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
 
           {data.portCaps === null ? <p className="muted" style={{ fontSize: 10, margin: 0 }}>{t("入力仕様を確認できません。接続は利用できません。")}</p> : null}
           {!!data.connectedText?.length && <ConnectedTextContext items={data.connectedText} />}
-          {def.promptPlaceholder !== null && data.kind !== "upload" && !data.connectedText?.length && <textarea className="anode-prompt nodrag" ref={el => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }} placeholder={def.promptPlaceholder} value={data.prompt ?? ""} onChange={e => { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; nodeCallbacks.onPromptChange(id, e.target.value); }} />}
+          {def.promptPlaceholder !== null && data.kind !== "upload" && !data.connectedText?.length && <ScrollArea.Root className="anode-prompt-scroll nowheel"><ScrollArea.Viewport className="anode-prompt-viewport"><textarea className="anode-prompt nodrag" ref={el => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }} placeholder={def.promptPlaceholder} value={data.prompt ?? ""} onChange={e => { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; nodeCallbacks.onPromptChange(id, e.target.value); }} /></ScrollArea.Viewport><ScrollArea.Scrollbar className="anode-scrollbar" orientation="vertical"><ScrollArea.Thumb className="anode-scrollbar-thumb" /></ScrollArea.Scrollbar></ScrollArea.Root>}
 
           {data.run?.status === "failed" && data.run.error ? <p className="err-line" role="status">{data.kind === "preview" ? composeUserMessage(data.run) : data.run.error}</p> : null}
           {data.composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{data.composeNotice}</p> : null}
