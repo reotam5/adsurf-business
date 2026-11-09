@@ -27,7 +27,6 @@ import { dateLocale } from "../i18n";
 import "./editor-theme.css";
 
 type CtxMenu = { x: number; y: number; flowX: number; flowY: number; fromNodeId?: string; toNodeId?:string; toRole?:string; targetModel?:string; choiceKind?:string; session?:string; suggestMedia?: WireType; sourceModel?:string; operationEpoch?:number; workflow?:string; userId?:string|null } | null;
-type ConfirmRun = { nodeId: string; scope: "one" | "from" | "till"; items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[]; total: number } | null;
 
 // Sort object keys only. Array order and every persisted graph value remain significant.
 function canonicalDraftValue(value: unknown): string {
@@ -290,7 +289,6 @@ function Canvas() {
   const [busyNodes, setBusyNodes] = useState<Set<string>>(new Set());
   const activeRunLocks = useRef(new Set<string>());
   const [mode, setMode] = useState<"select" | "pan">("pan");
-  const [confirm, setConfirm] = useState<ConfirmRun>(null);
   // BUY: saved-PM prerequisite (server code payment_method_required) opens the purchase
   // chooser instead of a dead-end toast. Purchase is always the user's explicit choice.
   const [purchaseOpen, setPurchaseOpen] = useState(false);
@@ -325,15 +323,6 @@ function Canvas() {
   }, []);
   // Node/connection deletion always goes through a confirm dialog first (user DEL follow-up).
   const [deleteConfirm, setDeleteConfirm] = useState<{ nodes: Node[]; edges: Edge[] } | null>(null);
-  const confirmRef = useRef<ConfirmRun>(null);
-  confirmRef.current = confirm;
-  // Any graph mutation invalidates an open estimate: never execute a graph different from the quoted one.
-  const invalidateConfirm = useCallback(() => {
-    if (confirmRef.current) {
-      setConfirm(null);
-      toast(t("内容が変更されたため、実行前の見積もりを取り直してください。"), true);
-    }
-  }, []);
 
   const versionRef = useRef(0);
   const nameRef = useRef("");
@@ -641,10 +630,9 @@ function Canvas() {
     if (!authReadyRef.current) return; // no mutation before authenticated identity is stable
     if (publishOpenRef.current) return; // no graph mutation while a publish is open/in flight
     setNodes(ns); setEdges(es);
-    invalidateConfirm();
     pushHistory(ns, es, throttleHist);
     scheduleSave(ns, es);
-  }, [pushHistory, scheduleSave, invalidateConfirm]);
+  }, [pushHistory, scheduleSave]);
 
   const restoreHistory = (h:{nodes:Node[];edges:Edge[]}) => {
     if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;}
@@ -660,7 +648,7 @@ function Canvas() {
       if(affected.has(n.id)&&(data.outputUrl||data.outputText))data.stale=true;
       return {...n,data};
     });
-    invalidateConfirm();closeConnectionMenu();nodesRef.current=ns;edgesRef.current=h.edges;setNodes(ns);setEdges(h.edges);scheduleSave(ns,h.edges);
+    closeConnectionMenu();nodesRef.current=ns;edgesRef.current=h.edges;setNodes(ns);setEdges(h.edges);scheduleSave(ns,h.edges);
     // Restored input nodes need fresh server resolution, not a historical URL.
     // Never revive generated freshness or descendant outputs from Undo.
     const restoreContext=JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]);
@@ -802,7 +790,7 @@ function Canvas() {
     commit(ns, es);
   }, [commit, markDownstreamStale, markSelfAndDownstreamStale]);
 
-  // ---- run execution: quote -> visible estimate -> confirm -> sequential topo runs ----
+  // ---- run execution: fresh quotes -> immediate sequential topo runs (no pre-run dialog) ----
   const setNodeRun = useCallback((id: string, patch: Record<string, unknown>) => {
     setNodes((ns) => ns.map((n) => n.id === id ? { ...n, data: { ...n.data, ...patch } } : n));
   }, []);
@@ -950,11 +938,11 @@ function Canvas() {
     if (!saved) { toast(t("保存を完了できないため実行できません。保存状態を確認してください。"), true); return; }
 
     if(!stillCurrent())return;
-    // 2. quote every target fresh, then show the estimate BEFORE any execution
+    // 2. quote every target fresh, then execute immediately. No pre-run confirmation
+    //    dialog (user request); server-side quote and settlement accounting are unchanged.
     const ids = scopeTargets(nodeId, scope);
     if(!ids.length){toast(t("接続先に実行対象がありません。"), true);return;}
-    const items: { id: string; quoteId: string | null; credits: number; label: string; snippet: string; exact: boolean; basis?: string | null }[] = [];
-    let total = 0;
+    const items: { id: string; quoteId: string | null }[] = [];
     for (const id of ids) {
       try {
         const ndRaw = nodesRef.current.find((x) => x.id === id)?.data as FlowNodeData | undefined;
@@ -973,11 +961,10 @@ function Canvas() {
           .filter(([k, spec]) => requiredParamMissing(k, spec, nd ?? {})) // required enum/numeric with no explicit choice: block instead of silently picking
           .map(([k]) => k);
         if (missing.length) { toast(t("{{label}}: 必須パラメータ（{{missing}}）を入力してください。", { label: nd?.label ?? id, missing: missing.map((m: string) => t(m)).join(", ") }), true); return; }
-        const { quote, estimate } = await studio.quoteNode(workflowId, id);
+        const { quote } = await studio.quoteNode(workflowId, id);
         if(!stillCurrent())return;
-        // local-compose: quote is null, estimate carries providerCredits 0 (ticketless free run)
-        items.push({ id, quoteId: quote ? quote.id : null, credits: quote ? quote.credits : (estimate?.providerCredits ?? 0), label: nd?.label ?? id, snippet: (nd?.prompt ?? "").slice(0, 40), exact: estimate ? estimate.exact !== false : true, basis: estimate?.basis ?? (estimate && estimate.exact === false ? "unknown_pre_total" : null) });
-        total += quote ? quote.credits : 0;
+        // local-compose: quote is null (ticketless free run), so quoteId stays null
+        items.push({ id, quoteId: quote ? quote.id : null });
       } catch (e: any) {
         if (pinComposeNotice(id, e?.code)) return;
         if (e?.code === "payment_method_required") { setPurchaseOpen(true); return; }
@@ -985,27 +972,21 @@ function Canvas() {
         return;
       }
     }
-    if(stillCurrent())setConfirm({ nodeId, scope, items, total });
-  }, [workflowId, flushNow, scopeTargets, catalog, pinComposeNotice]);
-
-  const executeConfirmed = useCallback(async () => {
-    const c = confirm;
-    setConfirm(null);
-    if (!c) return;
-    for (const [index,item] of c.items.entries()) {
-      // Planning may defer a readiness deficit to an earlier node, but actual
-      // execution must see that node's fresh successful output before running.
+    if(!stillCurrent())return;
+    // Planning may defer a readiness deficit to an earlier node, but actual
+    // execution must see that node's fresh successful output before running.
+    for (const [index, item] of items.entries()) {
       const current=nodesRef.current.find(n=>n.id===item.id);
       const checks=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]);
       const errors=current ? nodePortErrors(current,checks,catalog?.models??[],nodesRef.current) : [t("ノードがありません")];
       if(errors.length){toast(errors[0],true);break;}
       const okRun = await runAndWait(item.id, item.quoteId);
       if (okRun !== true) {
-        if(index<c.items.length-1)toast(okRun==="historical" ? t("更新が必要な結果のため、後続の実行を停止しました。") : t("実行を完了できなかったため、後続の実行を停止しました。"), true);
+        if(index<items.length-1)toast(okRun==="historical" ? t("更新が必要な結果のため、後続の実行を停止しました。") : t("実行を完了できなかったため、後続の実行を停止しました。"), true);
         break;
       }
     }
-  }, [confirm, runAndWait,catalog]);
+  }, [workflowId, flushNow, scopeTargets, catalog, pinComposeNotice, runAndWait]);
 
   nodeCallbacks.onRun = requestRun;
   nodeCallbacks.onRunAssetFrom=(id,context)=>{
@@ -1165,11 +1146,10 @@ function Canvas() {
     if (!result.valid || check.some(c=>!c.valid && edgesRef.current.some(e=>e.id===c.edge.id) && checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]).find(x=>x.edge.id===c.edge.id)?.valid)) {
       toast(result.reason ?? t("入力モードまたは接続数が合いません。"), true); return;
     }
-    invalidateConfirm();
     const es = [...edgesRef.current, result.edge];
     const ns = markDownstreamStale(conn.target, nodesRef.current.map(n=>n.id===conn.target?{...n,data:{...n.data,stale:((n.data as any).outputUrl||(n.data as any).outputText)?true:(n.data as any).stale}}:n),es);
     commit(ns,es);
-  }, [catalog,commit,markDownstreamStale,invalidateConfirm]);
+  }, [catalog,commit,markDownstreamStale]);
 
   nodeCallbacks.onDeleteConnection = (edgeId,context,expected) => {
     if(!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current)return;
@@ -1179,7 +1159,7 @@ function Canvas() {
     const es=edgesRef.current.filter(e=>e.id!==edgeId);
     const ns=markSelfAndDownstreamStale(edge.target,nodesRef.current);
     nodesRef.current=ns;edgesRef.current=es;
-    invalidateConfirm();commit(ns,es);
+    commit(ns,es);
   };
 
   const onConnectStart: OnConnectStart = useCallback((_e, params) => {
@@ -1533,7 +1513,6 @@ function Canvas() {
               setNodes(ns); setEdges(es);
               if (draft.name) setName(draft.name);
               pushHistory(ns, es);
-              invalidateConfirm();
               scheduleSave(ns, es, draft.name);
               setDraft(null);
               try { localStorage.removeItem(draft.key); } catch {}
@@ -1554,45 +1533,6 @@ function Canvas() {
       {purchaseOpen && (
         <PurchaseModal workflowId={workflowId} onClose={() => setPurchaseOpen(false)} />
       )}
-      {confirm && (
-        <VeilDialog label={t("実行の確認")} onClose={() => setConfirm(null)}>
-            <h2>{t("実行の確認")}</h2>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {confirm.items.map((it, i) => (
-                <div key={it.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13 }}>
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {i + 1}. {it.label}{it.snippet ? <span className="muted" style={{ fontSize: 11 }}> — {it.snippet}</span> : null}
-                  </span>
-                  <b>{it.exact ? <>{it.credits} cr</> : t("実費（従量）")}</b>
-                </div>
-              ))}
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 10, fontWeight: 700 }}>
-              <span>{t("合計")}</span><span>{confirm.items.every((i) => !i.exact) ? t("実費（従量課金・実行後に確定）") : <>{t("{{total}} クレジット", { total: confirm.total })}{confirm.items.some((i) => !i.exact) ? t(" ＋ 実費（従量課金・実行後に確定）") : ""}</>}</span>
-            </div>
-            {[...new Set(confirm.items.map((i) => i.basis).filter((b): b is string => !!b))].map((b) => (
-              // Known basis codes render as accurate Japanese; unknown codes get a safe generic
-              // fallback - never the raw English code, never an upper-bound/guarantee claim.
-              <p key={b} className="muted" style={{ fontSize: 11, margin: 0 }}>{
-                b.startsWith("usage_based_token_rates")
-                  ? t("従量課金: 入力24・キャッシュ入力0.5・出力95クレジット/100万トークン。実行前の合計は提示できません。実行後の実測使用量で確定・請求します（予約なし・実費精算）。")
-                  : b.startsWith("conservative_block_estimate")
-                  ? t("文字数から課金量は分かりますが、実際の課金単位は未確認のため、実行前の合計は提示できません。確定した使用量で精算します。")
-                  : b.startsWith("usage_based_actual_credits")
-                  ? t("このモデルの料金レートは未確認です。実行前の合計は提示できません。実行後の実測使用量で確定・請求します（予約なし・実費精算）。")
-                  : b.startsWith("free_local_composition")
-                    ? t("ローカル合成のため、クレジットは発生しません。")
-                    : t("この実行の料金は実行前には確定できません。確定した実使用量で精算します。")
-              }</p>
-            ))}
-            {confirm.items.some(i => i.quoteId !== null) && <p className="muted" style={{ fontSize: 11, margin: 0 }}>{t("失敗がサーバーで確定した場合は返却対象です。結果を確認できない場合は実使用量が発生することがあります。最終的な課金・返却は履歴と残高で確認してください。")}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <button className="btn btn-sm" onClick={() => setConfirm(null)}>{t("キャンセル")}</button>
-              <button className="btn btn-sm btn-primary" onClick={executeConfirmed}>{t("実行する")}</button>
-            </div>
-        </VeilDialog>
-      )}
-
       {deleteConfirm && (
         <VeilDialog label={t("削除の確認")} onClose={() => setDeleteConfirm(null)}>
             <h2>{t("ノードを削除しますか？")}</h2>

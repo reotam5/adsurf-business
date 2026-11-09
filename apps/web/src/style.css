@@ -659,3 +659,37 @@ a{color:var(--accent);text-decoration:none}
    disables double-tap page zoom over the control so rapid taps stay taps. */
 .edge-control{touch-action:manipulation}
 .edge-control .edge-delete-icon.edge-delete-touch .edge-delete-disc{width:24px;height:24px}
+
+/* RUN: colorful generating indicator + Run-button loading state (user request).
+   The hue-rotating conic frame sits on the card border; the spinner rides the
+   existing disabled Run button. */
+@keyframes anode-frame-hue { to { filter: hue-rotate(360deg); } }
+@keyframes anode-frame-pulse {
+  0%, 100% { box-shadow: 0 0 4px 1px rgba(64,160,255,.45); }
+  50% { box-shadow: 0 0 16px 4px rgba(190,90,255,.55); }
+}
+.anode.is-generating .anode-card { animation: anode-frame-pulse 1.6s ease-in-out infinite; }
+.anode.is-generating .anode-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 3px;
+  background: conic-gradient(#ff4d8d, #ffb340, #f5e960, #34e89e, #3fb6ff, #a66bff, #ff4d8d);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 6;
+  animation: anode-frame-hue 2.4s linear infinite;
+}
+@keyframes run-spin { to { transform: rotate(360deg); } }
+.run-loading { display: inline-flex; align-items: center; gap: 6px; }
+.run-spinner {
+  width: 11px; height: 11px; flex: none;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.35);
+  border-top-color: #fff;
+  animation: run-spin .7s linear infinite;
+}
