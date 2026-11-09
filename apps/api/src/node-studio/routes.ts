@@ -669,7 +669,11 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         const node=nodesById.get(run.nodeId);
         if (!node || node.data.kind!==run.nodeType) continue;
         const current=runCurrentForNode(graph,node,run);
-        if(!current&&(run.status!=="succeeded"||(node.data.modelId??null)!==(run.modelId??null)))continue;
+        // SAV (user 2026-11-08, phonemsg-01M6ZBN3PRVWJEJ8V7B6724FD2): a model change must NOT
+        // detach the node's existing media after refresh. Succeeded runs stay listed even when
+        // the current config no longer matches; runDto marks them stale, and execution input
+        // resolvers still require current currency - this restore is display/history only.
+        if(!current&&run.status!=="succeeded")continue;
         const dto=await runDto(run,!current);
         if(!current&&!(dto.output as any)?.text&&!(dto.output as any)?.assets?.length)continue;
         runs.push(dto);
