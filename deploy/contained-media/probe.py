@@ -43,21 +43,41 @@ def send(c,m):
     data=json.dumps(m,allow_nan=False).encode()
     if len(data)>HEADER:raise RuntimeError('report cap')
     c.sendall(struct.pack('!I',len(data))+data)
+CONVERT_TARGETS={'image-jpeg':'image','video-mp4':'video','audio-aac':'audio'}
 def descriptor(m):
-    if not isinstance(m,dict) or set(m)!={'op','version','requestId','kind','byteLength','sha256'}:raise ValueError('shape')
-    if m['op']!='probe' or m['version']!=1 or str(uuid.UUID(m['requestId']))!=m['requestId']:raise ValueError('identity')
+    if not isinstance(m,dict) or 'op' not in m:raise ValueError('shape')
+    if m['op']=='probe':
+        if set(m)!={'op','version','requestId','kind','byteLength','sha256'}:raise ValueError('shape')
+    elif m['op']=='convert':
+        if set(m)!={'op','version','requestId','kind','target','byteLength','sha256'}:raise ValueError('shape')
+        if m['target'] not in CONVERT_TARGETS or CONVERT_TARGETS[m['target']]!=m['kind']:raise ValueError('target')
+    else:raise ValueError('shape')
+    if m['version']!=1 or str(uuid.UUID(m['requestId']))!=m['requestId']:raise ValueError('identity')
     if m['kind'] not in ('image','video','audio') or type(m['byteLength']) is not int or not 1<=m['byteLength']<=MAX:raise ValueError('bounds')
     if not isinstance(m['sha256'],str) or not re.fullmatch('[a-f0-9]{64}',m['sha256']):raise ValueError('digest')
     return m
-def sandbox(image,name,directory,kind):
+def sandbox(image,name,directory,kind,target=None):
+    if target is None:
+        return ['create','--name',name,'--label','store.adsurf.media-probe=v1','--pull','never','--network','none','--read-only',
+            '--user','65532:65532','--cap-drop','ALL','--security-opt','no-new-privileges=true','--ipc','private','--cgroupns','private',
+            '--pids-limit','32','--memory','256m','--memory-swap','256m','--cpus','1','--ulimit','nofile=128:128','--ulimit','core=0:0',
+            '--ulimit','fsize=65536:65536','--restart','no','--stop-timeout','2','--init','--no-healthcheck',
+            '--log-driver','json-file','--log-opt','max-size=64k','--log-opt','max-file=1',
+            '--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777',
+            '--mount','type=bind,src='+directory+',dst=/input,readonly,bind-propagation=rprivate,bind-recursive=disabled',
+            '--env','MEDIA_KIND='+kind,'--entrypoint','python3',image,'/usr/local/bin/adsurf-media-probe']
+    # Convert op: same isolation, plus a broker-owned writable /output for the
+    # derivative and headroom for real transcodes. Still no network, no caps,
+    # read-only rootfs, non-root, immutable pinned image.
     return ['create','--name',name,'--label','store.adsurf.media-probe=v1','--pull','never','--network','none','--read-only',
         '--user','65532:65532','--cap-drop','ALL','--security-opt','no-new-privileges=true','--ipc','private','--cgroupns','private',
-        '--pids-limit','32','--memory','256m','--memory-swap','256m','--cpus','1','--ulimit','nofile=128:128','--ulimit','core=0:0',
-        '--ulimit','fsize=65536:65536','--restart','no','--stop-timeout','2','--init','--no-healthcheck',
+        '--pids-limit','64','--memory','2g','--memory-swap','2g','--cpus','4','--ulimit','nofile=128:128','--ulimit','core=0:0',
+        '--ulimit','fsize=268435456:268435456','--restart','no','--stop-timeout','2','--init','--no-healthcheck',
         '--log-driver','json-file','--log-opt','max-size=64k','--log-opt','max-file=1',
-        '--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777',
+        '--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777',
         '--mount','type=bind,src='+directory+',dst=/input,readonly,bind-propagation=rprivate,bind-recursive=disabled',
-        '--env','MEDIA_KIND='+kind,'--entrypoint','python3',image,'/usr/local/bin/adsurf-media-probe']
+        '--mount','type=bind,src='+directory+'/out,dst=/output,bind-propagation=rprivate,bind-recursive=disabled',
+        '--env','MEDIA_KIND='+kind,'--env','CONVERT_TARGET='+target,'--entrypoint','python3',image,'/usr/local/bin/adsurf-media-convert']
 def durable(path,data):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'w') as f:json.dump(data,f);f.flush();os.fsync(f.fileno())
@@ -87,20 +107,28 @@ def handle(c,root,image,uid):
             f.flush();os.fsync(f.fileno())
         if h.hexdigest()!=m['sha256']:raise ValueError('hash mismatch')
         os.chown(path,65532,65532);os.chmod(path,0o400)
+        target=m.get('target') if m['op']=='convert' else None
+        if target:
+            outdir=directory+'/out';os.mkdir(outdir,0o755);os.chown(outdir,65532,65532);os.chmod(outdir,0o755)
         durable(marker,{'name':name,'image':image,'directory':directory})
         created=True # uncertain create is OWNED and must be recovered, not forgotten
-        cid=cmd(sandbox(image,name,directory,m['kind']))
+        cid=cmd(sandbox(image,name,directory,m['kind'],target))
         if not re.fullmatch('[a-f0-9]{64}',cid):raise RuntimeError('unknown container identity')
         # Verify actual immutable identity and isolation before start.
         info=json.loads(cmd(['inspect',cid]))[0]
         if info['Id']!=cid or info['Image']!=image or info['Config'].get('Labels',{}).get('store.adsurf.media-probe')!='v1':raise RuntimeError('identity mismatch')
         host=info.get('HostConfig',{})
-        if host.get('NetworkMode')!='none' or host.get('ReadonlyRootfs') is not True or host.get('Privileged') or host.get('Memory')!=256*1024*1024 or host.get('MemorySwap')!=256*1024*1024 or host.get('PidsLimit')!=32:raise RuntimeError('sandbox inspect mismatch')
+        want_mem=(2*1024*1024*1024) if target else (256*1024*1024)
+        want_pids=64 if target else 32
+        if host.get('NetworkMode')!='none' or host.get('ReadonlyRootfs') is not True or host.get('Privileged') or host.get('Memory')!=want_mem or host.get('MemorySwap')!=want_mem or host.get('PidsLimit')!=want_pids:raise RuntimeError('sandbox inspect mismatch')
         if info.get('Config',{}).get('User')!='65532:65532' or 'ALL' not in host.get('CapDrop',[]) or 'no-new-privileges=true' not in host.get('SecurityOpt',[]):raise RuntimeError('sandbox identity mismatch')
         mounts=info.get('Mounts',[])
-        inputs=[m for m in mounts if m.get('Destination')=='/input']
+        inputs=[x for x in mounts if x.get('Destination')=='/input']
         if len(inputs)!=1 or inputs[0].get('RW') is not False or inputs[0].get('Source')!=directory:raise RuntimeError('input mount mismatch')
-        cmd(['start',cid]);deadline=time.monotonic()+30
+        if target:
+            outputs=[x for x in mounts if x.get('Destination')=='/output']
+            if len(outputs)!=1 or outputs[0].get('RW') is not True or outputs[0].get('Source')!=directory+'/out':raise RuntimeError('output mount mismatch')
+        cmd(['start',cid]);deadline=time.monotonic()+(900 if target=='video-mp4' else 180 if target else 30)
         while True:
             if time.monotonic()>deadline:raise RuntimeError('probe deadline')
             if select.select([c],[],[],0)[0]:
@@ -114,12 +142,33 @@ def handle(c,root,image,uid):
                 break
             time.sleep(.05)
         report=json.loads(cmd(['logs',cid]))
-        if report.get('sha256')!=m['sha256'] or report.get('byteLength')!=m['byteLength'] or report.get('kind')!=m['kind']:raise RuntimeError('report mismatch')
+        output=None
+        if target:
+            # Convert reply: the report claims the OUTPUT identity. Verify it
+            # against the actual derivative bytes before returning anything.
+            expect={'image-jpeg':'image/jpeg','video-mp4':'video/mp4','audio-aac':'audio/aac'}[target]
+            if report.get('status')!='converted' or report.get('target')!=target or report.get('kind')!=m['kind'] or report.get('contentType')!=expect:raise RuntimeError('report mismatch')
+            if not isinstance(report.get('sha256'),str) or not re.fullmatch('[a-f0-9]{64}',report['sha256']):raise RuntimeError('report mismatch')
+            if type(report.get('byteLength')) is not int or not 1<=report['byteLength']<=268435456:raise RuntimeError('report mismatch')
+            outpath=directory+'/out/data'
+            st=os.lstat(outpath)
+            if not stat.S_ISREG(st.st_mode) or st.st_size!=report['byteLength']:raise RuntimeError('output mismatch')
+            oh=hashlib.sha256()
+            with open(outpath,'rb') as f:
+                while True:
+                    b=f.read(1024*1024)
+                    if not b:break
+                    oh.update(b)
+            if oh.hexdigest()!=report['sha256']:raise RuntimeError('output mismatch')
+            with open(outpath,'rb') as f:output=f.read()
+            report={'version':1,'status':'converted','target':target,'kind':m['kind'],'contentType':expect,'sha256':report['sha256'],'byteLength':report['byteLength']}
+        elif report.get('sha256')!=m['sha256'] or report.get('byteLength')!=m['byteLength'] or report.get('kind')!=m['kind']:raise RuntimeError('report mismatch')
         # Reap + verify before returning proof. Failure leaves durable marker.
         cmd(['rm','-f',cid]);names=cmd(['ps','-a','--filter','name=^/'+name+'$','--format','{{.ID}}'])
         if names:raise RuntimeError('reap unproven')
         os.unlink(marker);created=False
         send(c,report)
+        if output is not None:c.sendall(output)
     except DockerUncertain:
         uncertain=True
         raise
@@ -140,7 +189,13 @@ def handle(c,root,image,uid):
                 if not left:os.unlink(marker);created=False
             except Exception:pass
         if not created:
-            try:os.unlink(path);os.rmdir(directory)
+            try:
+                os.unlink(path)
+                try:os.unlink(directory+'/out/data')
+                except FileNotFoundError:pass
+                try:os.rmdir(directory+'/out')
+                except (FileNotFoundError,OSError):pass
+                os.rmdir(directory)
             except FileNotFoundError:pass
 
 def main():
@@ -165,7 +220,9 @@ def main():
         except ContentRejected:
             try:send(c,{'error':'content_rejected'})
             except Exception:pass
-        except Exception:
+        except Exception as exc:
+            import traceback;traceback.print_exc()
+            print('probe handle error:',repr(exc),flush=True)
             try:send(c,{'error':'probe_unavailable'})
             except Exception:pass
         finally:c.close()

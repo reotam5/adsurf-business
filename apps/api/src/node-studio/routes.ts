@@ -27,7 +27,9 @@ import { copyObject, deleteObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
 
 import { assetMediaMetadata, inspectMediaBytes, type ContainedMediaProbe, type MediaKind } from "./media-metadata.js";
-export type NodeStudioDeps = { billing?: BillingService; mediaProbe?: ContainedMediaProbe;
+import { convertMediaBytes, type ContainedMediaConverter } from "./media-convert.js";
+import { NORMALIZATION_TARGETS } from "./media-normalization.js";
+export type NodeStudioDeps = { billing?: BillingService; mediaProbe?: ContainedMediaProbe; mediaConverter?: ContainedMediaConverter;
   // Cash checkout capability for sale DTOs (node-billing owns the policy/env facts; the
   // server adapter wires workflowCheckoutCapability). Absent = fail closed unavailable.
   saleCapability?: () => { enabled: boolean; note?: string | null } };
@@ -74,6 +76,10 @@ function matchesMagicBytes(bytes: Buffer, mimeType: string): boolean {
     case "audio/wav": case "audio/x-wav": case "audio/wave": return has([0x52, 0x49, 0x46, 0x46]) && has([0x57, 0x41, 0x56, 0x45], 8);
     case "audio/ogg": case "audio/oga": return has([0x4f, 0x67, 0x67, 0x53]);
     case "audio/aac": return has([0x41, 0x44, 0x49, 0x46]) || (b[0] === 0xff && (b[1] & 0xf6) === 0xf0);
+    // HEIF stills are ISO-BMFF too (ftyp); heic/heif/avif brands are separated
+    // by the contained probe via libheif. FLAC has its own stream marker.
+    case "image/heic": case "image/heif": case "image/avif": return has([0x66, 0x74, 0x79, 0x70], 4);
+    case "audio/flac": case "audio/x-flac": return has([0x66, 0x4c, 0x61, 0x43]);
     default: return false;
   }
 }
@@ -85,10 +91,14 @@ const UPLOAD_TYPES: Record<string, string> = {
   "audio/mpeg": "audio", "audio/wav": "audio", "audio/x-wav": "audio", "audio/wave": "audio",
   "audio/ogg": "audio", "audio/oga": "audio", "audio/aac": "audio",
   "audio/mp4": "audio", "audio/x-m4a": "audio", "audio/m4a": "audio",
+  // Containers no model slot consumes directly: admitted, stored as-is and
+  // transcoded behind the scenes (media-normalization.ts).
+  "image/heic": "image", "image/heif": "image", "image/avif": "image",
+  "audio/flac": "audio", "audio/x-flac": "audio",
 };
 // m4a aliases share the mp4 container; wav/oga aliases share the canonical
 // container types the provider input rules (execution.ts MEDIA_RULES) match.
-const CANONICAL_UPLOAD_TYPE: Record<string, string> = { "audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4", "audio/x-wav": "audio/wav", "audio/wave": "audio/wav", "audio/oga": "audio/ogg" };
+const CANONICAL_UPLOAD_TYPE: Record<string, string> = { "audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4", "audio/x-wav": "audio/wav", "audio/wave": "audio/wav", "audio/oga": "audio/ogg", "audio/x-flac": "audio/flac" };
 // Per-kind upload caps mirror the largest provider input limits (MEDIA_RULES:
 // seedance frames 30MB, reference audio 15MB, reference video 200MB).
 const UPLOAD_KIND_MAX_BYTES: Record<string, number> = { image: 30_000_000, audio: 15_000_000, video: 200_000_000 };
@@ -674,7 +684,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!file) throw new StudioError(400, "invalid_request", "ファイルが必要です。");
       const declaredMime = String(file.mimetype ?? "").split(";")[0];
       const kind = UPLOAD_TYPES[declaredMime];
-      if (!kind) throw new StudioError(400, "unsupported_type", "対応するファイル形式は画像（PNG/JPEG/WebP/GIF）・動画（MP4/MOV/MKV/WebM）・音声（MP3/WAV/M4A/AAC/OGG）です。");
+      if (!kind) throw new StudioError(400, "unsupported_type", "対応するファイル形式は画像（PNG/JPEG/WebP/GIF/HEIC/AVIF）・動画（MP4/MOV/MKV/WebM）・音声（MP3/WAV/M4A/AAC/OGG/FLAC）です。");
       const bytes = await file.toBuffer();
       if (!bytes.length) throw new StudioError(400, "invalid_request", "空のファイルはアップロードできません。");
       if (bytes.length > UPLOAD_KIND_MAX_BYTES[kind]) throw new StudioError(400, "file_too_large", "ファイルサイズが上限を超えています（画像30MB・音声15MB・動画200MB）。");
@@ -707,7 +717,49 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         await deleteObject(objectKey).catch(() => {});
         throw e;
       }
-      return { asset: { id: row.id, name: row.fileName, mimeType: row.contentType, sizeBytes: row.sizeBytes, url: await signedGetUrl(row.objectKey, 7 * 24 * 3600), expiresAt: row.expiresAt?.toISOString() ?? null } };
+      // Behind-the-scenes normalization (owner request 2026-11-08): containers
+      // no model slot consumes (heic/heif/avif/webm/flac) are transcoded by the
+      // contained converter into a probe-verified derivative asset linked to the
+      // original. The ORIGINAL row above is always kept untouched; a conversion
+      // failure never fails the upload.
+      let normalization: { status: "ready" | "failed" | "unavailable"; assetId?: string } | undefined;
+      const normTarget = NORMALIZATION_TARGETS[mimeType];
+      if (normTarget) {
+        if (!deps.mediaConverter) normalization = { status: "unavailable" };
+        else try {
+          const conv = await convertMediaBytes(bytes, normTarget.target, deps.mediaConverter);
+          if (conv.status !== "converted") normalization = { status: "failed" };
+          else {
+            const dMeta = await inspectMediaBytes(conv.bytes, kind as MediaKind, deps.mediaProbe);
+            if (dMeta.status !== "verified") normalization = { status: "failed" };
+            else {
+              const dId = randomUUID();
+              const dKey = `studio-uploads/${user.id}/${dId}.${normTarget.ext}`;
+              await putBytes(dKey, conv.bytes, normTarget.contentType);
+              try {
+                const dRow = await withStorageQuota(billing, user.id, conv.bytes.length, async (tx) => {
+                  const [inserted] = await tx.insert(studioAssets).values({
+                    workflowId: null, runId: null, userId: user.id, kind, source: "upload",
+                    ...uploadAcquisition(new Date()),
+                    normalizedFromAssetId: row.id,
+                    mediaMetadata: dMeta, contentSha256: dMeta.sha256,
+                    objectKey: dKey, fileName: String(file.filename ?? `upload.${normTarget.ext}`).replace(/\.[^.]+$/, "").slice(0, 190) + "." + normTarget.ext,
+                    contentType: normTarget.contentType, sizeBytes: conv.bytes.length,
+                    expiresAt: uploadExpiresAt,
+                  }).returning();
+                  return inserted;
+                });
+                normalization = { status: "ready", assetId: dRow.id };
+              } catch (e) {
+                const { deleteObject } = await import("./storage.js");
+                await deleteObject(dKey).catch(() => {});
+                throw e;
+              }
+            }
+          }
+        } catch { normalization = normalization ?? { status: "failed" }; }
+      }
+      return { asset: { id: row.id, name: row.fileName, mimeType: row.contentType, sizeBytes: row.sizeBytes, url: await signedGetUrl(row.objectKey, 7 * 24 * 3600), expiresAt: row.expiresAt?.toISOString() ?? null }, ...(normalization ? { normalization } : {}) };
     } catch (e) { return handleError(reply, e); }
   });
 

@@ -33,6 +33,44 @@ def run(argv):
         if p.poll() is None:
             os.killpg(p.pid,signal.SIGKILL);p.wait()
         p.stdout.close();p.stderr.close()
+def run_text(argv):
+    p=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+        env={'PATH':'/usr/local/bin:/usr/bin:/bin','LANG':'C'},cwd='/tmp',start_new_session=True)
+    sel=selectors.DefaultSelector();sel.register(p.stdout,selectors.EVENT_READ);sel.register(p.stderr,selectors.EVENT_READ)
+    output=bytearray();total=0;deadline=time.monotonic()+25
+    try:
+        while sel.get_map():
+            if time.monotonic()>deadline: raise ProbeInfrastructure('parser deadline')
+            for key,_ in sel.select(.1):
+                data=os.read(key.fileobj.fileno(),4096)
+                if not data: sel.unregister(key.fileobj);continue
+                total+=len(data)
+                if total>32768: raise ProbeInfrastructure('parser output cap')
+                if key.fileobj is p.stdout: output.extend(data)
+        code=p.wait(timeout=1)
+        if code < 0: raise ProbeInfrastructure('parser terminated')
+        if code != 0: fail()
+        try: return output.decode('utf-8')
+        except UnicodeDecodeError: raise ProbeInfrastructure('parser report invalid')
+    finally:
+        sel.close()
+        if p.poll() is None:
+            os.killpg(p.pid,signal.SIGKILL);p.wait()
+        p.stdout.close();p.stderr.close()
+HEIF_BRANDS={b'heic',b'heix',b'hevc',b'hevx',b'mif1',b'msf1',b'avif'}
+def heif_report(kind,h,size):
+    # HEIF stills (heic/heif; avif takes the ffprobe path only when single-item,
+    # but grids land here too): ffprobe exposes only individual tiles, never the
+    # composed image, so dimensions come from libheif's primary item.
+    import re
+    if kind!='image': fail()
+    text=run_text(['heif-info','/input/blob'])
+    primary=re.findall(r'^image: (\d+)x(\d+) \(id=\d+\), primary$',text,re.M)
+    if len(primary)!=1: fail()
+    width=finite(primary[0][0],1,8192);height=finite(primary[0][1],1,8192)
+    if int(width)!=width or int(height)!=height: fail()
+    print(json.dumps({'version':1,'status':'verified','sha256':h.hexdigest(),'byteLength':size,'kind':'image',
+        'durationSeconds':None,'width':int(width),'height':int(height),'fps':None,'hasAudio':False,'probe':PROVENANCE},allow_nan=False),flush=True)
 def finite(v,lo,hi):
     if isinstance(v,bool): fail()
     try: n=float(v)
@@ -67,9 +105,12 @@ def main():
         'wav' if head[:4]==b'RIFF' and head[8:12]==b'WAVE' else
         'ogg' if head.startswith(b'OggS') else
         'mp3' if head.startswith(b'ID3') or head[:2] in (b'\xff\xfb',b'\xff\xf3',b'\xff\xf2') else
-        'aac' if head[:2] in (b'\xff\xf1',b'\xff\xf9') else None)
-    allowed={'image':{'png_pipe','jpeg_pipe','webp_pipe','gif'},'video':{'mov','matroska'},'audio':{'mov','matroska','wav','ogg','mp3','aac'}}
+        'aac' if head[:2] in (b'\xff\xf1',b'\xff\xf9') else
+        'flac' if head.startswith(b'fLaC') else None)
+    allowed={'image':{'png_pipe','jpeg_pipe','webp_pipe','gif','mov'},'video':{'mov','matroska'},'audio':{'mov','matroska','wav','ogg','mp3','aac','flac'}}
     if demux not in allowed[kind]: fail()
+    if demux=='mov' and head[8:12] in HEIF_BRANDS:
+        heif_report(kind,h,size);return
     args=['ffprobe','-v','error','-protocol_whitelist','file']
     if mov: args+=['-enable_drefs','0','-use_absolute_path','0']
     args+=['-f',demux,'-print_format','json','-show_entries','format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,duration',INPUT]
@@ -80,6 +121,9 @@ def main():
     visual=[s for s in streams if s.get('codec_type')=='video'];audio=[s for s in streams if s.get('codec_type')=='audio']
     if len(visual)>1 or len(audio)>1 or len(visual)+len(audio)!=len(streams): fail()
     if visual and visual[0].get('codec_name') not in ('h264','hevc','vp8','vp9','av1','png','mjpeg','webp','gif'): fail()
+    # Multi-item HEIF/AVIF grids: ffprobe reports one stream per tile, so a
+    # single-stream check would fail closed on real iPhone files. Grid brands
+    # already went down the libheif path above; single-item files only here.
     if audio and audio[0].get('codec_name') not in ('aac','mp3','opus','vorbis','pcm_s16le','pcm_s24le','flac'): fail()
     if kind=='audio' and (not audio or visual): fail()
     if kind in ('image','video') and not visual: fail()

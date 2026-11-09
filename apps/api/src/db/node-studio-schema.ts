@@ -117,6 +117,10 @@ export const studioAssets = pgTable("studio_assets", {
   // Internal immutable historical IDs, intentionally no cascade/set-null FK.
   copiedFromAssetId: uuid("copied_from_asset_id"),
   copiedViaWorkflowId: uuid("copied_via_workflow_id"),
+  // Internal model-facing derivative linkage (upload format normalization,
+  // media-normalization.ts). Set only on derivative rows; originals stay NULL.
+  // Acquisition facts stay in the copied_* columns above - this is not lineage.
+  normalizedFromAssetId: uuid("normalized_from_asset_id"),
   entitlementWorkflowId:uuid("entitlement_workflow_id"),
   objectKey: text("object_key").notNull().unique(),
   fileName: text("file_name").notNull(),
@@ -131,6 +135,7 @@ export const studioAssets = pgTable("studio_assets", {
   workflowIdx: index("studio_assets_workflow_idx").on(table.workflowId),
   userIdx: index("studio_assets_user_idx").on(table.userId),
   expiryIdx: index("studio_assets_expiry_idx").on(table.expiresAt),
+  normalizedFromIdx: index("studio_assets_normalized_from_idx").on(table.normalizedFromAssetId),
 }));
 
 export const studioReports = pgTable("studio_reports", {
