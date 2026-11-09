@@ -781,3 +781,69 @@ a{color:var(--accent);text-decoration:none}
   .editor-topbar .btn-primary:hover{background:var(--ink)}
   .editor-title-display{padding:6px 2px;-webkit-line-clamp:1;line-clamp:1}
 }
+
+/* HIS: selectable generation-history strip above the node media area */
+.anode-history {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.anode-history-item {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, opacity .15s ease;
+}
+.anode-history-item:hover { border-color: var(--accent); }
+.anode-history-item.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.anode-history-item.stale { opacity: .55; }
+.anode-history-item:disabled { cursor: default; opacity: .6; }
+.anode-history-item img,
+.anode-history-item video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.anode-history-text {
+  font-size: 8px;
+  line-height: 1.2;
+  padding: 2px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  word-break: break-all;
+}
+.anode-history-latest {
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  border-radius: 7px;
+  font-size: 10px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.anode-history-latest:hover { color: var(--accent); border-color: var(--accent); }
+
+/* CFG: "..." overflow menu trigger on the node configuration strip */
+.anode-strip-more { margin-left: auto; }
