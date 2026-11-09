@@ -12,7 +12,7 @@ import { requiredParamMissing, roleLabel } from "./model-ports";
 import { nodeDefinition } from "./node-definition";
 import i18n from "../i18n";
 import { useTranslation } from "react-i18next";
-import { dateLocale } from "../i18n";
+import {  } from "../i18n";
 
 /** Runtime-only node data the editor computes for rendering (never saved;
  *  stripRuntime drops it). Persisted fields live in FlowNodeData (api.ts). */
@@ -335,7 +335,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       )}
       <button className="run-btn" aria-label={busy ? data.run?.status === "queued" ? t("実行（待機中）") : t("実行（生成中）") : undefined} disabled={!!data.run?.composePaused || busy || !!modelDisabled(model) || !!data.composeNotice} onClick={() => { if (missingSettings.length || data.portErrors?.length) { setRunAttempted(true); return; } nodeCallbacks.onRun(id, "one"); }} onMouseEnter={showCost}
         title={data.composeNotice ?? modelDisabled(model) ?? (hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("この実行は従量課金です（実測使用量で確定・請求）") : t("この実行には {{credits}} クレジットかかります（見積もり）", { credits: hoverCost?.credits })) : undefined)}>
-        {data.run?.composePaused ? t("停止中") : busy ? <span className="run-loading"><span className="run-spinner" aria-hidden="true" />{data.run?.status === "queued" ? t("待機中") : t("生成中")}</span> : modelDisabled(model) ? t("価格確認中") : hoverCost !== null && hoverCost.until > Date.now() ? (<span className="run-cost-label">{t("実行")}<span className="run-cost"><Sparkles size={11} strokeWidth={2.25} aria-hidden="true" />{hoverCost?.usageBased ? t("実費") : hoverCost?.credits}</span></span>) : t("実行")}
+        {data.run?.composePaused ? t("停止中") : busy ? <span className="run-loading"><span className="run-spinner" aria-hidden="true" />{data.run?.status === "queued" ? t("待機中") : t("生成中")}</span> : modelDisabled(model) ? t("価格確認中") : hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("実行") : <span className="run-cost-label">{t("実行")}<span className="run-cost"><Sparkles size={11} strokeWidth={2.25} aria-hidden="true" />{hoverCost?.credits}</span></span>) : t("実行")}
       </button>
       <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={t("{{label}}の実行方法", { label: data.label || def.label })} disabled={busy || !!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
     </div>{menuOpen && createPortal(<div className="popup-veil popup-veil--menu" aria-hidden="true" />, document.body)}<DropdownMenu.Portal><DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e => e.stopPropagation()} style={{ minWidth: 260, maxWidth: "calc(100vw - 24px)", fontSize: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}>
@@ -352,9 +352,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           : <span className="renameable-node-title nodrag nopan" data-rename-hint={t("ダブルクリックで名前を変更")} tabIndex={0} role="button" aria-label={t("{{label}} の名前を変更", { label: data.displayLabel ?? data.label ?? def.label })} onDoubleClick={e => { e.stopPropagation(); startRename(); }} onKeyDown={e => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); e.stopPropagation(); startRename(); } }}>{data.displayLabel ?? data.label ?? def.label}</span>}
         {data.kind === "upload" && data.uploadResolved && <button aria-label={t("ファイルを変更")} title={t("ファイルを変更")} className="asset-replace nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => nodeCallbacks.onChooseUpload(id)}>{t("ファイルを変更")}</button>}
         {status && (data.run?.status === "failed" || data.run?.composePaused) && <span role="status">{status.label}</span>}
-        {data.stale
-          ? <span className="status-dot" role="status" aria-label={t("前の生成結果・現在の入力には使えません")} title={t("前の生成結果・現在の入力には使えません")} style={{ background: "#b47e20" }} />
-          : status && !busy && <span className={`status-dot ${status.cls}`} title={status.label} />}
+        {status && !busy && <span className={`status-dot ${status.cls}`} title={status.label} />}
         <button className="icon-btn nodrag anode-del" title={t("削除")} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={12} /></button>
       </div>
       <div className="anode-media">
@@ -409,7 +407,6 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
         ) : null}
         <div className="anode-body">
-          {data.stale && <p className="stale-tag" role="status" style={{ position: "static", whiteSpace: "normal", fontSize: 11, lineHeight: 1.5, margin: "0 0 8px", padding: "6px 8px", display: "block" }}>{t("前の生成結果・現在の入力には使えません")} {(data.run as (Run & { modelId?: string }) | undefined)?.modelId ?? t("モデル情報なし")} {data.run?.createdAt ? new Date(data.run.createdAt).toLocaleString(dateLocale()) : ""}</p>}
 
           {data.portCaps === null ? <p className="muted" style={{ fontSize: 10, margin: 0 }}>{t("入力仕様を確認できません。接続は利用できません。")}</p> : null}
           {!!data.connectedText?.length && <ConnectedTextContext items={data.connectedText} />}
