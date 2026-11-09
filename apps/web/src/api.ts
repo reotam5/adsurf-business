@@ -132,6 +132,8 @@ export type WorkflowSale = { mode: "free" | "cash" | "legacy_credit"; currency: 
 
 export type Workflow = {
   id: string;
+  // Short public share alias (10-char base62). Present on owner GET/publish responses.
+  shareId?: string;
   name: string;
   ownerId: string;
   version: number;
