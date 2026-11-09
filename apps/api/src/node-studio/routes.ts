@@ -152,7 +152,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   registerAssetLibraryRoutes(app);
   registerAssetDeleteRoutes(app);
   registerAssetReuseRoutes(app, billing);
-  registerAssetMediaRoutes(app);
+  registerAssetMediaRoutes(app, billing);
   registerNodeHistoryRoutes(app);
   const saleCap = () => deps.saleCapability?.() ?? { enabled: false, note: "購入機能はまだ接続されていません。" };
   startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
