@@ -849,3 +849,10 @@ a{color:var(--accent);text-decoration:none}
 
 /* CFG: "..." overflow menu trigger on the node configuration strip */
 .anode-strip-more { margin-left: auto; }
+
+/* HIS: version overlay on history thumbs (v1 oldest, stable across new runs) */
+.anode-history-item{position:relative}
+.anode-history-ver{position:absolute;right:1px;bottom:1px;padding:1px 3px;font-size:8px;line-height:1.1;font-weight:600;background:var(--paper);border:1px solid var(--ink);color:var(--ink);pointer-events:none}
+
+/* HIS: text-run thumbs carry the version label alone (user 2026-11-08: no text snippet previews) */
+.anode-history-ver.text-only{position:static;border:0;background:transparent;font-size:11px;padding:0}

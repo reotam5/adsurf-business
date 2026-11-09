@@ -5,7 +5,7 @@
 // marks non-current runs stale via the shared currency check - runDto itself
 // stays untouched (FMT/other lanes own routes.ts internals).
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { count, and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { studioAssets, studioNodeRuns } from "../db/node-studio-schema.js";
 import { accessError, accessFor, canRun, isAdminUser, loadWorkflow, requireUser } from "./access.js";
@@ -30,6 +30,13 @@ export function registerNodeHistoryRoutes(app: FastifyInstance, deps: { billing?
       const graph = workflow.graph as StudioGraph;
       const node = (graph.nodes ?? []).find((n) => n.id === req.params.nodeId);
       if (!node) throw new StudioError(404, "not_found", "ノードが見つかりません。");
+      // Stable version numbers: chronological rank among this node's succeeded,
+      // kind-matching, caller-scoped runs. Newest = vTotal; older runs keep their
+      // number as new runs arrive (never renumbered by display order).
+      const countWhere = scoped
+        ? and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.nodeId, node.id), eq(studioNodeRuns.status, "succeeded"), eq(studioNodeRuns.nodeType, node.data.kind))
+        : and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.nodeId, node.id), eq(studioNodeRuns.userId, user.id), eq(studioNodeRuns.status, "succeeded"), eq(studioNodeRuns.nodeType, node.data.kind));
+      const [{ c: totalSucceeded }] = await db.select({ c: count() }).from(studioNodeRuns).where(countWhere);
       const rows = await db.select().from(studioNodeRuns)
         .where(scoped
           ? and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.nodeId, node.id))
@@ -45,6 +52,7 @@ export function registerNodeHistoryRoutes(app: FastifyInstance, deps: { billing?
         assetsByRun.set(a.runId, list);
       }
       const runs = [];
+      let versionCounter = totalSucceeded;
       for (const run of rows) {
         // A reused node id whose kind changed must never restore old output.
         if (run.nodeType !== node.data.kind) continue;
@@ -65,6 +73,7 @@ export function registerNodeHistoryRoutes(app: FastifyInstance, deps: { billing?
         if (!text && !assets.length) continue;
         runs.push({
           id: run.id, workflowId: run.workflowId, nodeId: run.nodeId, status: run.status,
+          version: versionCounter--,
           stale: !current,
           output: { ...(text ? { text } : {}), ...(assets.length ? { assets } : {}) },
           creditsCharged: run.creditsCharged,
