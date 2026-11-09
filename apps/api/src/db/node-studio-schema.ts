@@ -3,7 +3,7 @@
 // Billing, purchase entitlement and ledger tables live in node-billing-schema.ts
 // (payments worker); this module only reads them through the BillingService
 // interface, never directly.
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { users } from "./schema.js";
 
 export const studioWorkflows = pgTable("studio_workflows", {
@@ -29,6 +29,10 @@ export const studioWorkflows = pgTable("studio_workflows", {
   // The rate lives ONLY in node-billing/creator-rewards.ts. Internal policy: never
   // serialized into public/restricted DTOs or publications.
   usageReward: boolean("usage_reward").notNull().default(false),
+  // Short public share alias for /w/ links (user 2026-11-08: "share url shorter,
+  // uuid too long"). Minted lazily for the owner at publish/owner-GET; UUID links
+  // keep working. CSPRNG, never sequential, never reused.
+  shareId: text("share_id"),
   publishedAt: timestamp("published_at"),
   marketplaceVersion: integer("marketplace_version"),
   marketplaceFingerprint: text("marketplace_fingerprint"),
@@ -38,6 +42,7 @@ export const studioWorkflows = pgTable("studio_workflows", {
 }, (table) => ({
   ownerIdx: index("studio_workflows_owner_idx").on(table.ownerId),
   publicIdx: index("studio_workflows_public_idx").on(table.visibility, table.status),
+  shareIdx: uniqueIndex("studio_workflows_share_id_idx").on(table.shareId),
 }));
 
 export const studioNodeRuns = pgTable("studio_node_runs", {

@@ -143,3 +143,8 @@ DO $$ BEGIN
     ALTER TABLE studio_assets DROP CONSTRAINT IF EXISTS studio_assets_acquisition_shape_v2;
   END IF;
 END $$;
+
+-- Short public share identifiers for /w/ links (2026-11-08). Additive; no backfill
+-- (minted lazily per workflow), existing UUID links unaffected.
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS share_id text;
+CREATE UNIQUE INDEX IF NOT EXISTS studio_workflows_share_id_idx ON studio_workflows (share_id) WHERE share_id IS NOT NULL;

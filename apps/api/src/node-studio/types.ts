@@ -26,7 +26,7 @@ export type WorkflowSale = {
   note?: string | null;
 };
 export type WorkflowFull = {
-  id: string; name: string; ownerId: string; version: number;
+  id: string; shareId?: string | null; name: string; ownerId: string; version: number;
   graph: StudioGraph; visibility: string; priceCredits: number;
   marketplace?:{listingId:string|null;publishedVersion:number|null;publishedFingerprint:string|null;hasUnpublishedChanges:boolean};
   sale: WorkflowSale;
