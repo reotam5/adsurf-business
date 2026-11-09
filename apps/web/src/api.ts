@@ -295,6 +295,7 @@ export type CreditHistoryEvent = {
   type: string;
   credits: number;
   lots: Record<string, number>;
+  model?: string; // CRH: generation events carry the resolved model label from the actual run record
 };
 export type CreditHistory = { events: CreditHistoryEvent[]; nextCursor: string | null };
 
