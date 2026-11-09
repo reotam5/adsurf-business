@@ -766,11 +766,15 @@ a{color:var(--accent);text-decoration:none}
 /* single-line ellipsis is bulletproof (line-clamp left a clipped ghost line) */
 .editor-title-display{display:block;white-space:nowrap;text-overflow:ellipsis}
 .react-flow__edgelabel-renderer{z-index:2500}
+.editor-share-mobile{display:none}
 @media (max-width:560px){
   .editor-topbar{background:none;border:none;box-shadow:none;padding:4px 4px 0;gap:0}
   .editor-topbar .editor-group{background:none;border:none;box-shadow:none;border-radius:0;padding:0 2px;gap:2px}
   .editor-topbar .editor-group:first-child{border-bottom:none}
-  .editor-topbar .editor-group:last-child{justify-content:flex-start}
+  .editor-topbar .editor-group:last-child{justify-content:flex-start;gap:6px}
+  .editor-share-desktop{display:none}
+  .editor-share-mobile{display:inline-flex}
+  .editor-root .editor-topbar .editor-back{border-right:0;padding:0 10px}
   .editor-topbar .btn-sm{background:none;border-color:transparent;box-shadow:none;color:var(--ink-2);padding:4px 8px}
   .editor-topbar .btn-sm:hover{background:var(--paper)}
   .editor-topbar .btn-primary{background:var(--ink);border-color:var(--ink);color:var(--canvas);padding:6px 12px;border-radius:999px}
