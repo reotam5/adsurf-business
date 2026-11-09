@@ -750,6 +750,8 @@ a{color:var(--accent);text-decoration:none}
 .mpm-title{flex:1;min-width:0;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mpm-action{width:32px;height:32px;flex:none}
 .mpm-media{display:block;max-width:100%;max-height:74dvh;width:auto;height:auto;margin:0 auto;object-fit:contain;border-radius:8px;background:var(--canvas)}
+.media-preview-modal .vid-player>video{max-height:68dvh}
+.media-preview-modal .au-player{margin:24px 0}
 @media (max-width:560px){.dialog:has(.media-preview-modal){padding:10px}.mpm-media{max-height:66dvh}}
 
 /* ===== HDR + EDG (2026-11-08) =====
