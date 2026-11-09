@@ -894,7 +894,8 @@ function Canvas() {
 
   // title autosize: grow the textarea to fit its content (no field-sizing dependency).
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
-  useEffect(() => { const el = titleRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; }, [name]);
+  const [titleEditing, setTitleEditing] = useState(false);
+  useEffect(() => { const el = titleRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; }, [name, titleEditing]);
 
   // API v23: compose_recovering (admission stale-blocked, busy) and compose_unavailable
   // (runtime/gated) can come back from quote OR run. Pin the honest notice on the failing
@@ -1436,7 +1437,12 @@ function Canvas() {
             <ArrowLeft size={16} />
             <span className="editor-brand" aria-hidden="true"><img src="/brand-mark.png" alt="" className="brand-img" /></span>
           </button>
-          <textarea ref={titleRef} className="editor-title" rows={1} value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value.replace(/\n/g, " "))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
+          {titleEditing ? (
+            <textarea ref={titleRef} className="editor-title" rows={1} autoFocus value={name} disabled={!authReady} onFocus={(e) => { const el = e.currentTarget; el.setSelectionRange(el.value.length, el.value.length); }} onChange={(e) => saveName(e.target.value.replace(/\n/g, " "))} onBlur={() => setTitleEditing(false)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
+          ) : (
+            // bounded display: real ellipsis signals truncation; tap opens the full title for editing
+            <div className="editor-title editor-title-display nodrag" role="button" tabIndex={0} aria-label={t("ワークフロー名を編集")} onClick={() => { if (authReady) setTitleEditing(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (authReady) setTitleEditing(true); } }}>{name}</div>
+          )}
           <span className="save-state">{saveState === "saving" ? t("保存中…") : saveState === "dirty" ? t("未保存") : saveState === "error" ? t("保存エラー") : t("保存済み")}</span>
         </div>
         <div className="editor-group">

@@ -368,6 +368,7 @@ const resources = {
     "保存処理を停止しています。再実行せずお待ちください。": "Stopping the save process. Please wait without re-running.",
     "保存容量を超過したため、結果を保存できませんでした。課金は実使用量のみです。プランを確認してください。": "Storage quota exceeded, so the result could not be saved. You are only charged for actual usage. Check your plan.",
     "保存済み": "Saved",
+    "ワークフロー名を編集": "Edit workflow name",
     "保留期間を過ぎた売上": "Available past hold",
     "停止中": "Paused",
     "停止理由を入力してください": "Enter the suspension reason",
