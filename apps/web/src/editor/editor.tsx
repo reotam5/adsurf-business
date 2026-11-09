@@ -1403,6 +1403,92 @@ function Canvas() {
     setCtx({ x: e.clientX, y: e.clientY, flowX: x, flowY: y });
   }, [rf]);
 
+  // CPY: node copy/paste (user request 2026-11-08) - right-click menu plus
+  // Cmd/Ctrl+C/V. Only persistable data crosses the clipboard (kind/label/
+  // prompt/modelId/parameters/assetId); run state, history pins and
+  // display-derived fields never do. Edges between copied nodes are kept.
+  const nodeClipboard = useRef<{ nodes: Array<{ kind: string; label?: string; prompt?: string; modelId?: string; parameters?: Record<string, unknown>; assetId?: string; dx: number; dy: number }>; edges: Array<{ source: number; target: number; sourceHandle?: string | null; targetHandle?: string | null }>; anchorX: number; anchorY: number; generation: number } | null>(null);
+  const [nodeCtx, setNodeCtx] = useState<{ x: number; y: number } | null>(null);
+
+  const copySelectedNodes = useCallback(() => {
+    const sel = nodesRef.current.filter((n) => n.selected);
+    if (!sel.length) return false;
+    const minX = Math.min(...sel.map((n) => n.position.x)), minY = Math.min(...sel.map((n) => n.position.y));
+    const ids = new Set(sel.map((n) => n.id));
+    nodeClipboard.current = {
+      nodes: sel.map((n) => ({
+        kind: String(n.data.kind),
+        label: n.data.label ? String(n.data.label) : undefined,
+        prompt: n.data.prompt ? String(n.data.prompt) : undefined,
+        modelId: n.data.modelId ? String(n.data.modelId) : undefined,
+        parameters: n.data.parameters ? JSON.parse(JSON.stringify(n.data.parameters)) : undefined,
+        assetId: n.data.assetId ? String(n.data.assetId) : undefined,
+        dx: n.position.x - minX,
+        dy: n.position.y - minY,
+      })),
+      edges: edgesRef.current
+        .filter((e) => ids.has(e.source) && ids.has(e.target))
+        .map((e) => ({ source: sel.findIndex((n) => n.id === e.source), target: sel.findIndex((n) => n.id === e.target), sourceHandle: e.sourceHandle, targetHandle: e.targetHandle })),
+      anchorX: minX,
+      anchorY: minY,
+      generation: 0,
+    };
+    toast(t("コピーしました。"));
+    return true;
+  }, [t]);
+
+  const pasteNodes = useCallback(() => {
+    if (!authReadyRef.current || publishOpenRef.current) return;
+    const clip = nodeClipboard.current;
+    if (!clip || !clip.nodes.length) return;
+    clip.generation += 1;
+    const off = 40 * clip.generation;
+    const newIds = clip.nodes.map(() => `n-${newId()}`);
+    const pasted: Node[] = clip.nodes.map((c, i) => ({
+      id: newIds[i],
+      type: "studio",
+      position: { x: clip.anchorX + c.dx + off, y: clip.anchorY + c.dy + off },
+      selected: true,
+      data: { kind: c.kind, label: c.label, prompt: c.prompt, modelId: c.modelId, parameters: c.parameters ? JSON.parse(JSON.stringify(c.parameters)) : undefined, assetId: c.assetId },
+    }));
+    let ns = [...nodesRef.current.map((n) => ({ ...n, selected: false })), ...pasted];
+    let es = edgesRef.current;
+    const pastedEdges: Edge[] = clip.edges.map((e) => ({ id: `e-${newId()}`, source: newIds[e.source], target: newIds[e.target], sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined }));
+    // Pasted internal edges mirror a structure that was valid at copy time, so paste them
+    // as-is; the editor's continuous validation surfaces real problems. Gating on a fresh
+    // checkEdges here would drop edges whose pasted source asset has not re-resolved yet.
+    es = [...es, ...pastedEdges];
+    commit(ns, es);
+    toast(t("貼り付けました。"));
+  }, [catalog, commit, t]);
+
+  const onNodeContextMenu = useCallback((e: React.MouseEvent, node: Node) => {
+    e.preventDefault();
+    activeConnectionMenu.current = null;
+    setCtx(null);
+    if (!node.selected) {
+      const ns = nodesRef.current.map((n) => ({ ...n, selected: n.id === node.id }));
+      nodesRef.current = ns;
+      setNodes(ns);
+    }
+    setNodeCtx({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const k = e.key.toLowerCase();
+      if (k !== "c" && k !== "v") return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (publishOpenRef.current) return;
+      if (k === "c") { if (copySelectedNodes()) e.preventDefault(); }
+      else { e.preventDefault(); pasteNodes(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [copySelectedNodes, pasteNodes]);
+
   const onUploadFile = async (file: File | undefined) => {
     const targetId = pendingUploadNode.current;
     pendingUploadNode.current = null;
@@ -1522,6 +1608,7 @@ function Canvas() {
           connectionLineStyle={{ strokeDasharray: "6 4", strokeWidth: 2 }}
           onMoveStart={() => { userMoved.current = true; }}
           onPaneContextMenu={onPaneContextMenu}
+          onNodeContextMenu={onNodeContextMenu}
           onPaneClick={closeConnectionMenu}
           panOnDrag={mode === "pan" ? true : [1, 2]}
           selectionOnDrag={mode === "select"}
@@ -1545,6 +1632,16 @@ function Canvas() {
                 {ctx.choiceKind?typedChoices.filter(c=>c.kind===ctx.choiceKind).map(choice=>{const I=kindIcon(choice.kind);return <button key={choice.key} className="ctx-item" style={{whiteSpace:"normal",textAlign:"left"}} onClick={()=>addNode(choice.kind,{x:ctx.flowX,y:ctx.flowY},choice)}><I size={15}/>{choice.label}</button>}):[...new Set(typedChoices.map(c=>c.kind))].map(kind=>{const choices=typedChoices.filter(c=>c.kind===kind),I=kindIcon(kind),label=kind==="image"&&ctx.suggestMedia==="image"&&!ctx.toNodeId ? t("画像を編集") : kindLabel(kind);return <button key={kind} className="ctx-item" onClick={()=>{if(choices.length===1)addNode(kind,{x:ctx.flowX,y:ctx.flowY},choices[0]);else setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:kind}:current);}}><I size={15}/>{label}{choices.length>1?" ›":""}</button>})}
                 {!typedChoices.length&&<div role="status" className="muted" style={{padding:12}}>{t("この出力から作成できるノードはありません。既存ノードの入力へ接続してください。")}</div>}
               </> : palette.map(k=>{const I=kindIcon(k);return <button key={k} className="ctx-item" onClick={()=>addNode(k,{x:ctx.flowX,y:ctx.flowY})}><I size={15}/>{kindLabel(k)}</button>})}
+            </div>
+          </>
+        )}
+
+        {nodeCtx && (
+          <>
+            <div className="popup-veil popup-veil--menu" style={{ zIndex: 39 }} onClick={() => setNodeCtx(null)} aria-hidden />
+            <div className="ctx-menu" style={{ left: Math.max(8, Math.min(nodeCtx.x, window.innerWidth - 200)), top: Math.max(8, Math.min(nodeCtx.y, window.innerHeight - 120)) }}>
+              <button className="ctx-item" onClick={() => { copySelectedNodes(); setNodeCtx(null); }}>{t("コピー")}</button>
+              <button className="ctx-item" disabled={!nodeClipboard.current?.nodes.length} onClick={() => { pasteNodes(); setNodeCtx(null); }}>{t("貼り付け")}</button>
             </div>
           </>
         )}
