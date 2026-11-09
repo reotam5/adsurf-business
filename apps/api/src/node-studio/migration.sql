@@ -154,3 +154,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS studio_workflows_share_id_idx ON studio_workfl
 -- backfill, no constraint/retention/owner changes.
 ALTER TABLE IF EXISTS studio_assets ADD COLUMN IF NOT EXISTS normalized_from_asset_id uuid;
 CREATE INDEX IF NOT EXISTS studio_assets_normalized_from_idx ON studio_assets (normalized_from_asset_id);
+
+-- FIL additive: explicit upload-origin workflow association (keeps direct_upload
+-- provenance workflow_id NULL contract untouched).
+ALTER TABLE IF EXISTS studio_assets ADD COLUMN IF NOT EXISTS uploaded_via_workflow_id uuid REFERENCES studio_workflows(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS studio_assets_uploaded_via_workflow_idx ON studio_assets (uploaded_via_workflow_id);
