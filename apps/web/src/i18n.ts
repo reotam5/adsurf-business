@@ -793,6 +793,9 @@ const resources = {
     "最新の結果に戻す": "Back to the latest result",
     "以前の生成結果": "Earlier generation",
     "その他の操作": "More actions",
+    "メディア": "Media",
+    "大きなプレビュー": "Large preview",
+    "{{label}}のプレビュー": "{{label}} preview"
   } },
 };
 
