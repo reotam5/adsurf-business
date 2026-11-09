@@ -384,7 +384,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
               <button className="asset-run-from nodrag" disabled={data.modelPickerDisabled || !!data.uploadBusy || !!data.stale} onClick={() => nodeCallbacks.onRunAssetFrom(id, data.modelPickerContext)}>{t("ここから実行")}</button>
             </div> : <div style={{ padding: 14 }} aria-busy={!!data.uploadBusy}>
               <p role="status">{data.uploadBusy ? t("アップロード中…") : data.assetId ? t("アップロード済み") : t("ファイルを選択してください")}</p>
-              <p className="muted" style={{ fontSize: 11 }}>{t("画像・動画・音声 / 1ファイル12 MiBまで")}</p>
+              <p className="muted" style={{ fontSize: 11 }}>{t("画像30MB・音声15MB・動画200MBまで")}</p>
               {data.uploadError ? <p className="err-line" role="alert">{String(data.uploadError)}</p> : null}
               <button className="btn btn-sm nodrag" disabled={!!data.uploadBusy} onClick={() => nodeCallbacks.onChooseUpload(id)}>{data.uploadBusy ? t("アップロード中…") : data.assetId ? t("ファイルを変更") : t("ファイルを選択")}</button>
             </div>}
