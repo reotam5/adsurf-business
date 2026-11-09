@@ -34,7 +34,7 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
   const [busy, setBusy] = useState(false);
   const [connectBusy, setConnectBusy] = useState(false);
   const [earningsState, setEarningsState] = useState<EarningsState | null>(null);
-  const shareUrl = `${window.location.origin}/w/${workflow.id}`;
+  const shareUrl = `${window.location.origin}/w/${workflow.shareId ?? workflow.id}`;
 
   const parsedPrice = /^\d+$/.test(priceText.trim()) ? Number(priceText.trim()) : null;
   const priceValid = parsedPrice !== null && parsedPrice >= 1 && parsedPrice <= 1_000_000;
