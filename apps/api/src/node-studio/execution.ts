@@ -147,13 +147,13 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
       .orderBy(desc(studioNodeRuns.createdAt));
     const latestByNode = new Map<string, RunRow>();
     for (const run of runs) if (!latestByNode.has(run.nodeId)) latestByNode.set(run.nodeId, run);
-    // Currency filter: a run whose node was edited (kind/model/prompt/params/
-    // bindings) after the run was created is not the node's current output,
-    // for assets AND for propagated LLM text alike.
-    for (const [nodeId, run] of latestByNode) if (!runCurrentForNode(graph, byId.get(nodeId), run)) latestByNode.delete(nodeId);
+    // User-ruled semantics (2026-11-08): an edited node's existing output
+    // stays usable downstream until a newer run supersedes it. Only durable
+    // invalidation (license revocation / safety) excludes a run here.
+    for (const [nodeId, run] of latestByNode) if (run.outputInvalidated) latestByNode.delete(nodeId);
     const runIds = [...latestByNode.values()].map((r) => r.id);
     if (runIds.length) {
-      const rows = await db.select().from(studioAssets).where(and(inArray(studioAssets.runId, runIds), eq(studioAssets.stale, false)));
+      const rows = await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds));
       assets.push(...rows);
     }
     // Text propagation: upstream LLM outputs (caller-scoped) + static text nodes.
@@ -290,10 +290,10 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
     : [];
   const latestByNode = new Map<string, RunRow>();
   for (const r of runs) if (!latestByNode.has(r.nodeId)) latestByNode.set(r.nodeId, r);
-  // Currency filter (same rule as resolveInputs): an edited source node's old
-  // run is not a usable bound output - the explicit-unresolved fail-closed
-  // path below then applies.
-  for (const [nodeId, run] of latestByNode) if (!runCurrentForNode(graph, byId.get(nodeId), run)) latestByNode.delete(nodeId);
+  // Same user-ruled semantics as resolveInputs: an edited source node's
+  // latest succeeded output remains bindable until superseded; only durable
+  // invalidation excludes it.
+  for (const [nodeId, run] of latestByNode) if (run.outputInvalidated) latestByNode.delete(nodeId);
   const runIds = [...latestByNode.values()].map((r) => r.id);
   const assetRows = runIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds)) : [];
   const assetByRunId = new Map(assetRows.map((a) => [a.runId, a]));
@@ -771,7 +771,7 @@ async function resolvePreviewClips(user: SessionUser, workflow: WorkflowRow, nod
       case "video": case "image": case "voice": case "sfx": case "bgm": {
         const r = latestByNode.get(n.id);
         const a = r ? assetByRunId.get(r.id) : undefined;
-        if (!a || a.stale || a.userId !== user.id) break; // caller's own outputs only
+        if (!a || a.userId !== user.id) break; // caller's own outputs only
         const kind = n.data.kind === "video" ? "video" : n.data.kind === "image" ? "image" : "audio";
         pushAsset(n, a, kind, kind === "image" ? stillDuration("imageDurationSeconds") : null);
         break;
@@ -793,7 +793,7 @@ async function resolvePreviewClips(user: SessionUser, workflow: WorkflowRow, nod
         // audio), same caller-scoped latest-run rule as generation nodes.
         const r = latestByNode.get(n.id);
         const a = r ? assetByRunId.get(r.id) : undefined;
-        if (!a || a.stale || a.userId !== user.id) break;
+        if (!a || a.userId !== user.id) break;
         const kind = a.kind === "video" ? "video" : a.kind === "audio" ? "audio" : null;
         if (kind) pushAsset(n, a, kind, null);
         break;

@@ -1,6 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { studioAssets, studioNodeRuns, studioWorkflows } from '../db/node-studio-schema.js';
-import { runCurrentForNode } from './output-currency.js';
 import { guardOwnedAssetReferences, type ReferenceAsset } from './asset-reference-guard.js';
 import { StudioError, type StudioGraph } from './types.js';
 const unavailable=()=>new StudioError(400,'bad_reference','参照アセットが利用できません。');
@@ -29,7 +28,7 @@ export async function guardGraphAssetReferences(tx:any,userId:string,graph:Studi
 export async function currentGeneratedReferences(tx:any,userId:string,assets:ReferenceAsset[],authorizedTargetId?:string,allowSuspendedTarget=false):Promise<Set<string>>{
  const ids=assets.map(a=>a.id);const current=new Set<string>();if(!ids.length)return current;
  const rows=await tx.select({asset:studioAssets,run:studioNodeRuns,workflow:studioWorkflows}).from(studioAssets).innerJoin(studioNodeRuns,eq(studioNodeRuns.id,studioAssets.runId)).innerJoin(studioWorkflows,eq(studioWorkflows.id,studioNodeRuns.workflowId)).where(inArray(studioAssets.id,ids));
- for(const {asset,run,workflow}of rows){if(asset.userId!==userId||run.userId!==userId||(workflow.ownerId!==userId&&workflow.id!==authorizedTargetId)||(workflow.status!=='active'&&!(allowSuspendedTarget&&workflow.id===authorizedTargetId))||asset.workflowId!==workflow.id||asset.stale||run.status!=='succeeded'||(asset.expiresAt&&asset.expiresAt.getTime()<=Date.now()))continue;const graph=workflow.graph as StudioGraph;try{if(runCurrentForNode(graph,graph.nodes.find(n=>n.id===run.nodeId),run))current.add(asset.id);}catch{}}
+ for(const {asset,run,workflow}of rows){if(asset.userId!==userId||run.userId!==userId||(workflow.ownerId!==userId&&workflow.id!==authorizedTargetId)||(workflow.status!=='active'&&!(allowSuspendedTarget&&workflow.id===authorizedTargetId))||asset.workflowId!==workflow.id||run.status!=='succeeded'||(asset.expiresAt&&asset.expiresAt.getTime()<=Date.now()))continue;try{if(!run.outputInvalidated)current.add(asset.id);}catch{}}
  return current;
 }
 

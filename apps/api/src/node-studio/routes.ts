@@ -22,7 +22,7 @@ import { validateContainedComposeParameters, containedComposeConfigured, compose
 import { findSavedPaymentMethod } from "../node-billing/recovery.js";
 import { composeEnabled } from "./compose.js";
 import { studioRunsEnabled } from "./providers/registry.js";
-import { changedNodeIds, validateGraph } from "./graph.js";
+import { validateGraph } from "./graph.js";
 import { copyObject, deleteObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
 
@@ -212,37 +212,22 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!Number.isInteger(body.expectedVersion)) throw new StudioError(400, "invalid_request", "expectedVersion が必要です。");
       const name = body.name !== undefined ? String(body.name).trim().slice(0, 200) || workflow.name : workflow.name;
       const graph = body.graph !== undefined ? validateGraph(body.graph) : (workflow.graph as StudioGraph);
-      // Durable output invalidation (lead stale-reload finding 2026-11-04):
-      // nodes whose semantic identity changed (kind/model/prompt/parameters/
-      // upload assetId/incoming bindings incl. order) plus their downstream
-      // dependents have their previous outputs marked stale IN THE SAME
-      // transaction as the save. Outputs are kept (non-destructive, PRD 5.1)
-      // and stay readable on their run; they just stop being the node's
-      // current usable output after a reload. Unchanged subtrees - including
-      // position-only edits - keep their outputs usable.
+      // User-ruled semantics (2026-11-08): editing a node does NOT invalidate
+      // existing outputs. Previous outputs stay usable downstream until a newer
+      // run of the same node supersedes them (latest-succeeded selection).
+      // output_invalidated / asset.stale remain for license revocation and
+      // safety paths only, never for edits. Outputs are kept non-destructively.
       // Atomic optimistic concurrency: the version guard is inside the UPDATE.
       const updated = await db.transaction(async (tx) => {
         if(workflow.entitlementWorkflowId){await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${user.id+":"+workflow.entitlementWorkflowId},0))`);if(!(await billing.hasWorkflowPurchase(user.id,workflow.entitlementWorkflowId)))throw accessError("none");}
         await lockGraphAssetReferences(tx,user.id,workflow.id,graphAssetIds(graph));
         const oldGraph = await lockWorkflowForOutput(tx, workflow.id);
         await guardGraphAssetReferences(tx,user.id,graph,oldGraph);
-        const invalidatedNodeIds = body.graph !== undefined && oldGraph ? changedNodeIds(oldGraph, graph) : [];
         const rows = await tx.update(studioWorkflows)
           .set({ name, graph, version: workflow.version + 1, updatedAt: new Date() })
           .where(and(eq(studioWorkflows.id, workflow.id), eq(studioWorkflows.version, Number(body.expectedVersion))))
           .returning();
         if (!rows.length) throw new StudioError(409, "version_conflict", "他の変更と競合しました。最新の内容を読み込み直してください。");
-        if (invalidatedNodeIds.length) {
-          await tx.execute(sql`
-            UPDATE studio_node_runs SET output_invalidated = true
-            WHERE workflow_id = ${workflow.id} AND ${inArray(studioNodeRuns.nodeId, invalidatedNodeIds)}
-          `);
-          await tx.execute(sql`
-            UPDATE studio_assets SET stale = true
-            WHERE workflow_id = ${workflow.id} AND stale = false
-              AND run_id IN (SELECT id FROM studio_node_runs WHERE workflow_id = ${workflow.id} AND ${inArray(studioNodeRuns.nodeId, invalidatedNodeIds)})
-          `);
-        }
         return rows;
       });
       return { workflow: toWorkflowFull(updated[0], saleCap()) };

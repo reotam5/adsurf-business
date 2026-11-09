@@ -812,7 +812,6 @@ function Canvas() {
       if (run.storageBlocked) toast(t("保存容量を超過したため、結果を保存できませんでした。課金は実使用量のみです。プランを確認してください。"), true);
       // new upstream output invalidates downstream results (non-destructive: flag only)
       setNodes((ns) => markDownstreamStale(nodeId, ns, edgesRef.current));
-      if(run.stale || asset?.stale) { toast(t("入力の更新が必要なため、この結果は履歴として保存されました。再生成してください。"), true); return "historical"; }
       return true;
     }
     setNodeRun(nodeId, { run, runReadError: null });
@@ -953,7 +952,7 @@ function Canvas() {
           const source = nodesRef.current.find((x) => x.id === e.source);
           const plain = source?.data.kind === "text";
           const text = plain ? String(source?.data.prompt ?? (source?.data.parameters as Record<string, unknown> | undefined)?.text ?? "") : String(source?.data.outputText ?? "");
-          const available = plain ? !!text.trim() : (source?.data.kind === "llm" && (source.data.run as Run | undefined)?.status === "succeeded" && !(source.data.run as Run | undefined)?.stale && !source.data.stale && !source.data.runReadError && !!text.trim());
+          const available = plain ? !!text.trim() : (source?.data.kind === "llm" && (source.data.run as Run | undefined)?.status === "succeeded" && !source.data.runReadError && !!text.trim());
           return { edgeId: e.id, sourceId: e.source, label: "", text: text.trim(), available };
         }) } : ndRaw;
         const mdl = (catalog?.models ?? []).find((m) => m.id === nd?.modelId);
@@ -992,7 +991,7 @@ function Canvas() {
   nodeCallbacks.onRunAssetFrom=(id,context)=>{
     if(context!==JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current])||!authReadyRef.current||publishOpenRef.current||uploadBusyRef.current)return;
     const source=nodesRef.current.find(n=>n.id===id);
-    if(!source||source.data.kind!=="upload"||!usableMedia(source)||source.data.stale)return;
+    if(!source||source.data.kind!=="upload"||!usableMedia(source))return;
     void requestRun(id,"from");
   };
   nodeCallbacks.isExecutable = isRunnable;
@@ -1393,7 +1392,7 @@ function Canvas() {
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
     return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,saveBusy:((((n.data.run as Run|undefined)?.output) as {assets?:Array<{id:string}>}|undefined)?.assets??[]).some(a=>!!saveBusyIds[a.id]),uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason===SOURCE_OUTPUT_UNVERIFIED ? t("{{sources}}の出力が必要です。先に生成またはアップロードしてください。", { sources: [...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id) ?? t("接続元")).join("・") || t("接続元") }) : t(reason)),
-      connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source) ?? t("テキスト"),text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!(source.data.run as Run|undefined)?.stale&&!source.data.stale&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
+      connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source) ?? t("テキスト"),text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });
