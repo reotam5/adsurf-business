@@ -12,7 +12,8 @@ import{publicationFingerprint}from"./marketplace-publications.js";
 //   suspended workflow.
 // - Public DTOs never serialize users.name (private account real name); the
 //   public label is creatorDisplayName, chosen explicitly at publish time.
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
+import { randomInt } from "node:crypto";
 import { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
@@ -52,10 +53,43 @@ export async function requireNotSuspended(userId: string): Promise<void> {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Short public share alias (user 2026-11-08: "share url shorter, uuid too long").
+// 10 base62 chars from a CSPRNG (~59.5 bits); the unique index plus mint retry
+// makes a collision unpersistable. Resolution stays behind the SAME access gates
+// as the UUID path - an alias never widens an audience.
+const SHARE_ID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const SHARE_ID_RE = /^[0-9A-Za-z]{10}$/;
+function newShareId(): string {
+  let s = "";
+  for (let i = 0; i < 10; i++) s += SHARE_ID_ALPHABET[randomInt(SHARE_ID_ALPHABET.length)];
+  return s;
+}
+// Mint once, lazily (publish + owner GET). Concurrent mints converge on the
+// first winner; a lost race re-reads the persisted winner.
+export async function ensureShareId(workflow: WorkflowRow): Promise<string> {
+  if (workflow.shareId) return workflow.shareId;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = newShareId();
+    const [row] = await db.update(studioWorkflows).set({ shareId: candidate })
+      .where(and(eq(studioWorkflows.id, workflow.id), isNull(studioWorkflows.shareId)))
+      .returning({ shareId: studioWorkflows.shareId });
+    if (row?.shareId) return row.shareId;
+    const [existing] = await db.select({ shareId: studioWorkflows.shareId }).from(studioWorkflows).where(eq(studioWorkflows.id, workflow.id)).limit(1);
+    if (existing?.shareId) return existing.shareId;
+  }
+  throw new StudioError(500, "internal", "共有IDを発行できませんでした。");
+}
 export async function loadWorkflow(id: string): Promise<WorkflowRow | null> {
-  if (!UUID_RE.test(String(id ?? ""))) return null;
-  const [row] = await db.select().from(studioWorkflows).where(eq(studioWorkflows.id, id)).limit(1);
-  return row ?? null;
+  const key = String(id ?? "");
+  if (UUID_RE.test(key)) {
+    const [row] = await db.select().from(studioWorkflows).where(eq(studioWorkflows.id, key)).limit(1);
+    return row ?? null;
+  }
+  if (SHARE_ID_RE.test(key)) {
+    const [row] = await db.select().from(studioWorkflows).where(eq(studioWorkflows.shareId, key)).limit(1);
+    return row ?? null;
+  }
+  return null;
 }
 
 // Injected into node-billing by the lead as deps.lookupWorkflow. Includes
@@ -138,7 +172,7 @@ export function workflowSale(row: Pick<WorkflowRow, "priceCredits" | "priceJpy">
 
 export function toWorkflowFull(row: WorkflowRow, cap?: SaleCapability | null): WorkflowFull {
   return {
-    id: row.id, name: row.name, ownerId: row.ownerId, version: row.version,
+    id: row.id, shareId: row.shareId ?? null, name: row.name, ownerId: row.ownerId, version: row.version,
     marketplace: {listingId:row.marketplaceListingId??null,publishedVersion:row.marketplaceVersion??null,publishedFingerprint:row.marketplaceFingerprint??null,hasUnpublishedChanges:row.marketplaceFingerprint!==publicationFingerprint(row)},
     graph: (row.graph as StudioGraph) ?? { nodes: [], edges: [] },
     visibility: row.visibility, priceCredits: row.priceCredits,

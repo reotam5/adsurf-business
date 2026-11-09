@@ -14,7 +14,7 @@ import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { studioMarketplacePublications, studioAssets, studioNodeRuns, studioReports, studioUserSuspensions, studioWorkflows, studioWorkflowViews } from "../db/node-studio-schema.js";
 import { users } from "../db/schema.js";
-import { workflowRequiresPurchase, accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow } from "./access.js";
+import { workflowRequiresPurchase, accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow, ensureShareId } from "./access.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
 import { isOperationModel } from "./operations.js";
@@ -183,6 +183,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       const access = await accessFor(user, workflow, billing);
       if (!canView(access)) throw accessError(access); // owner_suspended may view, not run/copy
+      if (workflow.ownerId === user.id) workflow.shareId = await ensureShareId(workflow); // owner link gets the short alias
       // Upload-node asset metadata (capability contract v1): upload nodes
       // have no run, so the UI cannot resolve their output kind/url from run
       // DTOs after a reload. Server-side, ACL-scoped resolution only - the
@@ -484,6 +485,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         }
         throw error;
       }
+      rows[0].shareId = await ensureShareId(rows[0]);
       return { workflow: toWorkflowFull(rows[0], saleCap()) };
     } catch (e) { return handleError(reply, e); }
   });
