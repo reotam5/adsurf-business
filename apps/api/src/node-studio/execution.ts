@@ -30,7 +30,7 @@ import { ComposeSupervisorClient, SupervisorNotAdmittedError, supervisorSocketFr
 import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioModel } from "./catalog.js";
-import { downstreamNodeIds, nodeSemanticHash, parametersHash, upstreamNodeIds } from "./graph.js";
+import { nodeSemanticHash, parametersHash, upstreamNodeIds } from "./graph.js";
 import { MODEL_CAPABILITIES, LLM_MODEL_CAPABILITIES, legacyRoleFor, buildSeedanceInput, type WireType, type ModelCapabilities } from "./capabilities.js";
 import { isOperationModel, validateOperationMedia, buildOperationInput, type OperationMediaInfo } from "./operations.js";
 import { providerFor, studioRunsEnabled } from "./providers/registry.js";
@@ -1037,18 +1037,12 @@ async function storeOutputAsset(run: RunRow, url: string, index: number, expires
 // lock. The epoch gates admission that captured outputs before async work.
 // Do not call after publishing status in a separate transaction.
 export async function publishOutputInTransaction(tx: any, run: RunRow, graph: StudioGraph): Promise<void> {
-  const downstream = downstreamNodeIds(graph, run.nodeId);
-  if (downstream.length) {
-    await tx.execute(sql`
-      UPDATE studio_node_runs SET output_invalidated = true
-      WHERE workflow_id = ${run.workflowId} AND ${inArray(studioNodeRuns.nodeId, downstream)}
-    `);
-    await tx.execute(sql`
-      UPDATE studio_assets SET stale = true
-      WHERE workflow_id = ${run.workflowId} AND stale = false
-        AND run_id IN (SELECT id FROM studio_node_runs WHERE workflow_id = ${run.workflowId} AND output_invalidated = true)
-    `);
-  }
+  // User-ruled semantics (2026-11-08): a re-run supersedes ONLY the same
+  // node's own previous output (latest-succeeded selection at resolve time).
+  // Downstream outputs stay usable until their own node re-runs; the old
+  // downstream output_invalidated/asset-stale cascade is removed. The flags
+  // remain for genuine license/safety paths. Provenance (stale-on-arrival)
+  // is still recorded unobtrusively at asset insert.
   await tx.execute(sql`UPDATE studio_workflows SET output_epoch = output_epoch + 1 WHERE id = ${run.workflowId}`);
 }
 
