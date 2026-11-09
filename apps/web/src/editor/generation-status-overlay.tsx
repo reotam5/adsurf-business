@@ -80,7 +80,6 @@ export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outpu
         <span className="gso-status-text">{t(STATUS_LABEL[status])}</span>
 
       </span>
-      {hasPreviousOutput ? <span className="gso-prev-tag">{t("前の結果・{{status}}", { status: t(STATUS_LABEL[status]) })}</span> : null}
     </div>
   );
 }
