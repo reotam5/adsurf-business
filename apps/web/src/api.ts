@@ -13,9 +13,11 @@ export class StudioError extends Error {
   }
 }
 
-export const STUDIO_UPLOAD_MAX_BYTES = 12 * 1024 * 1024;
+// Mirrors server UPLOAD_KIND_MAX_BYTES (node-studio/routes.ts); server still validates.
+export const STUDIO_UPLOAD_KIND_MAX_BYTES: Record<string, number> = { image: 30_000_000, audio: 15_000_000, video: 200_000_000 };
+export const STUDIO_UPLOAD_MAX_BYTES = 200_000_000; // largest per-kind cap, coarse pre-check only
 import i18n from "./i18n";
-export const STUDIO_UPLOAD_LIMIT_LABEL = "1ファイル12 MiBまで"; // JA key; translate with i18n.t at display sites
+export const STUDIO_UPLOAD_LIMIT_LABEL = "画像30MB・音声15MB・動画200MBまで"; // JA key; translate with i18n.t at display sites
 
 const BASE = import.meta.env.VITE_API_URL || "";
 

@@ -9,7 +9,7 @@ import "@xyflow/react/dist/style.css";
 import { useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Undo2, Redo2, Share2, Folder, ChevronDown } from "lucide-react";
 import {
-  api, studio, STUDIO_UPLOAD_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
+  api, studio, STUDIO_UPLOAD_KIND_MAX_BYTES, STUDIO_UPLOAD_LIMIT_LABEL, type Catalog, type FlowNodeData, type Graph, type WireType, type Run, type Workflow, StudioError,
 } from "../api";
 import { connectionEdgeTypes } from "./connection-edge";
 import { nodeTypes, nodeCallbacks, type DisplayQuote } from "./nodes";
@@ -1317,7 +1317,8 @@ function Canvas() {
     const valid=files.filter(f=>/^(image|video|audio)\//.test(f.type));
     if(!valid.length){toast(t("画像・動画・音声ファイルをドロップしてください。"),true);return;}
     for(const f of valid){
-      if(f.size>STUDIO_UPLOAD_MAX_BYTES){toast(t("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。"),true);return;}
+      const cap1=STUDIO_UPLOAD_KIND_MAX_BYTES[f.type.split("/")[0]]??15_000_000;
+      if(f.size>cap1){toast(t("ファイルが大きすぎます（画像30MB・音声15MB・動画200MBまで）。"),true);return;}
       try{await studio.upload(f);}catch(e:any){toast(e.message ?? t("アップロードに失敗しました"),true);return;}
     }
     toast(t("アップロードしました。"));
@@ -1335,8 +1336,9 @@ function Canvas() {
     const targetId = pendingUploadNode.current;
     pendingUploadNode.current = null;
     if (!file || !targetId || uploadBusyRef.current) return;
-    if (file.size > STUDIO_UPLOAD_MAX_BYTES) {
-      const error = t("ファイルが大きすぎます。12 MiB以下のファイルを選んでください。");
+    const fileCap = STUDIO_UPLOAD_KIND_MAX_BYTES[file.type.split("/")[0]] ?? 15_000_000;
+    if (file.size > fileCap) {
+      const error = t("ファイルが大きすぎます（画像30MB・音声15MB・動画200MBまで）。");
       setUploadStatus(s => ({...s,[targetId]:{busy:false,error}})); toast(error,true); return;
     }
     const uploadStart={workflow:workflowId,userId:userIdRef.current,epoch:epoch.current,operationEpoch:inputOperationEpoch.current,assetId:nodesRef.current.find(n=>n.id===targetId)?.data.assetId};
