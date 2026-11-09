@@ -923,7 +923,7 @@ a{color:var(--accent);text-decoration:none}
    buttons shed the global .icon-btn fixed 34px box and old 20x22 strip
    overrides - they size from the pinned 14px glyph + 10px side padding and
    stretch to the 34px bar height, flush corners inside the segmented bar. */
-.editor-root .anode .anode-strip{border-radius:8px}
+.editor-root .anode .anode-strip{border-radius:0}
 .editor-root .anode .anode-strip .icon-btn{width:auto;height:auto;min-width:0;min-height:0;flex:none;align-self:stretch;border-radius:0;padding:0 10px}
 /* CFG v2 fix 5: the parameter-controls wrapper must not carry the segment's
    12px padding - the inner trigger paints the hover fill, so wrapper padding
