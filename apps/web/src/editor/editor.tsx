@@ -1448,6 +1448,7 @@ function Canvas() {
               <div className="editor-title editor-title-display nodrag" role="button" tabIndex={0} aria-label={t("ワークフロー名を編集")} onClick={() => { if (authReady) setTitleEditing(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (authReady) setTitleEditing(true); } }}>{name}</div>
             )}
           </div>
+          <button className="btn btn-sm btn-primary editor-share-mobile" disabled={!authReady} onClick={() => setPublishOpen(true)}><Share2 size={13} />{t("公開・共有")}</button>
           <span className="save-state">{saveState === "saving" ? t("保存中…") : saveState === "dirty" ? t("未保存") : saveState === "error" ? t("保存エラー") : t("保存済み")}</span>
         </div>
         <div className="editor-group">
@@ -1455,7 +1456,7 @@ function Canvas() {
           <ZoomMenu />
           <button className="icon-btn" onClick={undo} title={t("元に戻す")}><Undo2 size={15} /></button>
           <button className="icon-btn" onClick={redo} title={t("やり直す")}><Redo2 size={15} /></button>
-          <button className="btn btn-sm btn-primary" disabled={!authReady} onClick={() => setPublishOpen(true)}><Share2 size={13} />{t("公開・共有")}</button>
+          <button className="btn btn-sm btn-primary editor-share-desktop" disabled={!authReady} onClick={() => setPublishOpen(true)}><Share2 size={13} />{t("公開・共有")}</button>
         </div>
       </div>
       <div className="canvas-files-row">
