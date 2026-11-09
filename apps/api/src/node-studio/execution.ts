@@ -145,7 +145,7 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
     // Caller-scoped upstream runs only.
     const runs = await db.select().from(studioNodeRuns)
       .where(and(eq(studioNodeRuns.workflowId, workflow.id), inArray(studioNodeRuns.nodeId, upstream), eq(studioNodeRuns.userId, user.id), eq(studioNodeRuns.status, "succeeded")))
-      .orderBy(desc(studioNodeRuns.createdAt));
+      .orderBy(desc(studioNodeRuns.createdAt), desc(studioNodeRuns.id));
     const latestByNode = new Map<string, RunRow>();
     for (const run of runs) if (!latestByNode.has(run.nodeId)) latestByNode.set(run.nodeId, run);
     // HIS: pinned history run wins over latest; a pin naming a run outside
@@ -311,7 +311,11 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
   const runs = genIds.length
     ? await db.select().from(studioNodeRuns)
         .where(and(eq(studioNodeRuns.userId, user.id), eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.status, "succeeded"), inArray(studioNodeRuns.nodeId, genIds)))
-        .orderBy(desc(studioNodeRuns.updatedAt))
+        // HIS: "latest succeeded" means most recently CREATED, with an id
+        // tiebreak - updatedAt is bumped by later lifecycle writes (sweeps,
+        // billing) and ties make the pick nondeterministic, which bound the
+        // wrong (older) output after an upstream config edit.
+        .orderBy(desc(studioNodeRuns.createdAt), desc(studioNodeRuns.id))
     : [];
   const latestByNode = new Map<string, RunRow>();
   for (const r of runs) if (!latestByNode.has(r.nodeId)) latestByNode.set(r.nodeId, r);
