@@ -875,3 +875,9 @@ a{color:var(--accent);text-decoration:none}
 .anode-strip .option-trigger{border:0;background:transparent;box-shadow:none;border-radius:0;padding:2px 2px;font-size:11px;color:var(--ink);min-height:0}
 .anode-strip .option-trigger:hover{color:var(--accent)}
 .anode-strip .option-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* CFG follow-up (user 2026-11-08): editor-theme.css (.editor-root .anode-strip,
+   imported later by editor.tsx with higher specificity) re-adds the strip
+   rectangle. Neutralize here so the editor lane's own file stays untouched. */
+.editor-root .anode .anode-strip{background:transparent;border:0;box-shadow:none;padding:2px 4px}
+:root[data-theme="dark"] .editor-root .anode .anode-strip{background:transparent;border-color:transparent}
