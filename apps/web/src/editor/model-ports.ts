@@ -48,7 +48,12 @@ export function usableMedia(source: Node): boolean {
   if(d.runReadError)return false;
   if(d.kind==="upload")return !!d.assetId && d.uploadResolved===true && !!d.outputUrl && ["image","video","audio"].includes(String(d.outputKind));
   const run=d.run as any,asset=run?.status==="succeeded"?run.output?.assets?.[0]:null;
-  return !!asset && !asset.stale && ["image","video","audio"].includes(asset.kind);
+  // runDto marks output assets stale when the RUN lost currency (display
+  // badge); that is not unavailability. Genuine revocation pairs the row's
+  // stale flag with expiresAt=now, so expiry is the client-visible blocker;
+  // the server re-checks the row's stale flag and expiry at bind time.
+  const expired=!!asset?.expiresAt && new Date(asset.expiresAt).getTime()<=Date.now();
+  return !!asset && !expired && ["image","video","audio"].includes(asset.kind);
 }
 /** The input role a connection targets, resolved only from the target model's
  *  capabilities. Unknown or disabled handles have no intent. */
