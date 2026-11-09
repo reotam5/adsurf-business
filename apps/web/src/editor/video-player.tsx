@@ -4,10 +4,13 @@ import { formatClock } from "./audio-player";
 import { useTranslation } from "react-i18next";
 
 // Controls reflect only the actual loaded video, never a planned composition.
-export function VideoPlayer({url,downloadUrl,volume=1,muted=false,onPosition,overlay=false,mediaAction}:{url:string;downloadUrl?:string|null;volume?:number;muted?:boolean;onPosition?:(p:{t:number;d:number})=>void;overlay?:boolean;mediaAction?:ReactNode}) {
+export function VideoPlayer({url,downloadUrl,volume=1,muted=false,onPosition,overlay=false,mediaAction,onSurfaceClick}:{url:string;downloadUrl?:string|null;volume?:number;muted?:boolean;onPosition?:(p:{t:number;d:number})=>void;overlay?:boolean;mediaAction?:ReactNode;onSurfaceClick?:()=>void}) {
   const { t } = useTranslation();
   const video=useRef<HTMLVideoElement>(null);
   const box=useRef<HTMLDivElement>(null);
+  // PRV: optional surface click (large preview). Guarded by press position so a
+  // press that turns into a node drag never fires it.
+  const surfaceDown=useRef<{x:number;y:number}|null>(null);
   const generation=useRef(0);
   const live=useRef(false);
   const [playing,setPlaying]=useState(false);
@@ -28,7 +31,7 @@ export function VideoPlayer({url,downloadUrl,volume=1,muted=false,onPosition,ove
   const update=()=>{const v=video.current;if(!current(v)||!v)return;const d=Number.isFinite(v.duration)?v.duration:0;setTime(v.currentTime);setDuration(d);onPosition?.({t:v.currentTime,d});};
   const toggle=()=>{const v=video.current;if(!current(v)||!v)return;const token=++generation.current;if(v.paused){setError(false);void v.play().catch(()=>{if(current(v)&&generation.current===token)setError(true);});}else v.pause();};
   return <div ref={box} className={`vid-player nodrag${overlay?" vid-overlay":""}${mediaAction?" vid-with-action":""}`}>
-    <video key={url} ref={video} src={url} playsInline disableRemotePlayback preload="metadata" muted={quiet} onVolumeChange={e=>{if(!current(e.currentTarget))return;setQuiet(e.currentTarget.muted);setLevel(e.currentTarget.volume);}} onLoadedMetadata={e=>{if(!current(e.currentTarget))return;e.currentTarget.volume=volume;setError(false);update();}} onTimeUpdate={e=>{if(current(e.currentTarget))update();}} onPlay={e=>{if(current(e.currentTarget))setPlaying(true);}} onPause={e=>{if(current(e.currentTarget))setPlaying(false);}} onEnded={e=>{if(current(e.currentTarget))setPlaying(false);}} onError={e=>{if(current(e.currentTarget)){setPlaying(false);setError(true);}}}/>
+    <video key={url} ref={video} src={url} playsInline disableRemotePlayback preload="metadata" muted={quiet} data-surface-click={onSurfaceClick?"":undefined} onPointerDown={e=>{if(onSurfaceClick)surfaceDown.current={x:e.clientX,y:e.clientY};}} onClick={e=>{if(!onSurfaceClick)return;const p=surfaceDown.current;surfaceDown.current=null;if(p&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>6)return;onSurfaceClick();}} onVolumeChange={e=>{if(!current(e.currentTarget))return;setQuiet(e.currentTarget.muted);setLevel(e.currentTarget.volume);}} onLoadedMetadata={e=>{if(!current(e.currentTarget))return;e.currentTarget.volume=volume;setError(false);update();}} onTimeUpdate={e=>{if(current(e.currentTarget))update();}} onPlay={e=>{if(current(e.currentTarget))setPlaying(true);}} onPause={e=>{if(current(e.currentTarget))setPlaying(false);}} onEnded={e=>{if(current(e.currentTarget))setPlaying(false);}} onError={e=>{if(current(e.currentTarget)){setPlaying(false);setError(true);}}}/>
     {mediaAction&&<div className="vid-media-action">{mediaAction}</div>}
     {overlay&&<><a className="vid-overlay-download" href={downloadUrl??url} download target="_blank" rel="noreferrer" aria-label={t("動画をダウンロード")}><Download size={14}/></a><button className="vid-overlay-speaker" aria-label={quiet ? t("動画のミュート解除") : t("動画をミュート")} onClick={()=>{if(video.current)video.current.muted=!quiet;}}>{quiet?<VolumeX size={14}/>:<Volume2 size={14}/>}</button></>}
     <div className="vid-controls">
