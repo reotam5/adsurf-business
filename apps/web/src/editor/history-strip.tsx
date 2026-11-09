@@ -28,7 +28,9 @@ export function HistoryStrip({ nodeId, context, selectedRunId, latestRunId, disa
   useEffect(() => {
     if (!workflowId) return;
     let live = true;
-    studio.nodeRuns(workflowId, nodeId).then((r) => { if (live) setRuns(r.runs); }, () => { if (live) setRuns([]); });
+    // A failed refetch (e.g. transient API restart) must NOT blank the strip:
+    // keep the last known runs (user 2026-11-08: versions vanish while generating).
+    studio.nodeRuns(workflowId, nodeId).then((r) => { if (live) setRuns(r.runs); }, () => { if (live) setRuns((prev) => prev ?? []); });
     return () => { live = false; };
   }, [workflowId, nodeId, latestRunId]);
   if (!runs) return null;
