@@ -12,7 +12,6 @@ import { requiredParamMissing, roleLabel } from "./model-ports";
 import { nodeDefinition } from "./node-definition";
 import i18n from "../i18n";
 import { useTranslation } from "react-i18next";
-import {  } from "../i18n";
 
 /** Runtime-only node data the editor computes for rendering (never saved;
  *  stripRuntime drops it). Persisted fields live in FlowNodeData (api.ts). */
