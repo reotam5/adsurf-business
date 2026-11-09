@@ -884,3 +884,31 @@ a{color:var(--accent);text-decoration:none}
    rectangle. Neutralize here so the editor lane's own file stays untouched. */
 .editor-root .anode .anode-strip{background:transparent;border:0;box-shadow:none;padding:2px 4px}
 :root[data-theme="dark"] .editor-root .anode .anode-strip{background:transparent;border-color:transparent}
+/* CFG v2 (user-approved design 2026-11-08, proposal v2): one cohesive pill
+   below the node - white bar, 1.5px ink border, 34px, radius 10; segments with
+   hairline dividers; whole-segment black hover; param chips show values only;
+   ... renders only when the model has additional settings (params overflow).
+   Delete stays at the node top-right, never in the bar. */
+.editor-root .anode .anode-strip{display:inline-flex;align-items:stretch;height:34px;width:fit-content;align-self:center;background:#fff;border:1.5px solid #111;border-radius:10px;box-shadow:none;padding:0;gap:0;overflow:hidden;font-size:13px;font-weight:500;color:#111}
+.editor-root .anode .anode-strip>.option-trigger,.editor-root .anode .anode-strip>.parameter-controls,.editor-root .anode .anode-strip>a[download],.editor-root .anode .anode-strip>.anode-strip-more{position:relative;display:inline-flex;align-items:center;align-self:stretch;border:0;background:transparent;border-radius:0;padding:0 12px;min-height:0;box-shadow:none;white-space:nowrap;color:#111;font-size:13px;font-weight:500}
+.editor-root .anode .anode-strip>.anode-strip-more,.editor-root .anode .anode-strip>a[download]{padding:0 10px}
+.editor-root .anode .anode-strip>*+*::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:1px;height:14px;background:rgba(17,17,17,.2)}
+.editor-root .anode .anode-strip .parameter-controls{display:inline-flex;align-items:stretch;gap:0}
+.editor-root .anode .anode-strip .parameter-controls .param-control{position:relative;display:inline-flex;align-items:center;align-self:stretch}
+.editor-root .anode .anode-strip .parameter-controls .param-control+.param-control::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:1px;height:14px;background:rgba(17,17,17,.2);z-index:1}
+.editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger{display:inline-flex;align-items:center;align-self:stretch;border:0;background:transparent;border-radius:0;padding:0 12px;min-height:0;box-shadow:none;white-space:nowrap;color:#111;font-size:13px;font-weight:500}
+.editor-root .anode .anode-strip .option-field-label{display:none}
+.editor-root .anode .anode-strip .option-trigger:hover,.editor-root .anode .anode-strip .option-trigger[data-state="open"],.editor-root .anode .anode-strip a[download]:hover,.editor-root .anode .anode-strip .anode-strip-more:hover{background:#111;color:#fff}
+.editor-root .anode .anode-strip .icon-btn{border:0;background:transparent;color:#111}
+:root[data-theme="dark"] .editor-root .anode .anode-strip{background:var(--ed-sheet);border-color:var(--ed-ink);color:var(--ed-ink)}
+:root[data-theme="dark"] .editor-root .anode .anode-strip .option-trigger,:root[data-theme="dark"] .editor-root .anode .anode-strip .icon-btn{color:var(--ed-ink)}
+:root[data-theme="dark"] .editor-root .anode .anode-strip .option-trigger:hover,:root[data-theme="dark"] .editor-root .anode .anode-strip .option-trigger[data-state="open"],:root[data-theme="dark"] .editor-root .anode .anode-strip a[download]:hover,:root[data-theme="dark"] .editor-root .anode .anode-strip .anode-strip-more:hover{background:var(--ed-ink);color:var(--ed-sheet)}
+
+/* CFG v2 fix: strip icons are flex items that can shrink to zero width inside
+   the fit-content pill - pin their size. */
+.editor-root .anode .anode-strip .icon-btn svg{flex:none;width:14px;height:14px}
+
+/* CFG v2 fix 2: hover/open must out-specify the param-control base rule
+   (.anode-strip .parameter-controls .param-control>.option-trigger = 0,6,0). */
+.editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger:hover,.editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger[data-state="open"]{background:#111;color:#fff}
+:root[data-theme="dark"] .editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger:hover,:root[data-theme="dark"] .editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger[data-state="open"]{background:var(--ed-ink);color:var(--ed-sheet)}
