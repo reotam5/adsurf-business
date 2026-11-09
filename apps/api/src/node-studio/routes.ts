@@ -1,5 +1,6 @@
 import{publicationFingerprint,publishedWorkflow}from"./marketplace-publications.js";
 import { registerAssetReuseRoutes } from './asset-reuse-routes.js';
+import { registerNodeHistoryRoutes } from "./history-routes.js";
 // /api/studio routes for the node-studio revamp. Registered by the lead's
 // staging entry: registerNodeStudioRoutes(app, { billing }).
 // Contract: docs/node-studio/coordination.md. Access rules: access.ts.
@@ -666,6 +667,20 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         if(!current&&(run.status!=="succeeded"||(node.data.modelId??null)!==(run.modelId??null)))continue;
         const dto=await runDto(run,!current);
         if(!current&&!(dto.output as any)?.text&&!(dto.output as any)?.assets?.length)continue;
+        runs.push(dto);
+      }
+      // HIS: a user-pinned history run must survive reload even when it is not
+      // the node's latest, so the editor can restore the pinned output. Same
+      // kind/output guards; runDto marks non-current pins stale on its own.
+      const pinnedIds = new Set<string>();
+      for (const n of (graph.nodes ?? [])) { const s = (n.data as { selectedRunId?: unknown } | undefined)?.selectedRunId; if (typeof s === "string" && s) pinnedIds.add(s); }
+      for (const run of rows) {
+        if (!pinnedIds.has(run.id)) continue;
+        if (latestByNode.get(run.nodeId)?.id === run.id) continue;
+        const node = nodesById.get(run.nodeId);
+        if (!node || node.data.kind !== run.nodeType || run.status !== "succeeded") continue;
+        const dto = await runDto(run, false);
+        if (!(dto.output as any)?.text && !(dto.output as any)?.assets?.length) continue;
         runs.push(dto);
       }
       return { runs };

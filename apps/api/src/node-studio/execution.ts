@@ -148,6 +148,14 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
       .orderBy(desc(studioNodeRuns.createdAt));
     const latestByNode = new Map<string, RunRow>();
     for (const run of runs) if (!latestByNode.has(run.nodeId)) latestByNode.set(run.nodeId, run);
+    // HIS: pinned history run wins over latest; a pin naming a run outside
+    // the succeeded caller-scoped set fails closed (no silent latest fallback).
+    for (const up of upstream) {
+      const sel = (byId.get(up)?.data as { selectedRunId?: unknown } | undefined)?.selectedRunId;
+      if (typeof sel !== "string" || !sel) continue;
+      const pick = runs.find((r) => r.nodeId === up && r.id === sel);
+      if (pick) latestByNode.set(up, pick); else latestByNode.delete(up);
+    }
     // User-ruled semantics (2026-11-08): an edited node's existing output
     // stays usable downstream until a newer run supersedes it. Only durable
     // invalidation (license revocation / safety) excludes a run here.
@@ -296,6 +304,16 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
     : [];
   const latestByNode = new Map<string, RunRow>();
   for (const r of runs) if (!latestByNode.has(r.nodeId)) latestByNode.set(r.nodeId, r);
+  // HIS: an explicitly pinned history run binds instead of the latest. Fail
+  // closed when the pin names a run outside the succeeded caller-scoped set -
+  // never silently fall back to latest behind the user's back. The durable
+  // outputInvalidated filter below still excludes an invalidated pin.
+  for (const { src } of mediaEdges) {
+    const sel = (src!.data as { selectedRunId?: unknown }).selectedRunId;
+    if (typeof sel !== "string" || !sel) continue;
+    const pick = runs.find((r) => r.nodeId === src!.id && r.id === sel);
+    if (pick) latestByNode.set(src!.id, pick); else latestByNode.delete(src!.id);
+  }
   // Same user-ruled semantics as resolveInputs: an edited source node's
   // latest succeeded output remains bindable until superseded; only durable
   // invalidation excludes it.

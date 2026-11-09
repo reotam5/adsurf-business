@@ -129,12 +129,13 @@ function freeSpot(prefer: { x: number; y: number }, kind: string, existing: Node
 }
 
 function stripRuntime(d: FlowNodeData & Record<string, unknown>): FlowNodeData {
-  const { label, kind, modelId, prompt, parameters, assetId } = d;
+  const { label, kind, modelId, prompt, parameters, assetId, selectedRunId } = d;
   const out: FlowNodeData = { label, kind };
   if (modelId) out.modelId = modelId;
   if (prompt) out.prompt = prompt;
   if (parameters) out.parameters = parameters;
   if (assetId) out.assetId = assetId;
+  if (selectedRunId) out.selectedRunId = selectedRunId; // HIS: keep the history pin across saves
   return out;
 }
 
@@ -513,6 +514,11 @@ function Canvas() {
       }
       const ns = w.workflow.graph.nodes.map((n) => {
         const run = latest.get(n.id);
+        // HIS: a pinned history run supplies the restored output; latest keeps
+        // driving status. Missing pin = fail closed (no output restore; the
+        // history strip offers reselection). No invented staleness: the run's
+        // own DTO stale flag carries through exactly like latest-restore.
+        const pinned = n.data.selectedRunId ? r.runs.find((x) => x.id === n.data.selectedRunId && x.status === "succeeded") : undefined;
         // The run list is authoritative for current output currency. Always
         // clear prior runtime state before overlaying only the returned run.
         const extra: Record<string, unknown> = {run:null,outputUrl:null,outputDownloadUrl:null,outputKind:null,outputText:null,stale:false,runReadError:null,uploadResolved:false};
@@ -531,14 +537,15 @@ function Canvas() {
           if ((run.status === "queued" || run.status === "running") && (n.data.kind === "image" || n.data.kind === "video")) {
             // Historical presentation only while the latest run is active. The
             // running status keeps this asset unusable as a current graph output.
-            const previous = r.runs.filter(item=>item.nodeId===n.id&&item.status==="succeeded"&&item.createdAt<run.createdAt).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
+            const previous = (pinned && pinned.createdAt < run.createdAt ? pinned : null) ?? r.runs.filter(item=>item.nodeId===n.id&&item.status==="succeeded"&&item.createdAt<run.createdAt).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
             const asset = previous?.output?.assets?.[0];
             if(asset && asset.kind===n.data.kind){extra.outputUrl=asset.url;extra.outputKind=asset.kind;}
           }
           if (run.status === "succeeded") {
-            const asset = run.output?.assets?.[0];
-            if (asset) { extra.outputUrl = asset.url; extra.outputDownloadUrl = asset.downloadUrl ?? null; extra.outputKind = asset.kind; if (asset.stale) extra.stale = true; }
-            if (run.output?.text) extra.outputText = run.output.text;
+            const shown = n.data.selectedRunId ? pinned : run;
+            const asset = shown?.output?.assets?.[0];
+            if (asset) { extra.outputUrl = asset.url; extra.outputDownloadUrl = asset.downloadUrl ?? null; extra.outputKind = asset.kind; if (asset.stale || shown?.stale) extra.stale = true; }
+            if (shown?.output?.text) extra.outputText = shown.output.text;
           }
         }
         return { ...n, type: "studio", data: { ...n.data, ...extra } };
@@ -769,6 +776,33 @@ function Canvas() {
     });
   }, [markSelfAndDownstreamStale, pushHistory, scheduleSave, workflow, workflowId]);
 
+  // HIS: pin a history run as the node's displayed + dispatch-bound output.
+  // run=null clears the pin (latest becomes current again). No stale cascade:
+  // produced outputs are never invalidated by switching the pin.
+  nodeCallbacks.onSelectRun = (id: string, run: Run | null, context?: string) => {
+    if (!authReadyRef.current || publishOpenRef.current || uploadBusyRef.current || !workflow || workflow.id !== workflowId || context !== JSON.stringify([userIdRef.current, workflowId, inputOperationEpoch.current])) return;
+    setNodes((ns) => {
+      const next = ns.map((n) => {
+        if (n.id !== id) return n;
+        const source = run ?? ((n.data.run as Run | null | undefined)?.status === "succeeded" ? (n.data.run as Run) : null);
+        const asset = source?.output?.assets?.[0];
+        const data: Record<string, unknown> = {
+          ...n.data,
+          outputUrl: asset?.url ?? null,
+          outputDownloadUrl: asset?.downloadUrl ?? null,
+          outputKind: asset?.kind ?? null,
+          outputText: source?.output?.text ?? null,
+          stale: source ? (source.stale === true || asset?.stale === true) : false,
+        };
+        if (run) data.selectedRunId = run.id; else delete (data as { selectedRunId?: string }).selectedRunId;
+        return { ...n, data };
+      });
+      pushHistory(next, edgesRef.current, true);
+      scheduleSave(next, edgesRef.current);
+      return next;
+    });
+  };
+
   nodeCallbacks.onDelete = useCallback((id: string) => {
     if (uploadBusyRef.current) { toast(t("アップロードが終わるまでお待ちください。")); return; }
     const target = nodesRef.current.find((n) => n.id === id);
@@ -834,7 +868,9 @@ function Canvas() {
     let unknown = false;
     try {
       const { run } = await studio.runNode(workflowId, nodeId, quoteId, newId());
-      setNodeRun(nodeId, { run, runReadError: null, stale: run.stale===true });
+      // HIS: a fresh run becomes the node's output - clear any history pin so
+      // the new result displays and binds once it succeeds.
+      setNodeRun(nodeId, { run, runReadError: null, stale: run.stale===true, selectedRunId: undefined });
       let current = run;
       let readErrors = 0;
       while (current.status === "queued" || current.status === "running") {
