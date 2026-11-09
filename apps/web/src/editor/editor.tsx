@@ -824,7 +824,7 @@ function Canvas() {
     return false;
   }, [setNodeRun, markDownstreamStale]);
 
-  const runAndWait = useCallback(async (nodeId: string, quoteId: string | null): Promise<boolean | "historical"> => {
+  const runAndWait = useCallback(async (nodeId: string, quoteId: string | null): Promise<boolean | "historical" | "mismatch"> => {
     const existing=nodesRef.current.find(n=>n.id===nodeId)?.data.run as Run|undefined;
     if(activeRunLocks.current.has(nodeId)||existing?.status==="queued"||existing?.status==="running"){
       toast(t("このノードは実行中です。完了を待ってください。"), true);return false;
@@ -861,6 +861,7 @@ function Canvas() {
     } catch (e: any) {
       if (pinComposeNotice(nodeId, e?.code)) return false;
       if (e?.code === "payment_method_required") { setPurchaseOpen(true); return false; }
+      if (e?.code === "quote_mismatch") return "mismatch"; // caller re-quotes once against the latest saved graph
       toast(e.message ?? t("実行を開始できませんでした"), true);
       return false;
     } finally {
@@ -947,7 +948,7 @@ function Canvas() {
     //    dialog (user request); server-side quote and settlement accounting are unchanged.
     const ids = scopeTargets(nodeId, scope);
     if(!ids.length){toast(t("接続先に実行対象がありません。"), true);return;}
-    const items: { id: string; quoteId: string | null }[] = [];
+    const items: { id: string }[] = []; // quotes are taken per node right before its run: the binding includes the workflow save version
     for (const id of ids) {
       try {
         const ndRaw = nodesRef.current.find((x) => x.id === id)?.data as FlowNodeData | undefined;
@@ -966,14 +967,9 @@ function Canvas() {
           .filter(([k, spec]) => requiredParamMissing(k, spec, nd ?? {})) // required enum/numeric with no explicit choice: block instead of silently picking
           .map(([k]) => k);
         if (missing.length) { toast(t("{{label}}: 必須パラメータ（{{missing}}）を入力してください。", { label: nd?.label ?? id, missing: missing.map((m: string) => t(m)).join(", ") }), true); return; }
-        const { quote } = await studio.quoteNode(workflowId, id);
-        if(!stillCurrent())return;
-        // local-compose: quote is null (ticketless free run), so quoteId stays null
-        items.push({ id, quoteId: quote ? quote.id : null });
+        items.push({ id });
       } catch (e: any) {
-        if (pinComposeNotice(id, e?.code)) return;
-        if (e?.code === "payment_method_required") { setPurchaseOpen(true); return; }
-        toast(e.message ?? t("クレジット見積もりを取得できませんでした"), true);
+        toast(e.message ?? t("実行を開始できませんでした"), true);
         return;
       }
     }
@@ -985,7 +981,29 @@ function Canvas() {
       const checks=checkEdges(nodesRef.current,edgesRef.current,catalog?.models??[]);
       const errors=current ? nodePortErrors(current,checks,catalog?.models??[],nodesRef.current) : [t("ノードがありません")];
       if(errors.length){toast(errors[0],true);break;}
-      const okRun = await runAndWait(item.id, item.quoteId);
+      // the quote binding includes the workflow save version, so quote each node
+      // immediately before its own run: edits made while an earlier node generates
+      // must not strand the rest of the scope with quote_mismatch. One re-quote
+      // retry covers a save racing between quote and run; the guard is never bypassed.
+      if(dirtySnap.current||pendingSnap.current){const savedNow=await flushNow();if(!savedNow){toast(t("保存を完了できないため実行できません。保存状態を確認してください。"),true);break;}}
+      if(!stillCurrent())return;
+      let okRun: boolean | "historical" | "mismatch" = "mismatch";
+      for (let attempt = 0; attempt < 2 && okRun === "mismatch"; attempt++) {
+        let quoteId: string | null = null;
+        try {
+          const { quote } = await studio.quoteNode(workflowId, item.id);
+          if(!stillCurrent())return;
+          // local-compose: quote is null (ticketless free run), so quoteId stays null
+          quoteId = quote ? quote.id : null;
+        } catch (e: any) {
+          if (pinComposeNotice(item.id, e?.code)) return;
+          if (e?.code === "payment_method_required") { setPurchaseOpen(true); return; }
+          toast(e.message ?? t("クレジット見積もりを取得できませんでした"), true);
+          return;
+        }
+        okRun = await runAndWait(item.id, quoteId);
+        if (okRun === "mismatch" && attempt === 0 && (dirtySnap.current || pendingSnap.current)) await flushNow();
+      }
       if (okRun !== true) {
         if(index<items.length-1)toast(okRun==="historical" ? t("更新が必要な結果のため、後続の実行を停止しました。") : t("実行を完了できなかったため、後続の実行を停止しました。"), true);
         break;
