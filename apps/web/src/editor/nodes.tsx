@@ -406,7 +406,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
               <span className="sound-effect-placeholder"><Volume2 size={14} aria-hidden="true" /><span>{t("生成結果がここに表示されます")}</span></span>}
           </div>
         ) : data.outputText ? (
-          <div className="anode-preview compact"><span style={{ padding: 14, display: "block", textAlign: "left", whiteSpace: "pre-wrap" }}>{data.outputText}</span></div>
+          <div className="anode-preview compact"><div className="anode-output-text nodrag nowheel nopan">{data.outputText}</div></div>
         ) : null}
         <div className="anode-body">
 
