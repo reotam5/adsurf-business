@@ -148,3 +148,9 @@ END $$;
 -- (minted lazily per workflow), existing UUID links unaffected.
 ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS share_id text;
 CREATE UNIQUE INDEX IF NOT EXISTS studio_workflows_share_id_idx ON studio_workflows (share_id) WHERE share_id IS NOT NULL;
+
+-- Upload format normalization (2026-11-08): internal derivative linkage only.
+-- Derivative rows point at the original upload; originals stay NULL. No
+-- backfill, no constraint/retention/owner changes.
+ALTER TABLE IF EXISTS studio_assets ADD COLUMN IF NOT EXISTS normalized_from_asset_id uuid;
+CREATE INDEX IF NOT EXISTS studio_assets_normalized_from_idx ON studio_assets (normalized_from_asset_id);

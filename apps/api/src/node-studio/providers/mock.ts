@@ -38,6 +38,10 @@ function parseTask(taskId: string): { startedAt: number; mode: MockMode } {
 export const mockKieProvider: GenerationProvider = {
   id: "kie", // occupies the kie registry slot only under the registry.ts local gate
   async createTask(body: ProviderTaskPayload): Promise<string> {
+    // Local verification evidence: record the exact media URLs the real
+    // dispatch resolved for each role (count + full first URL per field).
+    const urlFields = Object.entries(body.input ?? {}).filter(([, v]) => (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string" && /^[a-z]+:\/\//.test(x))) || (typeof v === "string" && /^[a-z]+:\/\//.test(v))).map(([k, v]) => Array.isArray(v) ? `${k}=${(v as string[]).length}x${(v as string[])[0]}` : `${k}=1x${v}`);
+    console.log(`MOCK_TASK_CALL model=${body.model} urls=${urlFields.join("|")} input=${JSON.stringify(body.input ?? {}).slice(0, 1500)}`);
     const prompt = typeof body.input?.prompt === "string" ? body.input.prompt : "";
     const suffix = prompt.includes("[mock-fail]") ? "-fail" : prompt.includes("[mock-unknown-usage]") ? "-unknown-usage" : "";
     return `mock-${Date.now()}-${randomUUID().slice(0, 8)}${suffix}`;
@@ -71,7 +75,7 @@ export const mockKieProvider: GenerationProvider = {
   async chatCompletion(_endpoint: string, _providerId: string, prompt: string, images?: string[]) {
     // Local verification evidence: record the image-input shape the real
     // dispatch resolved (count + URL scheme only; signed URLs redacted).
-    console.log(`MOCK_LLM_CALL images=${images?.length ?? 0} schemes=${(images ?? []).map((u) => u.split(":")[0]).join(",")}`);
+    console.log(`MOCK_LLM_CALL images=${images?.length ?? 0} schemes=${(images ?? []).map((u) => u.split(":")[0]).join(",")} first=${(images ?? [])[0] ?? ""}`);
     return { text: `[mock] ${prompt.slice(0, 200)}`, usage: { inputTokens: 128, outputTokens: 32, cachedInputTokens: 0 } };
   },
   // Token billing reuses Kie's exact published-rate logic - no duplicated math.

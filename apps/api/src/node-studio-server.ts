@@ -9,7 +9,9 @@ import { makeSignature } from 'better-auth/crypto';
 import { signupClientIp } from './studio-signup.js';
 import { registerNodeStudioRoutes } from './node-studio/routes.js';
 import { containedMediaProbeClient } from './node-studio/contained-media-probe-client.js';
+import { containedMediaConverterClient } from './node-studio/media-convert-client.js';
 import { registerNodeBillingRoutes } from './node-billing/routes.js';
+import { registerBillingHistoryRoutes } from './node-billing/history.js';
 import { startPendingInvoicePaidSweeper } from './node-billing/webhook.js';
 import { workflowCheckoutCapability } from './node-billing/money-stripe.js';
 import * as billing from './node-billing/helpers.js';
@@ -115,11 +117,12 @@ registerNodeBillingRoutes(app, {
     return row ? { id: row.id, ownerId: row.ownerId, name: row.name, version: row.version, priceJpy: row.priceJpy ?? null, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status === "active" ? "active" : "suspended", sellerSuspended: await isSuspended(row.ownerId) } : null;
   },
 });
+registerBillingHistoryRoutes(app); // CRH: read-only credit usage history
 const probeSocket = process.env.STUDIO_CONTAINED_PROBE_SOCKET;
 registerNodeStudioRoutes(app, { billing, saleCapability: () => {
   const c = workflowCheckoutCapability();
   return { enabled: c.workflowPurchasesEnabled, note: c.workflowPurchaseNote ?? null };
-}, ...(probeSocket ? { mediaProbe: containedMediaProbeClient(probeSocket) } : {}) });
+}, ...(probeSocket ? { mediaProbe: containedMediaProbeClient(probeSocket), mediaConverter: containedMediaConverterClient(probeSocket) } : {}) });
 app.get('/api/health', async () => ({ ok: true, app: 'adsurf-node-studio', version: 'revamp' }));
 app.get('/api/me', async (request, reply) => {
   const session = await auth.api.getSession({ headers: request.headers as Record<string, string> });

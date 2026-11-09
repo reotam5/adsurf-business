@@ -26,6 +26,7 @@ import { db } from "../db/index.js";
 import { studioComposeObjectAttempts, studioAssets, studioNodeRuns, studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
 import { buildImageTask, validateImageRequest } from "../image-models.js";
 import { seedanceReferenceIssues, assetMediaMetadata, inspectMediaBytes, inspectMediaFile, type ContainedMediaProbe, type MediaMetadata } from "./media-metadata.js";
+import { NORMALIZATION_TARGETS, normalizedDerivativeFor } from "./media-normalization.js";
 import { ComposeSupervisorClient, SupervisorNotAdmittedError, supervisorSocketFromEnv } from "./compose-supervisor-client.js";
 import { CHAT_MODELS } from "../chat-models.js";
 import type { BillingService } from "./billing-service.js";
@@ -364,9 +365,21 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
     if (!roleDef.accepts.includes(wire as WireType)) throw new StudioError(400, "unsupported_connection",
       `${role} は ${wire} 入力を受け付けません。`);
     const rule = MEDIA_RULES[modelId]?.[role];
+    if (rule && !rule.types.includes(p.asset.contentType) && NORMALIZATION_TARGETS[p.asset.contentType]) {
+      // Behind-the-scenes normalization: bind the probe-verified derivative
+      // created at upload when the original container is not model-consumable.
+      // The derivative row carries its own verified metadata, so every check
+      // below (mime/size/duration/fps/geometry) applies to the bytes the model
+      // actually receives. Originals are never modified or substituted in the
+      // library; this swap is dispatch-only.
+      const normalized = await normalizedDerivativeFor(p.asset, rule.types);
+      if (normalized) p.asset = normalized;
+    }
     if (rule) {
       if (!rule.types.includes(p.asset.contentType)) throw new StudioError(400, "unsupported_media",
-        `${rule.label}の形式が対象外です（${p.asset.contentType}）。`);
+        NORMALIZATION_TARGETS[p.asset.contentType]
+          ? `${rule.label}の自動変換に失敗しているため使用できません。別の形式でアップロードし直してください。`
+          : `${rule.label}の形式が対象外です（${p.asset.contentType}）。`);
       if (rule.maxBytes !== null && p.asset.sizeBytes > rule.maxBytes) throw new StudioError(400, "unsupported_media",
         `${rule.label}のサイズが上限を超えています。`);
     }
