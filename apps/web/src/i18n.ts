@@ -786,7 +786,7 @@ const resources = {
     "ボーナス": "Bonus",
     "パック": "Pack",
     "メールアドレス": "Email address",
-    "法的情報": "Legal information"
+    "法的情報": "Legal information",
     // HIS/CFG: generation-history strip + config overflow menu
     "生成履歴": "Generation history",
     "最新": "Latest",

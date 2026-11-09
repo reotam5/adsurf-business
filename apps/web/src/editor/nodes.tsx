@@ -4,9 +4,11 @@ import { createPortal } from "react-dom";
 import { GenerationStatusOverlay } from "./generation-status-overlay";
 import { OptionMenu } from "./option-menu";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
-import { ChevronDown, ChevronUp, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus, Sparkles, Maximize2, MoreHorizontal } from "lucide-react";
 import { VideoPlayer } from "./video-player";
+import { HistoryStrip } from "./history-strip";
 import { AudioPlayer } from "./audio-player";
+import { MediaPreviewModal, type MediaPreviewTarget } from "./media-preview-modal";
 import * as ScrollArea from "@radix-ui/react-scroll-area";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
 import { requiredParamMissing, roleLabel } from "./model-ports";
@@ -59,6 +61,9 @@ export type NodeCallbacks = {
   onParamChange: (id: string, key: string, value: unknown, context: string | undefined, modelId: string | undefined) => void;
   onDelete: (id: string) => void;
   onSaveOutput: (id: string) => void;
+  // HIS: pin a history run as the node's displayed+bound output; null clears
+  // the pin (back to latest). No stale cascade: produced outputs are kept.
+  onSelectRun: (id: string, run: Run | null, context?: string) => void;
   onDeleteConnection: (edgeId: string, context?: string, expected?: { source: string; target: string; role: string }) => void;
   onRunAssetFrom: (id: string, context?: string) => void;
   onRun: (id: string, scope: "one" | "from" | "till") => void;
@@ -74,6 +79,7 @@ export const nodeCallbacks: NodeCallbacks = {
   onChooseUpload: () => {}, onRename: () => {}, onPromptChange: () => {}, onModelChange: () => {},
   onParamChange: () => {}, onDelete: () => {}, onDeleteConnection: () => {}, onRunAssetFrom: () => {}, onSaveOutput: () => {},
   onRun: () => {}, quoteNode: async () => null, quoteScope: async () => null, scopeCount: () => 0,
+  onSelectRun: () => {},
   isExecutable: () => false, models: [], busyNodes: new Set(),
 };
 
@@ -122,7 +128,7 @@ const LEAD_PARAMETER_KEYS = ["aspectRatio", "aspect", "resolution", "size", "dur
 /** Catalog-driven generation parameter controls. Arrays and {values}/{options}
  *  become selects, {min,max} become number inputs, strings and booleans get
  *  their matching input; anything else renders nothing. No model-id branches. */
-function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data: FlowNodeData & { modelPickerDisabled?: boolean; modelPickerContext?: string } }) {
+function ParamControls({ id, model, data, expanded: expandedProp, onExpandedChange, hideToggle, onOverflowChange }: { id: string; model: ModelInfo; data: FlowNodeData & { modelPickerDisabled?: boolean; modelPickerContext?: string }; expanded?: boolean; onExpandedChange?: (v: boolean) => void; hideToggle?: boolean; onOverflowChange?: (overflows: boolean) => void }) {
   const { t } = useTranslation();
   const change = (key: string, value: unknown) => { if (!data.modelPickerDisabled) nodeCallbacks.onParamChange(id, key, value, data.modelPickerContext, model.id); };
   const params = (model.parameters ?? {}) as Record<string, unknown>;
@@ -132,7 +138,14 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
       const ia = LEAD_PARAMETER_KEYS.indexOf(a), ib = LEAD_PARAMETER_KEYS.indexOf(b);
       return (ia === -1 ? LEAD_PARAMETER_KEYS.length : ia) - (ib === -1 ? LEAD_PARAMETER_KEYS.length : ib);
     });
-  const [paramsExpanded, setParamsExpanded] = useState(false);
+  // CFG: optionally controlled by the strip so the overflow toggle can live in
+  // the "..." menu instead of inline; uncontrolled behavior is unchanged.
+  const [paramsExpandedInner, setParamsExpandedInner] = useState(false);
+  const paramsExpanded = expandedProp ?? paramsExpandedInner;
+  const setParamsExpanded = (v: boolean | ((p: boolean) => boolean)) => {
+    const next = typeof v === "function" ? v(paramsExpanded) : v;
+    if (expandedProp === undefined) setParamsExpandedInner(next); else onExpandedChange?.(next);
+  };
   const wrapRef = useRef<HTMLSpanElement>(null);
   // Measure all controls at their natural width before hiding any. Counting wrapped
   // rows after hiding controls made the old fit result stale on resize/model changes.
@@ -173,8 +186,9 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
     }
     setFitCount(count);
   });
-  if (keys.length === 0) return null;
   const overflows = fitCount !== null && fitCount < keys.length;
+  useEffect(() => { onOverflowChange?.(overflows); }, [overflows, onOverflowChange]);
+  if (keys.length === 0) return null;
   const shown = overflows && !paramsExpanded ? keys.slice(0, fitCount!) : keys;
   const labelJa = (k: string) => t(PARAM_LABEL_JA[k] ?? "追加設定");
   const render = (k: string) => {
@@ -253,7 +267,7 @@ function ParamControls({ id, model, data }: { id: string; model: ModelInfo; data
   return <><span className="parameter-controls" ref={wrapRef}>
     {shown.map(k => <span className="param-control" key={k}>{render(k)}</span>)}
   </span>
-    {overflows && <button data-param-toggle="true" type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
+    {overflows && !hideToggle && <button data-param-toggle="true" type="button" className="nodrag param-toggle" aria-expanded={paramsExpanded} onClick={() => setParamsExpanded(v => !v)}>{paramsExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</button>}
   </>;
 }
 
@@ -272,6 +286,43 @@ function ConnectedTextContext({ items }: { items: NonNullable<StudioNodeType["da
   return <div className="connected-text-context nodrag nopan nowheel" role="status" title={t("{{label}}からの入力（接続元で編集）", { label: items.map(i => i.label).join("\u3001") })}><div className="connected-text-value"><span>{t("プロンプトは接続されたノードから入力されます")}</span></div></div>;
 }
 
+/** CFG: the node's configuration strip - model picker, leading parameters and
+ *  download stay inline; secondary actions (overflow parameters, save output
+ *  to files) collapse into a "..." menu so the bar stays one clean row. */
+function NodeConfigStrip({ id, data, model, models }: { id: string; data: StudioNodeType["data"]; model: ModelInfo | undefined; models: ModelInfo[] }) {
+  const { t } = useTranslation();
+  const [paramsExpanded, setParamsExpanded] = useState(false);
+  const [paramsOverflow, setParamsOverflow] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const canSaveOutput = !!data.stale && (data.run?.output?.assets ?? []).some((a) => a.stale);
+  return (
+    <div className="anode-strip">
+      {models.length > 0 && (
+        <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
+          {models.map(m => <option key={m.id} value={m.id} disabled={!!modelDisabled(m)}>{m.label}</option>)}
+        </OptionMenu>
+      )}
+      {model && <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data}
+        expanded={paramsExpanded} onExpandedChange={setParamsExpanded} hideToggle onOverflowChange={setParamsOverflow} />}
+      {data.outputUrl && (
+        <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title={t("ダウンロード")} aria-label={t("出力をダウンロード")}><Download size={14} /></a>
+      )}
+      {(paramsOverflow || canSaveOutput) && (
+        <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenu.Trigger asChild><button className="icon-btn nodrag anode-strip-more" title={t("その他の操作")} aria-label={t("その他の操作")}><MoreHorizontal size={14} /></button></DropdownMenu.Trigger>
+          {menuOpen && createPortal(<div className="popup-veil popup-veil--menu" aria-hidden="true" />, document.body)}
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="top" align="end" sideOffset={6} collisionPadding={12} style={{ minWidth: 200, fontSize: 12 }}>
+              {paramsOverflow && <DropdownMenu.Item className="option-item" onSelect={() => { setMenuOpen(false); setParamsExpanded(v => !v); }}>{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</DropdownMenu.Item>}
+              {canSaveOutput && <DropdownMenu.Item className="option-item" disabled={!!data.saveBusy} onSelect={() => { setMenuOpen(false); nodeCallbacks.onSaveOutput(id); }}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><FolderPlus size={12} aria-hidden="true" />{t("ファイルに保存")}</span></DropdownMenu.Item>}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      )}
+    </div>
+  );
+}
+
 /** The base node: one generic component renders every node kind from its
  *  NodeDefinition (label/icon/media) and the selected model's capabilities
  *  (ports/parameters/output). Model-specific behavior does not belong here;
@@ -281,6 +332,27 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const def = nodeDefinition(data.kind);
   const [menuOpen, setMenuOpen] = useState(false);
   const [rename, setRename] = useState<{ value: string; context?: string } | null>(null);
+  // PRV (todo-01M6Z02PXE3XT97GHTWBBCF86A): large media preview. Opens only from a
+  // press that never moved past the drag threshold, so grabbing the media to drag
+  // the node never pops the modal; every opener sits off the drag-exempt classes
+  // where the media itself is the drag surface.
+  const [mediaPreview, setMediaPreview] = useState<MediaPreviewTarget | null>(null);
+  const pressAt = useRef<{ x: number; y: number } | null>(null);
+  const notePress = (e: { clientX: number; clientY: number }) => { pressAt.current = { x: e.clientX, y: e.clientY }; };
+  const plainClick = (e: { clientX: number; clientY: number }) => { const p = pressAt.current; pressAt.current = null; return !p || Math.hypot(e.clientX - p.x, e.clientY - p.y) <= 6; };
+  const openMediaPreview = (kind: "image" | "video" | "audio") => { if (data.outputUrl) setMediaPreview({ kind, url: data.outputUrl, downloadUrl: data.outputDownloadUrl, label: data.displayLabel ?? data.label ?? def.label }); };
+  const mediaExpandBtn = (kind: "image" | "video" | "audio", inline = false) => (
+    <button type="button" className={`media-expand nodrag${inline ? " media-expand-inline" : ""}`} aria-label={t("大きなプレビュー")} title={t("大きなプレビュー")}
+      onPointerDown={notePress} onClick={(e) => { e.stopPropagation(); if (plainClick(e)) openMediaPreview(kind); }}>
+      <Maximize2 size={12} />
+    </button>
+  );
+  const imgPreviewProps = {
+    "data-preview-open": "", role: "button", tabIndex: 0, "aria-label": t("大きなプレビュー"),
+    onPointerDown: notePress,
+    onClick: (e: { clientX: number; clientY: number }) => { if (plainClick(e)) openMediaPreview("image"); },
+    onKeyDown: (e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); openMediaPreview("image"); } },
+  } as const;
   useEffect(() => { setRename(null); }, [data.modelPickerContext, data.modelPickerDisabled]);
   const startRename = () => { if (!data.modelPickerDisabled) setRename({ value: data.label ?? def.label, context: data.modelPickerContext }); };
   const finishRename = () => { if (rename && rename.context === data.modelPickerContext && !data.modelPickerDisabled) { const value = rename.value.trim(); if (value && value !== data.label) nodeCallbacks.onRename(id, value, rename.context); } setRename(null); };
@@ -357,6 +429,11 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {status && !busy && <span className={`status-dot ${status.cls}`} title={status.label} />}
         <button className="icon-btn nodrag anode-del" title={t("削除")} onClick={() => nodeCallbacks.onDelete(id)}><Trash2 size={12} /></button>
       </div>
+      {(def.executable && data.kind !== "upload" && data.kind !== "text") && (
+        <HistoryStrip nodeId={id} context={data.modelPickerContext} selectedRunId={data.selectedRunId}
+          latestRunId={(data.run as Run | null | undefined)?.id ?? null} disabled={!!data.modelPickerDisabled}
+          onSelect={(run) => nodeCallbacks.onSelectRun(id, run, data.modelPickerContext)} />
+      )}
       <div className="anode-media">
         <div className="anode-badges" role="status" style={{ pointerEvents: "none" }}>
           {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={t("状態を確認できません。再読み込みして確認してください")}>{t("状態不明・要確認: 再読み込みしてください")}</span>}
@@ -382,7 +459,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         {data.kind === "upload" ? (
           <div className="anode-preview">
             {data.uploadResolved && data.outputUrl ? <div className={`asset-preview asset-preview-${data.outputKind ?? "unknown"}`}>
-              {data.outputKind === "image" ? <img key={data.outputUrl} src={data.outputUrl} alt={String(data.prompt ?? data.label ?? "")} /> : data.outputKind === "video" ? <VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} /> : data.outputKind === "audio" ? <AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} /> : null}
+              {data.outputKind === "image" ? <img key={data.outputUrl} src={data.outputUrl} alt={String(data.prompt ?? data.label ?? "")} {...imgPreviewProps} /> : data.outputKind === "video" ? <><VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} onSurfaceClick={() => openMediaPreview("video")} />{mediaExpandBtn("video")}</> : data.outputKind === "audio" ? <div className="media-openable"><AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} />{mediaExpandBtn("audio", true)}</div> : null}
               {data.uploadError && <p role="alert" className="err-line">{String(data.uploadError)}</p>}
               <button className="asset-run-from nodrag" disabled={data.modelPickerDisabled || !!data.uploadBusy || !!data.stale} onClick={() => nodeCallbacks.onRunAssetFrom(id, data.modelPickerContext)}>{t("ここから実行")}</button>
             </div> : <div style={{ padding: 14 }} aria-busy={!!data.uploadBusy}>
@@ -395,19 +472,20 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         ) : def.media === "image" || def.media === "video" ? (
           <div className="anode-preview" style={{ position: "relative" }}>
             {generationStatus ? <GenerationStatusOverlay status={generationStatus} kind={def.media as "image" | "video"} hasPreviousOutput={!!data.outputUrl} outputURL={data.outputUrl ?? undefined} /> : data.outputUrl ? (
-              def.media === "image" ? <img src={data.outputUrl} alt="" /> : <VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} />
+              def.media === "image" ? <img src={data.outputUrl} alt="" {...imgPreviewProps} /> : <><VideoPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} onSurfaceClick={() => openMediaPreview("video")} />{mediaExpandBtn("video")}</>
             ) : (
               <span className="generation-placeholder"><Icon size={17} /><span>{t("生成結果がここに表示されます")}</span></span>
             )}
           </div>
         ) : def.media === "audio" ? (
           <div className="anode-preview compact">
-            {data.outputUrl ? <AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} /> :
+            {data.outputUrl ? <div className="media-openable"><AudioPlayer url={data.outputUrl} downloadUrl={data.outputDownloadUrl} />{mediaExpandBtn("audio", true)}</div> :
               <span className="sound-effect-placeholder"><Volume2 size={14} aria-hidden="true" /><span>{t("生成結果がここに表示されます")}</span></span>}
           </div>
         ) : data.outputText ? (
           <div className="anode-preview compact"><div className="anode-output-text nodrag nowheel nopan">{data.outputText}</div></div>
         ) : null}
+        {mediaPreview && <MediaPreviewModal target={mediaPreview} onClose={() => setMediaPreview(null)} />}
         <div className="anode-body">
 
           {data.portCaps === null ? <p className="muted" style={{ fontSize: 10, margin: 0 }}>{t("入力仕様を確認できません。接続は利用できません。")}</p> : null}
@@ -422,18 +500,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         </div>
       </div>
       </div>
-      {data.kind !== "text" && data.kind !== "upload" && <div className="anode-strip">
-        {models.length > 0 && (
-          <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
-            {models.map(m => <option key={m.id} value={m.id} disabled={!!modelDisabled(m)}>{m.label}</option>)}
-          </OptionMenu>
-        )}
-        {model && <ParamControls key={`${data.modelPickerContext}:${data.modelPickerDisabled}:${data.modelId}`} id={id} model={model} data={data} />}
-        {data.outputUrl && (
-          <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title={t("ダウンロード")} aria-label={def.media === "video" ? t("動画をダウンロード") : t("出力をダウンロード")}><Download size={14} /></a>
-        )}
-        {data.stale && (data.run?.output?.assets ?? []).some(a => a.stale) ? <button className="icon-btn nodrag" title={t("ファイルに保存")} aria-label={t("出力をファイルに保存")} disabled={!!data.saveBusy} onClick={() => nodeCallbacks.onSaveOutput(id)}><FolderPlus size={14} /></button> : null}
-      </div>}
+      {data.kind !== "text" && data.kind !== "upload" && <NodeConfigStrip id={id} data={data} model={model} models={models} />}
 
     </div>
   );
