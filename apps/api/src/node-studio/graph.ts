@@ -53,6 +53,8 @@ export function validateGraph(input: unknown): StudioGraph {
         ...(data.promptReferences !== undefined ? {promptReferences: (()=>{try{return parsePromptReferences(data.promptReferences,String(data.prompt??""));}catch{throw new StudioError(400,"invalid_mentions","参照プロンプトの形式が不正です。");}})()} : {}),
         ...(data.parameters !== undefined ? { parameters: data.parameters as Record<string, unknown> } : {}),
         ...(data.assetId !== undefined ? { assetId: String(data.assetId) } : {}),
+        // HIS: the generation-history pin survives saves; validated like assetId.
+        ...(short(data.selectedRunId, 100) ? { selectedRunId: String(data.selectedRunId) } : {}),
       },
     };
   });
