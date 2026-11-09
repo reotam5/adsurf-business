@@ -348,7 +348,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <Icon size={12} />
         {rename
           ? <input className="node-rename nodrag nopan" autoFocus maxLength={200} aria-label={t("{{label}}の名前", { label: def.label })} value={rename.value} onFocus={e => e.currentTarget.select()} onChange={e => setRename({ ...rename, value: e.target.value })} onBlur={finishRename} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finishRename(); } if (e.key === "Escape") { e.preventDefault(); setRename(null); } }} />
-          : <span className="renameable-node-title nodrag nopan" data-rename-hint={t("ダブルクリックで名前を変更")} tabIndex={0} role="button" aria-label={t("{{label}} の名前を変更", { label: data.displayLabel ?? data.label ?? def.label })} onDoubleClick={e => { e.stopPropagation(); startRename(); }} onKeyDown={e => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); e.stopPropagation(); startRename(); } }}>{data.displayLabel ?? data.label ?? def.label}</span>}
+          : <span className="renameable-node-title nopan" data-rename-hint={t("ダブルクリックで名前を変更")} tabIndex={0} role="button" aria-label={t("{{label}} の名前を変更", { label: data.displayLabel ?? data.label ?? def.label })} onDoubleClick={e => { e.stopPropagation(); startRename(); }} onKeyDown={e => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); e.stopPropagation(); startRename(); } }}>{data.displayLabel ?? data.label ?? def.label}</span>}
         {data.kind === "upload" && data.uploadResolved && <button aria-label={t("ファイルを変更")} title={t("ファイルを変更")} className="asset-replace nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => nodeCallbacks.onChooseUpload(id)}>{t("ファイルを変更")}</button>}
         {status && (data.run?.status === "failed" || data.run?.composePaused) && <span role="status">{status.label}</span>}
         {status && !busy && <span className={`status-dot ${status.cls}`} title={status.label} />}
@@ -419,7 +419,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         </div>
       </div>
       </div>
-      {data.kind !== "text" && data.kind !== "upload" && <div className="anode-strip nodrag">
+      {data.kind !== "text" && data.kind !== "upload" && <div className="anode-strip">
         {models.length > 0 && (
           <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
             {models.map(m => <option key={m.id} value={m.id} disabled={!!modelDisabled(m)}>{m.label}</option>)}
