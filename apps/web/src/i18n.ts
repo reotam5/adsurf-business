@@ -484,6 +484,7 @@ const resources = {
     "実行状態を確認できません（{{error}}）。": "Could not check run status ({{error}}).",
     "実行（{{credits}} cr）": "Run ({{credits}} cr)",
     "実行（実費）": "Run (at cost)",
+    "実費": "At cost",
     "実行（待機中）": "Run (queued)",
     "実行（生成中）": "Run (generating)",
     "実費（従量課金・実行後に確定）": "At cost (metered, finalized after run)",

@@ -693,3 +693,7 @@ a{color:var(--accent);text-decoration:none}
   border-top-color: #fff;
   animation: run-spin .7s linear infinite;
 }
+
+/* RUN: credit-cost chip on the Run button - sparkle + number, unit explicit in title/aria */
+.run-cost-label { display: inline-flex; align-items: center; }
+.run-cost { display: inline-flex; align-items: center; gap: 3px; margin-left: 7px; font-size: 10px; font-weight: 700; opacity: .8; }

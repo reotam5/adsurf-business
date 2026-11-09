@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { GenerationStatusOverlay } from "./generation-status-overlay";
 import { OptionMenu } from "./option-menu";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps, type Node } from "@xyflow/react";
-import { ChevronDown, ChevronUp, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Trash2, Volume2, Type as TextIcon, CircleHelp, Image as ImageIcon, Video as VideoIcon, AudioLines, FolderPlus, Sparkles } from "lucide-react";
 import { VideoPlayer } from "./video-player";
 import { AudioPlayer } from "./audio-player";
 import type { FlowNodeData, ModelInfo, ModelCapabilities, WireType, Run } from "../api";
@@ -335,7 +335,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       )}
       <button className="run-btn" aria-label={busy ? data.run?.status === "queued" ? t("実行（待機中）") : t("実行（生成中）") : undefined} disabled={!!data.run?.composePaused || busy || !!modelDisabled(model) || !!data.composeNotice} onClick={() => { if (missingSettings.length || data.portErrors?.length) { setRunAttempted(true); return; } nodeCallbacks.onRun(id, "one"); }} onMouseEnter={showCost}
         title={data.composeNotice ?? modelDisabled(model) ?? (hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("この実行は従量課金です（実測使用量で確定・請求）") : t("この実行には {{credits}} クレジットかかります（見積もり）", { credits: hoverCost?.credits })) : undefined)}>
-        {data.run?.composePaused ? t("停止中") : busy ? <span className="run-loading"><span className="run-spinner" aria-hidden="true" />{data.run?.status === "queued" ? t("待機中") : t("生成中")}</span> : modelDisabled(model) ? t("価格確認中") : hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost?.usageBased ? t("実行（実費）") : t("実行（{{credits}} cr）", { credits: hoverCost?.credits })) : t("実行")}
+        {data.run?.composePaused ? t("停止中") : busy ? <span className="run-loading"><span className="run-spinner" aria-hidden="true" />{data.run?.status === "queued" ? t("待機中") : t("生成中")}</span> : modelDisabled(model) ? t("価格確認中") : hoverCost !== null && hoverCost.until > Date.now() ? (<span className="run-cost-label">{t("実行")}<span className="run-cost"><Sparkles size={11} strokeWidth={2.25} aria-hidden="true" />{hoverCost?.usageBased ? t("実費") : hoverCost?.credits}</span></span>) : t("実行")}
       </button>
       <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={t("{{label}}の実行方法", { label: data.label || def.label })} disabled={busy || !!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
     </div>{menuOpen && createPortal(<div className="popup-veil popup-veil--menu" aria-hidden="true" />, document.body)}<DropdownMenu.Portal><DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e => e.stopPropagation()} style={{ minWidth: 260, maxWidth: "calc(100vw - 24px)", fontSize: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}>
