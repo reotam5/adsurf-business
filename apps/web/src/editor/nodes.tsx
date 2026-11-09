@@ -36,6 +36,7 @@ export type StudioNodeType = Node<FlowNodeData & {
   invalidTargetHandles?: (string | null)[];
   invalidSourceHandles?: (string | null)[];
   run?: Run | null;
+  outputRun?: Run | null;
   runReadError?: boolean;
   stale?: boolean;
   outputUrl?: string | null;
@@ -429,12 +430,12 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
       </div>
       {(def.executable && data.kind !== "upload" && data.kind !== "text") && (
         <HistoryStrip nodeId={id} context={data.modelPickerContext} selectedRunId={data.selectedRunId}
-          latestRunId={(data.run as Run | null | undefined)?.id ?? null} disabled={!!data.modelPickerDisabled}
+          latestRunId={(data.run as Run | null | undefined)?.id ?? null} latestRunStatus={data.run?.status ?? null} selectedOutputRun={data.outputRun} disabled={!!data.modelPickerDisabled}
           onSelect={(run) => nodeCallbacks.onSelectRun(id, run, data.modelPickerContext)} />
       )}
       <div className="anode-media">
         <div className="anode-badges" role="status" style={{ pointerEvents: "none" }}>
-          {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={t("状態を確認できません。再読み込みして確認してください")}>{t("状態不明・要確認: 再読み込みしてください")}</span>}
+          {data.runReadError && <span className="stale-tag" style={{ background: "#7c5a00" }} title={t("状態を確認できません。再読み込みして確認してください")}>{typeof data.runReadError === "string" ? data.runReadError : t("状態不明・要確認: 再読み込みしてください")}</span>}
         </div>
         {data.portCaps ? roles.map((r) => {
           const P = PortIcon(r.accepts.length === 1 ? r.accepts[0] : null);
