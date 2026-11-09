@@ -128,6 +128,32 @@ const LLM_CAPABILITIES: ModelCapabilities = {
   output: textOnlyOut("text", "Generated text (feeds prompt_context and preview text cards)."),
 };
 
+// Image-capable LLM variant, grounded in current provider docs (fetched
+// 2026-11-08): deepseek-v4-1-flash accepts mixed input_text + input_image
+// parts in one user message on Kie's OpenAI Responses-compatible endpoint
+// (https://docs.kie.ai/market/deepseek-v4-1-flash, https://kie.ai/deepseek-v4-1-Flash).
+// Image rules per DeepSeek's vision guide (https://api-docs.deepseek.com/guides/vision.md):
+// jpeg/png/gif/webp, images in user messages only, <=32MiB per image.
+const LLM_IMAGE_CAPABILITIES: ModelCapabilities = {
+  inputs: [
+    { role: "images", accepts: ["image"], min: 0, max: 10, required: false,
+      mapping: { kind: "field", field: "images" },
+      doc: "Reference images the model can see (jpeg/png/webp/gif, <=32MiB each; provider documents up to 600 per request, app cap 10)." },
+    promptContext("Upstream text/LLM context + own prompt"),
+  ],
+  output: textOnlyOut("text", "Generated text (feeds prompt_context and preview text cards)."),
+};
+
+const LLM_CAPS_BY_MODEL: Record<string, ModelCapabilities> = {
+  "deepseek-v4-1-flash": LLM_IMAGE_CAPABILITIES,
+};
+
+// Per-model LLM contract: image input only where the provider documents it;
+// every other chat model keeps the text-only contract (never a guessed port).
+export function llmCapabilitiesFor(modelId: string): ModelCapabilities {
+  return LLM_CAPS_BY_MODEL[modelId] ?? LLM_CAPABILITIES;
+}
+
 // ---- Local composition ----------------------------------------------------
 // Supervisor admission contract: clips 1..32 (compose-supervisor MAX_INPUTS).
 export const COMPOSE_CAPABILITIES: ModelCapabilities = {
