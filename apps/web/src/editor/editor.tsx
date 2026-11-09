@@ -889,6 +889,8 @@ function Canvas() {
     return topoOrder(runnable, edgesRef.current);
   }, [isRunnable]);
 
+  nodeCallbacks.scopeCount = useCallback((nodeId: string, scope: "one" | "from" | "till") => scopeTargets(nodeId, scope).length, [scopeTargets]);
+
   // API v23: compose_recovering (admission stale-blocked, busy) and compose_unavailable
   // (runtime/gated) can come back from quote OR run. Pin the honest notice on the failing
   // preview node so Run disables and the separate 再確認 path becomes reachable; never
@@ -1412,7 +1414,7 @@ function Canvas() {
             <ArrowLeft size={16} />
             <span className="editor-brand" aria-hidden="true"><img src="/brand-mark.png" alt="" className="brand-img" /></span>
           </button>
-          <input className="editor-title" value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value)} />
+          <textarea className="editor-title" rows={1} value={name} disabled={!authReady} onChange={(e) => saveName(e.target.value.replace(/\n/g, " "))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
           <span className="save-state">{saveState === "saving" ? t("保存中…") : saveState === "dirty" ? t("未保存") : saveState === "error" ? t("保存エラー") : t("保存済み")}</span>
         </div>
         <div className="editor-group">
