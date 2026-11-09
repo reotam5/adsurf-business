@@ -1,3 +1,4 @@
+import { retainedOutputRun } from "./retained-output";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { FilesSidebar } from "./files-sidebar";
 import { FILE_LIBRARY_DRAG_TYPE } from "./files-library-contract";
@@ -36,7 +37,7 @@ function canonicalDraftValue(value: unknown): string {
 }
 
 function quoteGraphContext(userId:string|null|undefined,workflowId:string,operation:number,authReady:boolean,nodes:Node[],edges:Edge[],catalog:Catalog|null):string {
- return JSON.stringify([userId,workflowId,operation,authReady,catalog?.models.map(m=>[m.id,m.kind,m.executable,m.disabledReason,m.parameters,m.capabilities]),catalog?.nodeTypes,nodes.map(n=>[n.id,n.data.kind,n.data.modelId,n.data.prompt,n.data.parameters,n.data.assetId,n.data.outputText,n.data.stale,n.data.runReadError,(n.data.run as Run|undefined)?.id,(n.data.run as Run|undefined)?.status,(n.data.run as Run|undefined)?.stale,(n.data.run as Run|undefined)?.output,n.data.uploadResolved]),edges.map(e=>[e.id,e.source,e.target,e.sourceHandle,e.targetHandle])]);
+ return JSON.stringify([userId,workflowId,operation,authReady,catalog?.models.map(m=>[m.id,m.kind,m.executable,m.disabledReason,m.parameters,m.capabilities]),catalog?.nodeTypes,nodes.map(n=>[n.id,n.data.kind,n.data.modelId,n.data.prompt,n.data.parameters,n.data.assetId,n.data.outputText,n.data.stale,n.data.runReadError,(n.data.run as Run|undefined)?.id,(n.data.run as Run|undefined)?.status,(n.data.run as Run|undefined)?.stale,(n.data.run as Run|undefined)?.output,n.data.outputRun,n.data.uploadResolved]),edges.map(e=>[e.id,e.source,e.target,e.sourceHandle,e.targetHandle])]);
 }
 
 // CPY: app-session node clipboard. Module scope so the buffer survives editor
@@ -509,7 +510,38 @@ function Canvas() {
       studio.getWorkflow(workflowId),
       studio.catalog(),
       studio.workflowRuns(workflowId).catch(() => ({ runs: [] as Run[] })),
-    ]).then(([w, c, r]) => {
+    ]).then(async ([w, c, r]) => {
+      // Execution status and retained output are independent. Load succeeded
+      // history only where latest-per-node cannot supply the displayed output.
+      const needHistory = w.workflow.graph.nodes.filter(n =>
+        n.data.kind !== "upload" && n.data.kind !== "text" &&
+        (r.runs.filter(x => x.nodeId === n.id).sort((a,b) => b.createdAt.localeCompare(a.createdAt))[0]?.status !== "succeeded" ||
+          (!!n.data.selectedRunId && !r.runs.some(x => x.id === n.data.selectedRunId)))
+      );
+      const histories: { nodeId: string; runs: Run[] }[] = [];
+      const historyReadFailed = new Set<string>();
+      // Hydration only, max four concurrent history reads, never a poll loop.
+      for (let i = 0; i < needHistory.length && !cancelled; i += 4) {
+        histories.push(...await Promise.all(needHistory.slice(i, i + 4).map(async n => {
+          try { return { nodeId: n.id, runs: (await studio.nodeRuns(workflowId, n.id)).runs }; }
+          catch { historyReadFailed.add(n.id); return { nodeId: n.id, runs: [] as Run[] }; }
+        })));
+      }
+      const retainedRuns = [...r.runs, ...histories.flatMap(h => h.runs)];
+      // Explicit pins can be older than both list windows. Resolve their own
+      // authenticated record, never substitute a different run behind the pin.
+      const missingPins = w.workflow.graph.nodes.filter(n => n.data.selectedRunId &&
+        !retainedRuns.some(r => r.id === n.data.selectedRunId));
+      for (let i = 0; i < missingPins.length && !cancelled; i += 4) {
+        await Promise.all(missingPins.slice(i, i + 4).map(async n => {
+          try {
+            const { run: pinned } = await studio.getRun(n.data.selectedRunId!);
+            if (pinned.id === n.data.selectedRunId && pinned.workflowId === workflowId && pinned.nodeId === n.id && retainedOutputRun(pinned, n.data.kind)) retainedRuns.push(pinned);
+          } catch (error) {
+            if (!(error instanceof StudioError && error.status === 404)) historyReadFailed.add(n.id);
+          }
+        }));
+      }
       if (cancelled) return;
       setWorkflow(w.workflow);
       versionRef.current = w.workflow.version;
@@ -526,10 +558,13 @@ function Canvas() {
         // driving status. Missing pin = fail closed (no output restore; the
         // history strip offers reselection). No invented staleness: the run's
         // own DTO stale flag carries through exactly like latest-restore.
-        const pinned = n.data.selectedRunId ? r.runs.find((x) => x.id === n.data.selectedRunId && x.status === "succeeded") : undefined;
+        const candidates = retainedRuns.filter(x => x.nodeId === n.id).sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+        const latestSucceededRun = candidates.find(x => retainedOutputRun(x, n.data.kind)) ?? null;
+        const pinned = n.data.selectedRunId ? candidates.find(x => x.id === n.data.selectedRunId) : null;
+        const shown = retainedOutputRun(n.data.selectedRunId ? pinned : latestSucceededRun, n.data.kind);
         // The run list is authoritative for current output currency. Always
         // clear prior runtime state before overlaying only the returned run.
-        const extra: Record<string, unknown> = {run:null,outputUrl:null,outputDownloadUrl:null,outputKind:null,outputText:null,stale:false,runReadError:null,uploadResolved:false};
+        const extra: Record<string, unknown> = {run:null,outputRun:shown,latestSucceededRun,outputUrl:null,outputDownloadUrl:null,outputKind:null,outputText:null,stale:false,runReadError:historyReadFailed.has(n.id) ? t("履歴を確認できません。再読み込みしてください。") : n.data.selectedRunId && !shown ? t("選択した履歴の結果は利用できません。履歴から別の結果を選び直してください。") : null,uploadResolved:false};
         if (n.data.kind === "upload") {
           extra.outputKind=null; extra.outputUrl=null; extra.uploadResolved=false;
           const asset=n.data.assetId ? w.uploadAssets?.[n.data.assetId] : undefined;
@@ -542,19 +577,12 @@ function Canvas() {
         if (run && n.data.kind !== "upload" && n.data.kind !== "text") {
           extra.run = run;
           extra.stale=run.stale===true;
-          if ((run.status === "queued" || run.status === "running") && (n.data.kind === "image" || n.data.kind === "video")) {
-            // Historical presentation only while the latest run is active. The
-            // running status keeps this asset unusable as a current graph output.
-            const previous = (pinned && pinned.createdAt < run.createdAt ? pinned : null) ?? r.runs.filter(item=>item.nodeId===n.id&&item.status==="succeeded"&&item.createdAt<run.createdAt).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
-            const asset = previous?.output?.assets?.[0];
-            if(asset && asset.kind===n.data.kind){extra.outputUrl=asset.url;extra.outputKind=asset.kind;}
-          }
-          if (run.status === "succeeded") {
-            const shown = n.data.selectedRunId ? pinned : run;
-            const asset = shown?.output?.assets?.[0];
-            if (asset) { extra.outputUrl = asset.url; extra.outputDownloadUrl = asset.downloadUrl ?? null; extra.outputKind = asset.kind; if (asset.stale || shown?.stale) extra.stale = true; }
-            if (shown?.output?.text) extra.outputText = shown.output.text;
-          }
+        }
+        if (shown && n.data.kind !== "upload" && n.data.kind !== "text") {
+          const asset = shown.output?.assets?.[0];
+          if (asset) { extra.outputUrl = asset.url; extra.outputDownloadUrl = asset.downloadUrl ?? null; extra.outputKind = asset.kind; }
+          if (shown.output?.text) extra.outputText = shown.output.text;
+          extra.stale = shown.stale === true || asset?.stale === true;
         }
         return { ...n, type: "studio", data: { ...n.data, ...extra } };
       });
@@ -655,7 +683,7 @@ function Canvas() {
     const signature=(n:Node,edges:Edge[])=>{const d=n.data;return canonicalDraftValue([{kind:d.kind,modelId:d.modelId??null,prompt:d.prompt??"",parameters:d.parameters??{},assetId:d.assetId??null},edges.filter(e=>e.target===n.id).map(e=>[e.source,e.sourceHandle??null,e.targetHandle??null])]);};
     const changed=h.nodes.filter(n=>{const old=current.find(x=>x.id===n.id);return !old||signature(old,es)!==signature(n,h.edges);});
     const affected=new Set(changed.flatMap(n=>[n.id,...related(n.id,[...es,...h.edges],"down")]));
-    const runtimeKeys=["run","outputUrl","outputDownloadUrl","outputKind","outputText","stale","runReadError","uploadResolved"];
+    const runtimeKeys=["run","outputRun","latestSucceededRun","outputUrl","outputDownloadUrl","outputKind","outputText","stale","runReadError","uploadResolved"];
     const ns=h.nodes.map(n=>{const now=current.find(x=>x.id===n.id);const data={...n.data};if(now)for(const key of runtimeKeys)data[key]=now.data[key];
       if(data.kind==="upload"&&(!now||now.data.assetId!==data.assetId)){data.outputUrl=null;data.outputDownloadUrl=null;data.outputKind=null;data.uploadResolved=false;}
       // History restores graph edits, never output currency. Server invalidation
@@ -792,10 +820,12 @@ function Canvas() {
     setNodes((ns) => {
       const next = ns.map((n) => {
         if (n.id !== id) return n;
-        const source = run ?? ((n.data.run as Run | null | undefined)?.status === "succeeded" ? (n.data.run as Run) : null);
+        const source = retainedOutputRun(run ?? (n.data.latestSucceededRun as Run | null), n.data.kind);
         const asset = source?.output?.assets?.[0];
         const data: Record<string, unknown> = {
           ...n.data,
+          outputRun: source,
+          runReadError: run && !source ? t("選択した履歴の結果は利用できません。履歴から別の結果を選び直してください。") : null,
           outputUrl: asset?.url ?? null,
           outputDownloadUrl: asset?.downloadUrl ?? null,
           outputKind: asset?.kind ?? null,
@@ -844,13 +874,15 @@ function Canvas() {
   const applyTerminal = useCallback((nodeId: string, run: Run): boolean | "historical" => {
     if (run.status === "succeeded") {
       const asset = run.output?.assets?.[0];
-      setNodeRun(nodeId, {
-        run, runReadError: null, stale: run.stale===true || !!asset?.stale,
-        outputUrl: asset?.url ?? null,
-        outputDownloadUrl: asset?.downloadUrl ?? null,
-        outputKind: asset?.kind ?? null,
-        outputText: run.output?.text ?? null,
-      });
+      setNodes(ns => ns.map(n => n.id !== nodeId ? n : {
+        ...n, data: { ...n.data, run, latestSucceededRun: run, runReadError: null,
+          ...(n.data.selectedRunId ? {} : {
+            outputRun: run, stale: run.stale === true || !!asset?.stale,
+            outputUrl: asset?.url ?? null, outputDownloadUrl: asset?.downloadUrl ?? null,
+            outputKind: asset?.kind ?? null, outputText: run.output?.text ?? null,
+          }),
+        },
+      }));
       // FLS: surface the newly stored output asset in an open Files panel
       // without a browser reload - same invalidation the upload path uses.
       if (asset) setFilesVersion((v) => v + 1);
@@ -868,6 +900,50 @@ function Canvas() {
         : t("生成に失敗しました。クレジットの状況は残高・履歴で確認してください。"), true);
     return false;
   }, [setNodeRun, markDownstreamStale]);
+
+  const restoredPolls = useRef(new Map<string, { runId: string; token: symbol; epoch: number; lifetime: number }>());
+  const restoredPollLifetime = useRef(0);
+  const stoppedRestoredPolls = useRef(new Set<string>());
+  useEffect(() => {
+    restoredPollLifetime.current += 1;
+    restoredPolls.current.clear(); stoppedRestoredPolls.current.clear();
+    return () => { restoredPollLifetime.current += 1; restoredPolls.current.clear(); };
+  }, [workflowId, userId]);
+  // Read-only recovery of a restored attempt. Never quote, authorize or resend.
+  useEffect(() => {
+    for (const node of nodes) {
+      const initial = node.data.run as Run | null | undefined;
+      if (!initial || stoppedRestoredPolls.current.has(initial.id) || !["queued", "running"].includes(initial.status) || activeRunLocks.current.has(node.id)) continue;
+      const prior = restoredPolls.current.get(node.id);
+      if (prior?.runId === initial.id && prior.epoch === epoch.current && prior.lifetime === restoredPollLifetime.current) continue;
+      const lifetime = restoredPollLifetime.current, loadEpoch = epoch.current, identity = userIdRef.current;
+      const token = Symbol(initial.id);
+      const live = () => lifetime === restoredPollLifetime.current && loadEpoch === epoch.current && identity === userIdRef.current && authReadyRef.current &&
+        !activeRunLocks.current.has(node.id) && nodesRef.current.some(n => n.id === node.id && n.data.kind === node.data.kind && (n.data.run as Run | undefined)?.id === initial.id);
+      restoredPolls.current.set(node.id, { runId: initial.id, token, epoch: loadEpoch, lifetime });
+      void (async () => {
+        let current = initial, failures = 0, reads = 0;
+        const deadline = Date.now() + 15 * 60 * 1000;
+        try {
+          while (["queued", "running"].includes(current.status)) {
+            await new Promise(resolve => setTimeout(resolve, Math.min(2000 * (failures + 1) + Math.floor(reads / 10) * 1000, 10000)));
+            if (!live()) return;
+            if (Date.now() >= deadline) throw new Error("run read deadline");
+            try { current = (await studio.getRun(initial.id)).run; failures = 0; reads += 1; }
+            catch { if (++failures < 3) continue; throw new Error("run read failed"); }
+            if (!live()) return;
+            setNodeRun(node.id, { run: current });
+          }
+          if (live()) applyTerminal(node.id, current);
+        } catch {
+          stoppedRestoredPolls.current.add(initial.id);
+          if (live()) setNodeRun(node.id, { runReadError: t("実行状態を確認できません。再読み込みしてください。") });
+        } finally {
+          if (restoredPolls.current.get(node.id)?.token === token) restoredPolls.current.delete(node.id);
+        }
+      })();
+    }
+  }, [nodes, workflowId, userId, applyTerminal, setNodeRun, t]);
 
   const runAndWait = useCallback(async (nodeId: string, quoteId: string | null): Promise<boolean | "historical" | "mismatch"> => {
     const existing=nodesRef.current.find(n=>n.id===nodeId)?.data.run as Run|undefined;
@@ -1604,7 +1680,7 @@ function Canvas() {
     const counts:Record<string,number>={};
     incoming.filter(c=>c.valid).forEach(c=>{const r=c.edge.targetHandle!;counts[r]=(counts[r]??0)+1;});
     return {...n,data:{...n.data,quoteDisplayContext,modelPickerContext:JSON.stringify([userId,workflowId,inputOperationEpoch.current]),modelPickerDisabled:!authReady||publishOpen||uploadBusyRef.current||workflow.id!==workflowId,displayLabel:labels.get(n.id),uploadBusy:uploadStatus[n.id]?.busy??false,runFromBusy:(()=>{if(n.data.kind!=="upload")return false;return related(n.id,edges,"down").some(id2=>{const st=(nodes.find(x=>x.id===id2)?.data.run as Run|undefined)?.status;return st==="queued"||st==="running";});})(),runFromStatus:(()=>{if(n.data.kind!=="upload")return undefined;for(const id2 of related(n.id,edges,"down")){const r=nodes.find(x=>x.id===id2)?.data.run as Run|undefined;if(r&&(r.status==="queued"||r.status==="running"))return r.status;}return undefined;})(),saveBusy:((((n.data.run as Run|undefined)?.output) as {assets?:Array<{id:string}>}|undefined)?.assets??[]).some(a=>!!saveBusyIds[a.id]),uploadError:uploadStatus[n.id]?.error,portCaps:caps,portOutput:outputType(n,catalog?.models??[]),portCounts:counts,portBoundRoles:incoming.map(c=>c.edge.targetHandle).filter(Boolean),portErrors:nodePortErrors(n,edgeChecks,catalog?.models??[],nodes).map(reason=>reason===SOURCE_OUTPUT_UNVERIFIED ? t("{{sources}}の出力が必要です。先に生成またはアップロードしてください。", { sources: [...new Set(incoming.filter(c=>c.valid).map(c=>c.edge.source))].map(id=>nodes.find(x=>x.id===id)).filter(x=>x&&!usableMedia(x)&&!["text","llm"].includes(String(x.data.kind))).map(x=>labels.get(x!.id) ?? t("接続元")).join("・") || t("接続元") }) : t(reason)),
-      connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source) ?? t("テキスト"),text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&(source.data.run as Run|undefined)?.status==="succeeded"&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
+      connectedText:incoming.filter(c=>c.edge.targetHandle==="prompt_context").map(c=>{const source=nodes.find(x=>x.id===c.edge.source);const plain=source?.data.kind==="text";const text=plain?String(source?.data.prompt??(source?.data.parameters as Record<string,unknown>|undefined)?.text??""):String(source?.data.outputText??"");return {edgeId:c.edge.id,label:labels.get(c.edge.source) ?? t("テキスト"),text:text.trim(),available:c.valid&&(plain?!!text.trim():(source?.data.kind==="llm"&&((source.data.outputRun === undefined ? source.data.run : source.data.outputRun) as Run|undefined)?.status==="succeeded"&&!source.data.runReadError&&!!text.trim())),sourceId:c.edge.source};}),
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });

@@ -32,11 +32,11 @@ export function capabilities(n: Node, models: ModelInfo[]): ModelCapabilities | 
 export function outputType(n: Node, models: ModelInfo[]): WireType | null {
   const o = capabilities(n, models)?.output;
   if (!o) return null;
-  const actual = (n.data.run as any)?.output?.assets?.[0]?.kind ?? n.data.outputKind;
+  const actual = ((n.data.outputRun === undefined ? n.data.run : n.data.outputRun) as any)?.output?.assets?.[0]?.kind ?? n.data.outputKind;
   if (o.type !== "resolvable") return actual && actual !== o.type ? null : o.type;
-  const run=n.data.run as any;
+  const run=(n.data.outputRun === undefined ? n.data.run : n.data.outputRun) as any;
   const asset = run?.status==="succeeded" ? run.output?.assets?.[0] : undefined;
-  if (run?.stale || asset?.stale || n.data.stale || n.data.runReadError) return null;
+  if (n.data.runReadError || (asset?.expiresAt && (!Number.isFinite(Date.parse(asset.expiresAt)) || Date.parse(asset.expiresAt) <= Date.now()))) return null;
   const type = n.data.kind === "upload" ? n.data.outputKind : asset?.kind;
   return o.candidates.includes(type as WireType) ? type as WireType : null;
 }
@@ -47,7 +47,7 @@ export function usableMedia(source: Node): boolean {
   // blocked: read failure, missing output, revoked/expired asset (asset.stale).
   if(d.runReadError)return false;
   if(d.kind==="upload")return !!d.assetId && d.uploadResolved===true && !!d.outputUrl && ["image","video","audio"].includes(String(d.outputKind));
-  const run=d.run as any,asset=run?.status==="succeeded"?run.output?.assets?.[0]:null;
+  const run=(d.outputRun === undefined ? d.run : d.outputRun) as any,asset=run?.status==="succeeded"?run.output?.assets?.[0]:null;
   // runDto marks output assets stale when the RUN lost currency (display
   // badge); that is not unavailability. Genuine revocation pairs the row's
   // stale flag with expiresAt=now, so expiry is the client-visible blocker;
