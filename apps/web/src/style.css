@@ -860,3 +860,18 @@ a{color:var(--accent);text-decoration:none}
 
 /* HIS: text-run thumbs carry the version label alone (user 2026-11-08: no text snippet previews, plain centered label, no box) */
 .anode-history-ver.text-only{position:static;color:inherit;text-shadow:none;font-size:11px;padding:0}
+
+
+/* CFG (user 2026-11-08, ElevenLabs reference): borderless compact configuration
+   bar - plain text pickers and ghost icon actions, no boxed container. The
+   earlier bordered strip read as a heavy wide bar on media nodes. */
+.anode-strip{background:transparent;border:0;box-shadow:none;border-radius:0;padding:2px 4px;gap:8px;width:auto}
+.anode-strip select{border:0;background:transparent;font-size:11px;color:var(--ink);padding:2px 2px;max-width:150px}
+.anode-strip select:hover{color:var(--accent)}
+.anode-strip .param-num{border:0;background:transparent;font-size:11px;color:var(--ink);padding:2px 2px}
+.anode-strip .icon-btn{border:0;background:transparent;color:var(--muted)}
+.anode-strip .icon-btn:hover{color:var(--ink);background:var(--paper)}
+/* the model/param pickers are Radix triggers, not native selects: same borderless text treatment */
+.anode-strip .option-trigger{border:0;background:transparent;box-shadow:none;border-radius:0;padding:2px 2px;font-size:11px;color:var(--ink);min-height:0}
+.anode-strip .option-trigger:hover{color:var(--accent)}
+.anode-strip .option-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
