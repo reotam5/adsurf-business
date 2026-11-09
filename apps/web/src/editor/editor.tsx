@@ -1384,7 +1384,7 @@ function Canvas() {
     for(const f of valid){
       const cap1=STUDIO_UPLOAD_KIND_MAX_BYTES[f.type.split("/")[0]]??15_000_000;
       if(f.size>cap1){toast(t("ファイルが大きすぎます（画像30MB・音声15MB・動画200MBまで）。"),true);return;}
-      try{await studio.upload(f);}catch(e:any){toast(e.message ?? t("アップロードに失敗しました"),true);return;}
+      try{await studio.upload(f,workflowId);}catch(e:any){toast(e.message ?? t("アップロードに失敗しました"),true);return;}
     }
     toast(t("アップロードしました。"));
     setFilesVersion(v=>v+1);
@@ -1410,7 +1410,7 @@ function Canvas() {
     uploadBusyRef.current = true;
     setUploadStatus(s => ({...s,[targetId]:{busy:true}}));
     try {
-      const { asset } = await studio.upload(file);
+      const { asset } = await studio.upload(file, workflowId);
       if(!authReadyRef.current||publishOpenRef.current||uploadStart.workflow!==workflowId||uploadStart.userId!==userIdRef.current||uploadStart.epoch!==epoch.current||uploadStart.operationEpoch!==inputOperationEpoch.current)throw new Error(t("アップロード中に編集先が変わりました。保存済みファイルは未接続です。"));
       const currentUpload=nodesRef.current.find(n=>n.id===targetId);
       if(currentUpload?.data.assetId!==uploadStart.assetId||!asset.id||!asset.url||!["image","video","audio"].includes(asset.mimeType.split("/")[0]))throw new Error(t("ファイルまたは入力が変わりました。保存済みファイルは未接続です。"));

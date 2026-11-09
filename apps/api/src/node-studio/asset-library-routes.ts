@@ -3,7 +3,9 @@ import { libraryAcquisitionScope } from './asset-provenance-query.js';
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { studioAssets } from '../db/node-studio-schema.js';
+import { studioAssets, studioWorkflows } from '../db/node-studio-schema.js';
+import { graphAssetIds } from './graph-asset-references.js';
+import type { StudioGraph } from './types.js';
 import { requireNotSuspended, requireUser } from './access.js';
 import { signedGetUrl } from './storage.js';
 import { StudioError, studioErrorBody } from './types.js';
@@ -31,9 +33,23 @@ export function registerAssetLibraryRoutes(app: FastifyInstance): void {
         const [cursor] = await db.select({ id: studioAssets.id }).from(studioAssets).where(and(scope, eq(studioAssets.id, query.cursor))).limit(1);
         if (!cursor) throw new StudioError(400, 'invalid_asset_query', 'ファイル一覧を更新してください。');
       }
-      const rows = await db.select({ acquisitionKind:studioAssets.acquisitionKind,acquisitionRecordedAt:studioAssets.acquisitionRecordedAt,copiedFromAssetId:studioAssets.copiedFromAssetId,copiedViaWorkflowId:studioAssets.copiedViaWorkflowId,runId:studioAssets.runId,workflowId:studioAssets.workflowId,id: studioAssets.id, userId: studioAssets.userId, kind: studioAssets.kind, source: studioAssets.source, objectKey: studioAssets.objectKey, fileName: studioAssets.fileName, contentType: studioAssets.contentType, sizeBytes: studioAssets.sizeBytes, stale: studioAssets.stale, createdAt: studioAssets.createdAt, expiresAt: studioAssets.expiresAt }).from(studioAssets).where(and(scope, query.cursor ? sql`(${studioAssets.createdAt}, ${studioAssets.id}) < (select created_at, id from studio_assets where id = ${query.cursor}::uuid and user_id = ${user.id})` : undefined)).orderBy(desc(studioAssets.createdAt), desc(studioAssets.id)).limit(ASSET_LIBRARY_PAGE_SIZE + 1);
+      const rows = await db.select({ acquisitionKind:studioAssets.acquisitionKind,acquisitionRecordedAt:studioAssets.acquisitionRecordedAt,copiedFromAssetId:studioAssets.copiedFromAssetId,copiedViaWorkflowId:studioAssets.copiedViaWorkflowId,runId:studioAssets.runId,workflowId:studioAssets.workflowId,uploadedViaWorkflowId:studioAssets.uploadedViaWorkflowId,id: studioAssets.id, userId: studioAssets.userId, kind: studioAssets.kind, source: studioAssets.source, objectKey: studioAssets.objectKey, fileName: studioAssets.fileName, contentType: studioAssets.contentType, sizeBytes: studioAssets.sizeBytes, stale: studioAssets.stale, createdAt: studioAssets.createdAt, expiresAt: studioAssets.expiresAt }).from(studioAssets).where(and(scope, query.cursor ? sql`(${studioAssets.createdAt}, ${studioAssets.id}) < (select created_at, id from studio_assets where id = ${query.cursor}::uuid and user_id = ${user.id})` : undefined)).orderBy(desc(studioAssets.createdAt), desc(studioAssets.id)).limit(ASSET_LIBRARY_PAGE_SIZE + 1);
       const current = await currentLibraryGeneratedAssets(user.id, rows.slice(0, ASSET_LIBRARY_PAGE_SIZE).filter(r => r.source === 'generated').map(r => r.id));
-      return await assetLibraryPage(rows, user.id, now, signedGetUrl, async id => current.has(id));
+      // FIL: an upload row without an owning workflow id groups under a workflow
+      // ONLY when exactly one active owner workflow actually references it. Zero or
+      // multiple references stay unfiled - a shared file's origin is never guessed.
+      const unfiledUploads = new Set(rows.slice(0, ASSET_LIBRARY_PAGE_SIZE).filter(r => r.source === 'upload' && !r.workflowId && !r.uploadedViaWorkflowId).map(r => r.id));
+      const referencedFolder = new Map<string, string>();
+      if (unfiledUploads.size) {
+        const referencing = new Map<string, string[]>();
+        const workflows = await db.select({ id: studioWorkflows.id, graph: studioWorkflows.graph }).from(studioWorkflows)
+          .where(and(eq(studioWorkflows.ownerId, user.id), eq(studioWorkflows.status, 'active')));
+        for (const w of workflows) for (const assetId of graphAssetIds(w.graph as StudioGraph)) {
+          if (unfiledUploads.has(assetId)) referencing.set(assetId, [...(referencing.get(assetId) ?? []), w.id]);
+        }
+        for (const [assetId, workflowIds] of referencing) if (workflowIds.length === 1) referencedFolder.set(assetId, workflowIds[0]);
+      }
+      return await assetLibraryPage(rows, user.id, now, signedGetUrl, async id => current.has(id), undefined, id => referencedFolder.get(id) ?? null);
     } catch (error) {
       if (error instanceof StudioError) return reply.code(error.statusCode).send(studioErrorBody(error));
       throw error;

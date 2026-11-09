@@ -22,3 +22,19 @@
 .flow-files-folder-head{display:flex;align-items:center;gap:5px;width:100%;min-height:28px;padding:4px 5px;border:0;background:transparent;border-radius:5px;cursor:pointer;color:#555;font-size:11px;text-align:left}
 .flow-files-folder-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .flow-files-folder-count{margin-left:auto;font-size:10px;color:#999;flex:none}
+
+/* FIL (2026-11-08): per-row menu, origin badge, delete dialog. */
+.flow-files-item{position:relative;display:flex;align-items:center}
+.flow-files-item .flow-files-row{flex:1;min-width:0}
+.flow-files-menu-btn{flex:none;width:22px;height:22px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:#999;border-radius:5px;cursor:pointer}
+@media(pointer:fine){.flow-files-menu-btn{opacity:0}.flow-files-item:hover .flow-files-menu-btn,.flow-files-menu-btn[aria-expanded=true]{opacity:1}}
+.flow-files-menu{position:absolute;right:4px;top:100%;z-index:10000;background:var(--paper);border:1px solid var(--ink);border-radius:0;box-shadow:4px 4px 0 var(--ink);padding:4px;min-width:120px;font-size:12px}
+.flow-files-menu button{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:6px 10px;border:0;background:transparent;border-radius:0;font-size:12px;color:var(--ink);cursor:pointer;text-align:left}
+.flow-files-menu button:hover{background:var(--accent-lime);color:#0A0A0A}
+.flow-files-badge{flex:none;font-size:9px;line-height:1;border:1px solid #e3e3e3;border-radius:4px;padding:2px 4px;color:#888;background:#fafafa}
+.flow-files-badge.is-generated{border-color:#f3ddc4;color:#b4700f;background:#fdf6ec}
+.flow-files-dialog-name{margin:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.flow-files-dialog-refs{margin:0;padding-left:18px;color:var(--ink);font-size:12px;line-height:1.6;max-height:120px;overflow:auto}
+.flow-files-dialog-error{margin:0;color:var(--red);font-size:12px;line-height:1.5}
+@media(pointer:coarse){.flow-files-menu-btn{width:32px;height:32px}}
+.flow-files-menu button.is-danger{color:var(--red)}

@@ -8,6 +8,7 @@ import { registerNodeHistoryRoutes } from "./history-routes.js";
 // ledger/purchases); this module never imports payment code.
 import { graphAssetIds, lockGraphAssetReferences, guardGraphAssetReferences, guardAdmissionAssets, currentGeneratedReferences } from "./graph-asset-references.js";
 import { registerAssetLibraryRoutes } from "./asset-library-routes.js";
+import { registerAssetDeleteRoutes } from "./asset-delete-routes.js";
 import { uploadAcquisition, workflowCopyAcquisition } from "./asset-provenance.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -148,6 +149,7 @@ async function requireRunAccess(user: SessionUser, workflow: WorkflowRow, billin
 export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioDeps = {}) {
   const billing = deps.billing ?? unimplementedBilling;
   registerAssetLibraryRoutes(app);
+  registerAssetDeleteRoutes(app);
   registerAssetReuseRoutes(app, billing);
   const saleCap = () => deps.saleCapability?.() ?? { enabled: false, note: "購入機能はまだ接続されていません。" };
   startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
@@ -697,6 +699,17 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!uploadLimit(user.id)) throw new StudioError(429, "rate_limited", "アップロードが多すぎます。しばらく待ってからお試しください。");
       const file = await req.file();
       if (!file) throw new StudioError(400, "invalid_request", "ファイルが必要です。");
+      // FIL (user 2026-11-08): explicit owning-workflow context for the Files
+      // panel. Optional; validated against the caller's own ACTIVE workflows.
+      const wfField = (file.fields as any)?.workflowId;
+      const wfFieldValue = Array.isArray(wfField) ? wfField[0]?.value : wfField?.value;
+      let uploadedViaWorkflowId: string | null = null;
+      if (wfFieldValue !== undefined && wfFieldValue !== null && wfFieldValue !== "") {
+        if (typeof wfFieldValue !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(wfFieldValue)) throw new StudioError(400, "invalid_request", "ワークフローが不正です。");
+        const [wf] = await db.select({ id: studioWorkflows.id }).from(studioWorkflows).where(and(eq(studioWorkflows.id, wfFieldValue), eq(studioWorkflows.ownerId, user.id), eq(studioWorkflows.status, "active"))).limit(1);
+        if (!wf) throw new StudioError(400, "invalid_request", "ワークフローが不正です。");
+        uploadedViaWorkflowId = wf.id;
+      }
       const declaredMime = String(file.mimetype ?? "").split(";")[0];
       const kind = UPLOAD_TYPES[declaredMime];
       if (!kind) throw new StudioError(400, "unsupported_type", "対応するファイル形式は画像（PNG/JPEG/WebP/GIF/HEIC/AVIF）・動画（MP4/MOV/MKV/WebM）・音声（MP3/WAV/M4A/AAC/OGG/FLAC）です。");
@@ -720,6 +733,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         row = await withStorageQuota(billing, user.id, bytes.length, async (tx) => {
           const [inserted] = await tx.insert(studioAssets).values({
             workflowId: null, runId: null, userId: user.id, kind, source: "upload",
+            uploadedViaWorkflowId,
             ...uploadAcquisition(new Date()),
             mediaMetadata, contentSha256: mediaMetadata.sha256,
             objectKey, fileName: String(file.filename ?? `upload.${ext}`).slice(0, 200), contentType: mimeType, sizeBytes: bytes.length,
@@ -755,6 +769,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
                 const dRow = await withStorageQuota(billing, user.id, conv.bytes.length, async (tx) => {
                   const [inserted] = await tx.insert(studioAssets).values({
                     workflowId: null, runId: null, userId: user.id, kind, source: "upload",
+                    uploadedViaWorkflowId,
                     ...uploadAcquisition(new Date()),
                     normalizedFromAssetId: row.id,
                     mediaMetadata: dMeta, contentSha256: dMeta.sha256,
