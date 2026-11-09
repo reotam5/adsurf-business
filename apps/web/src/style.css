@@ -657,12 +657,15 @@ a{color:var(--accent);text-decoration:none}
 
 /* phone: keep topbar controls reachable without horizontal pan */
 @media (max-width:560px){
-  .editor-topbar{top:6px;left:6px;right:6px;gap:6px;flex-direction:column;align-items:stretch}
+  /* Mobile header (user feedback 2026-11-08): one boxed bar holds back+title so
+     long titles get the full row; utility controls float as an unboxed,
+     right-aligned icon row beneath instead of a second boxed strip. */
+  .editor-topbar{top:6px;left:6px;right:6px;gap:4px;flex-direction:column;align-items:stretch}
   .editor-topbar .editor-group{width:100%;max-width:100%;box-sizing:border-box}
   .editor-group{padding:4px 6px;gap:4px;flex-wrap:wrap}
-  .editor-topbar .editor-group:last-child{flex-shrink:1;justify-content:flex-start;margin-left:0}
+  .editor-topbar .editor-group:last-child{flex-shrink:1;justify-content:flex-end;margin-left:0;background:none;border:none;box-shadow:none;padding:0 2px}
   .editor-topbar .btn-primary{padding:0 10px;font-size:12px;white-space:nowrap}
-  .editor-title{max-width:110px;font-size:13px;padding:4px 6px}
+  .editor-title{max-width:none;flex:1 1 auto;min-width:0;font-size:13px;padding:4px 6px}
   .save-state{display:none}
   .icon-btn{width:30px;height:30px}
   .anode-strip .param-toggle{padding:6px 0}
