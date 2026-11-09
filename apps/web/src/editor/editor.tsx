@@ -1427,7 +1427,10 @@ function Canvas() {
       invalidTargetHandles:[...new Set(incoming.filter(c=>!c.valid&&!caps?.inputs.some(r=>r.role===c.edge.targetHandle)).map(c=>c.edge.targetHandle??null))],
       invalidSourceHandles:[...new Set(edgeChecks.filter(c=>!c.valid&&c.edge.source===n.id&&c.edge.sourceHandle!==outputType(n,catalog?.models??[])).map(c=>c.edge.sourceHandle??null))]}};
   });
-  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.edge.targetHandle,type:"connection",ariaLabel:t("{{source}}から{{target}}の{{role}}への接続", { source: labels.get(c.edge.source) ?? t("接続元"), target: labels.get(c.edge.target) ?? t("接続先"), role: roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, t("入力")) }),data:{...c.edge.data,invalid:!c.valid,description:t("{{source}}から{{target}}の{{role}}への接続", { source: labels.get(c.edge.source) ?? t("接続元"), target: labels.get(c.edge.target) ?? t("接続先"), role: roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, t("入力")) })},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label: c.valid ? undefined : t("要確認"),labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
+  // z-index contract: only an explicitly selected wire rises above nodes
+  // (2000 > selected node z 1000); unselected wires stay at 0 behind nodes,
+  // even when an incident node is selected or dragged.
+  const displayEdges=edgeChecks.map(c=>({...c.edge,targetHandle:c.edge.targetHandle,type:"connection",zIndex:c.edge.selected?2000:0,ariaLabel:t("{{source}}から{{target}}の{{role}}への接続", { source: labels.get(c.edge.source) ?? t("接続元"), target: labels.get(c.edge.target) ?? t("接続先"), role: roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, t("入力")) }),data:{...c.edge.data,invalid:!c.valid,description:t("{{source}}から{{target}}の{{role}}への接続", { source: labels.get(c.edge.source) ?? t("接続元"), target: labels.get(c.edge.target) ?? t("接続先"), role: roleLabel(c.edge.targetHandle??"").replace(/^[a-zA-Z_][a-zA-Z0-9_-]*$/, t("入力")) })},style:c.valid?{...c.edge.style,stroke:({image:"#80bce5",video:"#b69ae5",audio:"#ce93c9",text:"#9296a0"} as Record<string,string>)[String(c.edge.sourceHandle)]??"#9296a0",strokeWidth:2}:{stroke:"var(--red)",strokeWidth:2.5,strokeDasharray:"5 4"},label: c.valid ? undefined : t("要確認"),labelStyle:c.valid?undefined:{fill:"var(--red)",fontSize:10},labelBgPadding:[3,2] as [number,number]}));
 
   return (
     <div className={`editor-root${filesOpen&&!publishOpen?" files-open":""}`}>
@@ -1437,12 +1440,14 @@ function Canvas() {
             <ArrowLeft size={16} />
             <span className="editor-brand" aria-hidden="true"><img src="/brand-mark.png" alt="" className="brand-img" /></span>
           </button>
-          {titleEditing ? (
-            <textarea ref={titleRef} className="editor-title" rows={1} autoFocus value={name} disabled={!authReady} onFocus={(e) => { const el = e.currentTarget; el.setSelectionRange(el.value.length, el.value.length); }} onChange={(e) => saveName(e.target.value.replace(/\n/g, " "))} onBlur={() => setTitleEditing(false)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
-          ) : (
-            // bounded display: real ellipsis signals truncation; tap opens the full title for editing
-            <div className="editor-title editor-title-display nodrag" role="button" tabIndex={0} aria-label={t("ワークフロー名を編集")} onClick={() => { if (authReady) setTitleEditing(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (authReady) setTitleEditing(true); } }}>{name}</div>
-          )}
+          <div className="editor-title-cell">
+            {titleEditing ? (
+              <textarea ref={titleRef} className="editor-title" rows={1} autoFocus value={name} disabled={!authReady} onFocus={(e) => { const el = e.currentTarget; el.setSelectionRange(el.value.length, el.value.length); }} onChange={(e) => saveName(e.target.value.replace(/\n/g, " "))} onBlur={() => setTitleEditing(false)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
+            ) : (
+              // bounded display: real ellipsis signals truncation; tap opens the full title for editing
+              <div className="editor-title editor-title-display nodrag" role="button" tabIndex={0} aria-label={t("ワークフロー名を編集")} onClick={() => { if (authReady) setTitleEditing(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (authReady) setTitleEditing(true); } }}>{name}</div>
+            )}
+          </div>
           <span className="save-state">{saveState === "saving" ? t("保存中…") : saveState === "dirty" ? t("未保存") : saveState === "error" ? t("保存エラー") : t("保存済み")}</span>
         </div>
         <div className="editor-group">
