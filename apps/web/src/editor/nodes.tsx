@@ -306,17 +306,16 @@ function NodeConfigStrip({ id, data, model, models }: { id: string; data: Studio
       {data.outputUrl && (
         <a className="icon-btn nodrag" href={data.outputDownloadUrl ?? data.outputUrl} download target="_blank" rel="noreferrer" title={t("ダウンロード")} aria-label={t("出力をダウンロード")}><Download size={14} /></a>
       )}
-      {paramsOverflow && (
-        <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenu.Trigger asChild><button className="icon-btn nodrag anode-strip-more" title={t("その他の操作")} aria-label={t("その他の操作")}><MoreHorizontal size={14} /></button></DropdownMenu.Trigger>
           {menuOpen && createPortal(<div className="popup-veil popup-veil--menu" aria-hidden="true" />, document.body)}
           <DropdownMenu.Portal>
             <DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="top" align="end" sideOffset={6} collisionPadding={12} style={{ minWidth: 200, fontSize: 12 }}>
               {paramsOverflow && <DropdownMenu.Item className="option-item" onSelect={() => { setMenuOpen(false); setParamsExpanded(v => !v); }}>{paramsExpanded ? t("設定を折りたたむ") : t("その他の設定を表示")}</DropdownMenu.Item>}
+              <DropdownMenu.Item className="option-item" onSelect={() => { setMenuOpen(false); nodeCallbacks.onDelete(id); }}>{t("ノードを削除")}</DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
-      )}
     </div>
   );
 }
