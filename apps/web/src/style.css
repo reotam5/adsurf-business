@@ -106,6 +106,15 @@ a{color:var(--accent);text-decoration:none}
 
 
 .anode{width:340px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+/* Drag/cursor consistency (user report 2026-11-08): the node body outside real
+   controls drags the node; controls keep their own cursors. Config selects take
+   their natural width so the rest of the row stays a drag surface. */
+.react-flow__node.draggable .anode{cursor:grab}
+.react-flow__node.draggable.dragging .anode{cursor:grabbing}
+.anode .anode-prompt{cursor:text}
+.anode-body .option-trigger{align-self:flex-start;max-width:100%}
+.anode-body .option-trigger .option-field-label{flex:none}
+.anode-label .renameable-node-title{cursor:grab}
 .anode.wide{width:560px}
 .anode.selected .anode-card{outline:2px solid var(--ink);outline-offset:1px}
 /* Header rows: title grows and wraps, model truncates, trash is pinned to the
