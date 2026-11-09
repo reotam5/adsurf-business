@@ -103,6 +103,10 @@ export type FlowNodeData = {
   prompt?: string;
   parameters?: Record<string, unknown>;
   assetId?: string;
+  // BTN: busy state for an upload node's run-from-here control, derived by the
+  // editor from its actual runnable downstream scope (never an unrelated node).
+  runFromBusy?: boolean;
+  runFromStatus?: string;
   // HIS: user-pinned history run (persisted). When set, this run's output is
   // what the node displays and what downstream dispatch binds; a pin pointing
   // at an unusable run fails closed server-side rather than falling back.
