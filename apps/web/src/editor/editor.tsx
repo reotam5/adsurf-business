@@ -1663,7 +1663,7 @@ function Canvas() {
             <div className="popup-veil popup-veil--menu" style={{ zIndex: 39 }} onClick={closeConnectionMenu} aria-hidden />
             <div className="ctx-menu" style={{ left: Math.max(8, Math.min(ctx.x, window.innerWidth - 336)), width: Math.min(328,window.innerWidth-16), maxHeight: Math.max(0,window.innerHeight-24-Math.max(8,Math.min(ctx.y,window.innerHeight-340))), overflowY:"auto", top: Math.max(8, Math.min(ctx.y, window.innerHeight - 340)) }}>
               <div className="ctx-title">{ctx.suggestMedia ? t("次のノードを追加") : t("ノードを追加")}</div>
-              {!ctx.suggestMedia && <button className="ctx-item" disabled={!clipReady} onClick={() => { pasteNodes(); setCtx(null); }}>{t("貼り付け")}</button>}
+              {!ctx.suggestMedia && clipReady && <button className="ctx-item" onClick={() => { pasteNodes(); setCtx(null); }}>{t("貼り付け")}</button>}
               {ctx.suggestMedia ? <>
                 {ctx.choiceKind&&<button className="ctx-item" onClick={()=>setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:undefined}:current)}>‹ {t("ノードの種類")}</button>}
                 {ctx.choiceKind?typedChoices.filter(c=>c.kind===ctx.choiceKind).map(choice=>{const I=kindIcon(choice.kind);return <button key={choice.key} className="ctx-item" style={{whiteSpace:"normal",textAlign:"left"}} onClick={()=>addNode(choice.kind,{x:ctx.flowX,y:ctx.flowY},choice)}><I size={15}/>{choice.label}</button>}):[...new Set(typedChoices.map(c=>c.kind))].map(kind=>{const choices=typedChoices.filter(c=>c.kind===kind),I=kindIcon(kind),label=kind==="image"&&ctx.suggestMedia==="image"&&!ctx.toNodeId ? t("画像を編集") : kindLabel(kind);return <button key={kind} className="ctx-item" onClick={()=>{if(choices.length===1)addNode(kind,{x:ctx.flowX,y:ctx.flowY},choices[0]);else setCtx(current=>current&&current.session===ctx.session&&activeConnectionMenu.current===ctx.session&&usedConnectionMenu.current!==ctx.session?{...current,choiceKind:kind}:current);}}><I size={15}/>{label}{choices.length>1?" ›":""}</button>})}
@@ -1678,7 +1678,7 @@ function Canvas() {
             <div className="popup-veil popup-veil--menu" style={{ zIndex: 39 }} onClick={() => setNodeCtx(null)} aria-hidden />
             <div className="ctx-menu" style={{ left: Math.max(8, Math.min(nodeCtx.x, window.innerWidth - 200)), top: Math.max(8, Math.min(nodeCtx.y, window.innerHeight - 120)) }}>
               <button className="ctx-item" onClick={() => { copySelectedNodes(); setNodeCtx(null); }}>{t("コピー")}</button>
-              <button className="ctx-item" disabled={!clipReady} onClick={() => { pasteNodes(); setNodeCtx(null); }}>{t("貼り付け")}</button>
+              {clipReady && <button className="ctx-item" onClick={() => { pasteNodes(); setNodeCtx(null); }}>{t("貼り付け")}</button>}
             </div>
           </>
         )}
