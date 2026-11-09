@@ -150,16 +150,27 @@ async function resolveInputs(user: SessionUser, workflow: WorkflowRow, node: Stu
     for (const run of runs) if (!latestByNode.has(run.nodeId)) latestByNode.set(run.nodeId, run);
     // HIS: pinned history run wins over latest; a pin naming a run outside
     // the succeeded caller-scoped set fails closed (no silent latest fallback).
+    const pinnedNodes = new Set<string>();
     for (const up of upstream) {
       const sel = (byId.get(up)?.data as { selectedRunId?: unknown } | undefined)?.selectedRunId;
       if (typeof sel !== "string" || !sel) continue;
+      pinnedNodes.add(up);
       const pick = runs.find((r) => r.nodeId === up && r.id === sel);
-      if (pick) latestByNode.set(up, pick); else latestByNode.delete(up);
+      // User-ruled (2026-11-08): an explicit history selection that is missing,
+      // unauthorized or not succeeded REJECTS the run with a clear reselect
+      // error - silently omitting a connected input can produce wrong paid
+      // output, and silent latest fallback is likewise forbidden. No provider
+      // request or charge may happen on a wrongly-bound input.
+      if (!pick) throw new StudioError(400, "selected_run_unavailable", "選択した履歴の結果は利用できません。履歴から別の結果を選び直してください。");
+      latestByNode.set(up, pick);
     }
     // User-ruled semantics (2026-11-08): an edited node's existing output
     // stays usable downstream until a newer run supersedes it. Only durable
     // invalidation (license revocation / safety) excludes a run here.
     for (const [nodeId, run] of latestByNode) if (run.outputInvalidated) latestByNode.delete(nodeId);
+    // A durably-invalidated pinned run rejects the same way: explicit selection
+    // must never degrade into a silently unbound connected input.
+    for (const up of pinnedNodes) if (!latestByNode.has(up)) throw new StudioError(400, "selected_run_unavailable", "選択した履歴の結果は利用できません。履歴から別の結果を選び直してください。");
     const runIds = [...latestByNode.values()].map((r) => r.id);
     if (runIds.length) {
       const rows = await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds));
@@ -308,16 +319,24 @@ async function resolveRoleBoundAssets(user: SessionUser, workflow: WorkflowRow, 
   // closed when the pin names a run outside the succeeded caller-scoped set -
   // never silently fall back to latest behind the user's back. The durable
   // outputInvalidated filter below still excludes an invalidated pin.
+  const pinnedNodes = new Set<string>();
   for (const { src } of mediaEdges) {
     const sel = (src!.data as { selectedRunId?: unknown }).selectedRunId;
     if (typeof sel !== "string" || !sel) continue;
+    pinnedNodes.add(src!.id);
     const pick = runs.find((r) => r.nodeId === src!.id && r.id === sel);
-    if (pick) latestByNode.set(src!.id, pick); else latestByNode.delete(src!.id);
+    // Same user-ruled fail-closed as resolveInputs: an invalid explicit pin
+    // rejects with a clear reselect error - no silent omission, no latest
+    // fallback, no provider request or charge on a wrongly-bound input.
+    if (!pick) throw new StudioError(400, "selected_run_unavailable", "選択した履歴の結果は利用できません。履歴から別の結果を選び直してください。");
+    latestByNode.set(src!.id, pick);
   }
   // Same user-ruled semantics as resolveInputs: an edited source node's
   // latest succeeded output remains bindable until superseded; only durable
   // invalidation excludes it.
   for (const [nodeId, run] of latestByNode) if (run.outputInvalidated) latestByNode.delete(nodeId);
+  // A durably-invalidated pinned run rejects the same way as in resolveInputs.
+  for (const up of pinnedNodes) if (!latestByNode.has(up)) throw new StudioError(400, "selected_run_unavailable", "選択した履歴の結果は利用できません。履歴から別の結果を選び直してください。");
   const runIds = [...latestByNode.values()].map((r) => r.id);
   const assetRows = runIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds)) : [];
   const assetByRunId = new Map(assetRows.map((a) => [a.runId, a]));
