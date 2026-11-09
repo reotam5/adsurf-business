@@ -1,5 +1,9 @@
-// Shared dotted-background link animation (user DOT request 2026-11-08, revised the
-// same day: momentum-following + irregular connections instead of a circular mesh).
+// Shared dotted-background link animation (user DOT request 2026-11-08; redesigned
+// the same day after feedback: the mesh read as a random circular tangle around the
+// pointer). The redesign draws FEWER, more deliberate connections: short
+// grid-orthogonal links only (no diagonals, no long reaches, so no triangles or
+// webs), at most one outgoing link per dot, gathered into a soft wake that trails
+// the pointer's motion instead of a blob centred on it.
 //
 // Several pages carry a static dot grid as a CSS radial-gradient background
 // (.land-dots on landing/auth, .shell .main on the authenticated pages). This module
@@ -7,19 +11,18 @@
 // visibly dotted empty region, links a few grid dots near the pointer with thin ink
 // lines that trail the pointer's motion and fade away as it moves on.
 //
-// The mesh deliberately avoids a calculated look: the influence region is an
-// irregular blob (fixed angular noise, not a circle) that stretches out behind the
-// direction of movement, the mesh's centre trails the pointer on a slower ease so it
-// visibly follows momentum, and edges are a sparse, stable pseudo-random subset of
-// grid neighbours - mostly short links, a few long reaches - so no perfect circle or
-// regular lattice appears. All randomness is a stable hash of the grid coordinates,
-// so links never change identity frame to frame and there is no flicker.
+// The pattern stays organic without looking random: which single link a dot owns is
+// a stable hash of its grid coordinates (never changes frame to frame, no flicker),
+// per-link weight varies, and the influence region is an ellipse that stretches out
+// behind the direction of travel - a comet wake, not a circle. At rest the region
+// shrinks to a small, quiet cluster. Links roughly aligned with the direction of
+// movement read slightly stronger, so the pattern combs along the pointer's path.
 //
 // Masking: content sitting on the dots is collected into occlusion rectangles
 // (painted, bordered, media or text-bearing descendants of the dotted surface), kept
 // in document coordinates and refreshed on DOM changes and about once a second while
 // drawing. Dots inside a rect are skipped and a link segment that touches any rect is
-// not drawn, so the mesh never crosses cards, media or text - including content that
+// not drawn, so the links never cross cards, media or text - including content that
 // is pointer-events:none, which elementFromPoint cannot see (e.g. the landing demo
 // board), and cards whose background is painted by a sibling layer.
 //
@@ -34,34 +37,19 @@ import "./dot-links.css";
 
 const SURFACE_SELECTOR = ".land-dots, .shell .main";
 const GRID_FALLBACK_PX = 22; // matches background-size on the dotted surfaces
-const RADIUS_PX = 128; // base influence radius before irregularity and momentum stretch
-const MAX_EDGE_ALPHA = 0.38; // "not too loud": keep the mesh faint
+const RADIUS_PX = 120; // base influence radius; the wake stretches behind motion
+const MAX_EDGE_ALPHA = 0.24; // "not too loud": keep the links faint
+const LINK_P = 0.4; // probability a dot owns its one link: sparse on purpose
 const EASE = 0.2; // pointer easing per frame, for a sleek trailing feel
-const WAKE_EASE = 0.08; // slower trailing point: the mesh follows through behind the pointer
+const WAKE_EASE = 0.08; // slower trailing point: the links follow through behind the pointer
 const VEL_SMOOTH = 0.82; // velocity smoothing, so direction is stable and never jittery
-const FADE_IN = 0.16;
-const FADE_OUT = 0.05;
+const FADE_IN = 0.1;
+const FADE_OUT = 0.035; // dissolve gently when the pointer moves on
 const RECT_PAD = 2; // links keep this much clearance from content boxes
 const RECOLLECT_MS = 1000; // occlusion refresh cadence while the loop is live
 
-// Candidate neighbour links as canonical offsets (each unordered pair is drawn from
-// exactly one end) with the probability that the link exists at all. Sparse on
-// purpose; long reaches are rare so the pattern reads organic, not triangulated.
-const DIRS = [
-  [1, 0, 0.5],
-  [0, 1, 0.5],
-  [1, 1, 0.2],
-  [1, -1, 0.2],
-  [2, 0, 0.1],
-  [0, 2, 0.1],
-  [2, 1, 0.07],
-  [2, -1, 0.07],
-  [1, 2, 0.07],
-  [1, -2, 0.07],
-] as const;
-
 // Stable pseudo-random in [0, 1) from integer grid coordinates: a link either exists
-// or not, permanently, for a given pair of dots - no per-frame randomness.
+// or not, permanently, for a given dot - no per-frame randomness.
 function hash3(a: number, b: number, c: number): number {
   let h = (a * 374761393 + b * 668265263 + c * 1442695041) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -119,12 +107,15 @@ function start(): void {
   };
 
   let px = 0, py = 0; // eased pointer (head)
-  let wx = 0, wy = 0; // slower trailing point (wake): the mesh is drawn around this
+  let wx = 0, wy = 0; // slower trailing point (wake): the links are drawn around this
   let svx = 0, svy = 0; // smoothed head velocity, for momentum direction and stretch
   let tx = 0, ty = 0; // raw pointer
   let active = false;
   let fade = 0;
   let raf = 0;
+  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const permitted = () => finePointer.matches && !reducedMotion.matches && !document.hidden;
   let surface: HTMLElement | null = null;
   let ink = "10, 10, 10";
 
@@ -236,6 +227,7 @@ function start(): void {
 
   const draw = () => {
     raf = 0;
+    if (!permitted()) { active = false; fade = 0; }
     const opx = px, opy = py;
     px += (tx - px) * EASE;
     py += (ty - py) * EASE;
@@ -253,32 +245,41 @@ function start(): void {
       const sp = Math.hypot(svx, svy);
       const speedN = Math.min(1, sp / 9); // 0..1 momentum strength
       const hasDir = sp > 0.15;
-      const thV = hasDir ? Math.atan2(svy, svx) : 0;
+      const cvx = hasDir ? svx / sp : 0;
+      const cvy = hasDir ? svy / sp : 0;
 
-      // Irregular influence radius at angle th: fixed integer-harmonic noise makes a
-      // lumpy blob rather than a circle (continuous, static - no flicker), and
-      // momentum stretches the region out behind the direction of travel.
-      const radiusAt = (th: number): number => {
-        const irregular =
-          0.78 + 0.16 * Math.sin(2 * th + 1.7) + 0.1 * Math.sin(3 * th + 4.2) + 0.06 * Math.sin(5 * th + 0.5);
-        const trail = hasDir ? Math.max(0, -Math.cos(th - thV)) : 0;
-        return RADIUS_PX * irregular * (1 + 0.85 * speedN * trail);
-      };
-      // 0 at the irregular boundary, rising toward the wake point.
+      // Comet-wake influence, centred on the slow trailing point: an ellipse aligned
+      // with the direction of travel that stretches out BEHIND the motion and stays
+      // compact ahead of it. At rest it is a small, quiet disc. Smooth falloff to 0
+      // at the boundary - no visible edge, no circular web around the pointer.
       const weightAt = (rx: number, ry: number): number => {
-        const d = Math.hypot(rx, ry);
-        const r = radiusAt(Math.atan2(ry, rx));
-        if (d >= r) return 0;
-        return Math.pow(1 - d / r, 1.5);
+        let n: number;
+        if (hasDir) {
+          const along = rx * cvx + ry * cvy; // + ahead of the wake, - behind it
+          const across = -rx * cvy + ry * cvx;
+          const rAlong = RADIUS_PX * (along > 0 ? 0.5 + 0.3 * speedN : 0.5 + 1.2 * speedN);
+          const rAcross = RADIUS_PX * 0.48;
+          n = (along / rAlong) ** 2 + (across / rAcross) ** 2;
+        } else {
+          const r = RADIUS_PX * 0.5;
+          n = (rx * rx + ry * ry) / (r * r);
+        }
+        if (n >= 1) return 0;
+        return Math.pow(1 - Math.sqrt(n), 2);
       };
 
       const { gs, ox, oy } = gridOf(surface);
-      const bound = RADIUS_PX * 2.1 + gs * 3;
+      const bound = RADIUS_PX * 2.0 + gs * 3;
       const kMin = Math.floor((wx - bound - ox) / gs) - 1;
       const kMax = Math.ceil((wx + bound - ox) / gs);
       const mMin = Math.floor((wy - bound - oy) / gs) - 1;
       const mMax = Math.ceil((wy + bound - oy) / gs);
 
+      const bounds = surface.getBoundingClientRect();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(bounds.left, bounds.top, bounds.width, bounds.height);
+      ctx.clip();
       ctx.lineWidth = 1;
       for (let k = kMin; k <= kMax; k++) {
         for (let m = mMin; m <= mMax; m++) {
@@ -289,39 +290,43 @@ function start(): void {
           if (pointBlocked(x, y)) continue;
 
           // highlight the dot itself, slightly
-          const dotA = 0.5 * Math.pow(w0, 1.3) * fade;
+          const dotA = 0.32 * Math.pow(w0, 1.3) * fade;
           if (dotA > 0.02) {
             ctx.fillStyle = `rgba(${ink},${dotA.toFixed(3)})`;
             ctx.beginPath();
-            ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+            ctx.arc(x, y, 1.2, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          for (let i = 0; i < DIRS.length; i++) {
-            const [dk, dm, prob] = DIRS[i];
-            if (hash3(k, m, i) >= prob) continue; // sparse stable subset
-            const nx = x + dk * gs;
-            const ny = y + dm * gs;
-            const wMid = weightAt((x + nx) / 2 - wx, (y + ny) / 2 - wy);
-            if (wMid <= 0) continue;
-            if (segBlocked(x, y, nx, ny)) continue; // never cross cards, media or text
-            const ew = 0.55 + 0.45 * hash3(k, m, i + 40); // per-link weight variety
-            const phi = Math.atan2(dm, dk);
-            const align = hasDir ? Math.abs(Math.cos(phi - thV)) : 0.5;
-            const boost = 1 + speedN * 0.4 * (align - 0.5); // motion-aligned links read stronger
-            const a = MAX_EDGE_ALPHA * ew * boost * wMid * fade;
-            if (a < 0.015) continue;
-            ctx.strokeStyle = `rgba(${ink},${a.toFixed(3)})`;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(nx, ny);
-            ctx.stroke();
-          }
+          // Each dot owns at most ONE link, to its right or lower grid neighbour,
+          // chosen by stable hash - orthogonal only, so no triangles, no tangle.
+          if (hash3(k, m, 1) >= LINK_P) continue;
+          const horizontal = hash3(k, m, 0) < 0.5;
+          const dk = horizontal ? 1 : 0;
+          const dm = horizontal ? 0 : 1;
+          const nx = x + dk * gs;
+          const ny = y + dm * gs;
+          const wMid = weightAt((x + nx) / 2 - wx, (y + ny) / 2 - wy);
+          if (wMid <= 0) continue;
+          if (segBlocked(x, y, nx, ny)) continue; // never cross cards, media or text
+          const ew = 0.55 + 0.45 * hash3(k, m, 7); // per-link weight variety
+          const align = hasDir ? Math.abs(horizontal ? cvx : cvy) : 0.5;
+          const boost = 1 + speedN * 0.5 * (align - 0.5); // links comb along the motion
+          const a = MAX_EDGE_ALPHA * ew * boost * wMid * fade;
+          if (a < 0.015) continue;
+          ctx.strokeStyle = `rgba(${ink},${a.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(nx, ny);
+          ctx.stroke();
         }
       }
+      ctx.restore();
     }
 
-    if (active || fade > 0.01) poke();
+    const moving = Math.hypot(tx - wx, ty - wy) > 0.1 || Math.hypot(svx, svy) > 0.01;
+    // A settled hover is static. Resume only on input: no continuous idle redraw.
+    if ((active && (moving || fade < 1)) || (!active && fade > 0.01)) poke();
   };
 
   const poke = () => {
@@ -332,12 +337,12 @@ function start(): void {
   resize();
 
   window.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "touch") return;
+    if (e.pointerType === "touch" || !permitted()) return;
     const s = dottedSurfaceAt(e.clientX, e.clientY);
     if (s) {
       if (s !== surface) { surface = s; readInk(s); collectOccluders(); }
       if (pointBlocked(e.clientX, e.clientY)) {
-        active = false; // over card / media / text: let any live mesh fade out
+        active = false; // over card / media / text: let any live links fade out
       } else {
         tx = e.clientX;
         ty = e.clientY;
@@ -348,6 +353,10 @@ function start(): void {
     }
     poke();
   }, { passive: true });
+
+  reducedMotion.addEventListener("change", () => { active = false; fade = 0; poke(); });
+  finePointer.addEventListener("change", () => { active = false; fade = 0; poke(); });
+  document.addEventListener("visibilitychange", () => { active = false; fade = 0; poke(); });
 
   window.addEventListener("pointerdown", () => { active = false; poke(); }, { passive: true });
   document.documentElement.addEventListener("pointerleave", () => { active = false; poke(); }, { passive: true });
