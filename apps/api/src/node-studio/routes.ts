@@ -65,18 +65,34 @@ function matchesMagicBytes(bytes: Buffer, mimeType: string): boolean {
     case "image/jpeg": return has([0xff, 0xd8, 0xff]);
     case "image/webp": return has([0x52, 0x49, 0x46, 0x46]) && has([0x57, 0x45, 0x42, 0x50], 8);
     case "image/gif": return has([0x47, 0x49, 0x46, 0x38]);
-    case "video/mp4": case "audio/mp4": return has([0x66, 0x74, 0x79, 0x70], 4);
+    // ISO-BMFF family (mp4/m4a/mov share the ftyp box); the contained probe
+    // re-validates the actual streams, so the brand is not pinned here.
+    case "video/mp4": case "video/quicktime": case "audio/mp4": case "audio/x-m4a": case "audio/m4a": return has([0x66, 0x74, 0x79, 0x70], 4);
+    // EBML header covers Matroska and WebM (WebM is an EBML subset).
+    case "video/x-matroska": case "video/webm": return has([0x1a, 0x45, 0xdf, 0xa3]);
     case "audio/mpeg": return has([0x49, 0x44, 0x33]) || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0);
-    case "audio/wav": return has([0x52, 0x49, 0x46, 0x46]) && has([0x57, 0x41, 0x56, 0x45], 8);
-    case "audio/ogg": return has([0x4f, 0x67, 0x67, 0x53]);
+    case "audio/wav": case "audio/x-wav": case "audio/wave": return has([0x52, 0x49, 0x46, 0x46]) && has([0x57, 0x41, 0x56, 0x45], 8);
+    case "audio/ogg": case "audio/oga": return has([0x4f, 0x67, 0x67, 0x53]);
     case "audio/aac": return has([0x41, 0x44, 0x49, 0x46]) || (b[0] === 0xff && (b[1] & 0xf6) === 0xf0);
     default: return false;
   }
 }
+// Admitted upload types -> media kind. Only containers the contained probe
+// (ffprobe worker) can actually parse are listed; it re-verifies bytes.
 const UPLOAD_TYPES: Record<string, string> = {
   "image/png": "image", "image/jpeg": "image", "image/webp": "image", "image/gif": "image",
-  "video/mp4": "video", "audio/mpeg": "audio", "audio/wav": "audio", "audio/ogg": "audio", "audio/aac": "audio", "audio/mp4": "audio",
+  "video/mp4": "video", "video/quicktime": "video", "video/x-matroska": "video", "video/webm": "video",
+  "audio/mpeg": "audio", "audio/wav": "audio", "audio/x-wav": "audio", "audio/wave": "audio",
+  "audio/ogg": "audio", "audio/oga": "audio", "audio/aac": "audio",
+  "audio/mp4": "audio", "audio/x-m4a": "audio", "audio/m4a": "audio",
 };
+// m4a aliases share the mp4 container; wav/oga aliases share the canonical
+// container types the provider input rules (execution.ts MEDIA_RULES) match.
+const CANONICAL_UPLOAD_TYPE: Record<string, string> = { "audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4", "audio/x-wav": "audio/wav", "audio/wave": "audio/wav", "audio/oga": "audio/ogg" };
+// Per-kind upload caps mirror the largest provider input limits (MEDIA_RULES:
+// seedance frames 30MB, reference audio 15MB, reference video 200MB).
+const UPLOAD_KIND_MAX_BYTES: Record<string, number> = { image: 30_000_000, audio: 15_000_000, video: 200_000_000 };
+const UPLOAD_EXT: Record<string, string> = { "video/quicktime": "mov", "video/x-matroska": "mkv", "audio/mp4": "m4a" };
 
 async function runDto(run: typeof studioNodeRuns.$inferSelect, retainedPreview=false): Promise<RunDto> {
   // Poll/start may hold a pre-save row; re-read durable invalidation so a
@@ -654,19 +670,21 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       if (!uploadLimit(user.id)) throw new StudioError(429, "rate_limited", "アップロードが多すぎます。しばらく待ってからお試しください。");
       const file = await req.file();
       if (!file) throw new StudioError(400, "invalid_request", "ファイルが必要です。");
-      const mimeType = String(file.mimetype ?? "").split(";")[0];
-      const kind = UPLOAD_TYPES[mimeType];
-      if (!kind) throw new StudioError(400, "unsupported_type", "対応するファイル形式は画像・動画・音声です。");
+      const declaredMime = String(file.mimetype ?? "").split(";")[0];
+      const kind = UPLOAD_TYPES[declaredMime];
+      if (!kind) throw new StudioError(400, "unsupported_type", "対応するファイル形式は画像（PNG/JPEG/WebP/GIF）・動画（MP4/MOV/MKV/WebM）・音声（MP3/WAV/M4A/AAC/OGG）です。");
       const bytes = await file.toBuffer();
       if (!bytes.length) throw new StudioError(400, "invalid_request", "空のファイルはアップロードできません。");
-      if (!matchesMagicBytes(bytes, mimeType)) throw new StudioError(400, "unsupported_type", "ファイル内容が宣言された形式と一致しません。");
+      if (bytes.length > UPLOAD_KIND_MAX_BYTES[kind]) throw new StudioError(400, "file_too_large", "ファイルサイズが上限を超えています（画像30MB・音声15MB・動画200MB）。");
+      if (!matchesMagicBytes(bytes, declaredMime)) throw new StudioError(400, "unsupported_type", "ファイル内容が宣言された形式と一致しません。");
+      const mimeType = CANONICAL_UPLOAD_TYPE[declaredMime] ?? declaredMime;
       const uploadPlan=await billing.getPlanState(user.id);
       const uploadExpiresAt=uploadPlan?.planKey?null:new Date(Date.now()+30*24*60*60*1000);
       await withStorageQuota(billing, user.id, bytes.length, async () => undefined);
       const mediaMetadata = await inspectMediaBytes(bytes, kind as MediaKind, deps.mediaProbe);
       if (mediaMetadata.status !== "verified") throw new StudioError(mediaMetadata.status === "rejected" ? 400 : 503,
         mediaMetadata.status === "rejected" ? "media_probe_rejected" : "media_probe_unavailable", "メディアの検証を完了できませんでした。");
-      const ext = mimeType.split("/")[1].replace("jpeg", "jpg");
+      const ext = UPLOAD_EXT[mimeType] ?? mimeType.split("/")[1].replace("jpeg", "jpg");
       const id = randomUUID();
       const objectKey = `studio-uploads/${user.id}/${id}.${ext}`;
       await putBytes(objectKey, bytes, mimeType);

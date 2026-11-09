@@ -23,7 +23,8 @@ export const app = Fastify({ logger: true, bodyLimit: 12 * 1024 * 1024, trustPro
 const webOrigin = process.env.WEB_URL ?? 'http://localhost:5173';
 const trustedOrigins = new Set([webOrigin, process.env.PUBLIC_URL, 'http://localhost:5173', 'http://127.0.0.1:5173'].filter(Boolean));
 await app.register(cors, { origin: [...trustedOrigins] as string[], credentials: true });
-await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
+// Generous transport bound; per-kind caps are enforced in the upload route (video 200MB needs headroom).
+await app.register(multipart, { limits: { fileSize: 210 * 1024 * 1024, files: 1 } });
 await app.register(rawBody, { field: 'rawBody', global: false, runFirst: true });
 app.addHook('onRequest', async (request, reply) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
