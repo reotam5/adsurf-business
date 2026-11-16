@@ -142,7 +142,9 @@ export function BillingPage() {
       billing.planChangeReconcile(requestId).then((r) => {
         tries++;
         const st = String(r?.result?.status ?? r?.change?.status ?? "");
-        if (st && st !== "prepared") { // identity-specific definitive outcome
+        // Recognized identity-specific outcomes only (Main 2026-11-15): a malformed or
+        // absent status never settles; it keeps polling to the bounded fail-closed unknown.
+        if (["provider_pending","held","verified","verified_awaiting_fulfillment","scheduled","finalized","expired"].includes(st)) {
           setChangeSettling(false);
           setSettleRequestId(null);
           billing.catalog().then(setCatalog).catch(() => {}); // render the declared state
