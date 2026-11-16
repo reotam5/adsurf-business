@@ -1,0 +1,63 @@
+/* animation layer */
+.srv-intro{position:relative;overflow:hidden}
+.srv-lens{position:absolute;left:0;top:0;width:76px;height:76px;border-radius:50%;overflow:hidden;pointer-events:none;z-index:60;
+ opacity:0;transition:opacity .18s ease}
+.srv-lens-inner{position:absolute;left:0;top:0;border-right:0;filter:invert(1);pointer-events:none}
+.srv-panel{position:relative}
+.srv-ring{position:absolute;left:0;top:0;border:1.5px solid var(--ap-ink);border-radius:2px;pointer-events:none;z-index:5;opacity:0;
+ transition:top .25s cubic-bezier(.2,.7,.2,1),left .25s cubic-bezier(.2,.7,.2,1),width .25s cubic-bezier(.2,.7,.2,1),height .25s cubic-bezier(.2,.7,.2,1),opacity .2s ease}
+:root[data-theme="dark"] .srv-ring{border-color:var(--ap-lime)}
+@media (hover:hover) and (pointer:fine) and (min-width:721px){
+ html:not([data-theme="dark"]) .srv-opt:hover{border-color:transparent}
+ :root[data-theme="dark"] .srv-opt:hover{border-color:transparent}
+}
+/* sequenced step transition: outgoing content clears, then incoming enters; footer/progress/top stay stable */
+.srv-mid>*,.srv-opt,.srv-submit{transition:opacity .16s ease,transform .16s ease}
+.srv-survey.srv-leave .srv-mid>*{opacity:0;transform:translateY(var(--tdir,-16px))}
+.srv-survey.srv-leave .srv-opt,.srv-survey.srv-leave .srv-submit{opacity:0;transform:translateY(var(--tdir,-16px))}
+@keyframes srv-in{from{opacity:0;transform:translateY(var(--tdir2,16px))}to{opacity:1;transform:none}}
+ .srv-survey.srv-enter .srv-mid>*{animation:srv-in .3s cubic-bezier(.2,.7,.2,1) both}
+ .srv-survey.srv-enter .srv-opts .srv-opt{animation:srv-in .3s cubic-bezier(.2,.7,.2,1) both}
+ .srv-survey.srv-enter .srv-panel .srv-submit{animation:srv-in .35s cubic-bezier(.2,.7,.2,1) both}
+
+
+.srv-lens-inner{box-sizing:border-box!important;padding:36px 56px 24px!important;font:14px/1.5 var(--ap-display);display:flex!important;flex-direction:column!important}
+.srv-lens-inner .srv-foot{margin-top:auto}.srv-lens-inner .srv-mid{flex:1}
+@media (hover:hover) and (pointer:fine) and (min-width:721px){.srv-survey .srv-opt.selected,.srv-survey .srv-opt:hover{border-color:transparent}.srv-survey .srv-opt.selected .srv-lbl{background:linear-gradient(transparent 60%,var(--ap-lime) 60%)}}
+@media(max-width:720px){.srv-lens{display:none!important}}
+@media(prefers-reduced-motion:reduce){.srv-lens,.srv-ring{display:none!important}.srv-survey .srv-mid>*,.srv-survey .srv-opt,.srv-survey .srv-submit{transition:none!important;animation:none!important;transform:none!important;opacity:1!important}}
+
+@media(hover:hover) and (pointer:fine) and (min-width:721px){html:not([data-theme="dark"]) .srv-survey .srv-panel .srv-opt:hover,:root[data-theme="dark"] .srv-survey .srv-panel .srv-opt:hover{border-color:transparent}.srv-survey:has(.srv-ring) .srv-opt:focus-visible{outline:none}.srv-survey .srv-ring{border-radius:0}}
+
+/* The option ring follows touch selection and keyboard focus at every width.
+   Only the inversion cursor is limited to fine-hover desktop input. */
+.srv-survey:has(.srv-ring) .srv-panel .srv-opt:hover,.srv-survey:has(.srv-ring) .srv-panel .srv-opt.selected{border-color:transparent!important}
+.srv-survey:has(.srv-ring) .srv-opt:focus-visible{outline:none}
+.srv-survey .srv-ring{border-radius:0}
+@media(prefers-reduced-motion:reduce){.srv-survey .srv-panel .srv-opt.selected{border-color:var(--ap-ink)!important}:root[data-theme="dark"] .srv-survey .srv-panel .srv-opt.selected{border-color:var(--ap-lime)!important}.srv-survey .srv-opt:focus-visible{outline:2px solid var(--ap-ink);outline-offset:3px}}
+/* Touch browsers can retain :hover at the previous tap coordinate after a
+   question changes. Hover is not selection and must not mark the new question. */
+@media(hover:none){.srv-survey .srv-panel .srv-opt:not(.selected):hover{border-color:transparent!important}}
+.srv-survey.srv-moving .srv-panel .srv-opt:not(.selected):hover{border-color:transparent!important}
+
+/* Root-sized inert mirror uses explicit colors, never a filter on highlighted pixels. */
+.srv-survey.srv-lens-inner{position:absolute;inset:auto;left:0;top:0;overflow:hidden;min-height:0;padding:0!important;display:grid!important;grid-template-columns:1fr 1fr;filter:none;pointer-events:none;--ap-sheet:#000;--ap-ink:#fff;--ap-dot:#242424;--ap-tile:#111;--ap-mute:#aaa;background-color:#000;z-index:0}
+:root[data-theme="dark"] .srv-survey.srv-lens-inner{--ap-sheet:#eee;--ap-ink:#111;--ap-dot:#ccc;--ap-tile:#ddd;--ap-mute:#555;background-color:#eee}
+.srv-survey.srv-lens-inner .srv-intro{padding:36px 56px 24px;background:transparent;border:0}
+.srv-survey.srv-lens-inner .srv-panel{background:transparent}
+.srv-survey.srv-lens-inner .srv-qq .mk,:root[data-theme="dark"] .srv-survey.srv-lens-inner .srv-qq .mk{filter:none;background:linear-gradient(transparent 60%,#d9ff4f 60%);color:#0a0a0a}
+.srv-survey>.srv-lens{z-index:1500}
+
+/* Corrected user intent: glyphs/options invert; only marker pigment remains lime. */
+.srv-survey.srv-lens-inner .srv-qq .mk{color:#fff;filter:none;background:linear-gradient(transparent 60%,#d9ff4f 60%)}
+:root[data-theme="dark"] .srv-survey.srv-lens-inner .srv-qq .mk{color:#111;filter:none;background:linear-gradient(transparent 60%,#d9ff4f 60%)}
+/* Latest explicit correction: option tiles/text/borders stay unchanged under lens. */
+.srv-survey.srv-lens-inner>.srv-panel{--ap-ink:#0a0a0a;--ap-tile:#f1f1f1;--ap-line:#0a0a0a}
+:root[data-theme="dark"] .srv-survey.srv-lens-inner>.srv-panel{--ap-ink:#eeeae4;--ap-tile:#211f1c;--ap-line:#4c4942}
+.srv-survey.srv-lens-inner>.srv-panel .srv-opt{color:var(--ap-ink);background:var(--ap-tile)}
+html:not([data-theme="dark"]) .srv-survey.srv-lens-inner .srv-prog i.done{background:#fff}
+:root[data-theme="dark"] .srv-survey.srv-lens-inner .srv-prog i.done{background:#111}
+/* Options are real interactive content above decoration, never mirrored clones. */
+section.srv-survey>.srv-panel{position:relative;z-index:1601}
+.srv-survey.srv-lens-inner>.srv-panel{visibility:hidden!important}
+section.srv-survey>.srv-ring{z-index:1602}

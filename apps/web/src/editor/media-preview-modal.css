@@ -1,0 +1,73 @@
+/* IPV (todo-01M71J8HN23VM274FQ641K28Y4): near-full-page image preview and
+ * drawing tool. Image previews get the full-page shell; video/audio keep the
+ * base .dialog:has(.media-preview-modal) sizing from style.css. Higher
+ * specificity than the base rule so import order does not matter. */
+
+/* Near-full-page, but inside the shared veil's own geometry: .dialog-veil
+ * pads 20px on every side at all viewport sizes, so the available box is
+ * 100dvw/100dvh minus 40px (same allowance the base .dialog max-height
+ * uses). Sizing against 100dvh-24/12 overflowed the veil by up to 16px. */
+.dialog:has(.media-preview-modal.mpm-full) {
+  width: calc(100dvw - 40px);
+  height: calc(100dvh - 40px);
+  max-height: none;
+  overflow: hidden;
+  padding: 12px;
+  gap: 10px;
+}
+.media-preview-modal.mpm-full { flex: 1; min-height: 0; }
+
+/* --- read-only zoom/pan stage (zoomable-image.tsx) --- */
+.zi-stage { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.zi-viewport {
+  position: relative; flex: 1; min-height: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: repeating-conic-gradient(rgba(128,128,128,0.14) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px;
+  touch-action: none;
+}
+.zi-viewport.zi-pannable { cursor: grab; }
+.zi-viewport.zi-pannable:active { cursor: grabbing; }
+.zi-img {
+  position: absolute; left: 50%; top: 50%; max-width: none;
+  transform-origin: center; user-select: none; -webkit-user-select: none;
+}
+.zi-loading { position: absolute; inset: 0; margin: auto; width: max-content; max-width: calc(100% - 40px); height: fit-content; white-space: nowrap; border-color: currentColor; }
+.zi-controls {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; z-index: 1;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+  padding: 3px; box-shadow: var(--shadow-sm);
+}
+.zi-pct {
+  min-width: 52px; padding: 6px 4px; border: none; border-radius: 8px; background: none;
+  color: var(--ink); font-size: 12px; font-weight: 600; text-align: center; cursor: pointer;
+}
+.zi-pct:hover { background: var(--canvas); }
+
+/* --- drawing tool fills the full-page shell --- */
+.mpm-annotate-slot { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.mpm-annotate-slot[hidden] { display: none; }
+.mpm-full .image-annotate { flex: 1; min-height: 0; }
+.mpm-full .ia-canvas-wrap { flex: 1; min-height: 0; max-height: none; align-items: safe center; }
+.zi-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; margin: 0; color: var(--ed-ink, var(--ink)); font-size: 13px; }
+/* IPV: user UI rule is never-red accents; errors inside the preview/drawing
+ * modal use neutral ink, same as the existing .anode .err-line precedent. */
+.media-preview-modal .err-line { color: var(--ed-ink, var(--ink)); }
+/* IPV dark readability: this dialog is portaled to body, and the base
+ * --ink/--ink-2 vars only flip under explicit :root[data-theme=dark] - under
+ * an OS-level dark preference they keep their light values and render
+ * dark-on-dark. The ed-* vars flip both ways via body.ed-active, so the modal
+ * takes its text/icon/control colors from them. */
+body.ed-active .dialog:has(.media-preview-modal) { color: var(--ed-ink, var(--ink)); }
+.media-preview-modal .icon-btn { color: var(--ed-ink, var(--ink-2)); }
+.media-preview-modal .icon-btn:hover { background: var(--ed-tile, var(--canvas)); }
+.media-preview-modal .zi-viewport { border-color: var(--ed-line, var(--line)); }
+.media-preview-modal .zi-controls { background: var(--ed-sheet, var(--paper)); border-color: var(--ed-line, var(--line)); }
+.media-preview-modal .zi-pct { color: var(--ed-ink, var(--ink)); }
+.media-preview-modal .zi-pct:hover { background: var(--ed-tile, var(--canvas)); }
+
+@media (max-width: 560px) {
+  .dialog:has(.media-preview-modal.mpm-full) { padding: 8px; }
+  .zi-controls { bottom: 8px; }
+}
+

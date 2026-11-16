@@ -1,0 +1,217 @@
+/* The ordinary bar keeps its existing geometry. New fields are opt-in inline. */
+.capability-compact-controls{display:contents}
+.anode-strip-controls:has(>.capability-compact-controls){flex-wrap:wrap}
+.cfg-advanced-section{flex:1 0 100%;min-width:0;width:100%;border-top:1px solid var(--line)}
+.cfg-advanced-toggle{display:inline-flex;gap:4px;align-items:center;background:none;border:0;padding:6px 2px;font:inherit;font-size:10px;color:var(--muted);cursor:pointer;min-height:28px}
+.cfg-advanced-toggle:hover{color:var(--ink)}
+.cfg-advanced-toggle:focus-visible,.capability-compact-controls input:focus-visible,.cfg-field-reset:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.cfg-advanced-body[hidden]{display:none!important}
+.cfg-advanced-body{padding:4px 2px 8px;max-height:var(--capability-safe-body-height,min(540px,65dvh));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;font-size:11px}
+.cfg-advanced-body>.option-trigger{width:100%;min-height:34px;margin-bottom:8px}
+.cfg-advanced-body .capability-field{margin:8px 0;gap:5px}
+.cfg-advanced-body .capability-field>.option-trigger{width:100%}
+.cfg-ordinary-number{display:inline-flex;align-items:center;gap:4px;font-size:9px;color:var(--muted)}
+.cfg-ordinary-number .param-num{min-width:42px;width:54px;max-width:70px}
+.capability-compact-controls>.param-control{position:relative;display:inline-flex;align-items:center}
+.capability-compact-controls>.param-control>.capability-error{flex-basis:100%}
+.cfg-field-wrap{position:relative;padding-right:23px}
+.cfg-field-reset{position:absolute;right:0;top:0;min-height:24px;min-width:22px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.cfg-advanced-body .capability-field>label{font-size:10px}
+.cfg-advanced-body .capability-field:has(>.option-trigger)>label{display:none}
+.cfg-advanced-body small{font-size:10px;line-height:1.5;color:var(--muted)}
+.cfg-advanced-body button:disabled{opacity:.45}
+@media(pointer:coarse){.cfg-advanced-toggle,.cfg-field-reset{min-height:44px;min-width:44px}}
+.capability-compact-controls>.param-control>.capability-field{margin:0}
+.capability-compact-controls>.param-control>.capability-field>label{display:none}
+.capability-compact-controls>.param-control>.capability-field>input{min-height:26px;padding:3px 6px;max-width:125px}
+.cfg-advanced-body>button:not(.cfg-field-reset){border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;min-height:34px;padding:6px 8px;white-space:normal;text-align:left;max-width:100%}
+.cfg-advanced-body .capability-recovery code{max-height:150px;overflow:auto}
+.capability-compact-controls>.param-control>.cfg-field-reset{position:static}
+.capability-compact-controls>.param-control:has(>small){flex-wrap:wrap;max-width:100%}
+.capability-compact-controls>.param-control>small{flex-basis:100%;font-size:10px;white-space:normal;color:var(--muted)}
+/* Advanced interior: compact scalar rows and one editor per collection. */
+.cfg-collection{margin:8px 0;border-top:1px solid var(--line);padding-top:5px}
+.cfg-collection-heading,.cfg-item-summary{display:flex;align-items:center;gap:4px;min-width:0}
+.cfg-collection-heading{justify-content:space-between;font-size:11px}
+.cfg-collection-heading small{margin-left:4px}
+.cfg-quiet-button,.cfg-quiet-icon,.cfg-item-disclosure,.cfg-more-fields{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.cfg-quiet-button{display:inline-flex;align-items:center;gap:3px;font-size:10px;min-height:28px;padding:3px 4px}
+.cfg-quiet-icon{display:inline-flex;align-items:center;justify-content:center;min-width:26px;min-height:28px;flex:none}
+.cfg-item-summary>.option-trigger{max-width:24px;padding:3px;border:0;min-height:28px}
+.cfg-item-summary>.option-trigger>svg{display:none}
+.cfg-item-summary{border-bottom:1px solid var(--line);min-height:35px}
+.cfg-item-disclosure{display:flex;flex:1;align-items:center;justify-content:space-between;text-align:left;gap:5px;min-width:0;padding:5px 0}
+.cfg-item-disclosure>span{overflow-wrap:anywhere;min-width:0}
+.cfg-item-disclosure small{display:block;font-size:9px;color:var(--muted)}
+.cfg-item-editor{border-left:1px solid var(--line);margin:5px 0 8px 7px;padding:0 0 0 9px;min-width:0}
+.cfg-object{display:flex;flex-direction:column;gap:7px}
+.cfg-scalar-field{display:flex;flex-direction:column;gap:4px;font-size:10px;color:var(--muted)}
+.cfg-scalar-field input,.cfg-scalar-field textarea{box-sizing:border-box;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:11px;padding:5px 6px;width:100%;min-width:0;min-height:28px;border-radius:0;resize:vertical}
+.cfg-scalar-field textarea{min-height:48px;max-height:180px}
+.cfg-scalar-fallback .capability-field{margin:2px 0;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+.cfg-scalar-fallback .capability-field>label{display:block;flex:1;font-size:10px}
+.cfg-scalar-fallback .capability-field>input{width:86px;min-height:28px;padding:4px 6px}
+.cfg-scalar-fallback .capability-field>.option-trigger{width:auto;min-width:100px;min-height:28px;padding:4px 6px;font-size:11px}
+.cfg-more-fields{display:flex;align-items:center;gap:3px;text-align:left;font-size:10px;min-height:28px;flex-wrap:wrap;padding:2px 0;color:var(--muted)}
+.cfg-more-fields small{flex-basis:100%;padding-left:14px;overflow-wrap:anywhere}
+.cfg-optional-fields{display:flex;flex-direction:column;gap:7px;padding-left:8px;border-left:1px solid var(--line)}
+.cfg-media-row{display:flex;gap:5px;align-items:center;min-width:0;padding:4px 0}
+.cfg-media-row>img{width:30px;height:30px;object-fit:cover;flex:none}
+.cfg-media-identity{flex:1;min-width:0;overflow-wrap:anywhere;font-size:10px}
+.cfg-media-identity small{display:block}
+.cfg-media-row>.option-trigger{max-width:120px;min-height:28px;padding:4px;font-size:10px}
+.cfg-variant>.option-trigger{min-height:28px;width:100%;font-size:11px;padding:4px 6px}
+.cfg-collection-actions{font-size:9px;color:var(--muted);margin:3px 0 8px}
+.cfg-collection-actions>summary{cursor:pointer;width:max-content}
+.cfg-collection-actions>button{font:inherit;padding:5px;background:transparent;border:1px solid var(--line);color:inherit}
+@media(pointer:coarse){.cfg-item-disclosure,.cfg-quiet-button,.cfg-quiet-icon,.cfg-more-fields,.cfg-item-summary>.option-trigger,.cfg-media-row>.option-trigger{min-height:44px}.cfg-quiet-icon,.cfg-item-summary>.option-trigger{min-width:36px}.cfg-scalar-field input,.cfg-scalar-fallback .capability-field>input{min-height:34px}}
+.cfg-selection-hint{display:block;margin:1px 0 4px;font-size:10px;color:var(--muted)}
+.cfg-optional-fields:has(>.cfg-paired-scalar){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cfg-optional-fields:has(>.cfg-paired-scalar)>:not(.cfg-paired-scalar){grid-column:1/-1}
+.cfg-paired-scalar .capability-field{flex-direction:column;align-items:stretch;gap:3px}
+.cfg-paired-scalar .capability-field>input{width:100%}
+.cfg-paired-scalar small{font-size:9px;line-height:1.5;display:block;margin-top:3px}
+.cfg-preserved-value{font-size:10px;padding:5px 0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+@container (max-width:320px){.cfg-optional-fields:has(>.cfg-paired-scalar){grid-template-columns:1fr}}
+.cfg-advanced-body{container-type:inline-size}
+@media(pointer:coarse){.cfg-quiet-icon,.cfg-item-summary>.option-trigger{min-width:44px}.cfg-collection-actions>summary{min-height:32px;display:flex;align-items:center}}
+.cfg-advanced-body>.cfg-field-wrap>.capability-field{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;margin:4px 0}
+.cfg-advanced-body>.cfg-field-wrap>.capability-field>input[type=number]{width:86px;min-height:28px;padding:4px 6px}
+.cfg-advanced-body>.cfg-field-wrap>.capability-field>.option-trigger{min-height:28px;padding:4px 6px;font-size:11px;max-width:65%}
+@media(pointer:coarse){.cfg-advanced-body .cfg-item-summary>.option-trigger{height:44px!important;min-height:44px!important;max-height:none!important;min-width:44px!important;max-width:44px!important}}
+.cfg-group-helper{grid-column:1/-1;font-size:9px;margin-top:-2px}
+
+/* Reviewed compact settings strip. Node/media/ports remain untouched. */
+.editor-root .anode .cfg-capability-config{position:relative}
+.editor-root .anode .cfg-capability-config>.anode-strip-controls{display:flex;flex-direction:column;align-items:stretch;padding:0 12px;gap:0;min-width:0;width:100%;box-sizing:border-box}
+.editor-root .anode .cfg-capability-config>.anode-strip-controls>.node-model-select{flex:0 0 auto!important;align-self:flex-start;width:calc(100% - 28px)!important;max-width:calc(100% - 28px)!important;min-width:0!important;height:38px!important;min-height:38px!important;padding:0!important;justify-content:flex-start;gap:6px;font-weight:600}
+.editor-root .anode .cfg-capability-config>.anode-strip-controls>.node-model-select>span{flex:0 1 auto;min-width:0;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
+.editor-root .anode .cfg-capability-config>.anode-strip-more{position:absolute;right:8px;top:3px;min-height:32px;height:32px;align-self:flex-start}
+.editor-root .anode .cfg-capability-config .capability-compact-controls{display:flex;flex-direction:column;min-width:0;width:100%;gap:0}
+.editor-root .anode .cfg-capability-config .cfg-basic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:0 8px;min-width:0}
+.editor-root .anode .cfg-capability-config .cfg-basic-grid>.param-control{display:flex;flex-direction:row;align-items:center;min-width:0;padding:0!important;border:0!important;position:relative}
+.editor-root .anode .cfg-capability-config .cfg-basic-label{display:none}
+.editor-root .anode .cfg-capability-config .cfg-basic-grid .option-trigger{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;width:100%;max-width:100%;padding:0!important;height:34px!important;min-height:34px!important;font-size:14px;font-weight:600;white-space:nowrap}
+.editor-root .anode .cfg-capability-config .cfg-basic-grid .option-trigger>span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.editor-root .anode .cfg-capability-config .cfg-basic-grid .option-trigger>span:last-child{flex:none}
+.editor-root .anode .cfg-capability-config .cfg-basic-grid .option-field-label{display:inline!important;font-size:12px;font-weight:400;color:var(--muted);margin-right:4px}
+.editor-root .anode .cfg-capability-config .cfg-basic-grid>.param-control::before{content:none!important}
+.editor-root .anode .cfg-capability-config .cfg-advanced-section{border:0!important;margin:0;padding:0;width:100%;min-width:0}
+.editor-root .anode .cfg-capability-config .cfg-advanced-toggle{min-height:30px;height:30px;padding:0;font-size:12px}
+.editor-root .anode .cfg-capability-config .cfg-advanced-body{padding:0 0 8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:0 8px;min-width:0;box-sizing:border-box}
+.editor-root .anode .cfg-capability-config .cfg-advanced-body>.cfg-field-wrap{min-width:0;width:100%;box-sizing:border-box}
+.editor-root .anode .cfg-capability-config .cfg-advanced-body .capability-field{display:flex;flex-direction:row;align-items:center;margin:0;min-width:0;gap:4px}
+.editor-root .anode .cfg-capability-config .cfg-advanced-body .capability-field:has(>.option-trigger)>label{display:none!important}
+.editor-root .anode .cfg-capability-config .cfg-advanced-body .option-trigger{width:100%;max-width:100%;min-width:0;height:34px;min-height:34px;padding:0;font-size:13px;justify-content:space-between}
+.editor-root .anode .cfg-capability-config .cfg-advanced-body .option-field-label{display:inline!important;font-size:12px;color:var(--muted);font-weight:400;margin-right:4px}
+.editor-root .anode .cfg-capability-config .cfg-advanced-body>section,.editor-root .anode .cfg-capability-config .cfg-advanced-body>.capability-recovery,.editor-root .anode .cfg-capability-config .cfg-advanced-body>p{grid-column:1/-1;min-width:0}
+.editor-root .anode .cfg-capability-config .cfg-basic-grid:empty{display:none}
+@media(pointer:coarse){.editor-root .anode .cfg-capability-config .option-trigger,.editor-root .anode .cfg-capability-config .cfg-advanced-toggle{min-height:44px!important;height:44px!important}}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-more{position:absolute;right:8px;top:3px}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]{position:absolute;right:44px;top:3px;width:30px;height:32px;min-height:32px;padding:0;justify-content:center}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls:has(>a[download])>.node-model-select{width:calc(100% - 64px)!important;max-width:calc(100% - 64px)!important}
+/* Content-fit model highlight, with an inset on both sides of its text. */
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select,
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls:has(>a[download])>.node-model-select{width:max-content!important;max-width:calc(100% - 64px)!important;min-height:32px!important;height:32px!important;margin:3px 0;padding:0 6px!important;flex:0 0 auto!important;box-sizing:border-box}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select:focus-visible{outline:2px solid var(--ed-ink,#111);outline-offset:1px}
+/* One shared inset system: 12px strip gutter + 6px control padding = 18px text inset. */
+.editor-root .anode .anode-strip.cfg-capability-config{--cfg-control-inset:6px}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{padding:0 12px}
+.editor-root .anode .anode-strip.cfg-capability-config :is(.node-model-select,.cfg-basic-grid .option-trigger,.cfg-advanced-body .option-trigger,.cfg-advanced-toggle){padding-left:var(--cfg-control-inset)!important;padding-right:var(--cfg-control-inset)!important;box-sizing:border-box}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select{margin:3px 0}
+.editor-root .anode .anode-strip.cfg-capability-config .option-trigger:is(:hover,[data-state="open"]) .option-field-label{color:inherit}
+
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-toggle{gap:6px}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-toggle>svg{flex:0 0 11px}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>.cfg-field-wrap{padding-right:28px}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>p{padding-left:6px;margin-top:6px}
+
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger{height:34px!important;min-height:34px!important}
+/* Equal box padding on all four sides; rows themselves stay compact. */
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{padding:12px}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select,
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls:has(>a[download])>.node-model-select{margin:0 0 6px}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-more,
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]{top:12px}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body{padding-bottom:0;scrollbar-gutter:auto}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>.cfg-field-wrap:not(:has(>.cfg-field-reset)){padding-right:0}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger>span:last-child{flex:none}
+/* User's slim correction: match the earlier small top inset, not the large side inset. */
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{padding:3px}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-more,
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]{top:3px}
+/* Actions share the slim box origin and model-row hitbox, without extra side inset. */
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-more{right:3px;top:3px;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;box-sizing:border-box}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]{right:35px;top:3px;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;box-sizing:border-box}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]::before{content:none!important}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-field-reset{top:0;right:0;width:22px;min-width:22px;height:34px;min-height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+/* Collapsed configuration stays inline when model, primary setting and actions fit. */
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:2px;padding-right:35px}
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls>.node-model-select{margin:0;max-width:100%!important;flex:0 1 auto!important}
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"] .capability-compact-controls{flex:1 1 145px;width:auto;min-width:min(100%,145px)}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body[hidden]{display:none!important}
+/* Primary row does not move when more settings are expanded. */
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:2px;padding-right:35px}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select{margin:0;max-width:100%!important;flex:0 1 auto!important}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls{flex:1 1 145px;width:auto;min-width:min(100%,145px)}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-additional-controls{flex:0 0 100%;min-width:0;padding-top:2px}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls{align-self:flex-start}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls .cfg-basic-grid>.param-control{margin:0!important;height:32px;min-height:32px}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls .cfg-basic-grid .option-trigger{height:32px!important;min-height:32px!important}
+/* Do not ellipsize setting labels or selected values inside narrow cells. */
+.editor-root .anode .anode-strip.cfg-capability-config :is(.cfg-basic-grid,.cfg-advanced-body) .option-trigger{white-space:normal;min-height:34px!important;height:auto!important;align-items:center;padding-top:5px!important;padding-bottom:5px!important}
+.editor-root .anode .anode-strip.cfg-capability-config :is(.cfg-basic-grid,.cfg-advanced-body) .option-trigger>span:first-child{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:1.35}
+.editor-root .anode .anode-strip.cfg-capability-config :is(.cfg-basic-grid,.cfg-advanced-body) .option-trigger>span:last-child{flex:0 0 12px}
+/* Long advanced controls take the available row instead of splitting short values. */
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger>span:first-child{word-break:keep-all;overflow-wrap:normal;white-space:normal!important}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-field-label{white-space:nowrap}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{row-gap:0!important}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select{margin:0!important}
+/* Shared content-fit flow: adding settings does not reserve a full new row. */
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls,
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-additional-controls,
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-additional-controls>.capability-compact-controls,
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid{display:contents!important}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid>.param-control{flex:0 0 auto!important;width:max-content!important;max-width:100%;height:34px;min-height:34px}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid .option-trigger{width:auto!important;max-width:100%;white-space:nowrap!important}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid .option-trigger>span:first-child{white-space:nowrap!important;word-break:keep-all;overflow-wrap:normal}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-label{white-space:nowrap;word-break:keep-all}
+/* One control stream, identical order/widths in both states. Collapse clips rows, not fields. */
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls{max-height:38px;overflow:hidden}
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="true"]>.anode-strip-controls{max-height:none;overflow:visible}
+
+/* Collection tools stay compact inside the shared advanced settings strip. */
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-item-summary>.option-trigger{flex:0 0 24px!important;width:24px!important;max-width:24px!important;min-width:24px!important;height:34px!important;padding:0!important}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-item-summary>.cfg-item-disclosure{flex:1 1 0;min-width:0;min-height:34px;height:auto}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-item-summary>.cfg-quiet-icon{flex:0 0 26px;width:26px;max-width:26px;padding:0}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-item-summary svg{width:12px;height:12px;flex:none}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-media-row>.option-trigger{flex:0 1 180px;width:180px!important;max-width:55%!important;min-width:0;white-space:nowrap!important}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-media-row>.cfg-media-identity{flex:1 1 0;min-width:0}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-media-row>.cfg-quiet-icon{flex:0 0 26px;width:26px;padding:0}
+/* Shared collection section: one even inset, deliberate child indentation. */
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>section:has(>.cfg-collection){box-sizing:border-box;padding:6px;min-width:0}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>section>.cfg-collection{margin:0;padding-top:0}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>section>.cfg-collection .cfg-item-editor{margin:4px 0;padding:0 0 0 12px}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>section:has(>.cfg-collection)>.cfg-collection-actions{margin:4px 0 0}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-registered-collection>.cfg-collection-heading>span{flex:1 1 auto;min-width:0;white-space:nowrap}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-registered-collection>.cfg-collection-heading>.option-trigger{flex:0 0 auto;width:auto!important;min-width:0;max-width:45%!important}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-registered-collection>.cfg-media-row>.option-trigger{flex:1 1 auto;width:auto!important;max-width:calc(100% - 34px)!important;min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+/* Reserve the first actual setting before flex chooses a new line. */
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select{max-width:var(--cfg-model-pack-max,100%)!important;min-width:0}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select>span:first-child{display:block;flex:1 1 auto;min-width:0;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select>svg{flex:0 0 12px;width:12px}
+
+/* Plain text and URL values need their full shared field width. Labels sit
+   above them instead of shrinking to a wrapped column beside a wide input. */
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=text]),
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=url]){flex-direction:column;align-items:stretch;gap:3px}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=text])>label,
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=url])>label{width:100%;max-width:none;white-space:normal;overflow-wrap:normal}
+
+/* Scalar text in the compact bar uses the same single-line box as selects.
+   A full CapabilityField stacks its label/input and exceeds the bar height. */
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid>.param-control>.cfg-basic-text{display:inline-block;box-sizing:border-box;flex:0 0 72px;width:72px;min-width:48px;max-width:120px;height:28px;min-height:28px;margin:0;padding:3px 6px;border:1px solid var(--line);border-radius:0;background:var(--paper);color:var(--ink);font:inherit;font-size:12px;line-height:20px;align-self:center}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid>.param-control:has(>.cfg-basic-text)>.cfg-basic-label{display:inline!important;font-size:10px;font-weight:400;white-space:nowrap;color:var(--muted);margin-right:4px;max-width:96px;overflow:hidden;text-overflow:ellipsis}

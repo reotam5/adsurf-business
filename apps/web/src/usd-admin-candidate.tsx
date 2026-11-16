@@ -1,0 +1,1 @@
+import{createRoot}from'react-dom/client';import{AdminPlanSales}from'./admin-plan-sales';import'./style.css';import'./theme-dark.css';import'./app-home.css';createRoot(document.getElementById('root')!).render(<main className="shell" style={{display:'block',maxWidth:1000,margin:'0 auto',padding:24}}><h1>プラン特典</h1><AdminPlanSales/></main>);

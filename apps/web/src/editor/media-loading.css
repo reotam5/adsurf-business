@@ -1,0 +1,32 @@
+/* Shared finite-band shimmer. Reset happens completely outside the viewport. */
+.bch-media-loading{position:absolute;inset:0;overflow:hidden;background:var(--ed-tile,var(--canvas,#e7e7e3));isolation:isolate;z-index:3;pointer-events:auto}
+.bch-media-loading::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,var(--bch-shimmer-highlight,rgba(255,255,255,.65)) 50%,transparent 80%);transform:translateX(-100%);animation:bch-media-sweep 2s linear infinite;will-change:transform}
+@keyframes bch-media-sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.bch-media-error{position:absolute;inset:0;display:grid;place-items:center;background:var(--ed-tile,var(--canvas));font-size:11px;padding:12px;z-index:3}
+.bch-media-rejected{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;min-height:96px;box-sizing:border-box;padding:12px;background:var(--ed-tile,var(--canvas));color:var(--ed-ink,var(--ink));font-size:12px;line-height:1.5}
+.bch-media-rejected p{margin:0;color:var(--ed-ink,var(--ink))}
+.bch-media-rejected .btn{min-height:44px}
+.anode-history-spinner{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--paper,#fff) 80%,transparent);border-radius:inherit;z-index:2}
+.anode-history-spinner::after{content:"";width:14px;height:14px;box-sizing:border-box;border:2px solid var(--line,#bbb);border-top-color:var(--ink,#242321);border-radius:50%;animation:bch-history-spin .8s linear infinite}
+@keyframes bch-history-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.bch-media-loading::after{content:none;animation:none}.anode-history-spinner::after{animation:none;border-style:dotted}}
+
+.editor-root .anode-history-item{overflow:visible}
+.anode-history-item img,.anode-history-item video{border-radius:inherit}
+.anode-history-new{position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:#d9ff4f;border:1px solid var(--ink,#242321);z-index:4;pointer-events:none}
+.anode-history-pending{border-style:dashed;cursor:default}
+.anode-history-queued{width:7px;height:7px;border:1px solid var(--muted,#777)}
+
+/* Approved retained-strip sizing. Full target is44px at100% graph zoom. */
+.editor-root .anode-history{padding:5px 6px 6px;gap:6px}
+.editor-root .anode-history-item{width:44px;height:44px;flex-shrink:0;border-radius:8px}
+.editor-root .anode-history-ver{font-size:12px}
+.anode-history-spinner::after{width:16px;height:16px}
+.anode-history-spinner{background:var(--ed-tile,var(--paper,#eeeeea))}
+.anode-history-thumb-error{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;background:var(--ed-tile,var(--paper));font-size:16px}
+.anode-history-item:focus-visible{outline:2px solid var(--accent,var(--ink));outline-offset:2px}
+
+html[data-theme="dark"] .bch-media-loading,html[data-theme="dark"] .gso{--bch-shimmer-highlight:rgba(238,234,228,.12)}
+/* Keep existing video play/retry controls reachable on browsers that honor
+   metadata-only preload until the user plays. Cover pixels, not controls. */
+.vid-player > .bch-media-loading{bottom:35px;pointer-events:none}

@@ -1,0 +1,10 @@
+# LOCAL DEV broker image for the contained media probe (studio-probe service).
+# Mirrors the running broker image contract: shared probe.py at /opt/adsurf-media/.
+# The broker launches locked-down worker containers through the mounted host
+# docker socket, so the image needs the Docker CLI (official static binary).
+# Local dev target is the Apple Silicon Mac mini -> aarch64 build.
+FROM python:3.13-slim
+ARG DOCKER_CLI_VERSION=27.3.1
+RUN python3 -c "import urllib.request,tarfile,io,os; d=urllib.request.urlopen('https://download.docker.com/linux/static/stable/aarch64/docker-'+os.environ.get('DOCKER_CLI_VERSION','27.3.1')+'.tgz',timeout=120).read(); tf=tarfile.open(fileobj=io.BytesIO(d),mode='r:gz'); b=tf.extractfile('docker/docker').read(); open('/usr/bin/docker','wb').write(b); os.chmod('/usr/bin/docker',0o555)"
+COPY --chmod=0555 probe.py /opt/adsurf-media/probe.py
+ENTRYPOINT ["python3", "/opt/adsurf-media/probe.py"]

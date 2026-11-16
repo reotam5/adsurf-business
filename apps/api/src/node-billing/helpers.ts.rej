@@ -1,0 +1,19 @@
+--- apps/api/src/node-billing/helpers.ts
++++ apps/api/src/node-billing/helpers.ts
+@@ -212,16 +207,9 @@
+       await accrueUsageReward(tx, { ticketId: ticket.id, payerId: ticket.userId, workflowId: quote?.workflowId ?? null, creditsCharged: charged });
+     }
+     const lots = await getLotBalances(tx, ticket.userId);
+-    if (totalBalance(lots) < 0) recoveryPlan = await planRecoveryAttempt(tx, ticket.userId);
+     return { settlement: { ticketId: ticket.id, status: "settled", creditsCharged: charged, balance: totalBalance(lots) } };
+   });
+   if(input.outcome==='failed'){try{await drainCreatorRefundReconciles(5)}catch(e){console.error('[creator-refund-reconcile] durable retry pending',e)}}
+-  // Automatic recovery runs AFTER commit (Stripe outside any tx) and never fails the settle.
+-  const plan = recoveryPlan as { attemptId: string } | null;
+-  if (plan) {
+-    try { await executeRecoveryAttempt(plan.attemptId); }
+-    catch (e) { console.error("[recovery] execution error", e); }
+-  }
+   return result;
+ }
+ 

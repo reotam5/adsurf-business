@@ -1,0 +1,11 @@
+BEGIN;
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS marketplace_version integer;
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS marketplace_fingerprint text;
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS marketplace_listing_id uuid;
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS imported_listing_id uuid;
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS imported_fingerprint text;
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS entitlement_workflow_id uuid;
+ALTER TABLE studio_assets ADD COLUMN IF NOT EXISTS entitlement_workflow_id uuid;
+CREATE TABLE IF NOT EXISTS studio_marketplace_publications(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workflow_id uuid NOT NULL REFERENCES studio_workflows(id) ON DELETE CASCADE,published_version integer NOT NULL,published_fingerprint text NOT NULL,graph jsonb NOT NULL,name text NOT NULL,price_jpy integer,creator_display_name text,published_at timestamp NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS studio_marketplace_publications_workflow_idx ON studio_marketplace_publications(workflow_id,published_at);
+COMMIT;
