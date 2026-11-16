@@ -212,7 +212,7 @@ function LandingInner() {
             <div className="land-lcol">
               <div className="land-lmain land-dots">
                 <span className="land-boxtag">{t("AI x メディア制作 // 日本語対応")}</span>
-                <h1 className="land-brand-title">{lang === "ja" ? <>新時代の<wbr />AIメディア制作<wbr /><span className="land-fade">ワークフロー。</span></> : <>AI media production workflows{" "}<span className="land-fade">for a new era.</span></>}</h1>
+                <h1 className="land-brand-title">{lang === "ja" ? <>新時代の<wbr />AIメディア制作<wbr /><span className="land-fade">ワークフロー。</span></> : <>Innovate your media workflows{" "}<span className="land-fade">with AI.</span></>}</h1>
                 <p className="land-lead">{lang === "ja" ? <>AIの進化とともに、メディア制作も進化しています。<span className="land-plan-token">アドサーフ</span>は、新しい時代に合った制作方法を日々研究し、世界中の作品づくりを応援しています。</> : t("AIの進化とともに、メディア制作も進化しています。アドサーフは、新しい時代に合った制作方法を日々研究し、世界中の作品づくりを応援しています。")}</p>
                 <div>
                   <div className="land-cta">
