@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Root-owned forced command. Install only after review. Never run from upload."""
+import contextlib,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tarfile,tempfile,time,urllib.request
+ROOT=pathlib.Path('/var/lib/adsurf-release-pipeline')
+BASE=pathlib.Path('/opt/adsurf-releases/current2655/compose.yml')
+COMMAND=re.compile(r'(validate|deploy) ([0-9a-f]{40}) ([0-9a-f]{64})')
+LIMIT=2*1024**3
+EXPECTED_SCHEMA={'studio_ved_schema_installs':('ved-bootstrap-v24','120bd417a04ba6e3fa7ce89f70c7cac4b613f3b41899ff199a9396e3927bbff0'),'studio_bil_schema_installs':('residual-route-prep-v5','483e9623d481effb44dcc407cb7e62b37707ffa9afa6653389371efabdf7f1fd')}
+def call(args,**kwargs):return subprocess.check_output(args,stderr=subprocess.STDOUT,**kwargs)
+def receive(stream,dest,expected):
+ h=hashlib.sha256();size=0
+ with open(dest,'xb') as out:
+  while True:
+   chunk=stream.read(1024*1024)
+   if not chunk:break
+   size+=len(chunk)
+   if size>LIMIT:raise ValueError('Bundle exceeds size cap')
+   h.update(chunk);out.write(chunk)
+ if h.hexdigest()!=expected:raise ValueError('Bundle transport checksum mismatch')
+def unpack(archive,dest):
+ with tarfile.open(archive,'r:') as tar:
+  members=tar.getmembers();names=[x.name for x in members]
+  if sorted(names)!=['api.tar.gz','manifest.json','web.tar.gz'] or any(not x.isfile() for x in members):raise ValueError('Unexpected bundle members')
+  if sum(x.size for x in members)>LIMIT or any(x.size>LIMIT for x in members):raise ValueError('Expanded bundle exceeds cap')
+  for x in members:
+   with tar.extractfile(x) as source,open(dest/x.name,'xb') as target:shutil.copyfileobj(source,target)
+def schema_check():
+ for table,(key,value) in EXPECTED_SCHEMA.items():
+  q=f"SELECT sha256 FROM {table} WHERE id='{key}'"
+  actual=call(['docker','exec','adsurf-business-db-1','sh','-c','psql -U "$POSTGRES_USER" -d adsurf_current -At -c "$1"','sh',q],text=True).strip()
+  if actual!=value:raise ValueError('Required production schema baseline missing')
+def healthy():
+ for _ in range(30):
+  try:
+   with urllib.request.urlopen('https://adsurf.store/api/health',timeout=5) as r:api=json.load(r)
+   with urllib.request.urlopen('https://adsurf.store/',timeout=5) as r:web=r.status==200
+   if api.get('ok') is True and web:return True
+  except Exception:pass
+  time.sleep(2)
+ return False
+def verify_oidc(token,commit,checksum):
+ import jwt
+ # Bind a short-lived, signed GitHub identity to this exact archive digest.
+ client=jwt.PyJWKClient('https://token.actions.githubusercontent.com/.well-known/jwks')
+ key=client.get_signing_key_from_jwt(token)
+ claims=jwt.decode(token,key.key,algorithms=['RS256'],audience='adsurf-deploy:'+checksum,issuer='https://token.actions.githubusercontent.com',options={'require':['exp','iat','nbf','sub']})
+ expected={'repository':'reotam5/adsurf-business','ref':'refs/heads/main','sha':commit,'event_name':'push','workflow_ref':'reotam5/adsurf-business/.github/workflows/release.yml@refs/heads/main','sub':'repo:reotam5/adsurf-business:environment:production'}
+ if any(claims.get(k)!=v for k,v in expected.items()):raise ValueError('Deployment identity is not reviewed main workflow')
+def main():
+ # No shell, file path or compose argument is accepted from the caller.
+ match=COMMAND.fullmatch(os.environ.get('SSH_ORIGINAL_COMMAND',''))
+ if not match:raise ValueError('Only fixed validate/deploy command is allowed')
+ mode,commit,checksum=match.groups()
+ ROOT.mkdir(mode=0o700,exist_ok=True)
+ with open(ROOT/'release.lock','a') as lock:
+  fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  if shutil.disk_usage(ROOT).free<7*1024**3:raise ValueError('Insufficient safe release disk budget')
+  with tempfile.TemporaryDirectory(prefix='incoming-',dir=ROOT) as temp:
+   stage=pathlib.Path(temp)
+   token=sys.stdin.buffer.readline(16384).decode('ascii').strip()
+   if mode=='deploy':verify_oidc(token,commit,checksum)
+   receive(sys.stdin.buffer,stage/'bundle.tar',checksum);unpack(stage/'bundle.tar',stage)
+   # Import verifier ONLY from the root-owned installed directory.
+   sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent));from manifest import verify
+   m=verify(stage)
+   if m['commit']!=commit:raise ValueError('Commit identity mismatch')
+   schema_check()
+   for name,image in m['images'].items():
+    call(['docker','load','-i',str(stage/image['file'])])
+    actual=json.loads(call(['docker','image','inspect',image['id']]))[0]
+    if actual['Architecture']!='amd64' or actual['Config'].get('Labels',{}).get('org.opencontainers.image.revision')!=commit:raise ValueError('Loaded image provenance mismatch')
+   if mode=='validate':print('VALIDATED_NO_DEPLOY '+commit);return
+   if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
+   import yaml
+   original=BASE.read_bytes();config=yaml.safe_load(original)
+   for name in ['api','web']:config['services'][name]['image']=m['images'][name]['id']
+   volumes=config['services']['api'].get('volumes',[])
+   known='./release-ved30-save-20261115/video-edit-routes.js:/app/apps/api/dist/node-studio/video-edit-routes.js:ro'
+   config['services']['api']['volumes']=[x for x in volumes if x!=known]
+   release=ROOT/(str(time.time_ns())+'-'+commit);release.mkdir(mode=0o700)
+   (release/'before.yml').write_bytes(original);(release/'manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+   pending=BASE.with_suffix('.pipeline-pending.yml');pending.write_text(yaml.safe_dump(config,sort_keys=False));os.chmod(pending,0o600)
+   os.replace(pending,BASE)
+   command=['docker','compose','-p','adsurf-current','-f',str(BASE),'up','-d','--no-deps','api','web']
+   try:
+    call(command)
+    for name in ['api','web']:
+     actual=json.loads(call(['docker','inspect','adsurf-current-'+name+'-1']))[0]
+     if actual['Image']!=m['images'][name]['id']:raise ValueError('Served image identity mismatch')
+    if not healthy():raise ValueError('Postdeploy health checks failed')
+   except Exception:
+    BASE.write_bytes(original);os.chmod(BASE,0o600);call(command)
+    (release/'result').write_text('ROLLED_BACK\n')
+    if not healthy():raise RuntimeError('Rollback health failed; operator required')
+    raise RuntimeError('Release failed and previous API/web release restored')
+   (release/'result').write_text('DEPLOYED\n');(ROOT/'current.json').write_text(json.dumps(m)+'\n')
+   print('DEPLOYED '+commit)
+if __name__=='__main__':
+ try:main()
+ except Exception as error:
+  # Never print subprocess output: compose can echo credentials on failure.
+  print('RELEASE_FAILED '+type(error).__name__,file=sys.stderr);sys.exit(1)

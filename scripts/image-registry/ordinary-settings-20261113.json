@@ -1,0 +1,243 @@
+{
+  "asOf": "2026-11-13",
+  "scope": "Source-verified ordinary settings. No local provider-policy validation, price or routing changes. Missing defaults remain absent.",
+  "heldFields": {
+    "upload_cn": "Routing decision unresolved; preserve existing upload routing.",
+    "enable_pro": "Meaning/tier/billing unresolved.",
+    "file_url": "Deprecated GPT4o alias; existing files_url retained.",
+    "image_size (Nano Banana)": "Deprecated alias; use canonical aspect_ratio for text/edit."
+  },
+  "models": {
+    "flux-2-pro": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/flux2/pro-text-to-image",
+        "https://docs.kie.ai/market/flux2/pro-image-to-image"
+      ]
+    },
+    "flux-2-flex": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/flux2/flex-text-to-image",
+        "https://docs.kie.ai/market/flux2/flex-image-to-image"
+      ]
+    },
+    "nano-banana": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "aspectKey": "aspect_ratio",
+      "sources": [
+        "https://docs.kie.ai/market/google/nano-banana",
+        "https://docs.kie.ai/market/google/nano-banana-edit"
+      ]
+    },
+    "qwen2": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/qwen2/text-to-image"
+      ]
+    },
+    "qwen2-image-edit": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/qwen2/image-edit"
+      ]
+    },
+    "qwen3": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/qwen3/text-to-image",
+        "https://docs.kie.ai/market/qwen3/image-to-image"
+      ]
+    },
+    "qwen3-pro": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/qwen3-pro/text-to-image",
+        "https://docs.kie.ai/market/qwen3-pro/image-to-image"
+      ]
+    },
+    "ideogram-v3": {
+      "advanced": [
+        {
+          "key": "expand_prompt",
+          "label": "プロンプトを拡張",
+          "type": "boolean"
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/ideogram/v3-text-to-image"
+      ]
+    },
+    "ideogram-v3-remix": {
+      "advanced": [
+        {
+          "key": "expand_prompt",
+          "label": "プロンプトを拡張",
+          "type": "boolean"
+        },
+        {
+          "key": "strength",
+          "label": "元画像の影響度",
+          "type": "number",
+          "step": 0.01
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/ideogram/v3-remix"
+      ]
+    },
+    "ideogram-character": {
+      "advanced": [
+        {
+          "key": "expand_prompt",
+          "label": "プロンプトを拡張",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/ideogram/character"
+      ]
+    },
+    "ideogram-character-edit": {
+      "advanced": [
+        {
+          "key": "expand_prompt",
+          "label": "プロンプトを拡張",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/ideogram/character-edit"
+      ]
+    },
+    "flux-kontext-pro": {
+      "aspectKey": "aspect_ratio",
+      "aspectRatios": [
+        "21:9",
+        "16:9",
+        "4:3",
+        "1:1",
+        "3:4",
+        "9:16"
+      ],
+      "advanced": [
+        {
+          "key": "enable_translation",
+          "label": "プロンプトを英語に翻訳",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "key": "prompt_upsampling",
+          "label": "プロンプトを詳しくする",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "safety_tolerance",
+          "label": "安全設定（数値）",
+          "type": "number",
+          "default": 2
+        },
+        {
+          "key": "watermark",
+          "label": "追加する透かしの識別子",
+          "type": "string"
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/flux-kontext-api/generate-or-edit-image"
+      ]
+    },
+    "flux-kontext-max": {
+      "aspectKey": "aspect_ratio",
+      "aspectRatios": [
+        "21:9",
+        "16:9",
+        "4:3",
+        "1:1",
+        "3:4",
+        "9:16"
+      ],
+      "advanced": [
+        {
+          "key": "enable_translation",
+          "label": "プロンプトを英語に翻訳",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "key": "prompt_upsampling",
+          "label": "プロンプトを詳しくする",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "safety_tolerance",
+          "label": "安全設定（数値）",
+          "type": "number",
+          "default": 2
+        },
+        {
+          "key": "watermark",
+          "label": "追加する透かしの識別子",
+          "type": "string"
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/flux-kontext-api/generate-or-edit-image"
+      ]
+    }
+  }
+}

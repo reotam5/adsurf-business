@@ -1,0 +1,42 @@
+/* THM: shared ThemeSelect styles (single source; account settings appearance row).
+   Mono + lime identity. Dark follows the app's existing dual pattern
+   (OS media query unless explicitly light, plus data-theme="dark"). */
+.themesel {
+  --ts-panel: #ffffff;
+  --ts-ink: #242321;
+  --ts-line: #242321;
+  --ts-lime: #D9FF4F;
+  --ts-on-lime: #242321;
+  display: inline-flex; gap: 2px; padding: 2px;
+  border: 1px solid var(--ts-line); border-radius: 8px;
+  background: var(--ts-panel);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .themesel {
+    --ts-panel: #1d1b19; --ts-ink: #eeeae4; --ts-line: #4c4942; --ts-on-lime: #1c1b19;
+  }
+}
+:root[data-theme="dark"] .themesel {
+  --ts-panel: #1d1b19; --ts-ink: #eeeae4; --ts-line: #4c4942; --ts-on-lime: #1c1b19;
+}
+.themesel-opt {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; padding: 0 11px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ts-ink);
+  font: 500 12.5px/1 "DM Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+  white-space: nowrap; cursor: pointer;
+}
+.themesel-opt:hover { background: var(--ts-ink); color: var(--ts-panel); }
+.themesel-opt:focus-visible { outline: 2px solid var(--ts-ink); outline-offset: 1px; }
+.themesel-opt.sel,
+.themesel-opt.sel:hover { background: var(--ts-lime); color: var(--ts-on-lime); font-weight: 700; }
+/* Selected-state icons stay ink on lime (a bare svg path can paint light). */
+.themesel-opt.sel svg, .themesel-opt.sel svg * { color: var(--ts-on-lime); stroke: currentColor; fill: none; }
+
+/* Account settings row placement: same right-aligned slot as LanguageSelect. */
+.shell .acct-setting .themesel { margin-left: auto; flex: none; }
+@media (max-width: 640px) {
+  .shell .acct-setting:has(.themesel) { flex-wrap: wrap; }
+  .shell .acct-setting .themesel { margin-left: 0; width: 100%; }
+  .shell .acct-setting .themesel .themesel-opt { flex: 1 1 0; padding: 0 6px; }
+}

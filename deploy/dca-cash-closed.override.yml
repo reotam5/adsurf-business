@@ -1,0 +1,11 @@
+# Append LAST after workspace + manual generation overrides. Money stays closed.
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:dca-cash-closed
+    environment:
+      STUDIO_BILLING_EFFECTS_ENABLED: "false"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "false"
+      STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
+      STUDIO_CLEANUP_ENABLED: "0"
+  dev-web:
+    image: adsurf-dev-web:dca-anon-honest

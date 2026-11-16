@@ -1,0 +1,13 @@
+[Unit]
+Description=Optional AdSurf DEV compose disk workspace flags
+After=local-fs.target
+Before=docker.service
+# Not RequiredBy API or Docker: compose jobs fail closed if preparation fails,
+# unrelated API endpoints must remain available.
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 -B /opt/adsurf-dev-media/media-workspace-mount-prepare.py
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

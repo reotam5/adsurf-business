@@ -1,0 +1,12 @@
+BEGIN;
+SET LOCAL lock_timeout='10s';
+ALTER TABLE studio_billing_payout_policy ADD COLUMN IF NOT EXISTS month_end_anchor_month_key text, ADD COLUMN IF NOT EXISTS fee_monthly_active_usd_micros bigint, ADD COLUMN IF NOT EXISTS payout_timezone text;
+CREATE TABLE IF NOT EXISTS studio_creator_payout_monthly_runs (month_key text PRIMARY KEY,attempts integer NOT NULL DEFAULT 1,started_at timestamptz NOT NULL DEFAULT now(),last_attempt_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz,summary jsonb);
+CREATE TABLE IF NOT EXISTS studio_creator_payout_monthly_run_items (month_key text NOT NULL,creator_id text NOT NULL,status text NOT NULL DEFAULT 'pending',payout_id uuid,code text,recovery_attempts integer NOT NULL DEFAULT 0,lease_token uuid,lease_expires_at timestamptz,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(month_key,creator_id));
+ALTER TABLE studio_creator_payouts ADD COLUMN IF NOT EXISTS period_month_key text,ADD COLUMN IF NOT EXISTS monthly_fee_usd_micros bigint,ADD COLUMN IF NOT EXISTS monthly_fee_month_key text;
+CREATE UNIQUE INDEX IF NOT EXISTS studio_creator_payouts_period_creator_key ON studio_creator_payouts(period_month_key,creator_id) WHERE period_month_key IS NOT NULL AND status NOT IN ('failed','reversed');
+CREATE TABLE IF NOT EXISTS studio_creator_payout_monthly_fees (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),creator_id text NOT NULL,month_key text NOT NULL,payout_id uuid NOT NULL,amount_usd_micros bigint NOT NULL,status text NOT NULL DEFAULT 'reserved',created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS studio_creator_payout_monthly_fees_active_key ON studio_creator_payout_monthly_fees(creator_id,month_key) WHERE status IN ('reserved','settled');
+ALTER TABLE studio_billing_payout_policy DROP CONSTRAINT IF EXISTS studio_billing_payout_policy_schedule_check;
+ALTER TABLE studio_billing_payout_policy ADD CONSTRAINT studio_billing_payout_policy_schedule_check CHECK (schedule IS NULL OR schedule IN ('on_request','month_end'));
+COMMIT;

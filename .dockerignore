@@ -1,6 +1,12 @@
 .git
-.env
-node_modules
+**/.env
+**/.env.*
 **/node_modules
 **/dist
+**/.output
+**/__pycache__
+**/*.pem
+**/*.key
+local-dev
 coverage
+release-output

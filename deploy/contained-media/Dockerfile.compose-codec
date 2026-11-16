@@ -1,0 +1,71 @@
+# Contained COMPOSE codec image (REVIEW CANDIDATE v4.8.1: reproducible pin; ISOLATED PROPOSAL,
+# not built, not installed, no shared-source change). Same Dockerfile for the VPS (amd64) and
+# the Mac (arm64): build per host, then put that host's immutable image ID
+# (docker image inspect --format '{{.Id}}') in ITS supervisor.conf image_id.
+# Entry contract (supervisor.py create/probe commands override ENTRYPOINT):
+#   /usr/local/bin/adsurf-compose-job /input/manifest.json /out/result.mp4
+#   /usr/local/bin/adsurf-compose-job --probe /out/result.mp4
+# Build context: deploy/contained-media/. Never build/pull at job time.
+#
+# Base pinned by INDEX digest (multi-arch): python:3.13-slim index
+# sha256:e48f59cd... re-resolved live 2026-11-09 (amd64 48d88481..., arm64 7e9b0661...).
+# Base filesystem layout verified from the registry layer blobs (no daemon needed), both
+# arches: the ONLY apt source config is /etc/apt/sources.list.d/debian.sources (deb822;
+# suites trixie + trixie-updates + trixie-security; keyring
+# /usr/share/keyrings/debian-archive-keyring.pgp). No legacy /etc/apt/sources.list or *.list
+# apt files exist in the base. The base's own debian.sources records the build stamp in a
+# comment: # http://snapshot.debian.org/archive/debian/20261104T212339Z (and the matching
+# debian-security stamp) - the pin below matches the base's own provenance exactly.
+FROM python@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+# apt pinned to snapshot.debian.org stamp 20261104T212339Z for ALL THREE suites the base
+# ships. Stamp verified live 2026-11-09: indices present for both arches; trixie Release
+# carries no Valid-Until; trixie-security Release Valid-Until 2026-11-11, so past-stamp
+# builds need Check-Valid-Until: no (archive signature check against the base keyring still
+# applies). Security carries NEWER versions than main for 11 closure packages at the stamp,
+# so pinning only top-level versions is NOT reproducible without pinning all three suites.
+# The rm covers legacy *.list defensively (verified absent in this exact base; the glob is
+# rm -f so a non-match is a no-op, and a future base that adds one fails the build on a
+# stale-source apt error rather than silently using it).
+RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list \
+ && printf '%s\n' \
+      'Types: deb' \
+      'URIs: http://snapshot.debian.org/archive/debian/20261104T212339Z' \
+      'Suites: trixie trixie-updates' \
+      'Components: main' \
+      'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' \
+      'Check-Valid-Until: no' \
+      '' \
+      'Types: deb' \
+      'URIs: http://snapshot.debian.org/archive/debian-security/20261104T212339Z' \
+      'Suites: trixie-security' \
+      'Components: main' \
+      'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' \
+      'Check-Valid-Until: no' \
+      > /etc/apt/sources.list.d/snapshot.sources \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ffmpeg=7:7.1.5-0+deb13u1 \
+      fonts-noto-cjk=1:20240730+repack1-1 \
+      fontconfig=2.15.0-2.3 \
+      ca-certificates=20250419+deb13u1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /fonts \
+ && cp /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc /fonts/compose.ttf \
+ && chmod 0444 /fonts/compose.ttf \
+ && echo 'b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a  /fonts/compose.ttf' | sha256sum -c -
+# Top-level versions above are the stamp's apt max-version resolution across the three pinned
+# suites (ca-certificates resolves to security's 20250419+deb13u1, not main's 20250419).
+# Full per-arch resolved closure with per-deb sha256: closure-merged-{amd64,arm64}.txt
+# (amd64 237 pkgs / 202.9 MB; arm64 234 pkgs / 190.3 MB; zero unresolved). The compose.ttf
+# assert above fails the build loudly on any font-byte drift.
+# Volume mount points exist and are writable by the job uid so Docker copies the
+# ownership into new named volumes on first mount (loader writes /in; /out is a
+# tmpfs volume created with uid/gid options by the supervisor).
+RUN mkdir -p /in /out /input && chown 65532:65532 /in /out /input
+COPY --chmod=0555 compose-job.py /usr/local/bin/adsurf-compose-job
+# ENFORCED job-code identity guard: the copied entrypoint must equal the reviewed v4.7
+# compose-job.py (sha256 84259b816d..., re-verified from the v4.7 archive 2026-11-09).
+# Any context drift fails the build loudly.
+RUN echo '84259b816d0e23a538449fe6f251c46b4a12e07845b967779a48c55f5c4efcff  /usr/local/bin/adsurf-compose-job' | sha256sum -c -
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/adsurf-compose-job"]

@@ -1,0 +1,3517 @@
+{
+ "https://docs.kie.ai/4o-image-api/generate-4-o-image": {
+  "ids": [
+   "4o-image-api"
+  ],
+  "required": [
+   "size"
+  ],
+  "props": {
+   "prompt": {
+    "desc": "(Optional) Text prompt that conveys the creative idea"
+   },
+   "files_url": {
+    "desc": "(Optional) Up to 5 publicly reachable image URLs to"
+   },
+   "size": {
+    "enum": [
+     "1:1",
+     "3:2",
+     "2:3"
+    ],
+    "desc": "(Required) Aspect ratio of the generated image. Must be"
+   },
+   "file_url": {
+    "desc": "(Optional, Deprecated) File URL, such as an image URL."
+   }
+  }
+ },
+ "https://docs.kie.ai/flux-kontext-api/generate-or-edit-image": {
+  "ids": [
+   "flux-kontext-max",
+   "flux-kontext-pro"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "aspect_ratio": {
+    "desc": "Output image aspect ratio. You Applicable in both"
+   },
+   "enable_translation": {
+    "desc": "Whether to enable automatic translation feature."
+   },
+   "input_image": {
+    "desc": "URL of the input image for editing mode. Required when"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png"
+    ],
+    "default": "jpeg",
+    "desc": "Output image format."
+   },
+   "prompt": {
+    "desc": "Text prompt describing the desired image or edit."
+   },
+   "prompt_upsampling": {
+    "default": "false"
+   },
+   "safety_tolerance": {
+    "default": "2",
+    "desc": "**For Image Generation Mode:**"
+   },
+   "upload_cn": {
+    "desc": "(Optional) Specifies the server region for image upload."
+   },
+   "watermark": {
+    "desc": "Watermark identifier to add to the generated image."
+   },
+   "model": {
+    "enum": [
+     "flux-kontext-pro",
+     "flux-kontext-max"
+    ],
+    "default": "flux-kontext-pro",
+    "desc": "Model tier: flux-kontext-pro (default) or"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/flux2/flex-image-to-image": {
+  "ids": [
+   "flux-2/flex-image-to-image"
+  ],
+  "required": [
+   "input_urls",
+   "prompt",
+   "aspect_ratio",
+   "resolution"
+  ],
+  "props": {
+   "input_urls": {
+    "maxItems": "8",
+    "desc": "Input reference images (1-8 images). (File URL after"
+   },
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "' Must be between 3 and 5000 characters. (Max length: 5000 characters)'"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "3:2",
+     "2:3",
+     "auto"
+    ],
+    "desc": "Required. Aspect ratio for the generated image. Select"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "desc": "Required. Output image resolution."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/flux2/flex-text-to-image": {
+  "ids": [
+   "flux-2/flex-text-to-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio",
+   "resolution"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "Generation prompt, length must be between 3-5000"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "3:2",
+     "2:3"
+    ],
+    "desc": "Required. Aspect ratio of the generated image."
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "desc": "Required. Output image resolution."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/flux2/pro-image-to-image": {
+  "ids": [
+   "flux-2/pro-image-to-image"
+  ],
+  "required": [
+   "input_urls",
+   "prompt",
+   "aspect_ratio",
+   "resolution"
+  ],
+  "props": {
+   "input_urls": {
+    "maxItems": "8",
+    "desc": "Input reference images (1-8 images). (File URL after"
+   },
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "' Must be between 3 and 5000 characters. (Max length: 5000 characters)'"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "3:2",
+     "2:3",
+     "auto"
+    ],
+    "desc": "Required. Aspect ratio for the generated image. Select"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "desc": "Required. Output image resolution."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/flux2/pro-text-to-image": {
+  "ids": [
+   "flux-2/pro-text-to-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio",
+   "resolution"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "' Must be between 3 and 5000 characters. (Max length: 5000 characters)'"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "3:2",
+     "2:3"
+    ],
+    "desc": "Required. Aspect ratio for the generated image."
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "desc": "Required. Output image resolution."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/flux3/klein-edit-image": {
+  "ids": [
+   "flux-3/klein-edit-image"
+  ],
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "An instruction describing how to edit the image (Max"
+   },
+   "image_urls": {
+    "maxItems": "10",
+    "desc": "Input images to transform or use as reference (supports"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "3:2",
+     "2:3",
+     "16:9",
+     "9:16",
+     "21:9",
+     "9:21",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio of the generated image. Select auto to"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K"
+   },
+   "width": {},
+   "height": {},
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg",
+     "webp"
+    ],
+    "default": "png"
+   },
+   "num_images": {
+    "default": "1",
+    "max": "4",
+    "min": "1",
+    "desc": "Number of images to generate"
+   },
+   "seed": {
+    "max": "2147483647",
+    "min": "0",
+    "desc": "Random seed"
+   },
+   "enhance_prompt": {
+    "enum": [
+     "true",
+     "false"
+    ],
+    "default": "true",
+    "desc": "Rewrites the prompt into a fuller description before"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/flux3/klein-text-to-image": {
+  "ids": [
+   "flux-3/klein-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "A text description of the image you want to generate"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "3:2",
+     "2:3",
+     "16:9",
+     "9:16",
+     "21:9",
+     "9:21"
+    ],
+    "default": "1:1"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K"
+   },
+   "width": {},
+   "height": {},
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg",
+     "webp"
+    ],
+    "default": "png"
+   },
+   "num_images": {
+    "default": "1",
+    "max": "4",
+    "min": "1",
+    "desc": "Number of images to generate"
+   },
+   "seed": {
+    "max": "2147483647",
+    "min": "0",
+    "desc": "Random seed"
+   },
+   "enhance_prompt": {
+    "enum": [
+     "true",
+     "false"
+    ],
+    "default": "true",
+    "desc": "Rewrites the prompt into a fuller description before"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/imagen4": {
+  "ids": [
+   "google/imagen4"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The text prompt describing what you want to see (Max"
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "A description of what to discourage in the generated"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "16:9",
+     "9:16",
+     "3:4",
+     "4:3",
+     "auto"
+    ],
+    "desc": "Required. Aspect ratio of the output image: 1:1, 16:9,"
+   },
+   "seed": {
+    "maxLength": "500",
+    "desc": "Random seed for reproducible generation (Max length: 500"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/imagen4-fast": {
+  "ids": [
+   "google/imagen4-fast"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The text prompt describing what you want to see (Max"
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "A description of what to discourage in the generated"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "16:9",
+     "9:16",
+     "3:4",
+     "4:3",
+     "auto"
+    ],
+    "desc": "Required. Aspect ratio of the output image: 1:1, 16:9,"
+   },
+   "seed": {
+    "desc": "Random seed for reproducible generation"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/imagen4-ultra": {
+  "ids": [
+   "google/imagen4-ultra"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The text prompt describing what you want to see (Max"
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "A description of what to discourage in the generated"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "16:9",
+     "9:16",
+     "3:4",
+     "4:3",
+     "auto"
+    ],
+    "desc": "Required. Aspect ratio of the output image: 1:1, 16:9,"
+   },
+   "seed": {
+    "maxLength": "500",
+    "desc": "Random seed for reproducible generation (Max length: 500"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/nano-banana": {
+  "ids": [
+   "google/nano-banana"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "The prompt for image generation (Max length: 20000"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "default": "png",
+    "desc": "Output format for the images"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "9:16",
+     "16:9",
+     "3:4",
+     "4:3",
+     "3:2",
+     "2:3",
+     "5:4",
+     "4:5",
+     "21:9",
+     "auto"
+    ],
+    "desc": "Aspect ratio of the output image. Set this field"
+   },
+   "image_size": {
+    "enum": [
+     "1:1",
+     "9:16",
+     "16:9",
+     "3:4",
+     "4:3",
+     "3:2",
+     "2:3",
+     "5:4",
+     "4:5",
+     "21:9",
+     "auto"
+    ],
+    "default": "1:1",
+    "desc": "The aspect ratio of the generated image (this parameter"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/nano-banana-2-lite": {
+  "ids": [
+   "nano-banana-2-lite"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio"
+  ],
+  "props": {
+   "image_urls": {
+    "default": "[]",
+    "desc": "Input image URL array. Optional parameter. Set to an"
+   },
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "Text prompt used to generate the image. Required."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "1:4",
+     "1:8",
+     "2:3",
+     "3:2",
+     "3:4",
+     "4:1",
+     "4:3",
+     "4:5",
+     "5:4",
+     "8:1",
+     "9:16",
+     "16:9",
+     "21:9",
+     "auto"
+    ],
+    "desc": "Required. Aspect ratio of the output image. Use \"auto\""
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/nano-banana-edit": {
+  "ids": [
+   "google/nano-banana-edit"
+  ],
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "The prompt for image editing (Max length: 20000"
+   },
+   "image_urls": {
+    "maxItems": "10",
+    "desc": "List of URLs of input images for editing,up to 10"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "default": "png",
+    "desc": "Output format for the images"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "9:16",
+     "16:9",
+     "3:4",
+     "4:3",
+     "3:2",
+     "2:3",
+     "5:4",
+     "4:5",
+     "21:9",
+     "auto"
+    ],
+    "desc": "Aspect ratio of the output image. Set this field"
+   },
+   "image_size": {
+    "enum": [
+     "1:1",
+     "9:16",
+     "16:9",
+     "3:4",
+     "4:3",
+     "3:2",
+     "2:3",
+     "5:4",
+     "4:5",
+     "21:9",
+     "auto"
+    ],
+    "default": "1:1",
+    "desc": "The aspect ratio of the generated image (this parameter"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/nanobanana-2-1": {
+  "ids": [
+   "nano-banana-2-1"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "A text description of the image you want to generate"
+   },
+   "image_input": {
+    "maxItems": "10",
+    "desc": "Input images to transform or use as reference (supports"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "2:3",
+     "3:2",
+     "1:4",
+     "4:1",
+     "3:4",
+     "4:3",
+     "4:5",
+     "5:4",
+     "1:8",
+     "8:1",
+     "9:16",
+     "16:9",
+     "21:9",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio of the generated image"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K",
+    "desc": "Resolution of the generated image"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpg"
+    ],
+    "default": "jpg",
+    "desc": "Format of the output image"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/nanobanana2": {
+  "ids": [
+   "nano-banana-2"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "A text description of the image you want to generate"
+   },
+   "image_input": {
+    "maxItems": "10",
+    "desc": "Input images to transform or use as reference (supports"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "2:3",
+     "3:2",
+     "1:4",
+     "4:1",
+     "3:4",
+     "4:3",
+     "4:5",
+     "5:4",
+     "1:8",
+     "8:1",
+     "9:16",
+     "16:9",
+     "21:9",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio of the generated image"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K",
+    "desc": "Resolution of the generated image"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpg"
+    ],
+    "default": "jpg",
+    "desc": "Format of the output image"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/google/pro-image-to-image": {
+  "ids": [
+   "nano-banana-pro"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "A text description of the image you want to generate"
+   },
+   "image_input": {
+    "maxItems": "8",
+    "desc": "Input images to transform or use as reference (supports"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "2:3",
+     "3:2",
+     "3:4",
+     "4:3",
+     "4:5",
+     "5:4",
+     "9:16",
+     "16:9",
+     "21:9",
+     "auto"
+    ],
+    "default": "1:1",
+    "desc": "Aspect ratio of the generated image"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K",
+    "desc": "Resolution of the generated image"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpg"
+    ],
+    "desc": "Output image format: png or jpg. Set this field"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt-image/1-5-image-to-image": {
+  "ids": [
+   "gpt-image/1.5-image-to-image"
+  ],
+  "required": [
+   "input_urls",
+   "prompt",
+   "aspect_ratio",
+   "quality"
+  ],
+  "props": {
+   "input_urls": {
+    "maxItems": "16",
+    "desc": "Upload an image file to use as input for the API (File"
+   },
+   "prompt": {
+    "desc": "A text description of the image you want to generate"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "2:3",
+     "3:2"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "quality": {
+    "enum": [
+     "medium",
+     "high"
+    ],
+    "desc": "'Required. Quality: medium=balanced, high=slow/detailed.'"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt-image/1-5-text-to-image": {
+  "ids": [
+   "gpt-image/1.5-text-to-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio",
+   "quality"
+  ],
+  "props": {
+   "prompt": {
+    "desc": "A text description of the image you want to generate"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "2:3",
+     "3:2"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "quality": {
+    "enum": [
+     "medium",
+     "high"
+    ],
+    "desc": "'Required. Quality: medium=balanced, high=slow/detailed.'"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-5-flare-image-to-image": {
+  "ids": [
+   "gpt-image-2-5-flare-image-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "desc": "Text prompts, up to 20,000 characters."
+   },
+   "input_urls": {
+    "maxItems": "16",
+    "desc": "Array of input image URLs."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "21:9",
+     "27:16",
+     "16:27",
+     "9:8",
+     "8:9"
+    ],
+    "desc": "The aspect ratio of the generated image is set to auto"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "desc": "Image resolution. The background parameter is only"
+   },
+   "background": {
+    "desc": "Image background"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-5-flare-text-to-image": {
+  "ids": [
+   "gpt-image-2-5-flare-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "Text prompt. Required, maximum 20,000 characters."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "21:9",
+     "27:16",
+     "16:27",
+     "9:8",
+     "8:9"
+    ],
+    "desc": "The aspect ratio of the generated image is set to auto"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "desc": "Image resolution. The background parameter is only"
+   },
+   "background": {
+    "desc": "Image background"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-5-sunburst-image-to-image": {
+  "ids": [
+   "gpt-image-2-5-sunburst-image-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "desc": "Text prompts, up to 20,000 characters."
+   },
+   "input_urls": {
+    "maxItems": "16",
+    "desc": "Array of input image URLs."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "21:9",
+     "27:16",
+     "16:27",
+     "9:8",
+     "8:9"
+    ],
+    "desc": "The aspect ratio of the generated image is set to auto"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "desc": "Image resolution. The background parameter is only"
+   },
+   "background": {
+    "desc": "Image background"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-5-sunburst-text-to-image": {
+  "ids": [
+   "gpt-image-2-5-sunburst-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "Text prompt. Required, maximum 20,000 characters."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "21:9",
+     "27:16",
+     "16:27",
+     "9:8",
+     "8:9"
+    ],
+    "desc": "The aspect ratio of the generated image is set to auto"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "desc": "Image resolution. The background parameter is only"
+   },
+   "background": {
+    "desc": "Image background"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-6-economy-image-to-image": {
+  "ids": [
+   "gpt-image-2-6/economy-image-to-image"
+  ],
+  "required": [],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "Instruction for how to edit or combine the input images."
+   },
+   "input_urls": {
+    "maxItems": "16",
+    "desc": "Publicly accessible URLs of the images to edit or use as"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "16:9",
+     "9:16",
+     "3:2",
+     "2:3",
+     "21:9",
+     "4:3"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio of the output image. `auto` (default) lets"
+   },
+   "background": {
+    "enum": [
+     "transparent",
+     "opaque",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Background handling."
+   },
+   "output_format": {
+    "enum": [
+     "png"
+    ],
+    "default": "png",
+    "desc": "Output image format. Default `png`. Economy supports"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-6-economy-text-to-image": {
+  "ids": [
+   "gpt-image-2-6/economy-text-to-image"
+  ],
+  "required": [],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "Text description of the image to generate. Describe the"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "16:9",
+     "9:16",
+     "3:2",
+     "2:3",
+     "21:9",
+     "4:3"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio of the output image. `auto` (default) lets"
+   },
+   "background": {
+    "enum": [
+     "transparent",
+     "opaque",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Background handling."
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "gif"
+    ],
+    "default": "png",
+    "desc": "Output image format. Default `png`. Economy supports"
+   },
+   "frame_count": {
+    "enum": [
+     "auto",
+     "4",
+     "9",
+     "16",
+     "25",
+     "36",
+     "64"
+    ],
+    "default": "auto",
+    "desc": "Number of frames. `auto` (default) lets the model"
+   },
+   "frame_duration_ms": {
+    "desc": "Duration of each frame in milliseconds. `auto` (default)"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-6-flare-image-to-image": {
+  "ids": [
+   "gpt-image-2-6/flare-image-to-image"
+  ],
+  "required": [
+   "prompt",
+   "input_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "32000",
+    "desc": "Instruction for how to edit or combine the input images."
+   },
+   "input_urls": {
+    "maxItems": "16",
+    "desc": "Reference image URLs. Required, up to 16 publicly"
+   },
+   "mask_url": {
+    "desc": "Inpaint mask URL. Optional. Cannot be used together with"
+   },
+   "markup": {
+    "desc": "Markup edit. Optional string: URL of a transparent PNG"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "5:4",
+     "4:5",
+     "16:9",
+     "9:16",
+     "2:1",
+     "1:2",
+     "21:9",
+     "9:21",
+     "3:1",
+     "1:3"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio. Optional, default `auto`."
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K"
+   },
+   "quality": {
+    "enum": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max",
+     "auto"
+    ],
+    "default": "medium",
+    "desc": "Quality. Optional, default `medium`."
+   },
+   "background": {
+    "enum": [
+     "transparent",
+     "opaque",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Background. Optional, default `auto`. Transparent"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg",
+     "webp"
+    ],
+    "default": "png",
+    "desc": "Output format. Optional, default `png`. Passing `jpg` is"
+   },
+   "complexity": {
+    "enum": [
+     "low",
+     "medium",
+     "high"
+    ],
+    "default": "high"
+   },
+   "moderation": {
+    "enum": [
+     "auto",
+     "low"
+    ],
+    "default": "low"
+   },
+   "output_compression": {
+    "max": "100",
+    "min": "0",
+    "desc": "JPEG / WebP compression, 0\u2013100. Optional."
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-6-flare-text-to-image": {
+  "ids": [
+   "gpt-image-2-6/flare-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "32000",
+    "desc": "Text description of the image to generate. Describe the"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "5:4",
+     "4:5",
+     "16:9",
+     "9:16",
+     "2:1",
+     "1:2",
+     "21:9",
+     "9:21",
+     "3:1",
+     "1:3"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio. Optional, default `auto`."
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K"
+   },
+   "quality": {
+    "enum": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max",
+     "auto"
+    ],
+    "default": "medium",
+    "desc": "Quality. Optional, default `medium`."
+   },
+   "background": {
+    "enum": [
+     "transparent",
+     "opaque",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Background. Optional, default `auto`. Transparent"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg",
+     "webp",
+     "gif",
+     "svg"
+    ],
+    "default": "png",
+    "desc": "Output format. Optional, default `png`. Passing `jpg` is"
+   },
+   "complexity": {
+    "enum": [
+     "low",
+     "medium",
+     "high"
+    ],
+    "default": "high"
+   },
+   "moderation": {
+    "enum": [
+     "auto",
+     "low"
+    ],
+    "default": "low"
+   },
+   "output_compression": {
+    "max": "100",
+    "min": "0",
+    "desc": "JPEG / WebP compression, 0\u2013100. Optional."
+   },
+   "size": {
+    "default": "auto",
+    "desc": "GIF **per-frame** pixel size. Send only when"
+   },
+   "frame_count": {
+    "default": "9",
+    "max": "16",
+    "min": "2",
+    "desc": "GIF frame count. Send only when `output_format=gif`."
+   },
+   "frame_duration_ms": {
+    "default": "200",
+    "max": "2000",
+    "min": "20",
+    "desc": "Duration of each GIF frame. Send only when"
+   },
+   "svg": {
+    "enum": [
+     "gpt-6-sol",
+     "gpt-5.6-luna",
+     "gpt-5.6-terra"
+    ],
+    "default": "gpt-5.6-luna",
+    "desc": "Send the whole `svg` object only when"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-6-sunburst-image-to-image": {
+  "ids": [
+   "gpt-image-2-6/sunburst-image-to-image"
+  ],
+  "required": [
+   "prompt",
+   "input_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "32000",
+    "desc": "Instruction for how to edit or combine the input images."
+   },
+   "input_urls": {
+    "maxItems": "16",
+    "desc": "Reference image URLs. Required, up to 16 publicly"
+   },
+   "mask_url": {
+    "desc": "Inpaint mask URL. Optional. Cannot be used together with"
+   },
+   "markup": {
+    "desc": "Markup edit. Optional string: URL of a transparent PNG"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "5:4",
+     "4:5",
+     "16:9",
+     "9:16",
+     "2:1",
+     "1:2",
+     "21:9",
+     "9:21",
+     "3:1",
+     "1:3"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio. Optional, default `auto`."
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K"
+   },
+   "quality": {
+    "enum": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max",
+     "auto"
+    ],
+    "default": "medium",
+    "desc": "Quality. Optional, default `medium`."
+   },
+   "background": {
+    "enum": [
+     "transparent",
+     "opaque",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Background. Optional, default `auto`. Transparent"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg",
+     "webp"
+    ],
+    "default": "png",
+    "desc": "Output format. Optional, default `png`. Passing `jpg` is"
+   },
+   "complexity": {
+    "enum": [
+     "low",
+     "medium",
+     "high"
+    ],
+    "default": "high"
+   },
+   "moderation": {
+    "enum": [
+     "auto",
+     "low"
+    ],
+    "default": "low"
+   },
+   "output_compression": {
+    "max": "100",
+    "min": "0",
+    "desc": "JPEG / WebP compression, 0\u2013100. Optional."
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-6-sunburst-text-to-image": {
+  "ids": [
+   "gpt-image-2-6/sunburst-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "32000",
+    "desc": "Text description of the image to generate. Describe the"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "5:4",
+     "4:5",
+     "16:9",
+     "9:16",
+     "2:1",
+     "1:2",
+     "21:9",
+     "9:21",
+     "3:1",
+     "1:3"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio. Optional, default `auto`."
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K"
+   },
+   "quality": {
+    "enum": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max",
+     "auto"
+    ],
+    "default": "medium",
+    "desc": "Quality. Optional, default `medium`."
+   },
+   "background": {
+    "enum": [
+     "transparent",
+     "opaque",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Background. Optional, default `auto`. Transparent"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg",
+     "webp",
+     "gif",
+     "svg"
+    ],
+    "default": "png",
+    "desc": "Output format. Optional, default `png`. Passing `jpg` is"
+   },
+   "complexity": {
+    "enum": [
+     "low",
+     "medium",
+     "high"
+    ],
+    "default": "high"
+   },
+   "moderation": {
+    "enum": [
+     "auto",
+     "low"
+    ],
+    "default": "low"
+   },
+   "output_compression": {
+    "max": "100",
+    "min": "0",
+    "desc": "JPEG / WebP compression, 0\u2013100. Optional."
+   },
+   "size": {
+    "default": "auto",
+    "desc": "GIF **per-frame** pixel size. Send only when"
+   },
+   "frame_count": {
+    "default": "9",
+    "max": "16",
+    "min": "2",
+    "desc": "GIF frame count. Send only when `output_format=gif`."
+   },
+   "frame_duration_ms": {
+    "default": "200",
+    "max": "2000",
+    "min": "20",
+    "desc": "Duration of each GIF frame. Send only when"
+   },
+   "svg": {
+    "enum": [
+     "gpt-6-sol",
+     "gpt-5.6-luna",
+     "gpt-5.6-terra"
+    ],
+    "default": "gpt-5.6-luna",
+    "desc": "Send the whole `svg` object only when"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-image-to-image": {
+  "ids": [
+   "gpt-image-2-image-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "desc": "Text prompts, up to 20,000 characters."
+   },
+   "input_urls": {
+    "maxItems": "16",
+    "desc": "Array of input image URLs."
+   },
+   "aspect_ratio": {
+    "desc": "The aspect ratio of the generated image is set to auto"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "desc": "Output resolution: 1K, 2K or 4K. Set this field"
+   },
+   "background": {
+    "desc": "Image background"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/gpt/gpt-image-2-text-to-image": {
+  "ids": [
+   "gpt-image-2-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "20000",
+    "desc": "Text prompt. Required, maximum 20,000 characters."
+   },
+   "aspect_ratio": {
+    "desc": "The aspect ratio of the generated image is set to auto"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "desc": "Output resolution: 1K, 2K or 4K. Set this field"
+   },
+   "background": {
+    "desc": "Image background"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/grok-imagine-image-2-0/image-to-image": {
+  "ids": [
+   "grok-imagine-image-2-0/image-edit"
+  ],
+  "required": [
+   "aspect_ratio",
+   "image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "8000",
+    "desc": "A text description specifying the desired content or"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "2:3",
+     "3:2",
+     "16:9",
+     "9:16",
+     "auto"
+    ],
+    "desc": "Specifies the width-to-height ratio of the generated"
+   },
+   "image_urls": {
+    "maxItems": "5",
+    "desc": "An array containing up to 5 and at least 1 URL strings"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/grok-imagine-image-2-0/text-to-image": {
+  "ids": [
+   "grok-imagine-image-2-0/text-to-image"
+  ],
+  "required": [],
+  "props": {
+   "prompt": {
+    "maxLength": "8000",
+    "desc": "Text prompt describing the desired image. This field is"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "2:3",
+     "3:2",
+     "16:9",
+     "9:16"
+    ],
+    "desc": "Specifies the width-to-height ratio of the generated"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/grok-imagine/1-5-preview": {
+  "ids": [
+   "grok-imagine-video-1-5-preview"
+  ],
+  "required": [
+   "image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "4096",
+    "desc": "Prompt for video generation. Maximum length: 4096"
+   },
+   "image_urls": {
+    "maxItems": "1",
+    "desc": "Upload image files to be used as API input. Supported"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "16:9",
+     "9:16",
+     "4:3",
+     "3:4",
+     "3:2",
+     "2:3",
+     "auto"
+    ],
+    "default": "auto",
+    "desc": "Aspect ratio for video generation."
+   },
+   "resolution": {
+    "enum": [
+     "480p",
+     "720p",
+     "1080p"
+    ],
+    "default": "480p",
+    "desc": "Resolution for video generation."
+   },
+   "duration": {
+    "default": "8",
+    "max": "15",
+    "min": "1",
+    "desc": "Video duration in seconds. Range: [1, 15]. Default: 8."
+   },
+   "first_frame_url": {
+    "desc": "First-frame image. Can be passed together with"
+   },
+   "last_frame_url": {
+    "desc": "Last-frame image."
+   },
+   "loop_url": {
+    "desc": "Loop image used as both the start and end of the video."
+   },
+   "keyframes": {
+    "maxItems": "4",
+    "desc": "image url."
+   },
+   "enable_audio": {
+    "desc": "Whether to generate audio. Defaults to true."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. You can set it to false based on your"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/grok-imagine/image-to-image": {
+  "ids": [
+   "grok-imagine/image-to-image"
+  ],
+  "required": [
+   "image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "390000",
+    "desc": "A text description specifying the desired content or"
+   },
+   "image_urls": {
+    "maxItems": "5",
+    "desc": "1\u20135 image URLs. (Use file URLs after upload, not raw"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/grok-imagine/text-to-image": {
+  "ids": [
+   "grok-imagine/text-to-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio"
+  ],
+  "props": {
+   "prompt": {
+    "desc": "Text prompt describing the desired image. Required"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "2:3",
+     "3:2",
+     "1:1",
+     "16:9",
+     "9:16"
+    ],
+    "desc": "Required. Aspect ratio of the output image: 2:3, 3:2,"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   },
+   "enable_pro": {}
+  }
+ },
+ "https://docs.kie.ai/market/ideogram/character": {
+  "ids": [
+   "ideogram/character"
+  ],
+  "required": [
+   "prompt",
+   "reference_image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt describing the scene to generate with the"
+   },
+   "reference_image_urls": {
+    "maxItems": "1",
+    "desc": "A set of images to use as character references."
+   },
+   "rendering_speed": {
+    "enum": [
+     "TURBO",
+     "BALANCED",
+     "QUALITY"
+    ],
+    "default": "BALANCED",
+    "desc": "'The rendering speed to use. Default value: \"BALANCED\"'"
+   },
+   "style": {
+    "enum": [
+     "AUTO",
+     "REALISTIC",
+     "FICTION"
+    ],
+    "default": "AUTO",
+    "desc": "'The style type to generate with. Default value: \"AUTO\"'"
+   },
+   "expand_prompt": {
+    "desc": "Determine if MagicPrompt should be used in generating"
+   },
+   "num_images": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "default": "1",
+    "desc": "Number of images to generate."
+   },
+   "image_size": {
+    "enum": [
+     "square",
+     "square_hd",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "default": "square_hd",
+    "desc": "The resolution of the generated image Default value:"
+   },
+   "seed": {
+    "desc": "Seed for the random number generator"
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "Description of what to exclude from an image."
+   }
+  }
+ },
+ "https://docs.kie.ai/market/ideogram/character-edit": {
+  "ids": [
+   "ideogram/character-edit"
+  ],
+  "required": [
+   "prompt",
+   "image_url",
+   "mask_url",
+   "reference_image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt to fill the masked part of the image. (Max"
+   },
+   "image_url": {
+    "desc": "The image URL to generate an image from. Should have the"
+   },
+   "mask_url": {
+    "desc": "The mask URL to inpaint the image. Should have the same"
+   },
+   "reference_image_urls": {
+    "maxItems": "1",
+    "desc": "A set of images to use as character references."
+   },
+   "rendering_speed": {
+    "enum": [
+     "TURBO",
+     "BALANCED",
+     "QUALITY"
+    ],
+    "default": "BALANCED",
+    "desc": "'The rendering speed to use. Default value: \"BALANCED\"'"
+   },
+   "style": {
+    "enum": [
+     "AUTO",
+     "REALISTIC",
+     "FICTION"
+    ],
+    "default": "AUTO",
+    "desc": "'The style type to generate with. Default value: \"AUTO\"'"
+   },
+   "expand_prompt": {
+    "desc": "Determine if MagicPrompt should be used in generating"
+   },
+   "num_images": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "default": "1",
+    "desc": "Number of images to generate."
+   },
+   "seed": {
+    "desc": "Seed for the random number generator"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/ideogram/character-remix": {
+  "ids": [
+   "ideogram/character-remix"
+  ],
+  "required": [
+   "prompt",
+   "image_url",
+   "reference_image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt to remix the image with (Max length: 5000"
+   },
+   "image_url": {
+    "desc": "The image URL to remix (File URL after upload, not file"
+   },
+   "reference_image_urls": {
+    "maxItems": "1",
+    "desc": "A set of images to use as character references."
+   },
+   "rendering_speed": {
+    "enum": [
+     "TURBO",
+     "BALANCED",
+     "QUALITY"
+    ],
+    "default": "BALANCED",
+    "desc": "'The rendering speed to use. Default value: \"BALANCED\"'"
+   },
+   "style": {
+    "enum": [
+     "AUTO",
+     "REALISTIC",
+     "FICTION"
+    ],
+    "default": "AUTO",
+    "desc": "'The style type to generate with. Default value: \"AUTO\"'"
+   },
+   "expand_prompt": {
+    "desc": "Determine if MagicPrompt should be used in generating"
+   },
+   "image_size": {
+    "enum": [
+     "square",
+     "square_hd",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "default": "square_hd",
+    "desc": "Output image size."
+   },
+   "num_images": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "default": "1",
+    "desc": "Number of images to generate."
+   },
+   "seed": {
+    "desc": "Seed for the random number generator"
+   },
+   "strength": {
+    "default": "0.8",
+    "max": "1",
+    "min": "0.1",
+    "desc": "Strength of the input image in the remix Default value:"
+   },
+   "negative_prompt": {
+    "maxLength": "500",
+    "desc": "Description of what to exclude from an image."
+   },
+   "image_urls": {
+    "maxItems": "5",
+    "desc": "A set of images to use as style references (maximum"
+   },
+   "reference_mask_urls": {
+    "desc": "A set of masks to apply to the character references."
+   }
+  }
+ },
+ "https://docs.kie.ai/market/ideogram/v3-edit": {
+  "ids": [
+   "ideogram/v3-edit"
+  ],
+  "required": [],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt to fill the masked part of the image. Maximum"
+   },
+   "image_url": {
+    "desc": "The image URL to generate an image from. Needs to match"
+   },
+   "mask_url": {
+    "desc": "The mask URL to inpaint the image. Needs to match the"
+   },
+   "rendering_speed": {
+    "enum": [
+     "TURBO",
+     "BALANCED",
+     "QUALITY"
+    ],
+    "default": "BALANCED"
+   },
+   "expand_prompt": {
+    "default": "true",
+    "desc": "Determine if MagicPrompt should be used in generating"
+   },
+   "seed": {
+    "desc": "Seed for the random number generator."
+   }
+  }
+ },
+ "https://docs.kie.ai/market/ideogram/v3-remix": {
+  "ids": [
+   "ideogram/v3-remix"
+  ],
+  "required": [
+   "prompt",
+   "image_url"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt to remix the image with. Maximum length: 5000"
+   },
+   "image_url": {
+    "desc": "The image URL to remix."
+   },
+   "rendering_speed": {},
+   "style": {},
+   "expand_prompt": {
+    "desc": "Determine if MagicPrompt should be used in generating"
+   },
+   "image_size": {},
+   "num_images": {},
+   "seed": {
+    "desc": "Seed for the random number generator."
+   },
+   "strength": {},
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "Description of what to exclude from the generated image."
+   }
+  }
+ },
+ "https://docs.kie.ai/market/ideogram/v3-text-to-image": {
+  "ids": [
+   "ideogram/v3-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "Description of the image to generate. Maximum length:"
+   },
+   "rendering_speed": {},
+   "style": {},
+   "expand_prompt": {
+    "desc": "Determines whether MagicPrompt should be used to enhance"
+   },
+   "image_size": {},
+   "seed": {
+    "desc": "Seed for the random number generator."
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "Description of what to exclude from the generated image."
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen/image-edit": {
+  "ids": [
+   "qwen/image-edit"
+  ],
+  "required": [
+   "prompt",
+   "image_url"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "2000",
+    "desc": "The prompt to generate the image with (Max length: 2000"
+   },
+   "image_url": {
+    "desc": "The URL of the image to edit. (File URL after upload,"
+   },
+   "acceleration": {
+    "enum": [
+     "none",
+     "regular",
+     "high"
+    ],
+    "default": "none",
+    "desc": "Acceleration level for image generation. Options:"
+   },
+   "image_size": {
+    "enum": [
+     "square",
+     "square_hd",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "default": "landscape_4_3",
+    "desc": "The size of the generated image. Default value:"
+   },
+   "num_inference_steps": {
+    "default": "25",
+    "max": "49",
+    "min": "2",
+    "desc": "The number of inference steps to perform. Default value:"
+   },
+   "seed": {
+    "desc": "The same seed and the same prompt given to the same"
+   },
+   "guidance_scale": {
+    "default": "4",
+    "max": "20",
+    "min": "0",
+    "desc": "The CFG (Classifier Free Guidance) scale is a measure of"
+   },
+   "num_images": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "desc": "num_images"
+   },
+   "enable_safety_checker": {
+    "desc": "If set to true, the safety checker will be enabled."
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png"
+    ],
+    "default": "png",
+    "desc": "'The format of the generated image. Default value: \"png\"'"
+   },
+   "negative_prompt": {
+    "maxLength": "500",
+    "desc": "The negative prompt for the generation Default value: \""
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen/image-to-image": {
+  "ids": [
+   "qwen/image-to-image"
+  ],
+  "required": [
+   "prompt",
+   "image_url"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt to generate the image with (Max length: 5000"
+   },
+   "image_url": {
+    "desc": "The reference image to guide the generation (File URL"
+   },
+   "strength": {
+    "default": "0.8",
+    "max": "1",
+    "min": "0",
+    "desc": "Denoising strength. 1.0 = fully remake; 0.0 = preserve"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "default": "png",
+    "desc": "The format of the generated image"
+   },
+   "acceleration": {
+    "enum": [
+     "none",
+     "regular",
+     "high"
+    ],
+    "default": "none",
+    "desc": "Acceleration level for image generation. Options:"
+   },
+   "negative_prompt": {
+    "maxLength": "500",
+    "desc": "The negative prompt for the generation (Max length: 500"
+   },
+   "seed": {
+    "desc": "The same seed and the same prompt given to the same"
+   },
+   "num_inference_steps": {
+    "default": "30",
+    "max": "250",
+    "min": "2",
+    "desc": "The number of inference steps to perform (Min: 2, Max:"
+   },
+   "guidance_scale": {
+    "default": "2.5",
+    "max": "20",
+    "min": "0",
+    "desc": "The CFG (Classifier Free Guidance) scale is a measure of"
+   },
+   "enable_safety_checker": {
+    "desc": "The safety checker is always enabled in Playground. It"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen/text-to-image": {
+  "ids": [
+   "qwen/text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt to generate the image with (Max length: 5000"
+   },
+   "image_size": {
+    "enum": [
+     "square",
+     "square_hd",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "desc": "The size of the generated image. Set this field"
+   },
+   "num_inference_steps": {
+    "default": "30",
+    "max": "250",
+    "min": "2",
+    "desc": "The number of inference steps to perform (Min: 2, Max:"
+   },
+   "seed": {
+    "desc": "The same seed and the same prompt given to the same"
+   },
+   "guidance_scale": {
+    "default": "2.5",
+    "max": "20",
+    "min": "0",
+    "desc": "The CFG (Classifier Free Guidance) scale is a measure of"
+   },
+   "enable_safety_checker": {
+    "desc": "The safety checker is always enabled in Playground. It"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "default": "png",
+    "desc": "The format of the generated image"
+   },
+   "negative_prompt": {
+    "maxLength": "500",
+    "desc": "The negative prompt for the generation (Max length: 500"
+   },
+   "acceleration": {
+    "enum": [
+     "none",
+     "regular",
+     "high"
+    ],
+    "default": "none",
+    "desc": "Acceleration level for image generation. Options:"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen2-1/image-to-image": {
+  "ids": [
+   "qwen2-1/image-to-image"
+  ],
+  "required": [
+   "image_urls",
+   "prompt"
+  ],
+  "props": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "1:1",
+     "4:3",
+     "3:4",
+     "3:2",
+     "2:3",
+     "16:9",
+     "9:16",
+     "21:9",
+     "9:21"
+    ],
+    "default": "auto",
+    "desc": "Output aspect ratio. Defaults to `auto`, which takes the"
+   },
+   "background": {
+    "enum": [
+     "opaque",
+     "transparent"
+    ],
+    "default": "opaque",
+    "desc": "Background type. transparent outputs a PNG or WebP with"
+   },
+   "enhance_prompt": {
+    "default": "true",
+    "desc": "Rewrites the prompt into a fuller scene description"
+   },
+   "image_urls": {
+    "maxItems": "10",
+    "desc": "Reference images, given as an array of 1 to 10 http(s)"
+   },
+   "mask_url": {
+    "desc": "Inpainting mask that switches the request into"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "webp",
+     "jpeg"
+    ],
+    "default": "png",
+    "desc": "Output image format. `png` (default) and `webp` both"
+   },
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt describing the result you want. Required. Any"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "default": "1K",
+    "desc": "Output resolution tier. `1K` is the faster option; `2K`"
+   },
+   "seed": {
+    "desc": "The random seed. Omit it to generate with a random seed."
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen2-1/text-to-image": {
+  "ids": [
+   "qwen2-1/text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt that describes the image content, style and"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "3:2",
+     "2:3",
+     "16:9",
+     "9:16",
+     "21:9",
+     "9:21"
+    ],
+    "default": "1:1",
+    "desc": "The output aspect ratio. Default `1:1`. The actual pixel"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "default": "1K",
+    "desc": "The output resolution tier. `1K` is the faster option;"
+   },
+   "background": {
+    "enum": [
+     "opaque",
+     "transparent"
+    ],
+    "default": "opaque",
+    "desc": "Background type. transparent outputs a PNG or WebP with"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "webp",
+     "jpeg"
+    ],
+    "default": "png",
+    "desc": "The output image format. `png` (default) and `webp` both"
+   },
+   "enhance_prompt": {
+    "default": "true",
+    "desc": "Rewrites the prompt into a fuller scene description"
+   },
+   "seed": {
+    "desc": "The random seed. Omit it to generate with a random seed."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen2/image-edit": {
+  "ids": [
+   "qwen2/image-edit"
+  ],
+  "required": [
+   "prompt",
+   "image_url"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "800",
+    "desc": "The prompt to generate the image with (Max length: 800"
+   },
+   "image_url": {
+    "maxItems": "3",
+    "desc": "URLs of the images to edit. Supports up to 3 images."
+   },
+   "image_size": {
+    "enum": [
+     "1:1",
+     "2:3",
+     "3:2",
+     "3:4",
+     "4:3",
+     "9:16",
+     "16:9",
+     "21:9"
+    ],
+    "default": "16:9",
+    "desc": "'The size of the generated image. Default value: 16:9'"
+   },
+   "seed": {
+    "desc": "The same seed and the same prompt given to the same"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png"
+    ],
+    "desc": "'Output format: png or jpeg. Set this field explicitly.'"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen2/text-to-image": {
+  "ids": [
+   "qwen2/text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The prompt to generate the image with. Max length: 5000"
+   },
+   "image_size": {
+    "enum": [
+     "1:1",
+     "3:4",
+     "4:3",
+     "9:16",
+     "16:9"
+    ],
+    "default": "16:9",
+    "desc": "'The size of the generated image. Default value: 16:9'"
+   },
+   "seed": {
+    "desc": "The same seed and the same prompt given to the same"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png"
+    ],
+    "desc": "'Output format: png or jpeg. Set this field explicitly.'"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen3-pro/image-to-image": {
+  "ids": [
+   "qwen3/pro-image-to-image"
+  ],
+  "required": [
+   "image_urls",
+   "prompt"
+  ],
+  "props": {
+   "image_urls": {
+    "maxItems": "3",
+    "desc": "Input image URL array. Upload images and provide their"
+   },
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The positive prompt that describes the image content,"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "default": "1K",
+    "desc": "The output image resolution."
+   },
+   "image_size": {
+    "enum": [
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "21:9"
+    ],
+    "default": "16:9",
+    "desc": "The output image size."
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "desc": "'Output format: png or jpeg. Set this field explicitly.'"
+   },
+   "prompt_extend": {
+    "default": "true",
+    "desc": "Whether to enable intelligent prompt rewriting. Default:"
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "The negative prompt that describes content you do not"
+   },
+   "seed": {
+    "max": "2147483647",
+    "min": "0",
+    "desc": "Random seed, 0\u20132147483647. If omitted, a random seed is"
+   },
+   "nsfw_checker": {
+    "default": "false",
+    "desc": "Whether to enable content filtering. Optional. Defaults"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen3-pro/text-to-image": {
+  "ids": [
+   "qwen3/pro-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The positive prompt that describes the image content,"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "desc": "The output image resolution."
+   },
+   "image_size": {
+    "enum": [
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "21:9"
+    ],
+    "default": "16:9",
+    "desc": "'The output image size. '"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "desc": "'Output format: png or jpeg. Set this field explicitly.'"
+   },
+   "prompt_extend": {
+    "default": "true",
+    "desc": "Whether to enable intelligent prompt rewriting. Default:"
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "The negative prompt that describes content you do not"
+   },
+   "seed": {
+    "max": "2147483647",
+    "min": "0",
+    "desc": "Random seed, 0\u20132147483647. If omitted, a random seed is"
+   },
+   "nsfw_checker": {
+    "default": "false",
+    "desc": "Whether to enable content filtering. Optional. Defaults"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen3/image-to-image": {
+  "ids": [
+   "qwen3/image-to-image"
+  ],
+  "required": [
+   "image_urls",
+   "prompt"
+  ],
+  "props": {
+   "image_urls": {
+    "maxItems": "3",
+    "desc": "Input image URL array. Upload images and provide their"
+   },
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The positive prompt that describes the image content,"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "default": "1K",
+    "desc": "The output image resolution."
+   },
+   "image_size": {
+    "enum": [
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "21:9"
+    ],
+    "default": "16:9",
+    "desc": "The output image size."
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "desc": "'Output format: png or jpeg. Set this field explicitly.'"
+   },
+   "prompt_extend": {
+    "default": "true",
+    "desc": "Whether to enable intelligent prompt rewriting. Default:"
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "The negative prompt that describes content you do not"
+   },
+   "seed": {
+    "max": "2147483647",
+    "min": "0",
+    "desc": "Random seed, 0\u20132147483647. If omitted, a random seed is"
+   },
+   "nsfw_checker": {
+    "default": "false",
+    "desc": "Whether to enable content filtering. Optional. Defaults"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/qwen3/text-to-image": {
+  "ids": [
+   "qwen3/text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The positive prompt that describes the image content,"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "desc": "The output image resolution."
+   },
+   "image_size": {
+    "enum": [
+     "1:1",
+     "3:2",
+     "2:3",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "21:9"
+    ],
+    "default": "16:9",
+    "desc": "'The output image size. '"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "desc": "'Output format: png or jpeg. Set this field explicitly.'"
+   },
+   "prompt_extend": {
+    "default": "true",
+    "desc": "Whether to enable intelligent prompt rewriting. Default:"
+   },
+   "negative_prompt": {
+    "maxLength": "5000",
+    "desc": "The negative prompt that describes content you do not"
+   },
+   "seed": {
+    "max": "2147483647",
+    "min": "0",
+    "desc": "Random seed, 0\u20132147483647. If omitted, a random seed is"
+   },
+   "nsfw_checker": {
+    "default": "false",
+    "desc": "Whether to enable content filtering. Optional. Defaults"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream-5-lite-image-to-image": {
+  "ids": [
+   "seedream/5-lite-image-to-image"
+  ],
+  "required": [
+   "prompt",
+   "image_urls",
+   "aspect_ratio",
+   "quality"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "2995",
+    "desc": "Text prompt, 4\u20132995 characters."
+   },
+   "image_urls": {
+    "maxItems": "14",
+    "desc": "Upload an image file to use as input for the API (File"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "2:3",
+     "3:2",
+     "21:9"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "quality": {
+    "enum": [
+     "basic",
+     "high",
+     "ultra"
+    ],
+    "desc": "Required. Basic outputs 2K images, while High outputs 3K"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "desc": "Output image format. Set this field explicitly."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/4-5-edit": {
+  "ids": [
+   "seedream/4.5-edit"
+  ],
+  "required": [
+   "prompt",
+   "image_urls",
+   "aspect_ratio",
+   "quality"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "3000",
+    "desc": "A text description of the image you want to generate"
+   },
+   "image_urls": {
+    "maxItems": "14",
+    "desc": "Upload an image file to use as input for the API (File"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "2:3",
+     "3:2",
+     "21:9"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "quality": {
+    "enum": [
+     "basic",
+     "high"
+    ],
+    "desc": "Required. Basic outputs 2K images, while High outputs 4K"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/4-5-text-to-image": {
+  "ids": [
+   "seedream/4.5-text-to-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio",
+   "quality"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "3000",
+    "desc": "A text description of the image you want to generate"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "2:3",
+     "3:2",
+     "21:9"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "quality": {
+    "enum": [
+     "basic",
+     "high"
+    ],
+    "desc": "Required. Basic outputs 2K images, while High outputs 4K"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/5-flash-image-to-image": {
+  "ids": [
+   "seedream/5-flash-image-to-image"
+  ],
+  "required": [
+   "prompt",
+   "image_urls",
+   "aspect_ratio"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "Text prompt, 4\u20135000 characters."
+   },
+   "image_urls": {
+    "maxItems": "10",
+    "desc": "Upload an image file to use as input for the API (File"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "2:3",
+     "3:2",
+     "21:9"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "size": {
+    "enum": [
+     "1K",
+     "1.5K",
+     "2K"
+    ],
+    "default": "1K",
+    "desc": "'Resolution level of the output image. '"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "desc": "Output image format. Set this field explicitly."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/5-flash-text-to-image": {
+  "ids": [
+   "seedream/5-flash-text-to-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "Text prompt, 4\u20135000 characters."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "2:3",
+     "3:2",
+     "21:9"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "size": {
+    "enum": [
+     "1K",
+     "1.5K",
+     "2K"
+    ],
+    "default": "1K",
+    "desc": "'Resolution level of the output image. '"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "desc": "Output image format. Set this field explicitly."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/5-lite-text-to-image": {
+  "ids": [
+   "seedream/5-lite-text-to-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio",
+   "quality"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "2995",
+    "desc": "Text prompt, 4\u20132995 characters."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "2:3",
+     "3:2",
+     "21:9"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "quality": {
+    "enum": [
+     "basic",
+     "high",
+     "ultra"
+    ],
+    "desc": "Required. Basic outputs 2K images, while High outputs 3K"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "desc": "Output image format. Set this field explicitly."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/5-pro-image-to-image": {
+  "ids": [
+   "seedream/5-pro-image-to-image"
+  ],
+  "required": [
+   "prompt",
+   "image_urls",
+   "aspect_ratio",
+   "quality"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "Text prompt, 4\u20135000 characters."
+   },
+   "image_urls": {
+    "maxItems": "10",
+    "desc": "Upload an image file to use as input for the API (File"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "2:3",
+     "3:2",
+     "21:9"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "quality": {
+    "enum": [
+     "basic",
+     "high"
+    ],
+    "desc": "Required. Basic outputs 1K images, while High outputs 2K"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "default": "png",
+    "desc": "Format of the output image"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/5-pro-text-to-image": {
+  "ids": [
+   "seedream/5-pro-text-to-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio",
+   "quality"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "Text prompt, 4\u20135000 characters."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16",
+     "2:3",
+     "3:2",
+     "21:9"
+    ],
+    "desc": "Required. Width-height ratio of the image, determining"
+   },
+   "quality": {
+    "enum": [
+     "basic",
+     "high"
+    ],
+    "desc": "Required. Basic outputs 1K images, while High outputs 2K"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "default": "png",
+    "desc": "Format of the output image"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/seedream": {
+  "ids": [
+   "bytedance/seedream"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The text prompt used to generate the image (Max length:"
+   },
+   "image_size": {
+    "enum": [
+     "square",
+     "square_hd",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "default": "square_hd",
+    "desc": "Output size preset. One of square, square_hd,"
+   },
+   "guidance_scale": {
+    "default": "2.5",
+    "max": "10",
+    "min": "1",
+    "desc": "Controls how closely the output image aligns with the"
+   },
+   "seed": {
+    "desc": "Random seed to control the stochasticity of image"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/seedream-v4-edit": {
+  "ids": [
+   "bytedance/seedream-v4-edit"
+  ],
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The text prompt used to edit the image (Max length: 5000"
+   },
+   "image_urls": {
+    "maxItems": "10",
+    "desc": "List of URLs of input images for editing. Presently, up"
+   },
+   "image_size": {
+    "enum": [
+     "square",
+     "square_hd",
+     "portrait_4_3",
+     "portrait_3_2",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_3_2",
+     "landscape_16_9",
+     "landscape_21_9"
+    ],
+    "default": "square_hd",
+    "desc": "'The size of the generated image. '"
+   },
+   "image_resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K",
+    "desc": "Final image resolution is determined by combining"
+   },
+   "max_images": {
+    "default": "1",
+    "max": "6",
+    "min": "1",
+    "desc": "Set this value (1\u20136) to cap how many images a single"
+   },
+   "seed": {
+    "max": "1000000",
+    "desc": "Random seed for reproducible results. Integer, up to"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/seedream/seedream-v4-text-to-image": {
+  "ids": [
+   "bytedance/seedream-v4-text-to-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "The text prompt used to generate the image (Max length:"
+   },
+   "image_size": {
+    "enum": [
+     "square",
+     "square_hd",
+     "portrait_4_3",
+     "portrait_3_2",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_3_2",
+     "landscape_16_9",
+     "landscape_21_9"
+    ],
+    "default": "square_hd",
+    "desc": "The size of the generated image."
+   },
+   "image_resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "1K",
+    "desc": "Final image resolution is determined by combining"
+   },
+   "max_images": {
+    "default": "1",
+    "max": "6",
+    "min": "1",
+    "desc": "Set this value (1\u20136) to cap how many images a single"
+   },
+   "seed": {
+    "max": "1000000",
+    "desc": "Random seed for reproducible results. Integer, up to"
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/wan/2-7-image": {
+  "ids": [
+   "wan/2-7-image"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "Prompt for image generation or editing. This field"
+   },
+   "input_urls": {
+    "maxItems": "9",
+    "desc": "(Optional) Array of input image URLs."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "16:9",
+     "4:3",
+     "21:9",
+     "3:4",
+     "9:16",
+     "8:1",
+     "1:8"
+    ],
+    "desc": "(Optional) Output aspect ratio when no image input is"
+   },
+   "enable_sequential": {
+    "default": "false",
+    "desc": "Whether to enable sequential/group image mode. Default"
+   },
+   "n": {
+    "default": "4",
+    "desc": "Number of images to generate. Range is 1-4 when"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "default": "2K",
+    "desc": "Output resolution: 1K or 2K (default 2K). For 4K, use"
+   },
+   "thinking_mode": {
+    "default": "false",
+    "desc": "Whether to enable thinking mode. Only available when"
+   },
+   "color_palette": {
+    "maxItems": "10",
+    "desc": "(Optional) Custom color theme. Only available when"
+   },
+   "bbox_list": {
+    "maxItems": "2",
+    "desc": "(Optional) Interactive editing bounding box areas. The"
+   },
+   "watermark": {
+    "default": "false",
+    "desc": "Whether to add watermark."
+   },
+   "seed": {
+    "max": "2147483647",
+    "min": "0",
+    "desc": "Optional. Omit for a random seed."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/wan/2-7-image-pro": {
+  "ids": [
+   "wan/2-7-image-pro"
+  ],
+  "required": [
+   "prompt"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "5000",
+    "desc": "Prompt for image generation or editing. This field"
+   },
+   "input_urls": {
+    "maxItems": "9",
+    "desc": "(Optional) Array of input image URLs."
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "16:9",
+     "4:3",
+     "21:9",
+     "3:4",
+     "9:16",
+     "8:1",
+     "1:8"
+    ],
+    "desc": "(Optional) Output aspect ratio when no image input is"
+   },
+   "enable_sequential": {
+    "default": "false",
+    "desc": "Whether to enable sequential/group image mode. Default"
+   },
+   "n": {
+    "default": "4",
+    "desc": "Number of images to generate. Range is 1-4 when"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K"
+    ],
+    "default": "2K",
+    "desc": "Output resolution: 1K, 2K or 4K (default 2K). 4K is"
+   },
+   "thinking_mode": {
+    "default": "false",
+    "desc": "Whether to enable thinking mode. Only available when"
+   },
+   "color_palette": {
+    "maxItems": "10",
+    "desc": "(Optional) Custom color theme. Only available when"
+   },
+   "bbox_list": {
+    "maxItems": "2",
+    "desc": "(Optional) Interactive editing bounding box areas. The"
+   },
+   "watermark": {
+    "default": "false",
+    "desc": "Whether to add watermark."
+   },
+   "seed": {
+    "max": "2147483647",
+    "min": "0",
+    "desc": "Optional. Omit for a random seed."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ },
+ "https://docs.kie.ai/market/z-image/z-image": {
+  "ids": [
+   "z-image"
+  ],
+  "required": [
+   "prompt",
+   "aspect_ratio"
+  ],
+  "props": {
+   "prompt": {
+    "maxLength": "1000",
+    "desc": "A text description of the image you want to generate"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "1:1",
+     "4:3",
+     "3:4",
+     "16:9",
+     "9:16"
+    ],
+    "desc": "Required. Aspect ratio for the generated image."
+   },
+   "nsfw_checker": {
+    "desc": "Defaults to false. When false, no additional content"
+   }
+  }
+ }
+}

@@ -1,0 +1,22 @@
+# Append LAST after compose-workspace.off.yml. No autonomous start requests.
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:manual-ready-cleanup-gated
+    environment:
+      STUDIO_RUNS_ENABLED: "1"
+      WORKFLOW_STARTS_ENABLED: "1"
+      STUDIO_BACKGROUND_ENABLED: "1"
+      STUDIO_COMPOSE_ENABLED: "1"
+      CHAT_IMAGE_STARTS_ENABLED: "0"
+      STUDIO_CLEANUP_ENABLED: "0"
+      STUDIO_RETENTION_ENABLED: "0"
+      STUDIO_PLAN_LAPSE_RETENTION_ENABLED: "0"
+      STUDIO_COMPOSE_OWNER_SWEEP_ENABLED: "0"
+      STUDIO_RUNNER_ENABLED: "0"
+      STUDIO_UPLOADS_ENABLED: "0"
+      STUDIO_ASSET_WRITES_ENABLED: "0"
+      STUDIO_FILES_LIBRARY_ENABLED: "0"
+      STUDIO_FILES_REUSE_ENABLED: "0"
+      STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
+      STUDIO_BILLING_EFFECTS_ENABLED: "false"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "false"

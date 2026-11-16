@@ -1,0 +1,25 @@
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Settings05Icon } from "@hugeicons/core-free-icons";
+// VED host chrome localization (DSN visual pass): visible chrome labels run
+// through the host's shared i18next instance (JA keys, EN values in
+// apps/web i18n.ts).
+import { useTranslation } from "react-i18next";
+
+export function EmptyView() {
+	const { t } = useTranslation();
+	return (
+		<div className="bg-background flex h-full flex-col items-center justify-center gap-3 p-4">
+			<HugeiconsIcon
+				icon={Settings05Icon}
+				className="text-muted-foreground/75 size-10"
+				strokeWidth={1}
+			/>
+			<div className="flex flex-col gap-2 text-center">
+				<p className="text-lg font-medium ">{t("ここは空です")}</p>
+				<p className="text-muted-foreground text-sm text-balance">
+					{t("タイムラインの要素をクリックするとプロパティを編集できます")}
+				</p>
+			</div>
+		</div>
+	);
+}
