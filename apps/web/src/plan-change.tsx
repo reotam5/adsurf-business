@@ -61,7 +61,9 @@ export function PlanChangeDialog(props: {
   interval: "month" | "year";
   userId: string; // authenticated user scoping for request persistence
   samePlanHint?: boolean; // caller knows target plan === current plan: interval-switch copy (DSN)
-  onClose: () => void;
+  // inFlight=true when closing while a confirm/reconcile outcome is still unverified:
+  // the parent must keep change controls disabled until the server declares the result.
+  onClose: (inFlight?: boolean) => void;
   onSettled: () => void; // finalized or scheduled: parent refreshes balance/plan/catalog
 }) {
   const { t, i18n } = useTranslation();
@@ -159,7 +161,7 @@ export function PlanChangeDialog(props: {
       const requestId = change.requestId, key = persistKey;
       void (async () => { try { await billing.planChangeAbandon(requestId); if (key) clearStored(key); } catch { /* still live; keep stored for recovery */ } })();
     }
-    props.onClose();
+    props.onClose(phase === "working" || phase === "pending");
   };
 
   // Full keyboard flow (BIL AC6): initial focus, Tab containment, Escape through close()

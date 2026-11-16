@@ -118,6 +118,30 @@ export function BillingPage() {
   const pendingChange = catalog?.planChangePending;
   // Billing dates are UTC-anchored server truth; label the zone explicitly (BDX 2026-11-15).
   const fmtBillDate = (unix: number) => new Intl.DateTimeFormat(ja ? "ja-JP" : "en-US", { dateStyle: "medium", timeZone: "UTC" }).format(unix * 1000) + " UTC";
+  // Server effective date only when present and valid; never invent one (Main 2026-11-15).
+  const pendingDate = pendingChange && Number.isSafeInteger(pendingChange.effectiveAt) && pendingChange.effectiveAt > 0 ? fmtBillDate(pendingChange.effectiveAt) : null;
+  // V4 in-flight dismiss race (Main 2026-11-15): closing the dialog while a confirm is
+  // in flight must NOT re-enable change controls off a refetch that can beat the server's
+  // status flip. Keep controls disabled and poll the catalog (reads only, no extra
+  // quote/provider write) until the server declares the pending change, bounded at 10s.
+  const [changeSettling, setChangeSettling] = useState(false);
+  const settlePlanChangeCatalog = () => {
+    setChangeSettling(true);
+    let tries = 0;
+    const tick = () => {
+      billing.catalog().then((c) => {
+        setCatalog(c);
+        tries++;
+        if (c.planChangePending || tries >= 10) setChangeSettling(false);
+        else setTimeout(tick, 1000);
+      }).catch(() => {
+        tries++;
+        if (tries >= 10) setChangeSettling(false);
+        else setTimeout(tick, 1000);
+      });
+    };
+    tick();
+  };
   const activePlan = !!currentPlanKey && !!balance?.plan?.activeUntil && Date.parse(balance.plan.activeUntil) > Date.now();
   const currentInterval = catalog?.planChangeInterval === "month" || catalog?.planChangeInterval === "year" ? catalog.planChangeInterval : null;
   const planRank: Record<string, number> = { plan_intro: 0, plan_mid: 1, plan_pro: 2 };
@@ -210,20 +234,24 @@ export function BillingPage() {
             <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13 }} disabled>{t("支払い間隔の変更")}</button>{" "}
             {pendingChange.status === "scheduled"
               ? (pendingChange.targetPlan === currentPlanKey
-                  ? t(pendingChange.interval === "year" ? "年払いへの変更予定（{{date}}から）" : "月払いへの変更予定（{{date}}から）", { date: fmtBillDate(pendingChange.effectiveAt) })
-                  : t("次の更新で {{plan}} に変更されます。", { plan: PLAN_LABELS[pendingChange.targetPlan] ?? pendingChange.targetPlan }))
+                  ? (pendingDate
+                      ? t(pendingChange.interval === "year" ? "年払いへの変更予定（{{date}}から）" : "月払いへの変更予定（{{date}}から）", { date: pendingDate })
+                      : t(pendingChange.interval === "year" ? "年払いへの変更予定" : "月払いへの変更予定"))
+                  : (pendingDate
+                      ? t("次の更新で {{plan}} に変更されます（{{date}}から）", { plan: PLAN_LABELS[pendingChange.targetPlan] ?? pendingChange.targetPlan, date: pendingDate })
+                      : t("次の更新で {{plan}} に変更されます。", { plan: PLAN_LABELS[pendingChange.targetPlan] ?? pendingChange.targetPlan })))
               : pendingChange.status === "unknown"
-                ? t("支払い状況を確認できないため、間隔の変更は利用できません。")
+                ? t("変更の状態を確認できないため、間隔の変更は利用できません。")
                 : t("変更は保留中です。確定までお待ちください。")}
           </p>
         ) : catalog && activePlan && currentPlanKey && Object.hasOwn(planRank, currentPlanKey) && (
           planChangesEnabled && currentInterval !== null ? (
             <p className="billing-note">
               {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}（{t(currentInterval === "year" ? "年払い" : "月払い")}）{" "}
-              <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13, cursor: "pointer" }} disabled={!!busy}
+              <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13, cursor: "pointer" }} disabled={!!busy || changeSettling}
                 onClick={() => setChangeTarget({ key: currentPlanKey, interval: currentInterval === "year" ? "month" : "year" })}>
                 {t("支払い間隔の変更")}
-              </button>
+              </button>{changeSettling && <>{" "}{t("変更を受け付けました。確定を確認しています…")}</>}
             </p>
           ) : planChangeUnavailable === "no_subscription" ? (
             <p className="billing-note">
@@ -254,7 +282,7 @@ export function BillingPage() {
               // Change CTA replaces the purchase CTA for any available (plan, interval)
               // pair different from the current pair, while the subscription is active.
               const sameTier = currentPlanKey === p.key;
-              const changeable = planChangesEnabled && activePlan && !current && p.currency === "usd" && currentInterval !== null && p.intervals?.[interval]?.available === true && Object.hasOwn(planRank, p.key) && Object.hasOwn(planRank, currentPlanKey ?? "");
+              const changeable = planChangesEnabled && activePlan && !current && !changeSettling && p.currency === "usd" && currentInterval !== null && p.intervals?.[interval]?.available === true && Object.hasOwn(planRank, p.key) && Object.hasOwn(planRank, currentPlanKey ?? "");
               // Timing lane is server-decided (year->month always scheduled; rank-down
               // scheduled; otherwise immediate). Card labels name the TIER direction
               // only; the dialog's server-quote copy carries the timing.
@@ -275,7 +303,7 @@ export function BillingPage() {
           interval={changeTarget.interval}
           userId={userId}
           samePlanHint={changeTarget.key === currentPlanKey}
-          onClose={()=>{ setChangeTarget(null); billing.catalog().then(setCatalog).catch(()=>{}); }} // refetch on ANY close: an Escape/close during an in-flight confirm must leave the page showing the server-declared pending/disabled state, never a stale enabled control
+          onClose={(inFlight)=>{ setChangeTarget(null); if (inFlight) settlePlanChangeCatalog(); else billing.catalog().then(setCatalog).catch(()=>{}); }}
           onSettled={()=>{ loadBalanceOnce(setBalance); refetchBalanceThroughSettle(setBalance); billing.catalog().then(setCatalog).catch(()=>{}); }}
         />
       )}
