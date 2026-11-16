@@ -118,6 +118,8 @@ export function BillingPage() {
   const pendingChange = catalog?.planChangePending;
   // Billing dates are UTC-anchored server truth; label the zone explicitly (BDX 2026-11-15).
   const fmtBillDate = (unix: number) => new Intl.DateTimeFormat(ja ? "ja-JP" : "en-US", { dateStyle: "medium", timeZone: "UTC" }).format(unix * 1000) + " UTC";
+  // Server effective date only when present and valid; never invent one (Main 2026-11-15).
+  const pendingDate = pendingChange && Number.isSafeInteger(pendingChange.effectiveAt) && pendingChange.effectiveAt > 0 ? fmtBillDate(pendingChange.effectiveAt) : null;
   const activePlan = !!currentPlanKey && !!balance?.plan?.activeUntil && Date.parse(balance.plan.activeUntil) > Date.now();
   const currentInterval = catalog?.planChangeInterval === "month" || catalog?.planChangeInterval === "year" ? catalog.planChangeInterval : null;
   const planRank: Record<string, number> = { plan_intro: 0, plan_mid: 1, plan_pro: 2 };
@@ -210,10 +212,14 @@ export function BillingPage() {
             <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13 }} disabled>{t("支払い間隔の変更")}</button>{" "}
             {pendingChange.status === "scheduled"
               ? (pendingChange.targetPlan === currentPlanKey
-                  ? t(pendingChange.interval === "year" ? "年払いへの変更予定（{{date}}から）" : "月払いへの変更予定（{{date}}から）", { date: fmtBillDate(pendingChange.effectiveAt) })
-                  : t("次の更新で {{plan}} に変更されます。", { plan: PLAN_LABELS[pendingChange.targetPlan] ?? pendingChange.targetPlan }))
+                  ? (pendingDate
+                      ? t(pendingChange.interval === "year" ? "年払いへの変更予定（{{date}}から）" : "月払いへの変更予定（{{date}}から）", { date: pendingDate })
+                      : t(pendingChange.interval === "year" ? "年払いへの変更予定" : "月払いへの変更予定"))
+                  : (pendingDate
+                      ? t("次の更新で {{plan}} に変更されます（{{date}}から）", { plan: PLAN_LABELS[pendingChange.targetPlan] ?? pendingChange.targetPlan, date: pendingDate })
+                      : t("次の更新で {{plan}} に変更されます。", { plan: PLAN_LABELS[pendingChange.targetPlan] ?? pendingChange.targetPlan })))
               : pendingChange.status === "unknown"
-                ? t("支払い状況を確認できないため、間隔の変更は利用できません。")
+                ? t("変更の状態を確認できないため、間隔の変更は利用できません。")
                 : t("変更は保留中です。確定までお待ちください。")}
           </p>
         ) : catalog && activePlan && currentPlanKey && Object.hasOwn(planRank, currentPlanKey) && (
