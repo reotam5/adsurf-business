@@ -86,7 +86,7 @@ Only move to In Progress when the plan is implementable and no human question re
 
 ## 5. Independent review and verification
 
-When developer checks pass, move to In Review. The implementer is not the final verifier of their own work. A draft PR may exist for CI and attachments, but it is not ready for Reo while this lane is active.
+When developer checks pass, move to In Review. The implementer is not the final verifier of their own work. Do not open an early or draft PR as a CI or evidence workspace. Complete implementation, pre-PR checks, independent tester and designer review, and recordings before opening the PR. Prepare the evidence package locally and attach it when opening the ready candidate.
 
 ### Tester
 
@@ -118,7 +118,7 @@ Record verification and UI/UX review while performing them. A recreated demonstr
 
 The PR must link the issue, explain the change and non-goals, name the tested SHA and environments, show tester/designer verdicts, list verification commands/results and video links, and describe release/rollback implications. Use `Refs #<issue>` while deployment verification remains pending; do not auto-close the issue at merge before its release outcome is checked.
 
-Only after both independent passes, required CI checks, current video evidence, and no open blocking question: mark the PR ready and move the issue to PR Review. Notify Reo with the PR and evidence. Do not merge it for him.
+Open a PR only after implementation, all pre-PR checks, both independent passes, and recorded evidence preparation are complete, with no open blocking question. Attach the prepared videos, verify upload/playback/access, and wait for PR-triggered hosted checks to pass on the exact candidate. Those checks necessarily run after creation; do not ask Reo to review or merge while they are pending. Only then move the issue to PR Review and notify Reo with the ready PR and evidence. Never use a draft PR to start unfinished review, testing, or evidence work. Do not merge it for him.
 
 ## 7. Reo review, merge, and production
 
