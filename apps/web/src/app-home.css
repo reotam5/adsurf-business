@@ -579,3 +579,16 @@
 
 
 .plan-card:hover,.plan-card:focus-within,.pack-card:hover,.pack-card:focus-within{box-shadow:none!important}
+
+/* BIL #4 (2026-11-15): plan carousel controls are mobile-only (dots already were);
+   base display:none, restored inside the existing <=767px track styles. */
+.val-carousel-controls{display:none}
+@media(max-width:767px){.val-carousel-controls{display:flex}}
+/* BIL #4 (2026-11-15): cadence toggle - unambiguous selected state in dark theme.
+   Light theme keeps black-on-white active; dark theme white inactive buttons read as
+   selected, so active gets the accent fill. aria-pressed carries the state in code. */
+.val-billing-toggle button.active{font-weight:700}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .val-billing-toggle{border-color:#e8e8e8}:root:not([data-theme="light"]) .val-billing-toggle button{background:#151515;color:#e8e8e8}:root:not([data-theme="light"]) .val-billing-toggle button+button{border-left-color:#e8e8e8}:root:not([data-theme="light"]) .val-billing-toggle button.active{background:#d9ff4f;color:#111}}
+/* BIL #4 (2026-11-15): a disabled cadence-change control must LOOK disabled
+   (held/unknown/unverified pending-change states). */
+.billing-note .btn:disabled{opacity:.45;cursor:not-allowed}

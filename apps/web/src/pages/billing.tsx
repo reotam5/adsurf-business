@@ -3,7 +3,7 @@ import{authClient}from"../auth";
 import{onboarding}from"../onboarding-api";
 import{SurveyPages}from"../onboarding-survey";
 import{readCanvasDestination,rememberCanvasDestination,clearCanvasDestination,safeCanvasDestination}from"../onboarding-continuation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { billing, type BillingBalance, type BillingCatalog } from "../api";
 import { toast } from "../toasts";
 import { onCreditsRefresh, refetchBalanceThroughSettle, creditsRefreshSignaledRecently, loadBalanceOnce } from "../credits-refresh";
@@ -34,6 +34,12 @@ export function BillingPage() {
   const [balance, setBalance] = useState<BillingBalance | null>(null);
   const [interval,setInterval]=useState<"month"|"year">("year");
   const [catalog, setCatalog] = useState<BillingCatalog | null>(null);
+  // Plan carousel (ported from subscription-access.tsx, BIL 2026-11-15): at <=767px the
+  // plan grid is a horizontal scroll-snap track; prev/next, dots and a position label make
+  // every plan - including the current one - reachable and off-screen cards discoverable.
+  const [carousel, setCarousel] = useState(0);
+  const planGridRef = useRef<HTMLDivElement>(null);
+  const goToPlan = (index: number) => { const el = planGridRef.current; if (!el || !catalog) return; const i = Math.max(0, Math.min(catalog.plans.length - 1, index)); const card = el.children[i] as HTMLElement | undefined; if (card) { el.scrollTo({ left: card.offsetLeft - el.offsetLeft - (el.clientWidth - card.clientWidth) / 2, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); setCarousel(i); } };
   useEffect(()=>{if(!catalog?.plans.some(p=>p.key===selectedPlan))return;const timer=setTimeout(()=>{document.getElementById(`plan-${selectedPlan}`)?.scrollIntoView({block:"center",behavior:"smooth"})},100);return()=>clearTimeout(timer)},[catalog,selectedPlan]);
   const [catalogErr, setCatalogErr] = useState("");
   const [busy, setBusy] = useState("");
@@ -162,6 +168,9 @@ export function BillingPage() {
   };
   const activePlan = !!currentPlanKey && !!balance?.plan?.activeUntil && Date.parse(balance.plan.activeUntil) > Date.now();
   const currentInterval = catalog?.planChangeInterval === "month" || catalog?.planChangeInterval === "year" ? catalog.planChangeInterval : null;
+  // Initial carousel position: the current plan card when known, else the recommended one,
+  // so the current subscription is on screen first at <=767px (BDX 2026-11-15).
+  useLayoutEffect(() => { const el = planGridRef.current; if (!el || !catalog || !window.matchMedia("(max-width:767px)").matches) return; const idx = Math.max(0, catalog.plans.findIndex(p => p.key === (currentPlanKey ?? RECOMMENDED_PLAN))); const card = el.children[idx] as HTMLElement | undefined; if (card) { el.scrollLeft = card.offsetLeft - el.offsetLeft - (el.clientWidth - card.clientWidth) / 2; setCarousel(idx); } }, [catalog, currentPlanKey]);
   const planRank: Record<string, number> = { plan_intro: 0, plan_mid: 1, plan_pro: 2 };
   // A change target is the exact (plan, interval) pair the dialog acts on. The explicit
   // cadence control on the current-plan surface targets the OTHER interval of the current
@@ -177,8 +186,11 @@ export function BillingPage() {
   const planNote = catalog?.plans.find((p) => p.available === false && typeof p.purchaseNote === "string" && p.purchaseNote.trim())?.purchaseNote ?? null;
   // Server fail-closed notes stay the source of truth; known reasons are localized in
   // presentation, unknown reasons surface verbatim.
+  // Server-declared 準備中 notes this page can render; each must have an EN bundle entry
+  // (onboarding-copy.ts) or EN shows raw JA (BDX 2026-11-15).
+  const KNOWN_PREP_NOTES = ["プラン購入は準備中です。", "購入手続きは準備中です。", "追加クレジットの購入は準備中です。"];
   const localizeNote = (note: string) =>
-    note === "プラン購入は準備中です。" || note === "購入手続きは準備中です。" ? t(note) : note;
+    KNOWN_PREP_NOTES.includes(note) ? t(note) : note;
 
   const faq: {q:string;a:string}[] = [
     {q:t("クレジットパックは返金できますか？"),a:t("pack.refundPolicy")},
@@ -290,7 +302,7 @@ export function BillingPage() {
         {!catalog ? (
           <div className="empty-note">{t("価格情報を読み込んでいます…")}</div>
         ) : (
-          <>{catalog.plans.some(p=>p.currency==="usd")&&<div className="val-billing-toggle" role="group" aria-label={t("支払い間隔")}>{(["month","year"]as const).map(i=><button key={i} className={interval===i?"active":""} onClick={()=>setInterval(i)}>{t(i==="year"?"年払い":"月払い")}</button>)}</div>}<div className={`plan-grid${catalog.plans.some(p=>p.currency==="usd")?" val-usd-grid":""}`}>
+          <>{catalog.plans.some(p=>p.currency==="usd")&&<div className="val-billing-toggle" role="group" aria-label={t("支払い間隔")}>{(["month","year"]as const).map(i=><button key={i} className={interval===i?"active":""} aria-pressed={interval===i} onClick={()=>setInterval(i)}>{t(i==="year"?"年払い":"月払い")}</button>)}</div>}{catalog.plans.some(p=>p.currency==="usd")&&<nav className="val-carousel-controls" aria-label={t("val.comparePlans")}><button type="button" disabled={carousel===0} aria-label={t("val.previousPlan")} onClick={()=>goToPlan(carousel-1)}>‹</button><span>{t("val.swipeCompare")}</span><button type="button" disabled={carousel===catalog.plans.length-1} aria-label={t("val.nextPlan")} onClick={()=>goToPlan(carousel+1)}>›</button></nav>}<div ref={planGridRef} onScroll={e=>{const el=e.currentTarget,center=el.getBoundingClientRect().left+el.clientWidth/2;let best=0,distance=Infinity;Array.from(el.children).forEach((child,i)=>{const box=child.getBoundingClientRect(),d=Math.abs(box.left+box.width/2-center);if(d<distance){best=i;distance=d}});setCarousel(best)}} className={`plan-grid${catalog.plans.some(p=>p.currency==="usd")?" val-usd-grid":""}`}>
             {catalog.plans.map((p) => {
               const available = purchasesEnabled && p.available !== false;
               // "Current" badge is pair-exact: same plan on the OTHER interval is a
@@ -302,16 +314,20 @@ export function BillingPage() {
               // Change CTA replaces the purchase CTA for any available (plan, interval)
               // pair different from the current pair, while the subscription is active.
               const sameTier = currentPlanKey === p.key;
-              const changeable = planChangesEnabled && activePlan && !current && !changeSettling && p.currency === "usd" && currentInterval !== null && p.intervals?.[interval]?.available === true && Object.hasOwn(planRank, p.key) && Object.hasOwn(planRank, currentPlanKey ?? "");
+              // A recorded pending change (held/unknown/scheduled) disables every plan-switch
+              // CTA page-wide: the server 409 backstop stays, but the UI must not invite a
+              // competing action while one is already in flight (BDX/BQA 2026-11-15).
+              const changeBlocked = !!pendingChange;
+              const changeable = !changeBlocked && planChangesEnabled && activePlan && !current && !changeSettling && p.currency === "usd" && currentInterval !== null && p.intervals?.[interval]?.available === true && Object.hasOwn(planRank, p.key) && Object.hasOwn(planRank, currentPlanKey ?? "");
               // Timing lane is server-decided (year->month always scheduled; rank-down
               // scheduled; otherwise immediate). Card labels name the TIER direction
               // only; the dialog's server-quote copy carries the timing.
               const cta = sameTier ? t("切り替え") : planRank[p.key] > planRank[currentPlanKey ?? ""] ? t("アップグレード") : t("ダウングレード");
               return (
-                <PlanCard key={p.key} plan={p} interval={interval} recommended={recommended} current={current} selected={selectedPlan===p.key} available={changeable || available} busy={!!busy} processing={busy===p.key} ctaLabel={changeable ? cta : undefined} onSelect={()=>{ if (changeable) { setChangeTarget({ key: p.key, interval }); } else { void buy(p.key); } }}/>
+                <PlanCard key={p.key} plan={p} interval={interval} recommended={recommended} current={current} selected={selectedPlan===p.key} available={changeable || available} busy={!!busy || changeBlocked} processing={busy===p.key} ctaLabel={(changeable || changeBlocked) ? cta : undefined} onSelect={()=>{ if (changeable) { setChangeTarget({ key: p.key, interval }); } else if (!changeBlocked) { void buy(p.key); } }}/>
               );
             })}
-          </div></>
+          </div>{catalog.plans.some(p=>p.currency==="usd")&&<div className="val-carousel-position"><div className="val-carousel-dots">{catalog.plans.map((p,i)=><button type="button" key={p.key} className={carousel===i?"active":""} aria-label={t("val.showPlan",{plan:PLAN_LABELS[p.key]})} aria-pressed={carousel===i} onClick={()=>goToPlan(i)}><i/></button>)}</div><p aria-live="polite">{carousel+1} / {catalog.plans.length} · {PLAN_LABELS[catalog.plans[carousel]?.key??""]}</p></div>}</>
         )}
       </section>
 
