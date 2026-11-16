@@ -82,7 +82,7 @@ Only move to In Progress when the plan is implementable and no human question re
 - [ ] Run developer checks before independent review. Record exact commands, results, known limitations, and candidate SHA.
 - [ ] Do not use paid AI generation or live billing for verification. Use mocks/test mode and isolated data. Do not remove actual provider errors or substitute locally predicted provider restrictions for provider responses.
 - [ ] Check capacity before builds or recordings. Never run a large build or broad prune against scarce shared disk. Remove only specifically approved disposable artifacts, preserving user work, rollback data, and active environments.
-- [ ] No direct main pushes or assistant merges. Keep bot-authored changes reviewable through PRs.
+- [ ] Issue owners may prepare, open, and update bot-authored PRs without asking Reo for approval of each PR or its wording. Reo reviews the PR itself and merges it. No direct main pushes or assistant merges; this PR authority does not extend to spending or unrelated communications.
 
 ## 5. Independent review and verification
 
