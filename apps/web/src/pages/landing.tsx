@@ -403,19 +403,9 @@ function LandingInner() {
           <nav aria-label={t("フッター")}>
             <a href="#gallery">{t("作例")}</a>
             <a href="#pricing">{t("料金")}</a>
-            {signedIn ? (
-              <>
-                <Link to="/legal/$page" params={{ page: "terms" }}>{t("利用規約")}</Link>
-                <Link to="/legal/$page" params={{ page: "tokusho" }}>{t("特定商取引法に基づく表記")}</Link>
-                <Link to="/legal/$page" params={{ page: "privacy" }}>{t("プライバシーポリシー")}</Link>
-              </>
-            ) : (
-              <>
-                <Link to="/login" search={{ next: "/legal/terms" }}>{t("利用規約")}</Link>
-                <Link to="/login" search={{ next: "/legal/tokusho" }}>{t("特定商取引法に基づく表記")}</Link>
-                <Link to="/login" search={{ next: "/legal/privacy" }}>{t("プライバシーポリシー")}</Link>
-              </>
-            )}
+            <Link to="/legal/$page" params={{ page: "terms" }}>{t("利用規約")}</Link>
+            <Link to="/legal/$page" params={{ page: "tokusho" }}>{t("特定商取引法に基づく表記")}</Link>
+            <Link to="/legal/$page" params={{ page: "privacy" }}>{t("プライバシーポリシー")}</Link>
           </nav>
         </footer>
       </div>
