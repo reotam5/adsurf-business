@@ -588,9 +588,20 @@
    Light theme keeps black-on-white active; dark theme white inactive buttons read as
    selected, so active gets the accent fill. aria-pressed carries the state in code. */
 .val-billing-toggle button.active{font-weight:700}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .val-billing-toggle{border-color:#e8e8e8}:root:not([data-theme="light"]) .val-billing-toggle button{background:#151515;color:#e8e8e8}:root:not([data-theme="light"]) .val-billing-toggle button+button{border-left-color:#e8e8e8}:root:not([data-theme="light"]) .val-billing-toggle button.active{background:#d9ff4f;color:#111}}
+:root[data-theme="dark"] .val-billing-toggle{border-color:#e8e8e8}:root[data-theme="dark"] .val-billing-toggle button{background:#151515;color:#e8e8e8}:root[data-theme="dark"] .val-billing-toggle button+button{border-left-color:#e8e8e8}:root[data-theme="dark"] .val-billing-toggle button.active{background:#d9ff4f;color:#111}
 /* BIL #4 (2026-11-15): a disabled cadence-change control must LOOK disabled
    (held/unknown/unverified pending-change states). */
 .billing-note .btn:disabled{opacity:.45;cursor:not-allowed}
 /* plan-card CTA: same rule while a change is pending (busy gate) */
 .plan-cta:disabled{opacity:.45;cursor:not-allowed}
+
+/* BIL #4 review (2026-11-15): carousel arrows/dots/labels must stay visible in the app's
+   dark theme, keyed off data-theme (set for every preference, including explicit dark
+   under OS light), not the OS media query. Focus rings on all carousel/toggle controls. */
+:root[data-theme="dark"] .val-carousel-controls button{border-color:#e8e8e8;color:#e8e8e8}
+:root[data-theme="dark"] .val-carousel-controls span{color:#e8e8e8}
+:root[data-theme="dark"] .val-carousel-dots button i{border-color:#e8e8e8}
+:root[data-theme="dark"] .val-carousel-dots button.active i{background:#e8e8e8}
+:root[data-theme="dark"] .val-carousel-position p{color:#999}
+.val-carousel-controls button:focus-visible,.val-carousel-dots button:focus-visible,.val-billing-toggle button:focus-visible{outline:2px solid #111;outline-offset:2px}
+:root[data-theme="dark"] .val-carousel-controls button:focus-visible,:root[data-theme="dark"] .val-carousel-dots button:focus-visible,:root[data-theme="dark"] .val-billing-toggle button:focus-visible{outline-color:#d9ff4f}

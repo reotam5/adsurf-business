@@ -3,7 +3,7 @@ import{authClient}from"../auth";
 import{onboarding}from"../onboarding-api";
 import{SurveyPages}from"../onboarding-survey";
 import{readCanvasDestination,rememberCanvasDestination,clearCanvasDestination,safeCanvasDestination}from"../onboarding-continuation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { billing, type BillingBalance, type BillingCatalog } from "../api";
 import { toast } from "../toasts";
 import { onCreditsRefresh, refetchBalanceThroughSettle, creditsRefreshSignaledRecently, loadBalanceOnce } from "../credits-refresh";
@@ -170,7 +170,7 @@ export function BillingPage() {
   const currentInterval = catalog?.planChangeInterval === "month" || catalog?.planChangeInterval === "year" ? catalog.planChangeInterval : null;
   // Initial carousel position: the current plan card when known, else the recommended one,
   // so the current subscription is on screen first at <=767px (BDX 2026-11-15).
-  useLayoutEffect(() => { const el = planGridRef.current; if (!el || !catalog || !window.matchMedia("(max-width:767px)").matches) return; const idx = Math.max(0, catalog.plans.findIndex(p => p.key === (currentPlanKey ?? RECOMMENDED_PLAN))); const card = el.children[idx] as HTMLElement | undefined; if (card) { el.scrollLeft = card.offsetLeft - el.offsetLeft - (el.clientWidth - card.clientWidth) / 2; setCarousel(idx); } }, [catalog, currentPlanKey]);
+  useEffect(() => { const el = planGridRef.current; if (!el || !catalog || !window.matchMedia("(max-width:767px)").matches) return; const idx = Math.max(0, catalog.plans.findIndex(p => p.key === (currentPlanKey ?? RECOMMENDED_PLAN))); const raf = requestAnimationFrame(() => { const card = el.children[idx] as HTMLElement | undefined; if (!card) return; const left = el.scrollLeft + (card.getBoundingClientRect().left - el.getBoundingClientRect().left) - (el.clientWidth - card.clientWidth) / 2; el.scrollLeft = left; setCarousel(idx); }); return () => cancelAnimationFrame(raf); }, [catalog, currentPlanKey]);
   const planRank: Record<string, number> = { plan_intro: 0, plan_mid: 1, plan_pro: 2 };
   // A change target is the exact (plan, interval) pair the dialog acts on. The explicit
   // cadence control on the current-plan surface targets the OTHER interval of the current
@@ -189,6 +189,8 @@ export function BillingPage() {
   // Server-declared 準備中 notes this page can render; each must have an EN bundle entry
   // (onboarding-copy.ts) or EN shows raw JA (BDX 2026-11-15).
   const KNOWN_PREP_NOTES = ["プラン購入は準備中です。", "購入手続きは準備中です。", "追加クレジットの購入は準備中です。"];
+  // Locale-aware plan parentheses: full-width for JA, ASCII with a leading space for EN (BDX 2026-11-15).
+  const paren = (label: string) => (i18n.language?.startsWith("ja") ? `（${label}）` : ` (${label})`);
   const localizeNote = (note: string) =>
     KNOWN_PREP_NOTES.includes(note) ? t(note) : note;
 
@@ -260,7 +262,7 @@ export function BillingPage() {
               never inferred as a grant. */}
         {catalog && activePlan && currentPlanKey && Object.hasOwn(planRank, currentPlanKey) && pendingChange ? (
           <p className="billing-note">
-            {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}（{t(currentInterval === "year" ? "年払い" : "月払い")}）{" "}
+            {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}{paren(t(currentInterval === "year" ? "年払い" : "月払い"))}{" "}
             <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13 }} disabled>{t("支払い間隔の変更")}</button>{" "}
             {pendingChange.status === "scheduled"
               ? (pendingChange.targetPlan === currentPlanKey
@@ -277,7 +279,7 @@ export function BillingPage() {
         ) : catalog && activePlan && currentPlanKey && Object.hasOwn(planRank, currentPlanKey) && (
           planChangesEnabled && currentInterval !== null ? (
             <p className="billing-note">
-              {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}（{t(currentInterval === "year" ? "年払い" : "月払い")}）{" "}
+              {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}{paren(t(currentInterval === "year" ? "年払い" : "月払い"))}{" "}
               <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13, cursor: "pointer" }} disabled={!!busy || changeSettling}
                 onClick={() => setChangeTarget({ key: currentPlanKey, interval: currentInterval === "year" ? "month" : "year" })}>
                 {t("支払い間隔の変更")}
@@ -287,7 +289,7 @@ export function BillingPage() {
             </p>
           ) : planChangeUnavailable === "no_subscription" ? (
             <p className="billing-note">
-              {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}（{t("支払い間隔なし")}）
+              {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}{paren(t("支払い間隔なし"))}
             </p>
           ) : planChangeUnavailable === "binding_unverified" || planChangesEnabled ? (
             <p className="billing-note">
