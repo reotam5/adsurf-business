@@ -30,7 +30,9 @@ jobs:
           persist-credentials: false
       - name: Validate and build immutable release
         run: |
-          python3 -m unittest discover -s scripts/release -p 'test_*.py'
+          python3 -m venv "$RUNNER_TEMP/release-tests"
+          "$RUNNER_TEMP/release-tests/bin/pip" install 'PyYAML==6.0.3'
+          "$RUNNER_TEMP/release-tests/bin/python" -m unittest discover -s scripts/release -p 'test_*.py'
           python3 scripts/release/scan.py
           bash scripts/release/build.sh "$GITHUB_SHA" "$RUNNER_TEMP/release"
           tar -C "$RUNNER_TEMP/release" -cf "$RUNNER_TEMP/bundle.tar" manifest.json api.tar.gz web.tar.gz
@@ -38,7 +40,7 @@ jobs:
         with:
           name: release-${{ github.sha }}
           path: ${{ runner.temp }}/bundle.tar
-          retention-days: 3
+          retention-days: 1
           compression-level: 0
   deploy:
     needs: build
@@ -65,10 +67,20 @@ jobs:
           DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           umask 077
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$SHA"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            https://github.com/cloudflare/cloudflared/releases/download/2026.11.0/cloudflared-linux-amd64 \
+            -o "$RUNNER_TEMP/cloudflared"
+          printf '%s  %s\n' 51f7c68b57ed7269164075d7e789efce5b59355982f06392deeb037d982a51fd "$RUNNER_TEMP/cloudflared" | sha256sum -c -
+          chmod 700 "$RUNNER_TEMP/cloudflared"
           bundle="$RUNNER_TEMP/release/bundle.tar"
           checksum=$(sha256sum "$bundle" | cut -d' ' -f1)
           printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy-key"
@@ -81,4 +93,6 @@ jobs:
           { printf '%s\n' "$token"; cat "$bundle"; } | ssh \
             -i "$RUNNER_TEMP/deploy-key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/known-hosts" \
+            -o BatchMode=yes -o ConnectTimeout=30 \
+            -o "ProxyCommand=$RUNNER_TEMP/cloudflared access ssh --hostname %h" \
             "adsurf-deploy@$DEPLOY_HOST" "deploy $SHA $checksum"

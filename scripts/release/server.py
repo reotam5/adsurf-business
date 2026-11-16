@@ -29,6 +29,11 @@ def schema_check():
   q=f"SELECT sha256 FROM {table} WHERE id='{key}'"
   actual=call(['docker','exec','adsurf-business-db-1','sh','-c','psql -U "$POSTGRES_USER" -d adsurf_current -At -c "$1"','sh',q],text=True).strip()
   if actual!=value:raise ValueError('Required production schema baseline missing')
+def atomic_write(path,data):
+ path=pathlib.Path(path);temporary=path.with_name(path.name+'.pending')
+ with open(temporary,'wb') as out:
+  os.chmod(temporary,0o600);out.write(data);out.flush();os.fsync(out.fileno())
+ os.replace(temporary,path)
 def healthy():
  for _ in range(30):
   try:
@@ -46,6 +51,9 @@ def verify_oidc(token,commit,checksum):
  claims=jwt.decode(token,key.key,algorithms=['RS256'],audience='adsurf-deploy:'+checksum,issuer='https://token.actions.githubusercontent.com',options={'require':['exp','iat','nbf','sub']})
  expected={'repository':'reotam5/adsurf-business','ref':'refs/heads/main','sha':commit,'event_name':'push','workflow_ref':'reotam5/adsurf-business/.github/workflows/release.yml@refs/heads/main','sub':'repo:reotam5/adsurf-business:environment:production'}
  if any(claims.get(k)!=v for k,v in expected.items()):raise ValueError('Deployment identity is not reviewed main workflow')
+ if time.time()-claims['iat']>300:raise ValueError('Deployment identity too old')
+ if not re.fullmatch(r'[0-9]+',claims.get('run_id','')) or not re.fullmatch(r'[0-9]+',claims.get('run_attempt','')):raise ValueError('Missing run identity')
+ return claims['run_id']+'-'+claims['run_attempt']
 def main():
  # No shell, file path or compose argument is accepted from the caller.
  match=COMMAND.fullmatch(os.environ.get('SSH_ORIGINAL_COMMAND',''))
@@ -58,38 +66,54 @@ def main():
   with tempfile.TemporaryDirectory(prefix='incoming-',dir=ROOT) as temp:
    stage=pathlib.Path(temp)
    token=sys.stdin.buffer.readline(16384).decode('ascii').strip()
-   if mode=='deploy':verify_oidc(token,commit,checksum)
+   if mode=='deploy':
+    if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
+    run=verify_oidc(token,commit,checksum)
+    with open(ROOT/('used-'+run),'x') as out:out.write(commit+' '+checksum+'\n')
    receive(sys.stdin.buffer,stage/'bundle.tar',checksum);unpack(stage/'bundle.tar',stage)
    # Import verifier ONLY from the root-owned installed directory.
    sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent));from manifest import verify
    m=verify(stage)
    if m['commit']!=commit:raise ValueError('Commit identity mismatch')
    schema_check()
+   from archive import identity
+   runtime_ids={}
+   load_images=mode=='deploy' or os.environ.get('ADSURF_ROOT_REHEARSAL')=='1'
    for name,image in m['images'].items():
+    tag,allowed,config=identity(stage/image['file'],name,commit,image['id'])
+    if not load_images:continue
     call(['docker','load','-i',str(stage/image['file'])])
-    actual=json.loads(call(['docker','image','inspect',image['id']]))[0]
+    actual=json.loads(call(['docker','image','inspect',tag]))[0]
+    if actual['Id'] not in allowed or actual.get('RootFS',{}).get('Layers')!=config['rootfs']['diff_ids']:raise ValueError('Loaded image identity mismatch')
+    runtime_ids[name]=actual['Id']
     if actual['Architecture']!='amd64' or actual['Config'].get('Labels',{}).get('org.opencontainers.image.revision')!=commit:raise ValueError('Loaded image provenance mismatch')
    if mode=='validate':print('VALIDATED_NO_DEPLOY '+commit);return
    if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
    import yaml
    original=BASE.read_bytes();config=yaml.safe_load(original)
-   for name in ['api','web']:config['services'][name]['image']=m['images'][name]['id']
+   previous=yaml.safe_load(original)
+   for name in ['api','web']:
+    prior=json.loads(call(['docker','inspect','adsurf-current-'+name+'-1']))[0]
+    previous['services'][name]['image']=prior['Image']
+   rollback=yaml.safe_dump(previous,sort_keys=False).encode()
+   for name in ['api','web']:config['services'][name]['image']=runtime_ids[name]
    volumes=config['services']['api'].get('volumes',[])
    known='./release-ved30-save-20261115/video-edit-routes.js:/app/apps/api/dist/node-studio/video-edit-routes.js:ro'
    config['services']['api']['volumes']=[x for x in volumes if x!=known]
    release=ROOT/(str(time.time_ns())+'-'+commit);release.mkdir(mode=0o700)
-   (release/'before.yml').write_bytes(original);(release/'manifest.json').write_text(json.dumps(m,indent=2)+'\n')
-   pending=BASE.with_suffix('.pipeline-pending.yml');pending.write_text(yaml.safe_dump(config,sort_keys=False));os.chmod(pending,0o600)
-   os.replace(pending,BASE)
+   (release/'before.yml').write_bytes(rollback);(release/'original.yml').write_bytes(original);(release/'manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+   candidate=release/'candidate.yml';atomic_write(candidate,yaml.safe_dump(config,sort_keys=False).encode())
+   call(['docker','compose','-p','adsurf-current','--project-directory',str(BASE.parent),'-f',str(candidate),'config','--quiet'])
+   atomic_write(BASE,candidate.read_bytes())
    command=['docker','compose','-p','adsurf-current','-f',str(BASE),'up','-d','--no-deps','api','web']
    try:
     call(command)
     for name in ['api','web']:
      actual=json.loads(call(['docker','inspect','adsurf-current-'+name+'-1']))[0]
-     if actual['Image']!=m['images'][name]['id']:raise ValueError('Served image identity mismatch')
+     if actual['Image']!=runtime_ids[name]:raise ValueError('Served image identity mismatch')
     if not healthy():raise ValueError('Postdeploy health checks failed')
    except Exception:
-    BASE.write_bytes(original);os.chmod(BASE,0o600);call(command)
+    atomic_write(BASE,rollback);call(command)
     (release/'result').write_text('ROLLED_BACK\n')
     if not healthy():raise RuntimeError('Rollback health failed; operator required')
     raise RuntimeError('Release failed and previous API/web release restored')
