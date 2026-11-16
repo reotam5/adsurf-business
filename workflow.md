@@ -72,7 +72,7 @@ Put the PRD and specification in the issue body, with dated decision updates in 
 - [ ] Identify the exact screens and flows to record on video, plus logs/screenshots needed for non-visual behavior.
 - [ ] Define post-merge production checks, deployment scope, monitoring, and failure/rollback handling.
 
-Only move to In Progress when the plan is implementable and no direction question remains open. A new direction question during implementation or review goes to the project owner; only something exclusively Reo's uses Need Human, and it records the stage to return to.
+Only move to In Progress when the plan is implementable and no open question remains. A new direction question during implementation or review goes to the project owner; only something exclusively Reo's uses Need Human, and it records the stage to return to.
 
 ## 4. Implementation and parallel worktrees
 
