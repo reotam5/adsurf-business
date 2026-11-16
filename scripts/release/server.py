@@ -57,6 +57,66 @@ def verify_oidc(token,commit,checksum):
  if time.time()-claims['iat']>300:raise ValueError('Deployment identity too old')
  if not re.fullmatch(r'[0-9]+',claims.get('run_id','')) or not re.fullmatch(r'[0-9]+',claims.get('run_attempt','')):raise ValueError('Missing run identity')
  return claims['run_id']+'-'+claims['run_attempt']
+# Only images created by this repository's release build are cleanup candidates.
+RELEASE_TAG=re.compile(r'adsurf-release-(api|web):([0-9a-f]{40})')
+IMAGE_ID=re.compile(r'sha256:[0-9a-f]{64}')
+SOURCE='https://github.com/reotam5/adsurf-business'
+def docker_ids(kind):
+ values=call(['docker',kind,'ls','--all','--quiet','--no-trunc'],text=True).split()
+ pattern=IMAGE_ID if kind=='image' else re.compile(r'[0-9a-f]{64}')
+ if any(not pattern.fullmatch(x) for x in values):raise ValueError('Invalid Docker inventory')
+ return sorted(set(values))
+def image_info(ref):
+ values=json.loads(call(['docker','image','inspect',ref]))
+ if len(values)!=1 or not IMAGE_ID.fullmatch(values[0].get('Id','')):raise ValueError('Invalid image inspection')
+ return values[0]
+def cleanup_protected():
+ # Fail closed when current deployment metadata or any container cannot be read.
+ current=json.loads((ROOT/'current.json').read_text())
+ if not re.fullmatch(r'[0-9a-f]{40}',current.get('commit','')) or set(current.get('images',{}))!={'api','web'}:raise ValueError('Missing current release identity')
+ protected=set()
+ for value in current['images'].values():
+  image_id=value.get('id','')
+  if not IMAGE_ID.fullmatch(image_id):raise ValueError('Invalid current release image')
+  protected.add(image_id)
+ # Include stopped containers, every service, and the canonical Docker identity.
+ for container_id in docker_ids('container'):
+  values=json.loads(call(['docker','container','inspect',container_id]))
+  if len(values)!=1 or not IMAGE_ID.fullmatch(values[0].get('Image','')):raise ValueError('Invalid container inspection')
+  used=values[0]['Image'];protected.add(used);protected.add(image_info(used)['Id'])
+ # Also protect compose references even if a service currently has no container.
+ import yaml
+ config=yaml.safe_load(BASE.read_bytes())
+ for service in config['services'].values():
+  ref=service.get('image')
+  if not isinstance(ref,str) or not ref:raise ValueError('Missing compose image reference')
+  protected.add(image_info(ref)['Id'])
+ return current['commit'],protected
+def old_release_image(image,incoming,current,protected):
+ image_id=image.get('Id','');tags=image.get('RepoTags') or []
+ # Multiple tags or unknown/dangling ownership are retained, never force-removed.
+ if image_id in protected or len(tags)!=1:return False
+ match=RELEASE_TAG.fullmatch(tags[0])
+ labels=image.get('Config',{}).get('Labels') or {}
+ return bool(match and match[2] not in {incoming,current} and
+  labels.get('org.opencontainers.image.revision')==match[2] and
+  labels.get('org.opencontainers.image.source')==SOURCE)
+def cleanup_old_images(commit):
+ current,protected=cleanup_protected()
+ candidates=[]
+ for image_id in docker_ids('image'):
+  info=image_info(image_id)
+  if info['Id']!=image_id:raise ValueError('Image inventory identity mismatch')
+  if old_release_image(info,commit,current,protected):candidates.append(image_id)
+ removed=0
+ for image_id in candidates:
+  # Re-read ownership, current metadata, compose, and ALL container references
+  # immediately before each exact-ID removal. Docker's non-force check is final.
+  current,protected=cleanup_protected()
+  if not old_release_image(image_info(image_id),commit,current,protected):continue
+  call(['docker','image','rm','--no-prune',image_id]);removed+=1
+ # No volumes, containers, networks, build cache, or parent-image prune is used.
+ print('RELEASE_CLEANUP_COMPLETE '+str(removed),flush=True)
 def main():
  # No shell, file path or compose argument is accepted from the caller.
  match=COMMAND.fullmatch(os.environ.get('SSH_ORIGINAL_COMMAND',''))
@@ -65,14 +125,21 @@ def main():
  ROOT.mkdir(mode=0o700,exist_ok=True)
  with open(ROOT/'release.lock','a') as lock:
   fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-  if shutil.disk_usage(ROOT).free<7*1024**3:raise ValueError('Insufficient safe release disk budget')
+  token=sys.stdin.buffer.readline(16384).decode('ascii').strip()
+  if mode=='deploy':
+   if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
+   run=verify_oidc(token,commit,checksum)
+   if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
+   # Atomically consume authenticated run identity BEFORE the first deletion.
+   # A cleanup/disk failure requires a new supported workflow run attempt.
+   with open(ROOT/('used-'+run),'x') as out:out.write(commit+' '+checksum+'\n')
+   cleanup_old_images(commit)
+  # Validate and root rehearsal never clean images. Keep the existing disk floor.
+  free=shutil.disk_usage(ROOT).free
+  print('RELEASE_DISK_FREE '+str(free),flush=True)
+  if free<7*1024**3:raise ValueError('Insufficient safe release disk budget')
   with tempfile.TemporaryDirectory(prefix='incoming-',dir=ROOT) as temp:
    stage=pathlib.Path(temp)
-   token=sys.stdin.buffer.readline(16384).decode('ascii').strip()
-   if mode=='deploy':
-    if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
-    run=verify_oidc(token,commit,checksum)
-    with open(ROOT/('used-'+run),'x') as out:out.write(commit+' '+checksum+'\n')
    receive(sys.stdin.buffer,stage/'bundle.tar',checksum);unpack(stage/'bundle.tar',stage)
    # Import verifier ONLY from the root-owned installed directory.
    sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent));from manifest import verify
