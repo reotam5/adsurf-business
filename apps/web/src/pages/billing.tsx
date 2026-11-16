@@ -171,6 +171,15 @@ export function BillingPage() {
   // Initial carousel position: the current plan card when known, else the recommended one,
   // so the current subscription is on screen first at <=767px (BDX 2026-11-15).
   useEffect(() => { const el = planGridRef.current; if (!el || !catalog || !window.matchMedia("(max-width:767px)").matches) return; const idx = Math.max(0, catalog.plans.findIndex(p => p.key === (currentPlanKey ?? RECOMMENDED_PLAN))); const raf = requestAnimationFrame(() => { const card = el.children[idx] as HTMLElement | undefined; if (!card) return; const left = el.scrollLeft + (card.getBoundingClientRect().left - el.getBoundingClientRect().left) - (el.clientWidth - card.clientWidth) / 2; el.scrollLeft = left; setCarousel(idx); }); return () => cancelAnimationFrame(raf); }, [catalog, currentPlanKey]);
+  // Center once more when the viewport ENTERS the <=767px carousel layout via resize or
+  // browser zoom (BDX 2026-11-15: load-at-desktop then zoom-in left the track on the first
+  // card). Entry-only, so deliberate swipes within the mobile layout are never overridden.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width:767px)");
+    const onEnter = (e: MediaQueryListEvent) => { if (!e.matches) return; const el = planGridRef.current; if (!el || !catalog) return; const idx = Math.max(0, catalog.plans.findIndex(p => p.key === (currentPlanKey ?? RECOMMENDED_PLAN))); const raf = requestAnimationFrame(() => { const card = el.children[idx] as HTMLElement | undefined; if (!card) return; const left = el.scrollLeft + (card.getBoundingClientRect().left - el.getBoundingClientRect().left) - (el.clientWidth - card.clientWidth) / 2; el.scrollLeft = left; setCarousel(idx); }); return () => cancelAnimationFrame(raf); };
+    mq.addEventListener("change", onEnter);
+    return () => mq.removeEventListener("change", onEnter);
+  }, [catalog, currentPlanKey]);
   const planRank: Record<string, number> = { plan_intro: 0, plan_mid: 1, plan_pro: 2 };
   // A change target is the exact (plan, interval) pair the dialog acts on. The explicit
   // cadence control on the current-plan surface targets the OTHER interval of the current
