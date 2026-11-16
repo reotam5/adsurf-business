@@ -28,7 +28,7 @@ class Rehearsal(unittest.TestCase):
     return b''
    def identity(path,n,c,i):return 'adsurf-release-'+n+':'+c,{i,runtime_ids[n]},{'rootfs':{'diff_ids':[]}}
    stdin=type('Input',(),{'buffer':io.BytesIO(b'token\n'+body)})();schema=ValueError('schema') if failure=='schema' else None
-   with patch.object(r,'ROOT',state),patch.object(r,'BASE',base),patch.object(r,'schema_check',side_effect=schema),patch.object(r,'verify_oidc',return_value='123-1'),patch.object(r,'healthy',side_effect=[False,True] if failure=='health' else [True]),patch.object(r,'call',side_effect=call),patch('archive.identity',side_effect=identity),patch.object(r.shutil,'disk_usage',return_value=type('Disk',(),{'free':10*1024**3})()),patch.object(sys,'stdin',stdin),patch.dict(os.environ,{'SSH_ORIGINAL_COMMAND':'deploy '+commit+' '+checksum}):
+   with patch.object(r,'cleanup_old_images'),patch.object(r,'ROOT',state),patch.object(r,'BASE',base),patch.object(r,'schema_check',side_effect=schema),patch.object(r,'verify_oidc',return_value='123-1'),patch.object(r,'healthy',side_effect=[False,True] if failure=='health' else [True]),patch.object(r,'call',side_effect=call),patch('archive.identity',side_effect=identity),patch.object(r.shutil,'disk_usage',return_value=type('Disk',(),{'free':10*1024**3})()),patch.object(sys,'stdin',stdin),patch.dict(os.environ,{'SSH_ORIGINAL_COMMAND':'deploy '+commit+' '+checksum}):
     if failure:
      with self.assertRaises((RuntimeError,ValueError)):r.main()
     else:r.main()
@@ -49,3 +49,4 @@ class Rehearsal(unittest.TestCase):
  def test_schema_rejected_before_load(self):self.exercise('schema')
  def test_disabled_before_receive(self):self.exercise('disabled')
 if __name__=='__main__':unittest.main()
+
