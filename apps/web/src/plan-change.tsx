@@ -161,6 +161,18 @@ export function PlanChangeDialog(props: {
     props.onClose();
   };
 
+  // Escape mirrors the close button exactly (including the review-phase quote abandon
+  // above, never a bare dismiss). Focus returns to the opening element on unmount only -
+  // the effect runs once so re-renders never steal focus (BQA 2026-11-15).
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); previouslyFocused?.focus(); };
+  }, []);
+
   // Server decides kind in the quote DTO; before it lands we show no kind-specific copy.
   const target = planName(props.targetKey);
   // Interval-switch presentation (DSN 2026-11-15): the billing interval is an attribute
@@ -224,9 +236,16 @@ export function PlanChangeDialog(props: {
         )}
 
         {phase === "scheduled" && change && (
-          <p style={{ fontSize: 13, lineHeight: 1.6 }}>{samePlan
-            ? t(change.interval === "year" ? "年払いへの変更予定（{{date}}から）" : "月払いへの変更予定（{{date}}から）", { date: fmtDate(change.effectiveAt, ja) })
-            : t("次の更新で {{plan}} に変更されます。", { plan: target })}</p>
+          // Server effective date only when valid; never invent one (Main 2026-11-15).
+          // Cross-tier scheduled gets the same UTC server-date parity as interval switches.
+          <p style={{ fontSize: 13, lineHeight: 1.6 }}>{(() => {
+            const d = Number.isSafeInteger(change.effectiveAt) && change.effectiveAt > 0 ? fmtDate(change.effectiveAt, ja) : null;
+            return samePlan
+              ? (d ? t(change.interval === "year" ? "年払いへの変更予定（{{date}}から）" : "月払いへの変更予定（{{date}}から）", { date: d })
+                   : t(change.interval === "year" ? "年払いへの変更予定" : "月払いへの変更予定"))
+              : (d ? t("次の更新で {{plan}} に変更されます（{{date}}から）", { plan: target, date: d })
+                   : t("次の更新で {{plan}} に変更されます。", { plan: target }));
+          })()}</p>
         )}
 
         {phase === "finalized" && (
