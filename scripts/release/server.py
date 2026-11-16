@@ -37,8 +37,11 @@ def atomic_write(path,data):
 def healthy():
  for _ in range(30):
   try:
-   with urllib.request.urlopen('https://adsurf.store/api/health',timeout=5) as r:api=json.load(r)
-   with urllib.request.urlopen('https://adsurf.store/',timeout=5) as r:web=r.status==200
+   headers={'User-Agent':'AdSurfReleaseHealth/1.0'}
+   api_request=urllib.request.Request('https://adsurf.store/api/health',headers=headers)
+   web_request=urllib.request.Request('https://adsurf.store/',headers=headers)
+   with urllib.request.urlopen(api_request,timeout=5) as r:api=json.load(r)
+   with urllib.request.urlopen(web_request,timeout=5) as r:web=r.status==200
    if api.get('ok') is True and web:return True
   except Exception:pass
   time.sleep(2)
