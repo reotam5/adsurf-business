@@ -592,3 +592,5 @@
 /* BIL #4 (2026-11-15): a disabled cadence-change control must LOOK disabled
    (held/unknown/unverified pending-change states). */
 .billing-note .btn:disabled{opacity:.45;cursor:not-allowed}
+/* plan-card CTA: same rule while a change is pending (busy gate) */
+.plan-cta:disabled{opacity:.45;cursor:not-allowed}
