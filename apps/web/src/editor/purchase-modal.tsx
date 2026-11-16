@@ -59,6 +59,13 @@ export function PurchaseModal({ workflowId, reason, onClose }: { workflowId: str
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // Focus returns to the opening element on unmount only, and only when it is still
+  // connected - re-renders and the embedded-checkout switch never steal focus (BIL a11y).
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => { if (previouslyFocused?.isConnected) previouslyFocused.focus(); };
+  }, []);
+
   // PAY: a purchaser whose card was never saved (pre-fix pack checkout) can register a
   // card for free instead of paying again. Server enforces completed-purchase eligibility.
   const registerCard = async () => {

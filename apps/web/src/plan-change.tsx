@@ -170,7 +170,7 @@ export function PlanChangeDialog(props: {
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); };
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); previouslyFocused?.focus(); };
+    return () => { window.removeEventListener("keydown", onKey); if (previouslyFocused?.isConnected) previouslyFocused.focus(); };
   }, []);
 
   // Server decides kind in the quote DTO; before it lands we show no kind-specific copy.
