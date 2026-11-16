@@ -122,30 +122,37 @@ export function BillingPage() {
   const pendingDate = pendingChange && Number.isSafeInteger(pendingChange.effectiveAt) && pendingChange.effectiveAt > 0 ? fmtBillDate(pendingChange.effectiveAt) : null;
   // V4 in-flight dismiss race (Main 2026-11-15): closing the dialog while a confirm is
   // in flight must NOT re-enable change controls off a refetch that can beat the server's
-  // status flip. FAIL-CLOSED (Main 2026-11-15): controls stay disabled until a definitive
-  // settled result (server declares planChangePending) or a verified safe absence (3
-  // consecutive successful reads with no pending change - the status write commits before
-  // the provider call returns, so a landed confirm is visible by then). Fetch failures and
-  // the 15s bound never re-enable: they surface an explicit unknown state with a
-  // read-only recheck affordance. Reads only - no extra quote or provider write.
+  // status flip - and absent catalog reads alone cannot prove an in-transit confirm never
+  // lands. FAIL-CLOSED by identity (Main 2026-11-15): reconcile the ORIGINAL request id
+  // (reconcile only re-fetches status; it never re-confirms - no provider write) until a
+  // definitive outcome for THAT request: any status other than still-'prepared' (pending
+  // states, scheduled, finalized, expired are all identity-specific terminal/declared
+  // outcomes). Still-prepared at the 15-read bound, unreadable payloads, or fetch
+  // failures never re-enable: they keep controls disabled with an explicit unknown state
+  // and a read-only recheck affordance that re-runs the same bounded reconcile.
   const [changeSettling, setChangeSettling] = useState(false);
   const [changeSettleUnknown, setChangeSettleUnknown] = useState(false);
-  const settlePlanChangeCatalog = () => {
+  const [settleRequestId, setSettleRequestId] = useState<string | null>(null);
+  const settlePlanChange = (requestId: string) => {
     setChangeSettling(true);
     setChangeSettleUnknown(false);
-    let tries = 0, absentReads = 0;
+    setSettleRequestId(requestId);
+    let tries = 0;
     const tick = () => {
-      billing.catalog().then((c) => {
-        setCatalog(c);
+      billing.planChangeReconcile(requestId).then((r) => {
         tries++;
-        if (c.planChangePending) { setChangeSettling(false); return; } // definitive settled result
-        absentReads++;
-        if (absentReads >= 3) { setChangeSettling(false); return; } // verified safe absence
-        if (tries >= 15) { setChangeSettleUnknown(true); return; } // fail-closed, stays disabled
+        const st = String(r?.result?.status ?? r?.change?.status ?? "");
+        if (st && st !== "prepared") { // identity-specific definitive outcome
+          setChangeSettling(false);
+          setSettleRequestId(null);
+          billing.catalog().then(setCatalog).catch(() => {}); // render the declared state
+          return;
+        }
+        if (tries >= 15) { setChangeSettleUnknown(true); return; } // fail closed, stays disabled
         setTimeout(tick, 1000);
       }).catch(() => {
         tries++;
-        if (tries >= 15) { setChangeSettleUnknown(true); return; } // fail-closed, stays disabled
+        if (tries >= 15) { setChangeSettleUnknown(true); return; } // fail closed, stays disabled
         setTimeout(tick, 1000);
       });
     };
@@ -261,7 +268,7 @@ export function BillingPage() {
                 onClick={() => setChangeTarget({ key: currentPlanKey, interval: currentInterval === "year" ? "month" : "year" })}>
                 {t("支払い間隔の変更")}
               </button>{" "}{changeSettling && (changeSettleUnknown
-                ? <>{t("変更の状態を確認できないため、間隔の変更は利用できません。")}{" "}<button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13, cursor: "pointer" }} onClick={() => settlePlanChangeCatalog()}>{t("状態を確認")}</button></>
+                ? <>{t("変更の状態を確認できないため、間隔の変更は利用できません。")}{" "}<button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13, cursor: "pointer" }} onClick={() => { if (settleRequestId) settlePlanChange(settleRequestId); }}>{t("状態を確認")}</button></>
                 : t("変更を受け付けました。確定を確認しています…"))}
             </p>
           ) : planChangeUnavailable === "no_subscription" ? (
@@ -314,7 +321,7 @@ export function BillingPage() {
           interval={changeTarget.interval}
           userId={userId}
           samePlanHint={changeTarget.key === currentPlanKey}
-          onClose={(inFlight)=>{ setChangeTarget(null); if (inFlight) settlePlanChangeCatalog(); else billing.catalog().then(setCatalog).catch(()=>{}); }}
+          onClose={(inFlight, requestId)=>{ setChangeTarget(null); if (inFlight && requestId) settlePlanChange(requestId); else billing.catalog().then(setCatalog).catch(()=>{}); }}
           onSettled={()=>{ loadBalanceOnce(setBalance); refetchBalanceThroughSettle(setBalance); billing.catalog().then(setCatalog).catch(()=>{}); }}
         />
       )}
