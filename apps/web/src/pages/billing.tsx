@@ -122,22 +122,31 @@ export function BillingPage() {
   const pendingDate = pendingChange && Number.isSafeInteger(pendingChange.effectiveAt) && pendingChange.effectiveAt > 0 ? fmtBillDate(pendingChange.effectiveAt) : null;
   // V4 in-flight dismiss race (Main 2026-11-15): closing the dialog while a confirm is
   // in flight must NOT re-enable change controls off a refetch that can beat the server's
-  // status flip. Keep controls disabled and poll the catalog (reads only, no extra
-  // quote/provider write) until the server declares the pending change, bounded at 10s.
+  // status flip. FAIL-CLOSED (Main 2026-11-15): controls stay disabled until a definitive
+  // settled result (server declares planChangePending) or a verified safe absence (3
+  // consecutive successful reads with no pending change - the status write commits before
+  // the provider call returns, so a landed confirm is visible by then). Fetch failures and
+  // the 15s bound never re-enable: they surface an explicit unknown state with a
+  // read-only recheck affordance. Reads only - no extra quote or provider write.
   const [changeSettling, setChangeSettling] = useState(false);
+  const [changeSettleUnknown, setChangeSettleUnknown] = useState(false);
   const settlePlanChangeCatalog = () => {
     setChangeSettling(true);
-    let tries = 0;
+    setChangeSettleUnknown(false);
+    let tries = 0, absentReads = 0;
     const tick = () => {
       billing.catalog().then((c) => {
         setCatalog(c);
         tries++;
-        if (c.planChangePending || tries >= 10) setChangeSettling(false);
-        else setTimeout(tick, 1000);
+        if (c.planChangePending) { setChangeSettling(false); return; } // definitive settled result
+        absentReads++;
+        if (absentReads >= 3) { setChangeSettling(false); return; } // verified safe absence
+        if (tries >= 15) { setChangeSettleUnknown(true); return; } // fail-closed, stays disabled
+        setTimeout(tick, 1000);
       }).catch(() => {
         tries++;
-        if (tries >= 10) setChangeSettling(false);
-        else setTimeout(tick, 1000);
+        if (tries >= 15) { setChangeSettleUnknown(true); return; } // fail-closed, stays disabled
+        setTimeout(tick, 1000);
       });
     };
     tick();
@@ -251,7 +260,9 @@ export function BillingPage() {
               <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13, cursor: "pointer" }} disabled={!!busy || changeSettling}
                 onClick={() => setChangeTarget({ key: currentPlanKey, interval: currentInterval === "year" ? "month" : "year" })}>
                 {t("支払い間隔の変更")}
-              </button>{changeSettling && <>{" "}{t("変更を受け付けました。確定を確認しています…")}</>}
+              </button>{" "}{changeSettling && (changeSettleUnknown
+                ? <>{t("変更の状態を確認できないため、間隔の変更は利用できません。")}{" "}<button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13, cursor: "pointer" }} onClick={() => settlePlanChangeCatalog()}>{t("状態を確認")}</button></>
+                : t("変更を受け付けました。確定を確認しています…"))}
             </p>
           ) : planChangeUnavailable === "no_subscription" ? (
             <p className="billing-note">
