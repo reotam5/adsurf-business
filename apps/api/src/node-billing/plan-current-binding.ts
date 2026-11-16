@@ -29,13 +29,14 @@ export type CurrentBinding={version:number;planKey:string;saleId:string;interval
 // CREATE TABLE (BIL #4, 2026-11-15): table existence alone false-passed a schema missing
 // verified_period_end (written by recordVerifiedUpgrade, read by binding fulfillment).
 // Missing ANY required column = not ready: fail closed BEFORE any paid provider work.
+// IN-list via sql.join of per-value params: passing a JS array to ANY() renders a list, not a SQL array (PG error 42809).
 const PLAN_CHANGE_REQUEST_COLUMNS=['provider_quote','provider_idempotency_key','provider_sent_at','provider_expires_at','hold_reason','schedule_create_key','schedule_create_sent_at','schedule_update_key','schedule_update_sent_at','schedule_payload','verified_period_end'];
 let schemaProbe:Promise<boolean>|null=null;
 export function planChangeSchemaReady(db:any):Promise<boolean>{
  if(!schemaProbe)schemaProbe=(async()=>{try{
   const r=await db.execute(sql`SELECT to_regclass('studio_plan_current_bindings') AS b, to_regclass('studio_plan_change_requests') AS r`);
   if(!(r[0]?.b&&r[0]?.r))return false;
-  const c=await db.execute(sql`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name='studio_plan_change_requests' AND column_name = ANY(${PLAN_CHANGE_REQUEST_COLUMNS})`);
+  const c=await db.execute(sql`SELECT count(DISTINCT column_name)::int AS n FROM information_schema.columns WHERE table_name='studio_plan_change_requests' AND column_name IN (${sql.join(PLAN_CHANGE_REQUEST_COLUMNS.map(x=>sql`${x}`),sql`, `)})`);
   return Number(c[0]?.n)===PLAN_CHANGE_REQUEST_COLUMNS.length;
  }catch{return false}})();
  return schemaProbe;
