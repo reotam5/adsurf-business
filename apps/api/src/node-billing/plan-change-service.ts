@@ -59,8 +59,8 @@ async function reconcileUpgradeInner(deps:PlanChangeDeps,userId:string,requestId
   if(r.provider_sent_at&&!targetPending&&!targetApplied){
    // The provider-side pending update expired unapplied (or the accepted write never
    // produced one): the subscription is back on the current price. Expire the request
-   // ONLY with provider proof of the voided update invoice created at/after the durable
-   // send time; otherwise the outcome stays unknown and held, never guessed.
+   // ONLY with provider proof of the voided update invoice via findVoidUpdateInvoice's
+   // unique full causal match; otherwise the outcome stays unknown and held, never guessed.
    if(sub.status==='active'&&!sub.schedule&&!sub.cancel_at&&sub.items?.data?.length===1&&id(sub.items.data[0].price)===c.current.priceId){
     const voided=await findVoidUpdateInvoice(deps.client,c,q);
     if(voided){await bindPlanChangeInvoice(userId,requestId,voided);await expireUnappliedUpgrade(userId,requestId,{invoiceId:voided,livemode:c.current.livemode,subscriptionId:c.current.subscriptionId,customerId:c.current.customerId,priceId:c.current.priceId,invoiceVoid:true,pendingUpdate:false});return{status:'expired' as const}}

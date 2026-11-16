@@ -41,9 +41,10 @@ export async function previewUpgrade(client:any,change:ChangePlan,now:number):Pr
  if(!targetSeen)fail('plan_change_quote_unverified');
  return{amountDueMinor:q.amount_due,currency:'usd',prorationAt:request.proration_date,subscriptionId:change.current.subscriptionId,targetPriceId:change.target.priceId,quotedAt:now};
 }
-/** Finds the VOID subscription_update invoice an expired pending update left behind
- * (created at/after the durable send time), or null when none can be proven. Never
- * creates or mutates anything; absence means the outcome stays unknown/held. */
+/** Finds the VOID subscription_update invoice an expired pending update left behind,
+ * proven by a UNIQUE full causal match against the request's pinned quote (see below),
+ * or null when none can be proven. Never creates or mutates anything; absence means
+ * the outcome stays unknown/held. No app-clock comparison is used anywhere. */
 // Causal recovery of the voided update invoice from OUR sent write. A void binds ONLY on a
 // UNIQUE full causal match across the COMPLETE void-invoice enumeration for the
 // subscription: void status + subscription_update reason + subscription/customer/livemode
