@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { getBezierPath, Position } from "@xyflow/react";
+import { ArrowRight } from "lucide-react";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
 import i18n from "../i18n";
@@ -13,23 +14,26 @@ import "../dot-links";
 
 
 type Lang = "ja" | "en";
-const EN: Record<string, string> = {"商品PR動画": "Product promo", "商品写真1枚から、紹介に使える短い動画に。": "From one product photo to a short intro video.", "ビューティー": "Beauty", "ブリーフと参考素材から、世界観のある映像に。": "From a brief and references to visuals with a world of their own.", "お題から、SNSにそのまま出せるクリップに。": "From a prompt to a clip ready for social.", "プログラミングの知識は必要ですか?": "Do I need to know how to code?", "必要ありません。参考素材やAIノードをつなぐだけで、メディアをつくる手順を組み立てられます。": "No. Connect reference material and AI nodes to build the steps for making media.", "ログインしていない人には共有リンクはどう見えますか?": "What do logged-out visitors see on a shared link?", "共有リンクを開くと、ワークフローの中身はぼかして表示されます。ログインすると、ぼかしなしで中身を見られます。": "When a shared link is opened, the contents of the workflow are shown blurred. After logging in, you can see the contents without the blur.", "生成に失敗したらクレジットはどうなりますか?": "What happens to my credits if a generation fails?", "サーバー側で失敗が確定した生成は、使用したクレジットを全額返却します。": "If a generation is confirmed as failed on the server side, the credits used are returned in full.", "生成した動画はいつまで保存されますか?": "How long are generated videos stored?", "無料・クレジットのみのご利用では、新しく生成した素材の利用期限は取得から30日です。月額プランはプランの保存容量の範囲で保存されます。ワークフロー自体に利用期限はありません。": "On free or credit-only use, newly generated assets are available for 30 days from when they are obtained. With a monthly plan, assets are stored within the plan's storage capacity. Workflows themselves do not expire.", "スタジオを開く": "Open Studio", "はじめる": "Get started", "動画を再生できませんでした。もう一度お試しください。": "Could not play the video. Please try again.", "サンプル": "Sample", "動画を読み込めませんでした。ページを再読み込みしてください。": "Could not load the video. Please reload the page.", "完成動画のサンプル": "Sample finished video", "TEXT / お題": "TEXT / Prompt", "新商品の紹介動画をつくりたい": "Make an intro video for a new product", "IMAGE / 素材": "IMAGE / Asset", "参照画像.jpg / 参考動画.mp4": "reference.jpg / reference.mp4", "VIDEO / 映像": "VIDEO / Footage", "3カット、各5秒。BGMも付けて生成": "3 cuts, 5 sec each. Add BGM", "完成動画": "Final video", "AdSurf トップへ": "AdSurf top", "メインメニュー": "Main menu", "料金": "Pricing", "作例": "Examples", "仕組み": "How it works", "ログイン": "Log in", "AI x メディア制作 // 日本語対応": "AI x Media Creation", "想像力が、": "Imagination,", "作品になる。": "made real.", "ノードをつないで、動画・画像・音声を生成。誰でも想像力を形造れる新時代のワークフロー。": "Connect nodes to generate video, images, and audio. A new workflow where anyone can shape their ideas.", "作品を世界中に届けよう。": "Deliver your work to the world.", "造る": "Build", "ノードをつないで作品を造る": "Connect nodes to create.", "共有する": "Share", "造り方を世界中に教える": "Show the world how you made it.", "受け取る": "Get paid", "報酬を受け取る": "Earn", "共有した作品から報酬を受け取る": "Get paid for what you share.", "最初のワークフローを動かす": "Run your first workflow", "使った分だけ。月額なしで始められます。": "Pay for what you use.\nNo monthly fee.", "よく使う方向けに、クレジットが割安になる月額プランもあります。あなたの使い方に合ったプランを選べます。": "Heavy user? Monthly plans make credits cheaper. Pick the plan that fits you.", "クレジット制": "Credits", "生成した分だけクレジットを消費します。クレジットパックから購入できます。": "Spend credits only on what you generate. Buy them in credit packs.", "失敗は返却": "Failures refunded", "失敗が確定した生成のクレジットは返却されます。課金・返却は履歴と残高で確認できます。": "Credits for failed generations are returned. Check charges and refunds in your history and balance.", "割安な月額プラン": "Monthly plans", "毎月のクレジットと保存容量が付く月額プランも用意しています。": "Get monthly credits and storage at a lower price.", "料金の詳細を見る": "View pricing details", "あなたの想像力を形にしよう。": "Give your imagination form.", "メディアの幅は無限大。": "The range of media is endless.", "造って、共有して、使われて、また次へ。": "Build, share, get used, repeat.", "テキスト、画像、動画、音声のAIをノードでつないで作品を造る。コードは必要ありません。": "Connect text, image, video, and audio AI with nodes. No code needed.", "完成したワークフローを、リンクひとつで公開できます。": "Publish a finished workflow with one link.", "使われる": "Get used", "他の人があなたのワークフローを見られます。あなたの想像力の世界に引き込みましょう。": "Others can run your workflow. Draw them into your imagination.", "他の人があなたのワークフローを使うと、あなたに報酬が生まれます。": "Every time someone uses your workflow, you earn.", "公開されたワークフローから勉強して、あなたの作品に。": "Learn from public workflows. Make them yours.", "はじめる前に。": "Before you start.", "最初の作品を、作ろう。": "Make your first piece.", "世界中をあなたの想像力で魅了させましょう。": "Captivate the world with your imagination.", "フッター": "Footer", "利用規約": "Terms of Service", "特定商取引法に基づく表記": "Specified Commercial Transactions Act notice", "プライバシーポリシー": "Privacy Policy", "再生": "Play"};
+const EN: Record<string,string> = {"AIの進化とともに、メディア制作も進化しています。アドサーフは、新しい時代に合った制作方法を日々研究し、世界中の作品づくりを応援しています。": "AI keeps changing how media gets made. AdSurf studies what creation looks like in this new era and backs the people making things, everywhere.", "「湯気の立つスープの広告をつくりたい」のように、やりたいことを書きます。参考の画像や動画も置けます。": "Write down what you want - \"an ad for a steaming bowl of soup\" is plenty. You can drop in reference images or video too.", "実行すると、AIが順番に生成します。ひとつのお題を動画用と広告画像用の指示に分け、それぞれの生成につなぐこともできます。": "Run it, and AI generates each step in turn. You can branch one brief into video and ad image prompts, then connect each to its generation step.", "サンプル - ひとつのお題から動画と広告画像をつくるワークフロー": "Sample: one brief becomes a video and an ad image", "テキストのお題を動画生成につなぐ、実際の編集画面を使った操作例": "A real editor session: a text brief wired into video generation", "商品PR動画": "Product promo", "商品写真1枚から、紹介に使える短い動画に。": "One product photo becomes a short intro video.", "ビューティー": "Beauty", "ブリーフと参考素材から、世界観のある映像に。": "A brief plus reference material becomes footage with a world of its own.", "お題から、SNSにそのまま出せるクリップに。": "From prompt to a clip that's ready for social.", "プログラミングの知識は必要ですか?": "Do I need to know how to code?", "必要ありません。参考素材やAIノードをつなぐだけで、メディアをつくる手順を組み立てられます。": "You don't. Connect your assets and AI nodes, and you've built a production workflow.", "生成に失敗したらクレジットはどうなりますか?": "What happens to my credits if a generation fails?", "スタジオを開く": "Open Studio", "はじめる": "Get started", "動画を再生できませんでした。もう一度お試しください。": "The video couldn't play. Please try again.", "サンプル": "Sample", "動画を読み込めませんでした。ページを再読み込みしてください。": "The video didn't load. Please reload the page.", "完成動画のサンプル": "Sample final video", "TEXT / お題": "TEXT / Prompt", "完成動画": "Final video", "AdSurf トップへ": "AdSurf home", "メインメニュー": "Main menu", "料金": "Pricing", "作例": "Examples", "仕組み": "How it works", "ログイン": "Log in", "AI x メディア制作 // 日本語対応": "AI x Media Creation // Japanese support", "AI生成がお金になるプラットフォーム。": "The platform where AI generation can pay.", "最初のワークフローを動かす": "Run your first workflow", "あなたの想像力を形にしよう。": "Bring your ideas to life.", "メディアの幅は無限大。": "No limit to what you can make.", "はじめる前に。": "Before you start.", "フッター": "Footer", "利用規約": "Terms of Service", "特定商取引法に基づく表記": "Specified Commercial Transactions Act notice", "プライバシーポリシー": "Privacy Policy", "再生": "Play", "IMAGE / 画像生成": "IMAGE / Image gen", "VIDEO / 動画生成": "VIDEO / Video gen", "OUTPUT / 完成": "OUTPUT / Result", "つなぐ": "Connect", "報酬を設定して公開できる": "Publish with rewards on", "組み立てる": "Assemble", "直す・確かめる": "Fix and check", "気になる部分の修正も、実行前のクレジット確認も、会話の中で完結します。": "Tweak what you don't like and check the credit cost before you run - all in the same conversation.", "動かす": "Run", "生成の実行と結果の受け取りまで任せられます。": "It runs the generations and hands you the results.", "ほかのクリエイターの「つくり方」が見える。": "See how other creators make theirs.", "中身を見る": "Look inside", "コピーして土台に": "Copy it and make it yours", "プランを選んで、制作をはじめる。": "Pick a plan and start creating.", "AdSurfの利用にはプラン登録が必要です。月払いと年払いを選べます。": "AdSurf runs on a plan - pay monthly or yearly.", "保存容量": "Storage", "プランに登録していない方には、ワークフローの中身はぼかして表示されます。登録後に中身を確認できます。": "Without a plan, shared workflows stay blurred. Subscribe to see what's inside.", "失敗が確定した生成は、使用したクレジットを全額返却します。": "If a generation fails for good, every credit it used comes back.", "素材はどのくらい保存できますか?": "How much can I store?", "MCPに対応したAIと接続します。アプリ内でClaudeとChatGPTの接続手順を案内しています。MCP接続はPro / Maxプランで利用できます。": "Connect any MCP-compatible AI - the app walks you through Claude and ChatGPT setup. MCP comes with Pro and Max.", "ワークフローを公開すると何が起きますか?": "What happens when I publish a workflow?", "他の人がそのワークフローで自分の素材を生成できるようになります。報酬を有効にして公開した場合、クレジットを使った生成があると、その利用に応じた報酬があなたのアカウントに記録されます。": "Other people can run it with their own assets. Publish with rewards on, and every credit-spending run earns you a share.", "気に入ったワークフローはコピーして、自分向けに直せます。報酬対象のワークフローは、コピー先でのクレジットを使った生成も元の作者の報酬につながります。": "Copy any workflow you like and adapt it. On reward-enabled workflows, credit-spending runs from copies still earn for the original creator.", "商品の紹介動画をつくりたい": "Make a product intro video", "商品のイメージ画像をつくる": "Generate a product concept image", "つながった画像をもとに動画を生成": "Generate a video from the connected image", "公開する": "Publish", "テキストが、動画になる。": "Text becomes video.", "画像も、音声も。": "Images and audio too.", "AIに手伝ってもらう": "Get help from your AI", "ClaudeやChatGPTから指示できる": "Direct it from Claude or ChatGPT", "学ぶ": "Learn", "ほかのクリエイターの手順を見られる": "See other creators' workflows", "お題から、作品ができるまで。": "From brief to finished work.", "AdSurfでは、入力やAI生成など、ひとつひとつのステップを「ノード」と呼びます。ノードを線でつなぐと、前の結果が次の材料になります。このつながり全体が「ワークフロー」、つまり生成の手順です。": "In AdSurf, every step - an input, an AI generation - is a node. Connect nodes with lines and one result feeds the next. The whole chain is a workflow: your recipe for making things.", "お題と素材を入れる": "Add your brief and assets", "AIが順番につくる": "AI builds it step by step", "作品ができあがる": "Get the finished work", "完成した動画や画像は保存して、そのまま使えます。ワークフローは保存して何度でも使えます。": "Finished videos and images are saved, ready to use. Your workflow is saved too - run it again any time.", "いつものAIに、お願いできる。": "Ask the AI you already use.", "ClaudeやChatGPTなどのAIアシスタントと接続すると、会話しながらワークフローを組み立て、修正し、実行できます。": "Connect an assistant like Claude or ChatGPT and build, fix, and run workflows just by chatting.", "対応状況はAIアプリによって異なります。接続はPro / Maxプランで利用でき、生成にはAdSurfのクレジットが使われます。": "What you can connect depends on your AI app. MCP is on Pro and Max; generations spend AdSurf credits.", "「こんな動画をつくりたい」と伝えるだけで、AIが手順を組み立てます。": "Tell it what you want to make - AI builds the workflow for you.", "つくったワークフローは、リンクひとつで公開できます。公開は任意で、自分の作品づくりには必要ありません。": "Publish any workflow with one link. It's optional - you never need it for your own work.", "リンクで公開": "Share by link", "完成したワークフローはリンクひとつで共有。ほかの人が同じ手順で、自分の素材を生成できます。": "Share a finished workflow with a single link - others run the same steps on their own assets.", "使われると報酬に": "Earn when it's used", "報酬を有効にした公開ワークフローで、ほかの人がクレジットを使って生成すると、その利用に応じた報酬があなたにたまります。": "When someone spends credits on a workflow you published with rewards on, a share of that usage lands in your account.", "公開されたワークフローから学んで、あなたの作品に。": "Learn from shared workflows, then make them yours.", "メディアの幅は無限大。たとえば「テキスト → 画像 → 動画」のような手順がつくれます。": "Make anything you can chain together - like text → image → video.", "共有リンクを開くと、どのノードがどうつながっているかを見られます。": "Open a shared link and see exactly how the nodes connect.", "すべてのプランに": "Every plan includes", "毎月のクレジット付与、保存容量、失敗した生成のクレジット全額返却。": "Monthly credits, storage, and full refunds on failed generations.", "共有リンクを開くにはプランが必要ですか?": "Do I need a plan to open a shared link?", "プランの保存容量の範囲で保存されます。": "It's stored within your plan's storage.", "AIに制作を手伝ってもらうには?": "How do I get an AI to help me create?", "最初の作品を、つくろう。": "Make your first piece.", "あなたの想像力で、世界を魅了しよう。": "Amaze the world with your imagination.", "あなたの作品が、ほかの人の制作に役立つ。": "Your work can help someone else create.", "US$19/月": "US$19/month", "クレジット 500/月 · 保存容量 1 GB": "500 credits/month · 1 GB storage", "US$39/月": "US$39/month", "クレジット 1,100/月 · 保存容量 10 GB · MCP": "1,100 credits/month · 10 GB storage · MCP", "US$79/月": "US$79/month", "クレジット 2,300/月 · 保存容量 100 GB · MCP": "2,300 credits/month · 100 GB storage · MCP", "表示価格は米ドル・税別です。": "Prices in USD, before tax.", "公開されたワークフローは、使うだけでなく、中身を見て学べます。プランに登録すると、ノードの構成やつながりを確認できます。": "Published workflows are for learning, not just using. With a plan, you can look inside and see how the nodes connect.", "月額プランに登録していない方には、ワークフローの中身はぼかして表示されます。登録後に中身を確認できます。": "Without a monthly plan, shared workflows stay blurred. Subscribe to see what's inside.", "月額プランの保存容量の範囲で保存されます。アプリの利用には有効な月額プランが必要です。": "Storage is capped by your plan. Using the app takes an active monthly plan.", "月額プランで、制作をはじめる。": "Start creating with a monthly plan.", "AdSurfの利用には月額プランへの登録が必要です。追加クレジットも購入できます。": "AdSurf needs a monthly plan. Top up with credit packs whenever you need more.", "月額プランのクレジットを使って生成します。登録中は追加パックを購入できます。": "Generations spend your plan's credits. Subscribers can buy extra packs.", "新商品の紹介動画をつくりたい": "Make an intro video for a new product", "IMAGE / 素材": "IMAGE / Asset", "参照画像.jpg / 参考動画.mp4": "reference.jpg / reference.mp4", "VIDEO / 映像": "VIDEO / Footage", "3カット、各5秒。BGMも付けて生成": "3 cuts, 5 seconds each. BGM included.", "忙しい朝を過ごす人へ、新作スキンケアを届けたい。": "Bring new skincare to people with busy mornings.", "使う様子と質感が伝わる広告案を。": "Suggest an ad that shows the routine and feel.", "この案を、商品が主役の画像広告に。": "Turn this concept into an image ad starring the product.", "この案を、使う様子の動画広告に。": "Turn this concept into a video ad of it in use.", "LLM / アイデア": "LLM / Ideas", "広告制作ワークフローのデモ": "Ad creation workflow demo", "スキンケアの画像広告サンプル": "Sample skincare image ad", "スキンケアの動画広告サンプル": "Sample skincare video ad", "動画を一時停止": "Pause video", "動画を再生": "Play video", "一時停止": "Pause", "朝のケアを、ひと呼吸の時間に。": "A moment for your morning.", "IMAGE / ラフ": "IMAGE / Rough", "元のキャラ画像": "Original character image", "LLM / キャラ設定": "LLM / Char design", "キャラシート用の設定を。": "Create the settings for a character sheet.", "IMAGE / キャラシート": "IMAGE / Char sheet", "元画像と設定からシートに。": "Turn the image and settings into a sheet.", "LLM / ストーリー": "LLM / Story", "このキャラの短い物語を。": "Write a short story for this character.", "公園で犬とボール遊び。": "Playing ball with the dog in the park.", "シートと物語から動画に。": "Turn the sheet and story into a video.", "キャラクターシート": "Character sheet", "キャラクター動画": "Character video", "キャラクター制作ワークフローのデモ": "Character creation workflow demo", "素材画像": "Source image", "キャラクターの詳細を書き出す": "Write up the character's details", "元画像と詳細から綺麗なキャラ画像を作る": "Turn the source and details into a polished character image", "キャラクターを元にストーリーを作る": "Build a story around the character", "キャラ画像とストーリーから動画を作る": "Turn the character image and story into a video", "ワークフローを組み立てる": "Build your workflow", "ノードを線でつなぐと、前の結果が次の材料になります。ひとつのお題を画像用と動画用に分けるなど、手順は自由に組み立てられます。": "Connect nodes with lines and one result feeds the next. Arrange the steps freely - you can even branch one brief into image and video.", "ノードを線でつないで、制作の手順を組み立てます。前の結果を次の材料にしたり、複数の生成に分けたりできます。": "Connect nodes to build your workflow. Use one step's output in the next, or branch into multiple paths.", "ノードを線でつないで、制作の手順を組み立てます。組み立て方は無限大。たくさんのAIを組み合わせて作品を作りましょう。": "Connect nodes to build your workflow. There's no single right way - combine as many AI tools as you like and make something."};
 const LangCtx = createContext<Lang>("ja");
 function useT() {
   const lang = useContext(LangCtx);
   return (ja: string) => (lang === "en" ? EN[ja] ?? ja : ja);
 }
+const landingCharacterPath = (name: string) => (import.meta.env.DEV && window.location.hostname === "mac-mini.hair-basking.ts.net" ? "/@fs/app/apps/web/public/landing-character/" : "/landing-character/") + name;
 const EXAMPLES = [
-  { src: "/marketing-examples/marketing-demo.mp4", poster: "/marketing-examples/marketing-demo.jpg", label: "商品PR動画", chain: "IMAGE \u2192 VIDEO \u2192 AUDIO \u2192 EDIT", desc: "商品写真1枚から、紹介に使える短い動画に。", dur: "0:05" },
-  { src: "/marketing-examples/marketing-product.mp4", poster: "/marketing-examples/marketing-product.jpg", label: "ビューティー", chain: "TEXT \u2192 IMAGE \u2192 VIDEO \u2192 EDIT", desc: "ブリーフと参考素材から、世界観のある映像に。", dur: "0:08" },
-  { src: "/marketing-examples/marketing-ugc.mp4", poster: "/marketing-examples/marketing-ugc-poster.jpg", label: "UGC", chain: "TEXT \u2192 VIDEO \u2192 AUDIO \u2192 EDIT", desc: "お題から、SNSにそのまま出せるクリップに。", dur: "0:12" },
+  { src: "/marketing-examples/marketing-demo.mp4", poster: "/marketing-examples/marketing-demo.jpg", label: "商品PR動画", desc: "商品写真1枚から、紹介に使える短い動画に。", dur: "0:05" },
+  { src: "/marketing-examples/marketing-product.mp4", poster: "/marketing-examples/marketing-product.jpg", label: "ビューティー", desc: "ブリーフと参考素材から、世界観のある映像に。", dur: "0:08" },
+  { src: "/marketing-examples/marketing-ugc.mp4", poster: "/marketing-examples/marketing-ugc-poster.jpg", label: "UGC", desc: "お題から、SNSにそのまま出せるクリップに。", dur: "0:12" },
 ];
 
 const FAQS = [
   { q: "プログラミングの知識は必要ですか?", a: "必要ありません。参考素材やAIノードをつなぐだけで、メディアをつくる手順を組み立てられます。" },
-  { q: "ログインしていない人には共有リンクはどう見えますか?", a: "共有リンクを開くと、ワークフローの中身はぼかして表示されます。ログインすると、ぼかしなしで中身を見られます。" },
-  { q: "生成に失敗したらクレジットはどうなりますか?", a: "サーバー側で失敗が確定した生成は、使用したクレジットを全額返却します。" },
-  { q: "生成した動画はいつまで保存されますか?", a: "無料・クレジットのみのご利用では、新しく生成した素材の利用期限は取得から30日です。月額プランはプランの保存容量の範囲で保存されます。ワークフロー自体に利用期限はありません。" },
+  { q: "共有リンクを開くにはプランが必要ですか?", a: "プランに登録していない方には、ワークフローの中身はぼかして表示されます。登録後に中身を確認できます。" },
+  { q: "生成に失敗したらクレジットはどうなりますか?", a: "失敗が確定した生成は、使用したクレジットを全額返却します。" },
+  { q: "素材はどのくらい保存できますか?", a: "月額プランの保存容量の範囲で保存されます。アプリの利用には有効な月額プランが必要です。" },
+  { q: "AIに制作を手伝ってもらうには?", a: "MCPに対応したAIと接続します。アプリ内でClaudeとChatGPTの接続手順を案内しています。MCP接続はPro / Maxプランで利用できます。" },
+  { q: "ワークフローを公開すると何が起きますか?", a: "他の人がそのワークフローで自分の素材を生成できるようになります。報酬を有効にして公開した場合、クレジットを使った生成があると、その利用に応じた報酬があなたのアカウントに記録されます。" },
 ];
 
 function PrimaryCta({ signedIn, className, arrow = false }: { signedIn: boolean; className: string; arrow?: boolean }) {
@@ -40,7 +44,7 @@ function PrimaryCta({ signedIn, className, arrow = false }: { signedIn: boolean;
     : <Link to="/login" search={{ next: "/studio" }} className={className}>{content}</Link>;
 }
 
-function GalleryCard({ src, poster, label, chain, desc, dur }: { src: string; poster: string; label: string; chain: string; desc: string; dur: string }) {
+function GalleryCard({ src, poster, label, desc, dur }: { src: string; poster: string; label: string; desc: string; dur: string }) {
   const t = useT();
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -72,178 +76,10 @@ function GalleryCard({ src, poster, label, chain, desc, dur }: { src: string; po
       </div>
       <div className="land-info">
         <h3>{t(label)}</h3>
-        <div className="land-chain">{chain}</div>
+        
         <p className="land-d">{t(desc)}</p>
       </div>
     </div>
-  );
-}
-
-type NodeStatus = "idle" | "running" | "done";
-const NODE_IDS = ["A", "B", "C", "E"] as const;
-const NODE_DUR: Record<string, number> = { A: 500, B: 900, C: 1400, E: 600 };
-const NODE_LAYOUT: Record<string, ["l" | "r", number]> = { A: ["l", 18], B: ["r", 112], C: ["l", 214], E: ["r", 312] };
-const NODE_EDGES: [string, string][] = [["A", "B"], ["B", "C"], ["C", "E"]];
-
-function OutVideo() {
-  const t = useT();
-  return (
-    <video
-      src="/marketing-examples/marketing-demo.mp4"
-      poster="/marketing-examples/marketing-demo.jpg"
-      autoPlay
-      muted
-      loop
-      playsInline
-      preload="auto"
-      aria-label={t("完成動画のサンプル")}
-    />
-  );
-}
-
-function NodeBoard() {
-  const t = useT();
-  const boardRef = useRef<HTMLDivElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [status, setStatus] = useState<Record<string, NodeStatus>>({ A: "idle", B: "idle", C: "idle", E: "idle" });
-  const movedRef = useRef(false);
-  const pathsRef = useRef<SVGPathElement[]>([]);
-
-  // Layout, wires, drag — direct DOM like the reference, React owns only run state.
-  useEffect(() => {
-    const board = boardRef.current;
-    const svg = svgRef.current;
-    if (!board || !svg) return;
-    const nodes: Record<string, HTMLElement> = {};
-    board.querySelectorAll<HTMLElement>(".land-gnode").forEach((n) => { nodes[n.dataset.id!] = n; });
-    const M = 14;
-    const NS = "http://www.w3.org/2000/svg";
-    const paths: SVGPathElement[] = NODE_EDGES.map(() => {
-      const p = document.createElementNS(NS, "path");
-      p.setAttribute("class", "land-wire");
-      svg.appendChild(p);
-      return p;
-    });
-    pathsRef.current = paths;
-    const port = (n: HTMLElement, side: "in" | "out") => ({ x: n.offsetLeft + (side === "out" ? n.offsetWidth : 0), y: n.offsetTop + n.offsetHeight / 2 });
-    const draw = () => {
-      NODE_EDGES.forEach((e, i) => {
-        const a = port(nodes[e[0]], "out"), b = port(nodes[e[1]], "in");
-        const dx = Math.max(40, Math.abs(b.x - a.x) * 0.5);
-        paths[i].setAttribute("d", `M${a.x} ${a.y} C${a.x + dx} ${a.y} ${b.x - dx} ${b.y} ${b.x} ${b.y}`);
-      });
-    };
-    const place = () => {
-      const W = board.clientWidth;
-      Object.keys(NODE_LAYOUT).forEach((k) => {
-        const n = nodes[k];
-        n.style.left = (NODE_LAYOUT[k][0] === "l" ? M : Math.max(M, W - n.offsetWidth - M)) + "px";
-        n.style.top = NODE_LAYOUT[k][1] + "px";
-      });
-      draw();
-    };
-    place();
-    const ro = new ResizeObserver(() => { if (movedRef.current) draw(); else place(); });
-    ro.observe(board);
-    if (document.fonts?.ready) document.fonts.ready.then(() => { if (movedRef.current) draw(); else place(); });
-
-    return () => { ro.disconnect(); paths.forEach((p) => p.remove()); };
-  }, []);
-
-  const FAST = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, FAST ? 0 : ms));
-  const pulse = (i: number) => new Promise<void>((resolve) => {
-    const p = pathsRef.current[i];
-    if (!p) { resolve(); return; }
-    p.classList.add("land-live");
-    if (FAST) { resolve(); return; }
-    const svg = svgRef.current!;
-    const len = p.getTotalLength();
-    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    c.setAttribute("r", "6"); c.setAttribute("class", "land-pulse");
-    svg.appendChild(c);
-    const t0 = performance.now(), dur = 650;
-    const f = (t: number) => {
-      const k = Math.min(1, (t - t0) / dur), pt = p.getPointAtLength(len * k);
-      c.setAttribute("cx", String(pt.x)); c.setAttribute("cy", String(pt.y));
-      if (k < 1) requestAnimationFrame(f); else { c.remove(); resolve(); }
-    };
-    requestAnimationFrame(f);
-  });
-
-  // Continuous, non-interactive demo: run the chain, hold on the result, reset, repeat.
-  useEffect(() => {
-    let alive = true;
-    const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-    const idle = { A: "idle", B: "idle", C: "idle", E: "idle" } as Record<string, NodeStatus>;
-    (async () => {
-      await sleep(600);
-      while (alive) {
-        setStatus(idle);
-        pathsRef.current.forEach((p) => p.classList.remove("land-live"));
-        await sleep(FAST ? 0 : 700);
-        for (let i = 0; i < NODE_IDS.length && alive; i++) {
-          const id = NODE_IDS[i];
-          setStatus((st) => ({ ...st, [id]: "running" }));
-          await wait(NODE_DUR[id]);
-          if (!alive) return;
-          setStatus((st) => ({ ...st, [id]: "done" }));
-          if (i < NODE_EDGES.length) await pulse(i);
-        }
-        if (FAST) return; // reduced motion: stop on the finished state
-        await sleep(4500);
-      }
-    })();
-    return () => { alive = false; };
-  }, []);
-
-  const nodeClass = (id: string) =>
-    "land-gnode" + (status[id] === "running" ? " land-running" : status[id] === "done" ? " land-done" : "");
-
-  return (
-    <>
-      <div className="land-stage land-dots" id="board" aria-hidden="true">
-        <div className="land-board" ref={boardRef}>
-          <svg className="land-wires" ref={svgRef} aria-hidden="true" />
-          <div className={nodeClass("A")} data-id="A" style={{ ["--dur" as string]: `${NODE_DUR.A}ms` }}>
-            <header>{t("TEXT / お題")}<span className="land-st">✓</span></header>
-            <div className="land-gbody">{t("新商品の紹介動画をつくりたい")}</div>
-            <div className="land-prog" /><i className="land-port land-out" />
-          </div>
-          <div className={nodeClass("B")} data-id="B" style={{ ["--dur" as string]: `${NODE_DUR.B}ms` }}>
-            <header>{t("IMAGE / 素材")}<span className="land-st">✓</span></header>
-            <div className="land-gbody">{t("参照画像.jpg / 参考動画.mp4")}</div>
-            <div className="land-prog" /><i className="land-port land-in" /><i className="land-port land-out" />
-          </div>
-          <div className={nodeClass("C")} data-id="C" style={{ ["--dur" as string]: `${NODE_DUR.C}ms` }}>
-            <header>{t("VIDEO / 映像")}<span className="land-st">✓</span></header>
-            <div className="land-gbody">{t("3カット、各5秒。BGMも付けて生成")}</div>
-            <div className="land-prog" /><i className="land-port land-in" /><i className="land-port land-out" />
-          </div>
-          <div className={nodeClass("E")} data-id="E" style={{ ["--dur" as string]: `${NODE_DUR.E}ms` }}>
-            <header>OUTPUT<span className="land-st">✓</span></header>
-            <div className="land-gbody">{t("完成動画")}
-              <div className="land-shot">
-                {status.E === "done" ? <OutVideo /> : <span>OUTPUT</span>}
-              </div>
-            </div>
-            <div className="land-prog" /><i className="land-port land-in" />
-          </div>
-        </div>
-      </div>
-      <div className="land-metric" aria-hidden="true">
-        <div className="land-mk"><i /><i /><i /><span className="land-tag">WORKFLOW</span></div>
-        <div className="land-flow">
-          {NODE_IDS.map((id, i) => (
-            <span key={id} className={"land-chip" + (status[id] === "running" ? " land-on" : status[id] === "done" ? " land-ok" : "")}>
-              {["TEXT", "IMAGE", "VIDEO", "OUTPUT"][i]}
-            </span>
-          ))}
-        </div>
-        <div className="land-track"><i style={{ width: `${NODE_IDS.filter((id) => status[id] === "done").length * 25}%` }} /></div>
-        <div className="land-stages"><span>INPUT</span><span>GENERATE</span><span>OUTPUT</span></div>
-      </div>
-    </>
   );
 }
 
@@ -261,10 +97,79 @@ export function LandingPage() {
   return <LangCtx.Provider value={lang}><LandingInner /></LangCtx.Provider>;
 }
 
+type NodeStatus = "idle" | "running" | "done";
+const NODE_IDS = ["N1", "N2", "N3", "N4", "N5"] as const;
+const NODE_DUR: Record<string, number> = { N1: 700, N2: 1200, N3: 1800, N4: 1200, N5: 2200 };
+const NODE_EDGES = [["N1","N2"],["N1","N3","down"],["N2","N3"],["N3","N4"],["N3","N5","down"],["N4","N5"]];
+function NodeBoard() {
+  const t = useT();
+  const boardRef = useRef<HTMLDivElement>(null), svgRef = useRef<SVGSVGElement>(null), videoRef = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const idle = () => Object.fromEntries(NODE_IDS.map(id=>[id,"idle"])) as Record<string,NodeStatus>;
+  const [status,setStatus] = useState<Record<string,NodeStatus>>(idle);
+  const pathsRef = useRef<SVGPathElement[]>([]);
+  useEffect(()=>{
+    const board=boardRef.current,svg=svgRef.current;if(!board||!svg)return;
+    const nodes:Record<string,HTMLElement>={};board.querySelectorAll<HTMLElement>(".land-gnode").forEach(n=>{nodes[n.dataset.id!]=n});
+    const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");defs.innerHTML='<marker id="land-character-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 2 L9 5 L2 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>';svg.appendChild(defs);
+    const paths=NODE_EDGES.map(([from,to])=>{const p=document.createElementNS("http://www.w3.org/2000/svg","path");p.setAttribute("class","land-wire");p.setAttribute("data-from",from);p.setAttribute("data-to",to);svg.appendChild(p);return p});pathsRef.current=paths;
+    const arrows=paths.map((_,i)=>{const arrow=document.createElementNS("http://www.w3.org/2000/svg","path");arrow.setAttribute("class","land-direction-arrow");arrow.setAttribute("data-edge",String(i));arrow.setAttribute("d","M-4.5 -4 L4.5 0 L-4.5 4 Z");arrow.setAttribute("fill","#000");svg.appendChild(arrow);return arrow});
+    const place=()=>{
+      const W=board.clientWidth,gap=W<420?28:40,left=W<420?204:230,right=W-left-gap;
+      NODE_IDS.forEach(id=>{nodes[id].style.width=(id==="N2"||id==="N4"?right:left)+"px"});
+      const n1=nodes.N1,n2=nodes.N2,n3=nodes.N3,n4=nodes.N4,n5=nodes.N5;
+      [n1,n3,n5].forEach(n=>{n.style.left="0px"});[n2,n4].forEach(n=>{n.style.left=(left+gap)+"px"});
+      n1.style.top="0px";n2.style.top="40px";
+      n3.style.top=Math.max(n1.offsetHeight+40,n2.offsetTop+n2.offsetHeight+40)+"px";
+      n4.style.top=(n3.offsetTop+55)+"px";
+      n5.style.top=Math.max(n3.offsetTop+n3.offsetHeight+40,n4.offsetTop+n4.offsetHeight+40)+"px";
+      board.style.height=(n5.offsetTop+n5.offsetHeight)+"px";
+      NODE_EDGES.forEach(([from,to,kind],i)=>{const a=nodes[from],b=nodes[to],r=board.getBoundingClientRect();
+        const source=(kind==="down"?a.querySelectorAll<HTMLElement>(".land-out")[a.querySelectorAll(".land-out").length-1]:a.querySelector<HTMLElement>(".land-out"))!.getBoundingClientRect();
+        const target=(kind==="down"?b.querySelectorAll<HTMLElement>(".land-in")[b.querySelectorAll(".land-in").length-1]:b.querySelector<HTMLElement>(".land-in"))!.getBoundingClientRect();
+        const down=kind==="down",forward=a.offsetLeft<b.offsetLeft;
+        const sourceX=source.x+source.width/2-r.x,sourceY=source.y+source.height/2-r.y;
+        const targetX=down?target.x+target.width/2-r.x:(forward?target.left-r.x:target.right-r.x),targetY=down?target.top-r.y:target.y+target.height/2-r.y;
+        const[path]=getBezierPath({sourceX,sourceY,targetX,targetY,sourcePosition:down?Position.Bottom:forward?Position.Right:Position.Left,targetPosition:down?Position.Top:forward?Position.Left:Position.Right});paths[i].setAttribute("d",path);
+        const length=paths[i].getTotalLength(),at=length*(kind==="down"?.5:.6),point=paths[i].getPointAtLength(at),before=paths[i].getPointAtLength(Math.max(0,at-.5)),after=paths[i].getPointAtLength(Math.min(length,at+.5)),angle=Math.atan2(after.y-before.y,after.x-before.x)*180/Math.PI;arrows[i].setAttribute("transform",`translate(${point.x} ${point.y}) rotate(${angle})`);
+      });
+    };place();const ro=new ResizeObserver(place);ro.observe(board);NODE_IDS.forEach(id=>ro.observe(nodes[id]));return()=>{ro.disconnect();paths.forEach(p=>p.remove());arrows.forEach(p=>p.remove());defs.remove()};
+  },[]);
+  useEffect(()=>{
+    let alive=true;const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,reduced?0:ms));
+    const pulse=(index:number)=>new Promise<void>(resolve=>{const path=pathsRef.current[index],svg=svgRef.current;if(!path||!svg||reduced){resolve();return}const dot=document.createElementNS("http://www.w3.org/2000/svg","circle");dot.setAttribute("r","5");dot.setAttribute("class","land-pulse");dot.setAttribute("data-edge",String(index));svg.appendChild(dot);const start=performance.now(),length=path.getTotalLength();const frame=(now:number)=>{if(!alive){dot.remove();resolve();return}const progress=Math.min(1,(now-start)/([1,2,4,5].includes(index)?400:350)),p=path.getPointAtLength(length*progress);dot.setAttribute("cx",String(p.x));dot.setAttribute("cy",String(p.y));if(progress<1)requestAnimationFrame(frame);else{dot.remove();resolve()}};requestAnimationFrame(frame)});
+    (async()=>{if(reduced){setStatus(Object.fromEntries(NODE_IDS.map(id=>[id,"done"])));pathsRef.current.forEach(p=>p.classList.add("land-live"));return}await wait(600);while(alive){const state=idle();setStatus({...state});pathsRef.current.forEach(p=>p.classList.remove("land-live"));await wait(100);for(const id of NODE_IDS){if(!alive)return;const incoming=NODE_EDGES.map((e,i)=>e[1]===id?i:-1).filter(i=>i>=0);incoming.forEach(i=>pathsRef.current[i]?.classList.add("land-live"));await Promise.all(incoming.map(pulse));if(!alive)return;state[id]=id==="N1"?"done":"running";setStatus({...state});await wait(NODE_DUR[id]);if(!alive)return;state[id]="done";setStatus({...state})}let held=0;while(alive&&held<3000){await wait(100);if(videoRef.current?.paused!==false)held+=100}}})();return()=>{alive=false};
+  },[]);
+  const nodeClass=(id:string)=>"land-gnode"+(status[id]==="running"?" land-running":status[id]==="done"?" land-done":"");
+  const glow=(id:string)=><span className={"land-canvas-glow anode"+(status[id]==="running"?" is-generating":"")} aria-hidden="true"><span className="anode-card"/></span>;
+  const side=(kind:string,top:string)=><i className={"land-port land-"+kind} style={{left:"100%",top}}/>;
+  const down=(kind:string)=><i className={"land-port land-"+kind} style={{left:"50%",top:kind==="in"?0:"100%"}}/>;
+  const toggleVideo=async()=>{const v=videoRef.current;if(!v)return;if(v.paused){try{await v.play()}catch{setPlaying(false)}}else v.pause()};
+  return <div className="land-stage land-dots land-character-stage" id="board" aria-label={t("キャラクター制作ワークフローのデモ")}><div className="land-board" ref={boardRef}><svg className="land-wires" ref={svgRef} aria-hidden="true"/>
+    <div className={nodeClass("N1")} data-id="N1" style={{["--dur" as string]:`${NODE_DUR.N1}ms`}}>{glow("N1")}<header>{t("IMAGE / ラフ")}<span className="land-st">✓</span></header><div className="land-gbody">{t("素材画像")}</div><div className="land-demo-media"><img src={landingCharacterPath("rough-character.png")} alt={t("素材画像")}/></div>{side("out","60%")}{down("out")}</div>
+    <div className={nodeClass("N2")} data-id="N2" style={{["--dur" as string]:`${NODE_DUR.N2}ms`}}>{glow("N2")}<header>{t("LLM / キャラ設定")}<span className="land-st">✓</span></header><div className="land-gbody">{t("キャラクターの詳細を書き出す")}</div><i className="land-port land-in" style={{left:0,top:"30%"}}/><i className="land-port land-out" style={{left:0,top:"60%"}}/></div>
+    <div className={nodeClass("N3")} data-id="N3" style={{["--dur" as string]:`${NODE_DUR.N3}ms`}}>{glow("N3")}<header>{t("IMAGE / キャラシート")}<span className="land-st">✓</span></header><div className="land-gbody">{t("元画像と詳細から綺麗なキャラ画像を作る")}</div><div className="land-demo-media"><img src={landingCharacterPath("character-sheet.jpg")} alt={t("キャラクターシート")}/></div>{side("in","30%")}{down("in")}{side("out","60%")}{down("out")}</div>
+    <div className={nodeClass("N4")} data-id="N4" style={{["--dur" as string]:`${NODE_DUR.N4}ms`}}>{glow("N4")}<header>{t("LLM / ストーリー")}<span className="land-st">✓</span></header><div className="land-gbody">{t("キャラクターを元にストーリーを作る")}</div><i className="land-port land-in" style={{left:0,top:"30%"}}/><i className="land-port land-out" style={{left:0,top:"60%"}}/></div>
+    <div className={nodeClass("N5")} data-id="N5" style={{["--dur" as string]:`${NODE_DUR.N5}ms`}}>{glow("N5")}<header>{t("VIDEO / 動画生成")}<span className="land-st">✓</span></header><div className="land-gbody">{t("キャラ画像とストーリーから動画を作る")}</div><div className="land-demo-media land-media"><video ref={videoRef} src={landingCharacterPath("character-video.mp4")} poster={landingCharacterPath("character-video-poster.jpg")} muted playsInline preload="metadata" onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} aria-label={t("キャラクター動画")}/><button type="button" className="land-demo-play" aria-label={playing?t("動画を一時停止"):t("動画を再生")} onClick={()=>void toggleVideo()}><span aria-hidden="true">{playing?"Ⅱ":"▶"}</span></button></div>{side("in","30%")}{down("in")}</div>
+  </div></div>;
+}
+
 function LandingInner() {
+  const lang = useContext(LangCtx);
   const t = useT();
   const session = authClient.useSession();
   const signedIn = Boolean(session.data?.user);
+  const navigate = useNavigate();
+  // The exact Mac development preview opens the landing even when signed in.
+  // Other hosts and production keep the standing signed-in -> /studio redirect.
+  const [landingPreview] = useState(
+    () => (import.meta.env.DEV && window.location.hostname === "mac-mini.hair-basking.ts.net") || new URLSearchParams(window.location.search).get("view") === "landing"
+  );
+  useEffect(() => {
+    if (landingPreview) return;
+    if (!session.isPending && signedIn) navigate({ to: "/studio", replace: true });
+  }, [landingPreview, session.isPending, signedIn, navigate]);
 
   // Smooth in-page anchor scrolling (reference had html { scroll-behavior: smooth }).
   useEffect(() => {
@@ -286,12 +191,13 @@ function LandingInner() {
   }, []);
 
   return (
-    <div className="land">
+    <div className={`land land-locale-${lang}`}>
       <div className="land-sheet">
         <header className="land-topbar">
           <a className="land-brand" href="#top" aria-label={t("AdSurf トップへ")}><img src="/brand-lockup.png" alt="AdSurf" className="brand-img land-brand-full" /><img src="/brand-mark.png" alt="" className="brand-img land-brand-mark" /></a>
           <nav className="land-nav" aria-label={t("メインメニュー")}>
             <a href="#loop">{t("仕組み")}</a>
+            <a href="#mcp">MCP</a>
             <a href="#gallery">{t("作例")}</a>
             <a href="#pricing">{t("料金")}</a>
             <a href="#faq">FAQ</a>
@@ -306,70 +212,62 @@ function LandingInner() {
             <div className="land-lcol">
               <div className="land-lmain land-dots">
                 <span className="land-boxtag">{t("AI x メディア制作 // 日本語対応")}</span>
-                <h1><span>{t("想像力が、")}</span><span className="land-fade">{t("作品になる。")}</span></h1>
-                <p className="land-lead">{t("ノードをつないで、動画・画像・音声を生成。誰でも想像力を形造れる新時代のワークフロー。")}</p>
+                <h1 className="land-brand-title">{lang === "ja" ? <>新時代の<wbr />AIメディア制作<wbr /><span className="land-fade">ワークフロー。</span></> : <>AI-driven <span className="land-fade">innovation</span>{" "}for your media workflows.</>}</h1>
+                <p className="land-lead">{lang === "ja" ? <>AIの進化とともに、メディア制作も進化しています。<span className="land-plan-token">アドサーフ</span>は、新しい時代に合った制作方法を日々研究し、世界中の作品づくりを応援しています。</> : t("AIの進化とともに、メディア制作も進化しています。アドサーフは、新しい時代に合った制作方法を日々研究し、世界中の作品づくりを応援しています。")}</p>
                 <div>
                   <div className="land-cta">
                     <PrimaryCta signedIn={signedIn} className="land-btn land-lg" arrow />
                   </div>
                 </div>
               </div>
-              <div className="land-strip"><b>///</b>{t("作品を世界中に届けよう。")}</div>
+              
             </div>
 
             <div className="land-ccol">
               <NodeBoard />
-            </div>
-
-            <div className="land-rcol">
-              <div className="land-tile"><span className="land-tag">/01</span><h3>{t("造る")}</h3><p>{t("ノードをつないで作品を造る")}</p></div>
-              <div className="land-tile land-g"><span className="land-tag">/02</span><h3>{t("共有する")}</h3><p>{t("造り方を世界中に教える")}</p></div>
-              <div className="land-tile"><span className="land-tag">/03</span><h3>{t("報酬を受け取る")}</h3><p>{t("共有した作品から報酬を受け取る")}</p></div>
-              <Link to={signedIn ? "/studio" : "/login"} search={signedIn ? undefined : { next: "/studio" }} className="land-tile land-lime">
-                <div><h3>{signedIn ? t("スタジオを開く") : t("はじめる")}</h3><p>{t("最初のワークフローを動かす")}</p></div>
-                <ArrowUpRight aria-hidden="true" />
-              </Link>
-            </div>
+            </div><div className="land-strip"><b>///</b>{lang === "ja" ? <span className="land-money-phrase">AI生成が<wbr />お金になる<wbr />プラットフォーム。</span> : t("AI生成がお金になるプラットフォーム。")}</div>
           </div>
 
-          <section id="loop">
-            <div className="land-sec-label land-tag">Loop</div>
-            <div className="land-grid"><div className="land-cell"><h2>{t("造って、共有して、使われて、また次へ。")}</h2></div></div>
-            <div className="land-grid land-steps">
-              <div className="land-step"><span className="land-tag">/01 BUILD</span><h3>{t("造る")}</h3><p>{t("テキスト、画像、動画、音声のAIをノードでつないで作品を造る。コードは必要ありません。")}</p></div>
-              <div className="land-step"><span className="land-tag">/02 PUBLISH</span><h3>{t("共有する")}</h3><p>{t("完成したワークフローを、リンクひとつで公開できます。")}</p></div>
-              <div className="land-step"><span className="land-tag">/03 RUN</span><h3>{t("使われる")}</h3><p>{t("他の人があなたのワークフローを見られます。あなたの想像力の世界に引き込みましょう。")}</p></div>
-              <div className="land-step land-lime"><span className="land-tag">/04 PAYOUT</span><h3>{t("受け取る")}</h3><p>{t("他の人があなたのワークフローを使うと、あなたに報酬が生まれます。")}</p></div>
-            </div>
-            <div className="land-strip"><b>///</b>{t("公開されたワークフローから勉強して、あなたの作品に。")}</div>
-          </section>
+<section id="loop"><div className="land-sec-label land-tag">How it works</div><div className="land-grid"><div className="land-cell"><h2>{t("お題から、作品ができるまで。")}</h2><p className="land-lead">{t("AdSurfでは、入力やAI生成など、ひとつひとつのステップを「ノード」と呼びます。ノードを線でつなぐと、前の結果が次の材料になります。このつながり全体が「ワークフロー」、つまり生成の手順です。")}</p></div></div><div className="land-grid land-steps land-creation-steps"><div className="land-step"><span className="land-tag">/01 INPUT</span><h3>{t("お題と素材を入れる")}</h3><p>{t("「湯気の立つスープの広告をつくりたい」のように、やりたいことを書きます。参考の画像や動画も置けます。")}</p></div><div className="land-step"><span className="land-tag">/02 BUILD</span><h3>{t("ワークフローを組み立てる")}</h3><p>{t("ノードを線でつないで、制作の手順を組み立てます。組み立て方は無限大。たくさんのAIを組み合わせて作品を作りましょう。")}</p></div><div className="land-step"><span className="land-tag">/03 OUTPUT</span><h3>{t("作品ができあがる")}</h3><p>{t("完成した動画や画像は保存して、そのまま使えます。ワークフローは保存して何度でも使えます。")}</p></div></div></section>
+<section id="share">
+  <div className="land-sec-label land-tag">Share</div>
+  <div className="land-grid land-two">
+    <div className="land-cell">
+      <h2>{lang==="ja"?<>あなたの作品が、<wbr/>ほかの人の制作に<wbr/><span style={{whiteSpace:"nowrap"}}>役立つ。</span></>:t("あなたの作品が、ほかの人の制作に役立つ。")}</h2>
+      <p className="land-lead">{t("つくったワークフローは、リンクひとつで公開できます。公開は任意で、自分の作品づくりには必要ありません。")}</p>
+    </div>
+    <div className="land-cell">
+      <div className="land-prow"><span className="land-ptag">/01 PUBLISH</span><h3>{t("リンクで公開")}</h3><p>{t("完成したワークフローはリンクひとつで共有。ほかの人が同じ手順で、自分の素材を生成できます。")}</p></div>
+      <div className="land-prow"><span className="land-ptag">/02 EARN</span><h3>{t("使われると報酬に")}</h3><p>{t("報酬を有効にした公開ワークフローで、ほかの人がクレジットを使って生成すると、その利用に応じた報酬があなたにたまります。")}</p></div>
+    </div>
+  </div>
+</section>
+<section id="mcp"><div className="land-sec-label land-tag">MCP</div><div className="land-grid land-two"><div className="land-cell"><h2>{t("いつものAIに、お願いできる。")}</h2><p className="land-lead">{t("ClaudeやChatGPTなどのAIアシスタントと接続すると、会話しながらワークフローを組み立て、修正し、実行できます。")}</p><p className="land-note">{lang === "ja" ? <>対応状況はAIアプリによって異なります。接続は<span className="land-plan-token">Pro / Maxプラン</span>で利用でき、生成にはAdSurfのクレジットが使われます。</> : t("対応状況はAIアプリによって異なります。接続はPro / Maxプランで利用でき、生成にはAdSurfのクレジットが使われます。")}</p></div><div className="land-cell"><div className="land-prow"><span className="land-ptag">/01 BUILD</span><h3>{t("組み立てる")}</h3><p>{t("「こんな動画をつくりたい」と伝えるだけで、AIが手順を組み立てます。")}</p></div><div className="land-prow"><span className="land-ptag">/02 CHECK</span><h3>{t("直す・確かめる")}</h3><p>{t("気になる部分の修正も、実行前のクレジット確認も、会話の中で完結します。")}</p></div><div className="land-prow"><span className="land-ptag">/03 RUN</span><h3>{t("動かす")}</h3><p>{t("生成の実行と結果の受け取りまで任せられます。")}</p></div></div></div></section>
+
+<div className="land-strip"><b>///</b>{t("公開されたワークフローから学んで、あなたの作品に。")}</div>
+<section id="learn">
+  <div className="land-sec-label land-tag">Learn</div>
+  <div className="land-grid land-two">
+    <div className="land-cell">
+      <h2>{t("ほかのクリエイターの「つくり方」が見える。")}</h2>
+      <p className="land-lead">{t("公開されたワークフローは、使うだけでなく、中身を見て学べます。プランに登録すると、ノードの構成やつながりを確認できます。")}</p>
+    </div>
+    <div className="land-cell">
+      <div className="land-prow"><span className="land-ptag">/01 INSPECT</span><h3>{t("中身を見る")}</h3><p>{t("共有リンクを開くと、どのノードがどうつながっているかを見られます。")}</p></div>
+      <div className="land-prow"><span className="land-ptag">/02 COPY</span><h3>{t("コピーして土台に")}</h3><p>{t("気に入ったワークフローはコピーして、自分向けに直せます。報酬対象のワークフローは、コピー先でのクレジットを使った生成も元の作者の報酬につながります。")}</p></div>
+    </div>
+  </div>
+</section>
 
           <section id="gallery">
             <div className="land-sec-label land-tag">Gallery</div>
-            <div className="land-grid"><div className="land-cell"><h2>{t("あなたの想像力を形にしよう。")}</h2><p className="land-lead">{t("メディアの幅は無限大。")}</p></div></div>
+            <div className="land-grid"><div className="land-cell"><h2>{t("あなたの想像力を形にしよう。")}</h2><p className="land-lead">{t("メディアの幅は無限大。たとえば「テキスト → 画像 → 動画」のような手順がつくれます。")}</p></div></div>
             <div className="land-grid land-gallery">
               {EXAMPLES.map((v) => <GalleryCard key={v.src} {...v} />)}
             </div>
           </section>
 
-          <section id="pricing">
-            <div className="land-sec-label land-tag">Pricing</div>
-            <div className="land-grid land-two">
-              <div className="land-cell">
-                <h2>{t("使った分だけ。月額なしで始められます。")}</h2>
-                <p className="land-lead">{t("よく使う方向けに、クレジットが割安になる月額プランもあります。あなたの使い方に合ったプランを選べます。")}</p>
-                </div>
-              <div className="land-cell">
-                <div className="land-prow"><span className="land-ptag">/01 CREDIT</span><h3>{t("クレジット制")}</h3><p>{t("生成した分だけクレジットを消費します。クレジットパックから購入できます。")}</p></div>
-                <div className="land-prow"><span className="land-ptag">/02 REFUND</span><h3>{t("失敗は返却")}</h3><p>{t("失敗が確定した生成のクレジットは返却されます。課金・返却は履歴と残高で確認できます。")}</p></div>
-                <div className="land-prow"><span className="land-ptag">/03 PLAN</span><h3>{t("割安な月額プラン")}</h3><p>{t("毎月のクレジットと保存容量が付く月額プランも用意しています。")}</p></div>
-                {signedIn
-                  ? <Link to="/billing" className="land-btn land-ghost land-pricing-link">{t("料金の詳細を見る")} <ArrowRight size={16} aria-hidden="true" className="land-ar" /></Link>
-                  : <Link to="/login" search={{ next: "/billing" }} className="land-btn land-ghost land-pricing-link">{t("料金の詳細を見る")} <ArrowRight size={16} aria-hidden="true" className="land-ar" /></Link>}
-              </div>
-            </div>
-          </section>
-
+<section id="pricing"><div className="land-sec-label land-tag">Pricing</div><div className="land-grid land-two"><div className="land-cell"><h2>{lang === "ja" ? <>プランを選んで、<wbr />制作を<wbr />はじめる。</> : t("プランを選んで、制作をはじめる。")}</h2><p className="land-lead">{t("AdSurfの利用にはプラン登録が必要です。月払いと年払いを選べます。")}</p></div><div className="land-cell"><div className="land-prow"><span className="land-ptag">/01 STARTER</span><h3>{t("US$19/月")}</h3><p>{t("クレジット 500/月 · 保存容量 1 GB")}</p></div><div className="land-prow"><span className="land-ptag">/02 PRO</span><h3>{t("US$39/月")}</h3><p>{t("クレジット 1,100/月 · 保存容量 10 GB · MCP")}</p></div><div className="land-prow"><span className="land-ptag">/03 MAX</span><h3>{t("US$79/月")}</h3><p>{t("クレジット 2,300/月 · 保存容量 100 GB · MCP")}</p></div><div className="land-prow"><span className="land-ptag">/04 INCLUDED</span><h3>{t("すべてのプランに")}</h3><p>{t("毎月のクレジット付与、保存容量、失敗した生成のクレジット全額返却。")}</p></div><p className="land-note">{t("表示価格は米ドル・税別です。")}</p><PrimaryCta signedIn={signedIn} className="land-btn land-ghost land-pricing-link" /></div></div></section>
           <section id="faq">
             <div className="land-sec-label land-tag">FAQ</div>
             <div className="land-grid land-two">
@@ -388,8 +286,8 @@ function LandingInner() {
           <section id="join">
             <div className="land-grid"><div className="land-final">
               <span className="land-tag">Start</span>
-              <h2>{t("最初の作品を、作ろう。")}</h2>
-              <p>{t("世界中をあなたの想像力で魅了させましょう。")}</p>
+              <h2>{t("最初の作品を、つくろう。")}</h2>
+              <p>{t("あなたの想像力で、世界を魅了しよう。")}</p>
               <PrimaryCta signedIn={signedIn} className="land-btn land-lg" arrow />
             </div></div>
           </section>
@@ -400,19 +298,7 @@ function LandingInner() {
           <nav aria-label={t("フッター")}>
             <a href="#gallery">{t("作例")}</a>
             <a href="#pricing">{t("料金")}</a>
-            {signedIn ? (
-              <>
-                <Link to="/legal/$page" params={{ page: "terms" }}>{t("利用規約")}</Link>
-                <Link to="/legal/$page" params={{ page: "tokusho" }}>{t("特定商取引法に基づく表記")}</Link>
-                <Link to="/legal/$page" params={{ page: "privacy" }}>{t("プライバシーポリシー")}</Link>
-              </>
-            ) : (
-              <>
-                <Link to="/login" search={{ next: "/legal/terms" }}>{t("利用規約")}</Link>
-                <Link to="/login" search={{ next: "/legal/tokusho" }}>{t("特定商取引法に基づく表記")}</Link>
-                <Link to="/login" search={{ next: "/legal/privacy" }}>{t("プライバシーポリシー")}</Link>
-              </>
-            )}
+<Link to="/legal/$page" params={{ page: "terms" }}>{t("利用規約")}</Link><Link to="/legal/$page" params={{ page: "tokusho" }}>{t("特定商取引法に基づく表記")}</Link><Link to="/legal/$page" params={{ page: "privacy" }}>{t("プライバシーポリシー")}</Link>
           </nav>
         </footer>
       </div>

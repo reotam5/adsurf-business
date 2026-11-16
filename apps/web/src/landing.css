@@ -366,3 +366,142 @@
 /* login header: keep crumb right-aligned next to the shared language selector */
 .land-topbar .land-auth-crumb { margin-left: auto; }
 .land-topbar .land-auth-crumb + .langsel { margin-left: 0; }
+/* LND2946: three concrete creation steps, same framed sheet vocabulary. */
+.land-creation-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.land-note{font-size:12px;line-height:1.7;color:var(--mute);margin-top:16px!important}
+.land-cta{flex-wrap:wrap}.land-cta>.land-note{flex-basis:100%}
+@media(max-width:820px){.land-gnode header{white-space:nowrap;font-size:10px;letter-spacing:.06em}}
+@media(max-width:760px){.land-creation-steps{grid-template-columns:1fr}}
+/* LND2947: three concrete creation steps, same framed sheet vocabulary. */
+.land-creation-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.land-note{font-size:12px;line-height:1.7;color:var(--mute);margin-top:16px!important}
+.land-cta{flex-wrap:wrap}.land-cta>.land-note{flex-basis:100%}
+@media(max-width:820px){.land-gnode header{white-space:nowrap;font-size:10px;letter-spacing:.06em}}
+@media(max-width:760px){.land-creation-steps{grid-template-columns:1fr}}
+
+/* LND2948: one honest, static sample using real editor nodes. */
+.land-hero-grid{grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr)}
+.land-sample-canvas{margin:0;border-left:1px solid var(--line);min-width:0;background:#f7f8fa;display:flex;flex-direction:column;justify-content:center}
+.land-sample-canvas picture{display:block;width:100%}.land-sample-canvas img{width:100%;height:auto;display:block}
+.land-sample-canvas figcaption{padding:18px 22px;border-top:1px solid var(--line);font:11px/1.7 var(--mono,monospace);color:var(--mute);background:#fff}
+.land-locale-ja h1,.land-locale-ja h2{word-break:keep-all;overflow-wrap:normal}
+#pricing .land-prow p{word-break:keep-all}
+@media(max-width:760px){.land-hero-grid{grid-template-columns:1fr}.land-sample-canvas{border-left:0;border-top:1px solid var(--line)}.land-sample-canvas figcaption{padding:15px 20px}.land-sample-canvas img{width:100%}}
+
+
+/* LND2948: one honest, static sample using real editor nodes. */
+.land-hero-grid{grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr)}
+.land-sample-canvas{margin:0;border-left:1px solid var(--line);min-width:0;background:#f7f8fa;display:flex;flex-direction:column;justify-content:center}
+.land-sample-canvas picture{display:block;width:100%}.land-sample-canvas img{width:100%;height:auto;display:block}
+.land-sample-canvas figcaption{padding:18px 22px;border-top:1px solid var(--line);font:11px/1.7 var(--mono,monospace);color:var(--mute);background:#fff}
+.land-locale-ja h1,.land-locale-ja h2{word-break:keep-all;overflow-wrap:normal}
+#pricing .land-prow p{word-break:keep-all}
+@media(max-width:760px){.land-hero-grid{grid-template-columns:1fr}.land-sample-canvas{border-left:0;border-top:1px solid var(--line)}.land-sample-canvas figcaption{padding:15px 20px}.land-sample-canvas img{width:100%}}
+
+
+/* LND2949: one honest, static sample using real editor nodes. */
+.land-hero-grid{grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr)}
+.land-sample-canvas{margin:0;border-left:1px solid var(--line);min-width:0;background:#f7f8fa;display:flex;flex-direction:column;justify-content:center}
+.land-sample-canvas picture{display:block;width:100%}.land-sample-canvas img{width:100%;height:auto;display:block}
+.land-sample-canvas figcaption{padding:18px 22px;border-top:1px solid var(--line);font:11px/1.7 var(--mono,monospace);color:var(--mute);background:#fff}
+.land-locale-ja h1,.land-locale-ja h2{word-break:keep-all;overflow-wrap:normal}
+#pricing .land-prow p{word-break:keep-all}
+@media(max-width:760px){.land-hero-grid{grid-template-columns:1fr}.land-sample-canvas{border-left:0;border-top:1px solid var(--line)}.land-sample-canvas figcaption{padding:15px 20px}.land-sample-canvas img{width:100%}}
+
+/* LND2950: owner's brand-led headline, with deliberate JA phrase boundaries. */
+.land h1.land-brand-title{font-size:clamp(44px,3.8vw,56px);line-height:1.16;letter-spacing:-.055em}
+.land h1.land-brand-title span{display:inline}
+.land-locale-ja h1.land-brand-title{word-break:keep-all;overflow-wrap:normal}
+.land-sample-canvas figcaption{font-size:11px;line-height:1.7}
+@media(max-width:760px){.land h1.land-brand-title{font-size:clamp(32px,8.2vw,42px);line-height:1.23}.land-locale-ja h1.land-brand-title{letter-spacing:-.04em}}
+/* LND2952: phrase-safe JA strip and MCP token; readable EN heading spacing. */
+.land-money-phrase{word-break:keep-all;overflow-wrap:normal}.land-plan-token{white-space:nowrap}
+.land-locale-en h1.land-brand-title{word-spacing:.08em;letter-spacing:-.035em}
+/* LND2953: actual mounted interactive editor nodes, no image simulation. */
+.land-live-canvas{display:block;border:0;width:100%;height:540px;background:#f7f8fa}.land-sample-canvas{justify-content:center}
+@media(max-width:760px){.land-live-canvas{height:640px}}
+
+/* LND2954: full-width five-node live sample + intrinsic grid sizing repairs. */
+.land-hero-grid{grid-template-columns:minmax(0,1fr)}
+.land-hero-grid>.land-lcol{border-right:0}.land-hero-grid .land-lmain{max-width:none}
+.land-hero-grid .land-lmain h1,.land-hero-grid .land-lmain>.land-lead{max-width:720px}
+.land-sample-canvas{border-left:0;border-top:1px solid var(--line)}
+.land-live-canvas{height:900px}.land-hero-grid>.land-strip{width:100%;box-sizing:border-box}
+.land-two{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
+.land-grid>*{min-width:0}.land-prow{grid-template-columns:110px minmax(0,1fr)}
+.land-prow>*{min-width:0}.land-cell h2{max-width:100%;overflow-wrap:anywhere}
+#pricing .land-prow p{white-space:normal;word-break:normal;overflow-wrap:anywhere}
+@media(max-width:1024px){.land-two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.land-live-canvas{height:910px}.land-prow{grid-template-columns:minmax(0,1fr)}.land-prow p{grid-column:1}}
+
+/* LND2956: readable mobile exploration, both output rows stay in the sample. */
+@media(max-width:599px){.land-live-canvas{height:1250px}}
+@media(min-width:600px) and (max-width:1023px){.land-live-canvas{height:1080px}}
+@media(max-width:599px){.land-live-canvas{height:1000px}}
+
+/* LND2963: restore the framed hero's side-by-side sample. */
+.land-hero-grid{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+.land-hero-grid>.land-lcol{min-height:0}.land-hero-grid .land-lmain{max-width:none;justify-content:center}
+.land-sample-canvas{border-top:0;border-left:1px solid var(--line);justify-content:flex-start;height:860px;overflow:hidden}
+.land-sample-shell{flex:1;min-height:0;width:100%;height:100%}.land-live-canvas{height:100%}
+.land-sample-canvas figcaption{flex:none}.land-hero-grid>.land-strip{grid-column:1/-1}
+@media(max-width:1023px){.land-hero-grid{grid-template-columns:minmax(0,1fr)}.land-hero-grid>.land-lcol{min-height:0}.land-sample-canvas{height:auto;border-left:0;border-top:1px solid var(--line)}.land-sample-shell{height:auto;flex:none}.land-live-canvas{height:1080px}.land-hero-grid .land-lmain{min-height:0}}
+@media(max-width:599px){.land-live-canvas{height:1000px}}
+
+/* LDX dedicated design pass: content-sized hero and four genuine media nodes. */
+.land-hero-grid>.land-lcol{min-height:0}
+.land-hero-grid .land-lmain{min-height:0;padding:48px;gap:24px}
+.land-hero-grid>.land-ccol{width:100%;max-width:none;padding:0;background:none}
+.land-hero-grid .land-stage{width:100%;max-width:none;min-height:0;padding:24px 16px;box-sizing:border-box;overflow:visible;justify-content:center}
+.land-hero-grid .land-board{width:100%;max-width:420px;height:370px;min-height:0;flex:none;margin:0 auto;overflow:visible}
+.land-hero-grid .land-wires{overflow:visible}
+.land-hero-grid .land-gnode[data-id="A"],.land-hero-grid .land-gnode[data-id="B"]{min-height:104px}
+.land-demo-media{height:108px;background:#f5f3ed;display:flex;align-items:center;justify-content:center}
+.land-demo-media img,.land-demo-media video{display:block;width:100%;height:100%;object-fit:contain}
+.land-demo-play{display:block;width:100%;min-height:24px;border:0;border-top:1px solid var(--ink);background:var(--sheet);font:500 11px/1.4 var(--font-mono);cursor:pointer;pointer-events:auto}
+.land-demo-play:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:599px){.land-hero-grid .land-board{max-width:100%}.land-hero-grid .land-stage{padding:24px 8px}.land-hero-grid .land-lmain{padding:28px 24px;gap:20px}}
+
+/* LDX flow hierarchy and actual shared canvas generation-frame adapter. */
+.land-hero-grid .land-board{height:432px}
+.land-hero-grid .land-gnode[data-id="A"]{width:220px;min-height:64px}
+.land-hero-grid .land-gnode[data-id="B"]{width:220px;min-height:88px}
+.land-hero-grid .land-gnode header{white-space:nowrap;font-size:10px;letter-spacing:.01em}
+.land-hero-grid .land-media{position:relative;height:108px}
+.land-hero-grid .land-media video{position:absolute;inset:0}
+.land-hero-grid .land-gnode .land-media .land-demo-play{position:absolute;right:6px;bottom:6px;display:flex;align-items:center;justify-content:center;width:40px;height:40px;min-height:40px;padding:0;border:1px solid var(--ink);background:var(--lime);color:var(--ink);z-index:7;pointer-events:auto}
+.land-hero-grid .land-gnode .land-media .land-demo-play:focus:not(:focus-visible){outline:none}
+.land-canvas-glow.anode{display:contents}
+.land-gnode .land-canvas-glow .anode-card{position:absolute;inset:0;width:auto;height:auto;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;pointer-events:none;z-index:4}
+.land-gnode .land-port{z-index:6}
+.land-locale-en .land-lmain{padding:40px;gap:20px}
+.land-locale-en .land-lmain .land-lead{font-size:16px;line-height:1.7}
+@media(max-width:599px){.land-locale-en .land-lmain{padding:28px 24px;gap:20px}}
+@media(prefers-reduced-motion:reduce){.land-canvas-glow.anode.is-generating .anode-card,.land-canvas-glow.anode.is-generating .anode-card::before{animation:none}}
+
+/* LDX character demo: three media steps and two text steps, six explicit dependencies. */
+.land-hero-grid .land-character-stage .land-gnode{min-height:0;width:180px}
+.land-character-stage .land-gnode .land-gbody{padding:7px 10px;font-size:12px;line-height:17px}
+.land-character-stage .land-gnode header{padding:7px 8px;font-size:9px}
+.land-character-stage .land-gnode .land-demo-media,.land-character-stage .land-gnode .land-media{height:76px}
+.land-character-stage .land-gnode[data-id="N2"],.land-character-stage .land-gnode[data-id="N4"]{min-height:100px}
+.land-character-stage .land-gnode[data-id="N1"],.land-character-stage .land-gnode[data-id="N3"],.land-character-stage .land-gnode[data-id="N5"]{min-height:140px}
+
+.land-character-stage .land-gnode[data-id="N1"] .land-demo-media{height:88px}
+.land-character-stage .land-gnode[data-id="N3"] .land-demo-media{height:80px}
+.land-character-stage .land-gnode[data-id="N4"]{min-height:110px}
+.land-character-stage .land-story-answer{font-size:10px;line-height:14px;margin-top:4px}
+
+/* Reo revision: larger media, exact prompts, neutral complete states. */
+.land-hero-grid .land-character-stage .land-board{max-width:450px}
+.land-character-stage .land-gnode .land-prog{display:none}
+.land-character-stage .land-gnode.land-done,.land-character-stage .land-gnode.land-running{border-color:var(--ink)}
+.land-character-stage .land-gnode .land-gbody{font-size:12px;line-height:17px}
+.land-character-stage .land-gnode[data-id="N1"] .land-demo-media{height:156px}
+.land-character-stage .land-gnode[data-id="N3"] .land-demo-media{height:128px}
+.land-character-stage .land-gnode[data-id="N5"] .land-demo-media{height:auto;aspect-ratio:16/9}
+.land-character-stage .land-gnode[data-id="N1"],.land-character-stage .land-gnode[data-id="N3"],.land-character-stage .land-gnode[data-id="N5"],.land-character-stage .land-gnode[data-id="N2"],.land-character-stage .land-gnode[data-id="N4"]{min-height:0}
+.land-character-stage .land-demo-media img,.land-character-stage .land-demo-media video{object-fit:contain}
+@media(max-width:599px){.land-hero-grid .land-character-stage .land-board{max-width:100%}}
+
+.land-character-stage .land-wire,.land-character-stage .land-wire.land-live{stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
