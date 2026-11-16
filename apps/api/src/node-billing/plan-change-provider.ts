@@ -44,21 +44,31 @@ export async function previewUpgrade(client:any,change:ChangePlan,now:number):Pr
 /** Finds the VOID subscription_update invoice an expired pending update left behind
  * (created at/after the durable send time), or null when none can be proven. Never
  * creates or mutates anything; absence means the outcome stays unknown/held. */
-// Causal recovery of the voided update invoice from OUR sent write. No app-clock sentAt
-// comparison: invoice.created is provider-clock (frozen under test clocks). Stripe returns
-// invoices newest-first, so the first full causal match (void + subscription_update +
-// subscription/customer/livemode + target price line) is the most recently voided update
-// invoice. The caller has already verified the subscription is back on the current price
-// with no pending update, and the durable provider_sent_at marker gates the whole path.
-export async function findVoidUpdateInvoice(client:any,change:ChangePlan):Promise<string|null>{
- const list=await client.invoices.list({subscription:change.current.subscriptionId,status:'void',limit:10});
- for(const inv of list?.data??[]){
-  if(inv?.livemode!==change.current.livemode||id(inv.customer)!==change.current.customerId||invoiceSub(inv)!==change.current.subscriptionId||inv.billing_reason!=='subscription_update')continue;
-  const lines=inv.lines?.data??[];
-  if(inv.lines?.has_more||lines.length===0||!lines.some((l:any)=>id(l.pricing?.price_details?.price??l.price)===change.target.priceId))continue;
-  return String(inv.id);
+// Causal recovery of the voided update invoice from OUR sent write. A void binds ONLY on a
+// UNIQUE full causal match across the COMPLETE void-invoice enumeration for the
+// subscription: void status + subscription_update reason + subscription/customer/livemode
+// ownership + a target price line + amount_due equal to the request's durable pinned quote
+// (the proration invoice our send created is deterministic off the pinned proration_date -
+// the same equality readAppliedUpgrade enforces for the paid case). Zero matches or ANY
+// ambiguity (two or more matches, e.g. same-target/same-amount repeated attempts) returns
+// null and the caller HOLDS; newest-first is never used as evidence. No app-clock
+// comparison: invoice.created is provider-clock (frozen under test clocks).
+export async function findVoidUpdateInvoice(client:any,change:ChangePlan,quote:UpgradeQuote):Promise<string|null>{
+ const matches:string[]=[];let startingAfter:string|null=null;
+ for(;;){
+  const page:any=await client.invoices.list({subscription:change.current.subscriptionId,status:'void',limit:100,...(startingAfter?{starting_after:startingAfter}:{})});
+  const data:any[]=page?.data??[];
+  for(const inv of data){
+   if(inv?.livemode!==change.current.livemode||id(inv.customer)!==change.current.customerId||invoiceSub(inv)!==change.current.subscriptionId||inv.billing_reason!=='subscription_update')continue;
+   if(inv.amount_due!==quote.amountDueMinor)continue;
+   const lines=inv.lines?.data??[];
+   if(inv.lines?.has_more||lines.length===0||!lines.some((l:any)=>id(l.pricing?.price_details?.price??l.price)===change.target.priceId))continue;
+   matches.push(String(inv.id));
+  }
+  if(!page?.has_more||data.length===0)break;
+  startingAfter=String((data[data.length-1] as any).id);
  }
- return null;
+ return matches.length===1?matches[0]!:null;
 }
 export async function readAppliedUpgrade(client:any,change:ChangePlan,invoiceId:string,quote:UpgradeQuote):Promise<{status:'pending'|'expired'|'conflict'}|{status:'paid_and_applied';proof:AppliedProof}>{
  if(quote.subscriptionId!==change.current.subscriptionId||quote.targetPriceId!==change.target.priceId||quote.prorationAt!==change.prorationAt)fail('plan_change_quote_binding_mismatch');
