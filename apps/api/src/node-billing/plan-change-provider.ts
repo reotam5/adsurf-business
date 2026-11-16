@@ -44,11 +44,16 @@ export async function previewUpgrade(client:any,change:ChangePlan,now:number):Pr
 /** Finds the VOID subscription_update invoice an expired pending update left behind
  * (created at/after the durable send time), or null when none can be proven. Never
  * creates or mutates anything; absence means the outcome stays unknown/held. */
-export async function findVoidUpdateInvoice(client:any,change:ChangePlan,sentAt:number):Promise<string|null>{
+// Causal recovery of the voided update invoice from OUR sent write. No app-clock sentAt
+// comparison: invoice.created is provider-clock (frozen under test clocks). Stripe returns
+// invoices newest-first, so the first full causal match (void + subscription_update +
+// subscription/customer/livemode + target price line) is the most recently voided update
+// invoice. The caller has already verified the subscription is back on the current price
+// with no pending update, and the durable provider_sent_at marker gates the whole path.
+export async function findVoidUpdateInvoice(client:any,change:ChangePlan):Promise<string|null>{
  const list=await client.invoices.list({subscription:change.current.subscriptionId,status:'void',limit:10});
  for(const inv of list?.data??[]){
   if(inv?.livemode!==change.current.livemode||id(inv.customer)!==change.current.customerId||invoiceSub(inv)!==change.current.subscriptionId||inv.billing_reason!=='subscription_update')continue;
-  if(!Number.isSafeInteger(inv.created)||inv.created<sentAt)continue;
   const lines=inv.lines?.data??[];
   if(inv.lines?.has_more||lines.length===0||!lines.some((l:any)=>id(l.pricing?.price_details?.price??l.price)===change.target.priceId))continue;
   return String(inv.id);

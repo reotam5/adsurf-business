@@ -62,7 +62,7 @@ async function reconcileUpgradeInner(deps:PlanChangeDeps,userId:string,requestId
    // ONLY with provider proof of the voided update invoice created at/after the durable
    // send time; otherwise the outcome stays unknown and held, never guessed.
    if(sub.status==='active'&&!sub.schedule&&!sub.cancel_at&&sub.items?.data?.length===1&&id(sub.items.data[0].price)===c.current.priceId){
-    const voided=await findVoidUpdateInvoice(deps.client,c,Math.floor(new Date(r.provider_sent_at as string).getTime()/1000));
+    const voided=await findVoidUpdateInvoice(deps.client,c);
     if(voided){await bindPlanChangeInvoice(userId,requestId,voided);await expireUnappliedUpgrade(userId,requestId,{invoiceId:voided,livemode:c.current.livemode,subscriptionId:c.current.subscriptionId,customerId:c.current.customerId,priceId:c.current.priceId,invoiceVoid:true,pendingUpdate:false});return{status:'expired' as const}}
    }
    await holdPlanChange(userId,requestId,'provider_outcome_unknown');return{status:'held' as const}
@@ -71,9 +71,15 @@ async function reconcileUpgradeInner(deps:PlanChangeDeps,userId:string,requestId
   if(targetPending&&Number.isSafeInteger(sub.pending_update?.expires_at)&&sub.pending_update.expires_at>0)await recordProviderExpiry(userId,requestId,sub.pending_update.expires_at);
   invoiceId=id(sub.latest_invoice);
   if(!r.provider_sent_at||(!targetPending&&!targetApplied)||!invoiceId){await holdPlanChange(userId,requestId,'provider_outcome_unknown');return{status:'held' as const}}
-  const invoice=await deps.client.invoices.retrieve(invoiceId);
-  if(!Number.isSafeInteger(invoice?.created)||invoice.created<Math.floor(new Date(r.provider_sent_at as string).getTime()/1000)){await holdPlanChange(userId,requestId,'provider_outcome_unknown');return{status:'held' as const}}
-  // Validate before permanently binding the recovered invoice ID.
+  // Causal binding, never a cross-domain clock comparison: invoice.created is provider-clock
+  // (frozen under test clocks) while provider_sent_at is app wall-clock, so created>=sent_at
+  // re-holds a genuinely applied upgrade forever (BQA V2 staging, held A). Causality comes
+  // from provider state instead: above we required the durable sent marker AND (target
+  // pending update OR applied target price); under Stripe semantics the update's proration
+  // invoice is then the subscription's latest_invoice (the invoiceId taken above).
+  // readAppliedUpgrade verifies the full binding pre-bind: subscription_update reason,
+  // subscription/customer/livemode ownership, exact quote amount, target price line,
+  // paid+applied. No ownership or verification check is removed.
   await readAppliedUpgrade(deps.client,c,invoiceId,q);await bindPlanChangeInvoice(userId,requestId,invoiceId);
  }
  const outcome=await readAppliedUpgrade(deps.client,c,invoiceId,q);
