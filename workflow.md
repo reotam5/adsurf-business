@@ -154,7 +154,12 @@ Record verification and UI/UX review while performing them. A recreated demonstr
 - [ ] For non-visual changes, include a recording of the relevant verification/results plus machine-readable or textual evidence; explain the non-UI scope honestly.
 - [ ] If capture, upload, access, or playback fails, fix it before PR Review. If something only Reo can provide is genuinely needed, move to Need Human and name the gap. Never label missing evidence as complete.
 
-The PR must link the issue, explain the change and non-goals, name the tested SHA and environments, show tester/designer verdicts, list verification commands/results and video links, and describe release/rollback implications. Use `Refs #<issue>` while deployment verification remains pending; do not auto-close the issue at merge before its release outcome is checked.
+The PR must link the issue, explain the change and non-goals, name the tested SHA and environments, show tester/designer verdicts, list verification commands/results and video links, and describe release/rollback implications. Choose the issue link to match what the PR actually completes:
+
+- [ ] Use `Closes #<issue>` for a PR that fully completes the issue, with no remaining acceptance, review, or applicable release-verification blocker. Do not carry a non-closing `Refs` link from a sample PR into a complete PR.
+- [ ] Use `Refs #<issue>` for partial work, samples, or an issue that must stay open for post-merge deployment verification. State what remains and who will verify it; close the issue only after that outcome is checked. Never use a closing link to close unfinished scope.
+- [ ] Before handoff, check the actual PR body and Development link against the intended issue and base branch. Confirm that the chosen link will close the issue on the intended merge; a plain `Refs` reference is not a closing link, and closing keywords targeting a non-default branch must not be assumed to auto-close it.
+- [ ] After merge, verify the actual issue and project status. If no work remains, confirm issue closure and the configured Done transition; otherwise keep the remaining work visible rather than moving it to Done.
 
 Open a PR only after implementation, all pre-PR checks, both independent passes, and recorded evidence preparation are complete, with no open blocking question. Attach the prepared videos, verify upload/playback/access, and wait for PR-triggered hosted checks to pass on the exact candidate. Those checks necessarily run after creation; do not ask Reo to review or merge while they are pending. Only then move the issue to PR Review and notify Reo with the ready PR and evidence. Never use a draft PR to start unfinished review, testing, or evidence work. Do not merge it for him.
 
