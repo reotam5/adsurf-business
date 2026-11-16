@@ -256,7 +256,6 @@ export function LandingPage() {
   }, []);
   useEffect(() => {
     document.documentElement.lang = lang;
-    return () => { document.documentElement.lang = "ja"; };
   }, [lang]);
   return <LangCtx.Provider value={lang}><LandingInner /></LangCtx.Provider>;
 }
