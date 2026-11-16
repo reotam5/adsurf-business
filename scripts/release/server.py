@@ -49,7 +49,7 @@ def verify_oidc(token,commit,checksum):
  client=jwt.PyJWKClient('https://token.actions.githubusercontent.com/.well-known/jwks')
  key=client.get_signing_key_from_jwt(token)
  claims=jwt.decode(token,key.key,algorithms=['RS256'],audience='adsurf-deploy:'+checksum,issuer='https://token.actions.githubusercontent.com',options={'require':['exp','iat','nbf','sub']})
- expected={'repository':'reotam5/adsurf-business','ref':'refs/heads/main','sha':commit,'event_name':'push','workflow_ref':'reotam5/adsurf-business/.github/workflows/release.yml@refs/heads/main','sub':'repo:reotam5/adsurf-business:environment:production'}
+ expected={'repository':'reotam5/adsurf-business','ref':'refs/heads/main','sha':commit,'event_name':'push','workflow_ref':'reotam5/adsurf-business/.github/workflows/release.yml@refs/heads/main','repository_id':'1426564554','repository_owner_id':'41591313','environment':'production','sub':'repo:reotam5@41591313/adsurf-business@1426564554:environment:production'}
  if any(claims.get(k)!=v for k,v in expected.items()):raise ValueError('Deployment identity is not reviewed main workflow')
  if time.time()-claims['iat']>300:raise ValueError('Deployment identity too old')
  if not re.fullmatch(r'[0-9]+',claims.get('run_id','')) or not re.fullmatch(r'[0-9]+',claims.get('run_attempt','')):raise ValueError('Missing run identity')
