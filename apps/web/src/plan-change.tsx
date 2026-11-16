@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { billing, StudioError, type PlanChange } from "./api";
+import { useModalKeyboard } from "./modal-focus";
 import { PLAN_LABELS } from "./plan-card";
 
 // Plan-change quote review + confirm + reconcile dialog.
@@ -161,17 +162,10 @@ export function PlanChangeDialog(props: {
     props.onClose();
   };
 
-  // Escape mirrors the close button exactly (including the review-phase quote abandon
-  // above, never a bare dismiss). Focus returns to the opening element on unmount only -
-  // the effect runs once so re-renders never steal focus (BQA 2026-11-15).
-  const closeRef = useRef(close);
-  closeRef.current = close;
-  useEffect(() => {
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); };
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); if (previouslyFocused?.isConnected) previouslyFocused.focus(); };
-  }, []);
+  // Full keyboard flow (BIL AC6): initial focus, Tab containment, Escape through close()
+  // (preserving the review-phase quote abandon), opener focus return on unmount.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalKeyboard(dialogRef, close);
 
   // Server decides kind in the quote DTO; before it lands we show no kind-specific copy.
   const target = planName(props.targetKey);
@@ -187,7 +181,7 @@ export function PlanChangeDialog(props: {
   const title = samePlan ? t("支払い間隔の変更") : t("プラン変更の確認");
 
   return (
-    <div className="purchase-dialog" role="dialog" aria-modal="true" aria-label={title}
+    <div ref={dialogRef} className="purchase-dialog" role="dialog" aria-modal="true" aria-label={title}
       style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8, overflowY: "auto" }}>
       <div className="purchase-dialog-panel" style={{ position: "relative", width: "100%", maxWidth: 560, maxHeight: "calc(100dvh - 16px)", overflowY: "auto", WebkitOverflowScrolling: "touch", margin: "auto", background: "#fff", border: "2px solid #000", padding: 16, color: "#000" }}>
         <button type="button" onClick={close} aria-label={t("閉じる")}
