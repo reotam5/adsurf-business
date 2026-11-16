@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 
 // Display tier names by catalog key (server nameJa stays the admin-facing label).
 export {PLAN_LABELS,RECOMMENDED_PLAN} from "../plan-card";
-import {PlanCard,RECOMMENDED_PLAN} from "../plan-card";
+import {PlanCard,PLAN_LABELS,RECOMMENDED_PLAN} from "../plan-card";
 export const PACK_LABELS: Record<string, string> = { pack_small: "SMALL", pack_medium: "MEDIUM", pack_large: "LARGE" };
 
 
@@ -27,7 +27,8 @@ export function BillingPage() {
   const [needsSurvey,setNeedsSurvey]=useState(false);
   const intended=safeCanvasDestination(new URLSearchParams(window.location.search).get("next"))??readCanvasDestination(userId);
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const ja = i18n.language.startsWith("ja");
   const [selectedPlan] = useState(()=>new URLSearchParams(window.location.search).get("plan"));
 
   const [balance, setBalance] = useState<BillingBalance | null>(null);
@@ -111,10 +112,20 @@ export function BillingPage() {
   // null/absent = current pair unknown = no change controls (fail-closed: without the
   // current pair the UI cannot tell a change from a re-purchase of the same pair).
   const planChangesEnabled = catalog?.planChangesEnabled === true;
+  // Server-declared reason plan changes are off for THIS account (BIL interval repair).
+  // Absent/unknown token renders nothing - fail-closed, never an inferred state.
+  const planChangeUnavailable = catalog?.planChangeUnavailable;
+  const pendingChange = catalog?.planChangePending;
+  // Billing dates are UTC-anchored server truth; label the zone explicitly (BDX 2026-11-15).
+  const fmtBillDate = (unix: number) => new Intl.DateTimeFormat(ja ? "ja-JP" : "en-US", { dateStyle: "medium", timeZone: "UTC" }).format(unix * 1000) + " UTC";
   const activePlan = !!currentPlanKey && !!balance?.plan?.activeUntil && Date.parse(balance.plan.activeUntil) > Date.now();
   const currentInterval = catalog?.planChangeInterval === "month" || catalog?.planChangeInterval === "year" ? catalog.planChangeInterval : null;
   const planRank: Record<string, number> = { plan_intro: 0, plan_mid: 1, plan_pro: 2 };
-  const [changeTarget, setChangeTarget] = useState<string | null>(null);
+  // A change target is the exact (plan, interval) pair the dialog acts on. The explicit
+  // cadence control on the current-plan surface targets the OTHER interval of the current
+  // plan directly (DSN 2026-11-15: the global catalog toggle is a secondary path, never
+  // the sole entry); plan cards keep targeting the toggled interval.
+  const [changeTarget, setChangeTarget] = useState<{ key: string; interval: "month" | "year" } | null>(null);
   // Availability is server-declared only: purchases render active ONLY when the catalog
   // payload explicitly says purchasesEnabled === true. Absent means not declared, which
   // renders as unavailable (fail-closed for money). No client-side assumption.
@@ -181,10 +192,57 @@ export function BillingPage() {
         <h2 className="section-title">{t("プラン")}</h2>
         <p className="billing-section-desc">{t("継続的に制作する方におすすめ。クレジット単価がお得になります。")}</p>
         {catalog && planNote && purchasesEnabled && <p className="billing-note">{localizeNote(planNote)}</p>}
+        {/* Cadence control on the current-plan surface (DSN 2026-11-15). State comes ONLY
+            from the server-declared contract - never inferred from a single null:
+            - planChangesEnabled + interval: active control targeting the other interval.
+            - planChangeUnavailable "no_subscription": verified absence of a stored paid
+              subscription id (e.g. granted plan) - neutral fact, no error, no control.
+            - "binding_unverified": a subscription id IS stored but unreadable - possible
+              paid account, fail-closed disabled control + billing-state copy.
+            - "disabled"/undeclared: capability rollout/ops state - silent fail-closed.
+            - planChangesEnabled but interval null is NOT a normal state (currentBinding's
+              interval is non-nullable): it means a malformed server payload. It fails
+              closed VISIBLY (disabled control + reason), never silently suppressed and
+              never inferred as a grant. */}
+        {catalog && activePlan && currentPlanKey && Object.hasOwn(planRank, currentPlanKey) && pendingChange ? (
+          <p className="billing-note">
+            {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}（{t(currentInterval === "year" ? "年払い" : "月払い")}）{" "}
+            <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13 }} disabled>{t("支払い間隔の変更")}</button>{" "}
+            {pendingChange.status === "scheduled"
+              ? (pendingChange.targetPlan === currentPlanKey
+                  ? t(pendingChange.interval === "year" ? "年払いへの変更予定（{{date}}から）" : "月払いへの変更予定（{{date}}から）", { date: fmtBillDate(pendingChange.effectiveAt) })
+                  : t("次の更新で {{plan}} に変更されます。", { plan: PLAN_LABELS[pendingChange.targetPlan] ?? pendingChange.targetPlan }))
+              : pendingChange.status === "unknown"
+                ? t("支払い状況を確認できないため、間隔の変更は利用できません。")
+                : t("変更は保留中です。確定までお待ちください。")}
+          </p>
+        ) : catalog && activePlan && currentPlanKey && Object.hasOwn(planRank, currentPlanKey) && (
+          planChangesEnabled && currentInterval !== null ? (
+            <p className="billing-note">
+              {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}（{t(currentInterval === "year" ? "年払い" : "月払い")}）{" "}
+              <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13, cursor: "pointer" }} disabled={!!busy}
+                onClick={() => setChangeTarget({ key: currentPlanKey, interval: currentInterval === "year" ? "month" : "year" })}>
+                {t("支払い間隔の変更")}
+              </button>
+            </p>
+          ) : planChangeUnavailable === "no_subscription" ? (
+            <p className="billing-note">
+              {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}（{t("支払い間隔なし")}）
+            </p>
+          ) : planChangeUnavailable === "binding_unverified" || planChangesEnabled ? (
+            <p className="billing-note">
+              {t("現在のプラン")}: {PLAN_LABELS[currentPlanKey] ?? currentPlanKey}{" "}
+              <button type="button" className="btn" style={{ padding: "4px 10px", fontSize: 13 }} disabled>{t("支払い間隔の変更")}</button>{" "}
+              {planChangeUnavailable === "binding_unverified"
+              ? t("支払い状況を確認できないため、間隔の変更は利用できません。")
+              : t("現在の支払い間隔を確認できないため、間隔の変更は利用できません。")}
+            </p>
+          ) : null
+        )}
         {!catalog ? (
           <div className="empty-note">{t("価格情報を読み込んでいます…")}</div>
         ) : (
-          <>{catalog.plans.some(p=>p.currency==="usd")&&<div className="val-billing-toggle" role="group" aria-label={t("請求間隔")}>{(["month","year"]as const).map(i=><button key={i} className={interval===i?"active":""} onClick={()=>setInterval(i)}>{t(i==="year"?"年払い":"月払い")}</button>)}</div>}<div className={`plan-grid${catalog.plans.some(p=>p.currency==="usd")?" val-usd-grid":""}`}>
+          <>{catalog.plans.some(p=>p.currency==="usd")&&<div className="val-billing-toggle" role="group" aria-label={t("支払い間隔")}>{(["month","year"]as const).map(i=><button key={i} className={interval===i?"active":""} onClick={()=>setInterval(i)}>{t(i==="year"?"年払い":"月払い")}</button>)}</div>}<div className={`plan-grid${catalog.plans.some(p=>p.currency==="usd")?" val-usd-grid":""}`}>
             {catalog.plans.map((p) => {
               const available = purchasesEnabled && p.available !== false;
               // "Current" badge is pair-exact: same plan on the OTHER interval is a
@@ -202,7 +260,7 @@ export function BillingPage() {
               // only; the dialog's server-quote copy carries the timing.
               const cta = sameTier ? t("切り替え") : planRank[p.key] > planRank[currentPlanKey ?? ""] ? t("アップグレード") : t("ダウングレード");
               return (
-                <PlanCard key={p.key} plan={p} interval={interval} recommended={recommended} current={current} selected={selectedPlan===p.key} available={changeable || available} busy={!!busy} processing={busy===p.key} ctaLabel={changeable ? cta : undefined} onSelect={()=>{ if (changeable) { setChangeTarget(p.key); } else { void buy(p.key); } }}/>
+                <PlanCard key={p.key} plan={p} interval={interval} recommended={recommended} current={current} selected={selectedPlan===p.key} available={changeable || available} busy={!!busy} processing={busy===p.key} ctaLabel={changeable ? cta : undefined} onSelect={()=>{ if (changeable) { setChangeTarget({ key: p.key, interval }); } else { void buy(p.key); } }}/>
               );
             })}
           </div></>
@@ -213,11 +271,12 @@ export function BillingPage() {
 
       {changeTarget && (
         <PlanChangeDialog
-          targetKey={changeTarget}
-          interval={interval}
+          targetKey={changeTarget.key}
+          interval={changeTarget.interval}
           userId={userId}
+          samePlanHint={changeTarget.key === currentPlanKey}
           onClose={()=>setChangeTarget(null)}
-          onSettled={()=>{ loadBalanceOnce(setBalance); refetchBalanceThroughSettle(setBalance); }}
+          onSettled={()=>{ loadBalanceOnce(setBalance); refetchBalanceThroughSettle(setBalance); billing.catalog().then(setCatalog).catch(()=>{}); }}
         />
       )}
 

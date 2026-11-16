@@ -80,8 +80,16 @@ export async function beginCheckoutIntent(input: {
     await lockUser(tx, input.userId);
     const [customer] = await tx.select().from(studioBillingCustomers)
       .where(eq(studioBillingCustomers.userId, input.userId));
-    if (input.kind === "plan" && customer?.stripeSubscriptionId && customer.planKey) {
-      throw new BillingError("plan_already_active", "既にプランに加入しています。プラン変更は未対応です。まず現在のプランを解約してください。", 409);
+    if (input.kind === "plan" && customer?.stripeSubscriptionId) {
+      // Guard on the stored subscription id ALONE, not id+planKey: the lifecycle handler
+      // (onSubscriptionLifecycle) clears both together on lapse and checkout sets both
+      // together on purchase, so id-present + planKey-absent is a mid-transition or
+      // unverified state - never a clean re-subscribe. Fail closed in both branches; the
+      // guidance never sends the user to cancel/rebuy.
+      if (customer.planKey) {
+        throw new BillingError("plan_already_active", "現在ご利用中のプランがあるため、新しいプランの購入はできません。", 409);
+      }
+      throw new BillingError("plan_binding_unverified", "支払い状況を確認できないため、新しいプランの購入はできません。しばらくしてからお試しください。", 409);
     }
     const pendings = await tx.select().from(studioBillingCheckoutIntents)
       .where(and(

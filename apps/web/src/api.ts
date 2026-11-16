@@ -52,6 +52,12 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     const code = json?.error?.code ?? `http_${res.status}`;
     let message = json?.error?.message ?? i18n.t("リクエストに失敗しました ({{status}})", { status: res.status });
     if(code==='generation_rate_limited'&&Number.isFinite(json?.error?.retryAfterSeconds))message=i18n.t('val.rateRetry',{seconds:Math.max(1,Math.ceil(json.error.retryAfterSeconds))});
+    // Billing checkout guards (webhook.ts beginCheckoutIntent): localize by stable code,
+    // same pattern as generation/capability codes above.
+    if(code==='plan_already_active')message=i18n.t('現在ご利用中のプランがあるため、新しいプランの購入はできません。');
+    if(code==='plan_binding_unverified')message=i18n.t('支払い状況を確認できないため、新しいプランの購入はできません。しばらくしてからお試しください。');
+    if(code==='plan_checkout_in_progress')message=i18n.t('プランの購入処理を確認中です。しばらく待ってから再度お試しください。');
+    if(code==='checkout_state_conflict')message=i18n.t('購入状態の競合を検出しました。しばらく待ってから再度お試しください。');
     // Translate actual server identity errors only, never predict model admission.
     if(code==='invalid_capability_inputs'&&Array.isArray(json?.error?.issues)) {
       const identity=json.error.issues.find((issue:any)=>issue?.code==='document_identity_unverified'||issue?.code==='midi_identity_unverified');
@@ -419,6 +425,15 @@ export type BillingCatalog = {
   // longer a gate - without it the current pair is unknown and change controls stay off.
   planChangesEnabled?: boolean;
   planChangeInterval?: "month" | "year" | null;
+  // Server-declared reason plan changes are unavailable for this account (BIL interval
+  // repair, three-state ground truth): "disabled" = capability off (ops/rollout state);
+  // "no_subscription" = verified absence of a stored paid subscription id; "binding_unverified"
+  // = a subscription id IS stored but its binding could not be verified now (possible paid
+  // account - fail closed). Absent while changes are enabled.
+  planChangeUnavailable?: "disabled" | "no_subscription" | "binding_unverified";
+  // Server-truth in-flight plan change (BIL interval repair): persistent page state after
+  // refetch; the cadence control stays disabled while one is active.
+  planChangePending?: { status: string; kind: string; currentPlan: string; targetPlan: string; interval: "month" | "year"; effectiveAt: number };
 };
 
 // Server plan-change DTO (plan-change-routes.ts). effectiveAt is UNIX seconds,

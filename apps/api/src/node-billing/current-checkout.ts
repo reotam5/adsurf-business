@@ -28,7 +28,40 @@ export async function getCurrentBillingCatalog(user:CheckoutUser){
     const effects=effectsEnabled();
     const changes=effects&&process.env.STUDIO_PLAN_CHANGES_ENABLED==='1'&&process.env.STUDIO_PLAN_CHANGE_FULFILLMENT_ENABLED==='1'&&await planChangeSchemaReady(db);
     const owner=changes?(await db.execute(sql`SELECT stripe_subscription_id FROM studio_billing_customers WHERE user_id=${user.id}`))[0]:null;
-    const binding=owner?.stripe_subscription_id?await currentBinding(db,String(owner.stripe_subscription_id),user.id):null;
+    // Three-state subscription ground truth (BIL interval repair, 2026-11-15): a stored
+    // stripe_subscription_id is authoritative for "a paid subscription was bound"; its
+    // ABSENCE is authoritative for "no paid subscription bound locally" (e.g. a granted
+    // plan). But a MISSING currentBinding for a stored id proves nothing - the read can
+    // fail or the original binding row can be absent - and must surface as UNKNOWN, never
+    // as a verified grant. planChangesEnabled/planChangeInterval stay exactly as before;
+    // planChangeUnavailable only NAMES the false case, it never widens the gate.
+    let binding=null;
+    if(owner?.stripe_subscription_id){
+      try{ binding=await currentBinding(db,String(owner.stripe_subscription_id),user.id); }
+      catch{ binding=null; } // read failure is unknown, not absence
+    }
+    // No stored subscription id alone does NOT prove no billing relationship: a pending
+    // plan checkout intent (payment in flight, or the paid-invoice/webhook recovery path
+    // still settling) means the account may be becoming a paid subscriber right now. That
+    // state is UNKNOWN (fail-closed), never the categorical no-interval state.
+    let pendingPlan=false;
+    if(changes&&!owner?.stripe_subscription_id){
+      pendingPlan=!!(await db.execute(sql`SELECT 1 FROM studio_billing_checkout_intents WHERE user_id=${user.id} AND kind='plan' AND status='pending' LIMIT 1`))[0];
+    }
+    const planChangeUnavailable=!changes?'disabled':(owner?.stripe_subscription_id?(binding?null:'binding_unverified'):(pendingPlan?'binding_unverified':'no_subscription'));
+    // Server-truth in-flight plan change (BIL interval repair, BDX 2026-11-15): the page
+    // renders the persisted target/date/status after every refetch and never re-offers an
+    // active control that would only fail already_pending. Whitelist = genuinely in-flight
+    // statuses only (provider_pending/held/verified/scheduled); an unconfirmed 'prepared'
+    // quote never locks the page (abandon -> expired, or idempotent same-key resume). Read
+    // failure surfaces as an explicit unknown state, fail closed.
+    let planChangePending=null;
+    if(changes){
+      try{
+        const pr=(await db.execute(sql`SELECT id,status,change_snapshot FROM studio_plan_change_requests WHERE user_id=${user.id} AND status IN ('provider_pending','held','verified','scheduled') ORDER BY updated_at DESC LIMIT 1`))[0];
+        if(pr){const c=pr.change_snapshot as {kind?:unknown;current?:{planKey?:unknown};target?:{planKey?:unknown;interval?:unknown};effectiveAt?:unknown};planChangePending={status:String(pr.status),kind:String(c?.kind??''),currentPlan:String(c?.current?.planKey??''),targetPlan:String(c?.target?.planKey??''),interval:c?.target?.interval==='year'?'year':'month',effectiveAt:Number(c?.effectiveAt??0)};}
+      }catch{ planChangePending={status:'unknown',kind:'',currentPlan:'',targetPlan:'',interval:'month',effectiveAt:0}; } // read failure: control unknown = fail closed, never silently re-enable
+    }
     const effectsNote="決済機能はまだ有効化されていません。";
     return {
       kieCreditsPerAppCredit: KIE_CREDITS_PER_APP_CREDIT,
@@ -36,6 +69,8 @@ export async function getCurrentBillingCatalog(user:CheckoutUser){
       purchasesEnabled: effects,
       planChangesEnabled: !!(changes&&binding),
       planChangeInterval: binding?.interval??null,
+      ...(planChangeUnavailable?{planChangeUnavailable}:{}),
+      ...(planChangePending?{planChangePending}:{}),
       ...marketplacePurchaseCapability(),
       ...workflowCheckoutCapability(),
       ...(effects ? {} : { purchaseNote: effectsNote }),
