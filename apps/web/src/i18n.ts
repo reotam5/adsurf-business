@@ -3,7 +3,14 @@ import { initReactI18next } from "react-i18next";
 
 export type Lang = "ja" | "en";
 export function storedLang(): Lang {
-  try { return localStorage.getItem("adsurf-lang") === "en" ? "en" : "ja"; } catch { return "ja"; }
+  try {
+    const saved = localStorage.getItem("adsurf-lang");
+    if (saved === "ja" || saved === "en") return saved;
+  } catch { /* Browser language still works when storage is unavailable. */ }
+  const primary = typeof navigator === "undefined"
+    ? undefined
+    : navigator.languages?.[0] ?? navigator.language;
+  return primary?.toLowerCase().startsWith("ja") ? "ja" : "en";
 }
 
 // Keys are the exact Japanese source strings (keySeparator/nsSeparator disabled).
