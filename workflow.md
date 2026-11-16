@@ -47,13 +47,13 @@ In Review to PR Review (opening the PR):
 - [ ] The PR is authored by the AdSurf bot account, never by Reo's own account, so his review and merge route stays open. Before handoff, verify on the live PR that the author is not the only available approver and that the required Code Owner approval can come from Reo.
 - [ ] Videos are attached, and their playback and access were verified.
 - [ ] Hosted checks are green on the exact head SHA named in the body; a green run on an older commit does not count.
-- [ ] The PR is opened ready, not as a draft, references its issue with Refs #, and the issue is actually linked in the PR's Development section, verified on the live PR before handoff. Do not use closing keywords (Closes, Fixes, Resolves): merge alone never completes an issue.
+- [ ] The PR is opened ready, not as a draft, references its issue with Refs #, and the issue is actually linked in the PR's Development section, verified on the live PR before handoff. Reference the issue with Refs #, never closing keywords (Closes, Fixes, Resolves). Note that this repository auto-closes Development-linked issues on merge, so linkage alone does not keep an issue open.
 
 PR Review to Done:
 - [ ] Reo reviewed and merged; the assistant does not merge.
 - [ ] The release or deploy run on the merged commit completed, and its result was observed, not assumed.
 - [ ] The deployed revision was verified in production (health, login, smoke path) before the card moves to Done.
-- [ ] After any merge, reconcile the board at once: the issue leaves PR Review for its truthful lane. A merged PR with unfinished acceptance, such as an unverified or failed production release, returns to In Progress, never to Done.
+- [ ] After any merge, reconcile the board at once: the issue leaves PR Review for its truthful lane. A merged PR with unfinished acceptance, such as an unverified or failed production release, returns to In Progress, never to Done; if the merge auto-closed the issue before its acceptance completed, reopen it and keep it open until production verification finishes. A documentation-only change whose acceptance completes at merge may let its issue close.
 
 Any lane to Need Human:
 - [ ] The need is owner-exclusive under the board contract; the previous lane, exact question, options, and recommendation are recorded.
