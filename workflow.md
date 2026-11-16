@@ -23,7 +23,43 @@ Direction belongs to the project owner. When an issue owner hits an unresolved p
 
 Need Human is reserved for what only Reo can provide or authorize: spending or budget approval, sign-in, verification codes or account access, an asset or decision that is personally his (such as his own finished workflow), and legal or identity facts only he can confirm. His PR review and merge are separate and always his. Need Human is an interrupt, not a shortcut. Record the previous lane, the exact question, options, recommendation, impact, and what can continue. Keep independent work moving. Never infer an answer, skip verification, or move a blocked ticket to PR Review to make the queue look clear.
 
-## 2. Intake and continuous pickup
+## 2. Stage exit gates
+
+Before a card moves lanes, its owner verifies the gate for that transition against real evidence. A gate item is checked only when the evidence exists and is recorded on the issue or PR; reported completion never replaces verification.
+
+Todo to Planning:
+- [ ] The issue exists with a clear title, user need or reproduction, and expected outcome.
+- [ ] The issue is on AdSurf Tasks with Status set, and a dedicated owner is assigned and recorded.
+
+Planning to In Progress:
+- [ ] The plan is complete in the issue: scope, acceptance criteria, test coverage, reviewer and designer mapping, and the evidence each criterion will produce.
+- [ ] Every direction question is decided by the project owner and the decision is recorded; no open question remains.
+- [ ] The developer has been briefed with everything needed: decisions, relevant source pointers, and the exact acceptance checks.
+
+In Progress to In Review:
+- [ ] The candidate is frozen at an exact commit SHA, with branch, base, and worktree or runtime recorded.
+- [ ] Developer checks actually ran on that SHA; the commands and results are recorded, not summarized from memory.
+- [ ] The reviewed source matches the runtime under review (verified by file or hash readback), and no shared-runtime conflict is open.
+- [ ] The PR body draft maps every acceptance criterion to its evidence: test, artifact, or video.
+
+In Review to PR Review (opening the PR):
+- [ ] Independent tester and designer passed this exact SHA, and their verdicts name the commit they verified.
+- [ ] The PR is authored by the AdSurf bot account, never by Reo's own account, so his review and merge route stays open. Before handoff, verify on the live PR that the author is not the only available approver and that the required Code Owner approval can come from Reo.
+- [ ] Videos are attached, and their playback and access were verified.
+- [ ] Hosted checks are green on the exact head SHA named in the body; a green run on an older commit does not count.
+- [ ] The PR is opened ready, not as a draft, references its issue with Refs #, and the issue is actually linked in the PR's Development section, verified on the live PR before handoff. Do not use closing keywords (Closes, Fixes, Resolves): merge alone never completes an issue.
+
+PR Review to Done:
+- [ ] Reo reviewed and merged; the assistant does not merge.
+- [ ] The release or deploy run on the merged commit completed, and its result was observed, not assumed.
+- [ ] The deployed revision was verified in production (health, login, smoke path) before the card moves to Done.
+- [ ] After any merge, reconcile the board at once: the issue leaves PR Review for its truthful lane. A merged PR with unfinished acceptance, such as an unverified or failed production release, returns to In Progress, never to Done.
+
+Any lane to Need Human:
+- [ ] The need is owner-exclusive under the board contract; the previous lane, exact question, options, and recommendation are recorded.
+- [ ] On resolution, the decision is recorded in the issue and the card returns to its recorded lane.
+
+## 3. Intake and continuous pickup
 
 - [ ] Every new task, feature, and bug gets a repository issue with a clear title, user need or reproduction, expected outcome, and relevant context.
 - [ ] Attach the issue to AdSurf Tasks and set Status to Todo. Creating an issue without confirming its project membership and status is incomplete intake.
@@ -35,7 +71,7 @@ Need Human is reserved for what only Reo can provide or authorize: spending or b
 - [ ] Existing In Progress issues remain active concurrently. Parallelize independent implementation and reviews; serialize shared runtime changes, resource-heavy jobs, and integration steps that could conflict.
 - [ ] If monitoring or execution stops, report the gap and recovery plan. A document or a configured automation is not proof that pickup is running.
 
-## 3. Planning: everything the developer needs
+## 4. Planning: everything the developer needs
 
 Put the PRD and specification in the issue body, with dated decision updates in comments. The developer should not need to rediscover product intent. Planning must cover the following, proportionate to the ticket but with no hidden decisions:
 
@@ -74,7 +110,7 @@ Put the PRD and specification in the issue body, with dated decision updates in 
 
 Only move to In Progress when the plan is implementable and no open question remains. A new direction question during implementation or review goes to the project owner; only something exclusively Reo's uses Need Human, and it records the stage to return to.
 
-## 4. Implementation and parallel worktrees
+## 5. Implementation and parallel worktrees
 
 - [ ] Start each issue from the current reviewed main baseline on its own `bot/<issue>-<short-name>` branch and git worktree. Record the base SHA, branch, worktree, and owner in the issue.
 - [ ] Inspect existing worktrees and dirty changes first. Never reset, stash, overwrite, clean, or delete somebody else's work to make room.
@@ -86,7 +122,7 @@ Only move to In Progress when the plan is implementable and no open question rem
 - [ ] Check capacity before builds or recordings. Never run a large build or broad prune against scarce shared disk. Remove only specifically approved disposable artifacts, preserving user work, rollback data, and active environments.
 - [ ] Issue owners may prepare, open, and update bot-authored PRs without asking Reo for approval of each PR or its wording. Reo reviews the PR itself and merges it. No direct main pushes or assistant merges; this PR authority does not extend to spending or unrelated communications.
 
-## 5. Independent review and verification
+## 6. Independent review and verification
 
 When developer checks pass, move to In Review. The implementer is not the final verifier of their own work. Do not open an early or draft PR as a CI or evidence workspace. Complete implementation, pre-PR checks, independent tester and designer review, and recordings before opening the PR. Prepare the evidence package locally and attach it when opening the ready candidate.
 
@@ -106,7 +142,7 @@ When developer checks pass, move to In Review. The implementer is not the final 
 
 Both are strict last-line reviewers. Review is not a rubber stamp. Fix findings, rerun affected verification, and obtain both passes on the latest candidate. A later code change invalidates affected earlier results; preserve evidence history and clearly mark the current version.
 
-## 6. Video and PR evidence
+## 7. Video and PR evidence
 
 Record verification and UI/UX review while performing them. A recreated demonstration is not a substitute for the test record.
 
@@ -122,7 +158,7 @@ The PR must link the issue, explain the change and non-goals, name the tested SH
 
 Open a PR only after implementation, all pre-PR checks, both independent passes, and recorded evidence preparation are complete, with no open blocking question. Attach the prepared videos, verify upload/playback/access, and wait for PR-triggered hosted checks to pass on the exact candidate. Those checks necessarily run after creation; do not ask Reo to review or merge while they are pending. Only then move the issue to PR Review and notify Reo with the ready PR and evidence. Never use a draft PR to start unfinished review, testing, or evidence work. Do not merge it for him.
 
-## 7. Reo review, merge, and production
+## 8. Reo review, merge, and production
 
 - [ ] Reo watches the evidence, reviews the PR, requests changes or approves, and merges. His review is the human gate, not a substitute for tester or designer work.
 - [ ] Requested changes return to the appropriate implementation/review stage. Update the candidate SHA and evidence before returning to PR Review.
@@ -133,7 +169,7 @@ Open a PR only after implementation, all pre-PR checks, both independent passes,
 
 The current automatic pipeline covers API/web. Worker/media-helper changes, database migrations, and other release effects require an explicit reviewed plan and supported release route; never assume the API/web pipeline deploys them. Its first real production release and live rollback still need observation, so do not claim them proven from setup tests.
 
-## 8. Operating checklist
+## 9. Operating checklist
 
 For each queue check:
 
