@@ -6,6 +6,7 @@ import { adminSecrets } from "./db/schema.js";
 export const managedSecretDefinitions = {
   "kie-api-key": { label: "Kie API key", envName: "KIE_API_KEY" },
   "stripe-live-secret-key": { label: "Stripe 本番用シークレットキー", envName: "STRIPE_LIVE_SECRET_KEY" },
+  "stripe-live-webhook-secret": { label: "Stripe 本番用Webhook署名シークレット", envName: "STRIPE_LIVE_WEBHOOK_SECRET" },
   "stripe-publishable-key": { label: "Stripe 本番用公開可能キー", envName: "STRIPE_PUBLISHABLE_KEY" },
   "stripe-test-secret-key": { label: "Stripe テスト用シークレットキー", envName: "STRIPE_TEST_SECRET_KEY" },
   "stripe-test-publishable-key": { label: "Stripe テスト用公開可能キー", envName: "STRIPE_TEST_PUBLISHABLE_KEY" },

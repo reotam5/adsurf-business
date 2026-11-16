@@ -1,0 +1,69 @@
+/* CanvasToolbar — isolated scope (.actb-* only). Loaded via canvas-toolbar.tsx import.
+   Native Flows bottom toolbar (UI raw ~170s): two white pills, active mode = light-gray
+   square with dark glyph. Uses app theme vars so dark theme keeps working. */
+.actb-bar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 15;
+  max-width: calc(100% - 16px);
+  flex-wrap: nowrap;
+  justify-content: center;
+  /* floats over the canvas: only the button groups take pointer events */
+  pointer-events: none;
+}
+.actb-bar .actb-group { pointer-events: auto; }
+.actb-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.actb-group::-webkit-scrollbar { display: none; }
+.actb-btn {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  cursor: pointer;
+  padding: 0;
+}
+.actb-btn:hover:not(:disabled) { background: var(--canvas); }
+.actb-btn.active { background: #e9e8e4; color: var(--ink); }
+.actb-btn:disabled { opacity: 0.45; cursor: default; }
+.actb-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+:root[data-theme="dark"] .actb-btn { color: var(--ink); }
+:root[data-theme="dark"] .actb-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+:root[data-theme="dark"] .actb-btn.active { background: #3a3835; color: var(--ink); }
+/* Narrow screens (user report 2026-11-08): let the two pill groups wrap onto
+   two rows so every tool stays reachable instead of being cut off. */
+@media (max-width:640px) {
+  .actb-bar { flex-wrap: wrap; gap: 6px; bottom: 12px; }
+  .actb-group { max-width: 100%; }
+}
+
+@media (pointer: coarse) {
+  .actb-btn { width: 38px; height: 38px; }
+  
+}
+
+.actb-group:first-child{flex:none;overflow:visible}
+:root[data-theme="dark"] .actb-btn{color:var(--ink)}

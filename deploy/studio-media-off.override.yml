@@ -1,0 +1,23 @@
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:media-installed-off-v2
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /run/adsurf-dev-media:/media-runtime:ro
+    environment:
+      STUDIO_COMPOSE_SUPERVISOR_SOCKET: /media-runtime/compose.sock
+      STUDIO_CONTAINED_PROBE_SOCKET: /media-runtime/probe.sock
+      STUDIO_COMPOSE_OWNER_SWEEP_ENABLED: "0"
+      STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
+      STUDIO_COMPOSE_ENABLED: "0"
+      STUDIO_RUNS_ENABLED: "0"
+      STUDIO_RUNNER_ENABLED: "0"
+      STUDIO_UPLOADS_ENABLED: "0"
+      STUDIO_ASSET_WRITES_ENABLED: "0"
+      STUDIO_BILLING_EFFECTS_ENABLED: "false"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "false"
+      STUDIO_AI_ENABLED: "true"
+      STUDIO_RENDER_ENABLED: "true"

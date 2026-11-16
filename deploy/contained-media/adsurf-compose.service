@@ -1,0 +1,22 @@
+[Unit]
+Description=AdSurf contained compose supervisor
+After=docker.service
+Requires=docker.service
+[Service]
+Type=simple
+User=root
+Group=root
+UMask=0077
+RuntimeDirectory=adsurf-media
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# No systemd filesystem namespace: job tmpfs mounts must reach host Docker.
+# Docker resource limits and peer validation remain enforced by supervisor.
+MemoryMax=256M
+ExecStart=/usr/bin/python3 /opt/adsurf-media/supervisor.py --config /etc/adsurf-media/supervisor.conf --spool /var/lib/adsurf-media/jobs --results /var/lib/adsurf-media/results --state /var/lib/adsurf-media/state.db --socket /run/adsurf-media/compose.sock
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+# Host supervisor alone needs Docker/mount. HTTP API never receives either.
+[Install]
+WantedBy=multi-user.target

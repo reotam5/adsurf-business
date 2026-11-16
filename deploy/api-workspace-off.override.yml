@@ -1,0 +1,35 @@
+# Append AFTER the current canonical staging override stack. No image change.
+# Prepared only, not applied. Leaves all execution/storage/payment gates off.
+services:
+  dev-api:
+    init: true
+    entrypoint: ["/bin/sh", "/media-start.sh"]
+    user: "10001:10001"
+    read_only: true
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /run/adsurf-dev-media:/media-runtime:ro
+      - /opt/adsurf-dev-media/media-api-workspace-start.sh:/media-start.sh:ro
+      - /var/lib/adsurf-dev-media-maintenance:/media-maintenance:ro
+      - /var/lib/adsurf-dev-media-api-work:/tmp:rw
+    env_file:
+      - /etc/adsurf-dev-media/compose-direct.off.env
+    environment:
+      STUDIO_COMPOSE_ENABLED: "0"
+      STUDIO_COMPOSE_OWNER_SWEEP_ENABLED: "0"
+      STUDIO_RUNS_ENABLED: "0"
+      STUDIO_RUNNER_ENABLED: "0"
+      STUDIO_BACKGROUND_ENABLED: "0"
+      STUDIO_UPLOADS_ENABLED: "0"
+      STUDIO_ASSET_WRITES_ENABLED: "0"
+      STUDIO_FILES_LIBRARY_ENABLED: "0"
+      STUDIO_FILES_REUSE_ENABLED: "0"
+      STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
+      STUDIO_BILLING_EFFECTS_ENABLED: "false"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "false"
+      STUDIO_RETENTION_ENABLED: "0"
+      STUDIO_PLAN_LAPSE_RETENTION_ENABLED: "0"

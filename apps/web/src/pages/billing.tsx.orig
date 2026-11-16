@@ -1,0 +1,210 @@
+import {PackCard} from "../pack-card";
+import{PackPurchaseTerms}from"../pack-purchase-terms";
+import{authClient}from"../auth";
+import{onboarding}from"../onboarding-api";
+import{SurveyPages}from"../onboarding-survey";
+import{readCanvasDestination,rememberCanvasDestination,clearCanvasDestination,safeCanvasDestination}from"../onboarding-continuation";
+import { useCallback, useEffect, useState } from "react";
+import { billing, type BillingBalance, type BillingCatalog } from "../api";
+import { toast } from "../toasts";
+import { onCreditsRefresh, refetchBalanceThroughSettle, creditsRefreshSignaledRecently, loadBalanceOnce } from "../credits-refresh";
+import { afterCheckoutReturn } from "../checkout-completion";
+import { useTranslation } from "react-i18next";
+
+
+
+// Display tier names by catalog key (server nameJa stays the admin-facing label).
+export {PLAN_LABELS,RECOMMENDED_PLAN} from "../plan-card";
+import {PlanCard,RECOMMENDED_PLAN} from "../plan-card";
+export const PACK_LABELS: Record<string, string> = { pack_small: "SMALL", pack_medium: "MEDIUM", pack_large: "LARGE" };
+
+
+import {EmbeddedCheckoutModal} from "../embedded-checkout";
+export {EmbeddedCheckoutModal} from "../embedded-checkout";
+
+export function BillingPage() {
+  const session=authClient.useSession(),userId=session.data?.user?.id??"";
+  const [needsSurvey,setNeedsSurvey]=useState(false);
+  const intended=safeCanvasDestination(new URLSearchParams(window.location.search).get("next"))??readCanvasDestination(userId);
+
+  const { t } = useTranslation();
+  const [selectedPlan] = useState(()=>new URLSearchParams(window.location.search).get("plan"));
+
+  const [balance, setBalance] = useState<BillingBalance | null>(null);
+  const [interval,setInterval]=useState<"month"|"year">("year");
+  const [catalog, setCatalog] = useState<BillingCatalog | null>(null);
+  useEffect(()=>{if(!catalog?.plans.some(p=>p.key===selectedPlan))return;const timer=setTimeout(()=>{document.getElementById(`plan-${selectedPlan}`)?.scrollIntoView({block:"center",behavior:"smooth"})},100);return()=>clearTimeout(timer)},[catalog,selectedPlan]);
+  const [catalogErr, setCatalogErr] = useState("");
+  const [busy, setBusy] = useState("");
+  const [embedded, setEmbedded] = useState<{ clientSecret: string; publishableKey: string; packSessionId?: string | null } | null>(null);
+  // Stable identity: the modal effect depends on onClose; an inline arrow would re-run
+  // initEmbeddedCheckout on every parent render and thrash the Stripe mount.
+  const closeEmbedded = useCallback(() => setEmbedded(null), []);
+
+  useEffect(() => {
+    setBalance(null);loadBalanceOnce(setBalance);
+    billing.catalog().then(setCatalog).catch((e) => setCatalogErr(e.message ?? t("価格情報を取得できません")));
+  }, [userId]);
+
+  // CBR: another surface's purchase (editor purchase modal, checkout return while this
+  // page is mounted) refreshes this page's balance through the same settle window.
+  useEffect(() => {
+    let cancel: (() => void) | null = null;
+    const refresh = () => {
+      cancel?.();
+      cancel = refetchBalanceThroughSettle(setBalance);
+    };
+    const off = onCreditsRefresh(refresh);
+    if (creditsRefreshSignaledRecently()) refresh();
+    return () => { off(); cancel?.(); };
+  }, []);
+
+  // EMB: return from an embedded checkout completion (?checkout=success). The credit
+  // grant arrives via webhook, which can lag the redirect by a moment, so every balance
+  // surface refetches through the settle window (shared CBR invalidation).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") !== "success") return;
+    const returnedSession = params.get("session_id");
+    window.history.replaceState({}, "", "/billing");
+    toast(t("購入ありがとうございます。クレジットを反映しています…"));
+    afterCheckoutReturn(returnedSession); // CRD: notifies, then server-verified confirm + honest result
+  }, []);
+
+  const buy = async (itemKey: string) => {
+    setBusy(itemKey);
+    try {
+      const survey=await onboarding.read();
+      if(!survey.completed){setNeedsSurvey(true);return;}
+      if(intended)rememberCanvasDestination(userId,intended);
+      const r = await billing.checkout(itemKey,intended??undefined,interval);
+      if (r.checkout?.clientSecret && r.checkout.publishableKey) {
+        setEmbedded({ clientSecret: r.checkout.clientSecret, publishableKey: r.checkout.publishableKey, packSessionId: catalog?.packs.some((p) => p.key === itemKey) ? r.checkout.id : null });
+        return;
+      }
+      if (r.checkout?.url) {
+        window.location.href = r.checkout.url;
+        return;
+      }
+      toast(t("決済の準備がまだできていません。"), true);
+    } catch (e: any) {
+      toast(e.message ?? t("購入手続きを開始できませんでした"), true);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  useEffect(()=>{
+    if(!userId||!intended||!balance?.plan?.planKey)return;
+    let live=true;
+    billing.balance().then(fresh=>{if(!live)return;const until=fresh.plan?.activeUntil?Date.parse(fresh.plan.activeUntil):0;if(fresh.plan?.planKey&&until>Date.now()){clearCanvasDestination(userId);window.location.assign(intended)}}).catch(()=>{});
+    return()=>{live=false};
+  },[userId,intended,balance]);
+  if(needsSurvey)return <SurveyPages key={userId} onComplete={()=>setNeedsSurvey(false)}/>;
+
+  const credits = balance?.balance?.balance ?? null;
+  const currentPlanKey = balance?.plan?.planKey ?? null;
+  // Availability is server-declared only: purchases render active ONLY when the catalog
+  // payload explicitly says purchasesEnabled === true. Absent means not declared, which
+  // renders as unavailable (fail-closed for money). No client-side assumption.
+  const purchasesEnabled = catalog?.purchasesEnabled === true;
+  const purchaseNote = typeof catalog?.purchaseNote === "string" && catalog.purchaseNote.trim() ? catalog.purchaseNote : null;
+
+  const planNote = catalog?.plans.find((p) => p.available === false && typeof p.purchaseNote === "string" && p.purchaseNote.trim())?.purchaseNote ?? null;
+  // Server fail-closed notes stay the source of truth; known reasons are localized in
+  // presentation, unknown reasons surface verbatim.
+  const localizeNote = (note: string) =>
+    note === "月額プランのクレジット条件が未確定のため、プラン購入はまだ有効化されていません。" || note === "決済機能はまだ有効化されていません。" ? t(note) : note;
+
+  const faq: { q: string; a: string }[] = [
+    { q: t("クレジットの仕組みと生成コストはどう決まりますか？"), a: t("1クレジット = 7円です。生成に必要なクレジットはモデルと設定によって変わるため、実行前に必ず見積もりが表示されます。課金は実際の使用量に基づいて確定し、失敗がサーバーで確定した生成は返却対象です。最終的な課金・返却は履歴と残高で確認できます。") },
+    { q: t("クレジットに有効期限はありますか？"), a: t("購入したクレジットに有効期限は設定されていません。なお、無料・クレジットのみの利用では、生成・アップロードした素材と、他の作者のワークフローから取り込んだ素材の利用期限は取得から30日です。") },
+    { q: t("未使用のクレジットは翌月に繰り越せますか？"), a: t("月額プランのクレジットは繰り越されず、毎月の更新で付与数にリセットされます。買い切りで購入したクレジットはリセットされず、そのまま残ります。") },
+    { q: t("月額プランはいつ更新されますか？"), a: t("毎月の請求日に更新され、その時点で月額クレジットが付与数にリセットされます。") },
+    { q: t("月額プランはいつでも解約できますか？"), a: t("はい。解約すると次の更新日以降の請求が止まり、現在の請求期間の終わりまでプランを利用できます。") },
+    { q: t("解約すると保存した素材はどうなりますか？"), a: t("月額プラン加入中はプランの保存容量の範囲で保存されます。プラン終了後はアプリの利用に月額プランの再登録が必要です。クレジット残高だけでは利用できません。") },
+    { q: t("クレジットが不足した場合はどうなりますか？"), a: t("実行前の見積もりで必要なクレジットを確認できます。残高が不足している場合は新しい生成を開始できないため、クレジットを追加してからお試しください。") },
+  ];
+
+  return (
+    <div className="billing">
+      <h1 className="page-title">{t("料金・クレジット")}</h1>
+      <p className="billing-sub">{t("制作スタイルに合わせて、お好きなプランをお選びください。")}</p>
+
+      <div className="billing-balance">
+        <span className="bal-label">{t("現在の残高")}</span>
+        <span className="bal-num">{credits === null ? "—" : credits.toLocaleString("ja-JP")}</span>
+        <span className="bal-unit">{t("クレジット")}</span>
+      </div>
+
+      {catalogErr && <p className="field-error">{t("価格情報を取得できません:")} {catalogErr}</p>}
+
+      {catalog && !purchasesEnabled && (
+        <p className="billing-note">
+          {purchaseNote ? localizeNote(purchaseNote) : t("現在、購入・加入の手続きは利用できません。サーバー側で有効化されている場合のみ購入できます。")}
+        </p>
+      )}
+
+      <section className="billing-section">
+        <h2 className="section-title">{t("月額プラン")}</h2>
+        <p className="billing-section-desc">{t("継続的に制作する方におすすめ。クレジット単価がお得になります。")}</p>
+        {catalog && planNote && purchasesEnabled && <p className="billing-note">{localizeNote(planNote)}</p>}
+        {!catalog ? (
+          <div className="empty-note">{t("価格情報を読み込んでいます…")}</div>
+        ) : (
+          <>{catalog.plans.some(p=>p.currency==="usd")&&<div className="val-billing-toggle" role="group" aria-label={t("請求間隔")}>{(["month","year"]as const).map(i=><button key={i} className={interval===i?"active":""} onClick={()=>setInterval(i)}>{t(i==="year"?"年払い":"月払い")}</button>)}</div>}<div className={`plan-grid${catalog.plans.some(p=>p.currency==="usd")?" val-usd-grid":""}`}>
+            {catalog.plans.map((p) => {
+              const available = purchasesEnabled && p.available !== false;
+              const current = currentPlanKey === p.key;
+              const recommended = p.key === RECOMMENDED_PLAN;
+              return (
+                <PlanCard key={p.key} plan={p} interval={interval} recommended={recommended} current={current} selected={selectedPlan===p.key} available={available} busy={!!busy} processing={busy===p.key} onSelect={()=>buy(p.key)}/>
+              );
+            })}
+          </div></>
+        )}
+      </section>
+
+      <section className="billing-section">
+        <h2 className="section-title">{t("クレジットを追加")}</h2>
+        <p className="billing-section-desc">{t("月額プランを契約中の方が、必要なときだけ追加購入できます。")}</p>
+        {!catalog ? (
+          <div className="empty-note">{t("価格情報を読み込んでいます…")}</div>
+        ) : (
+          <><p className="muted">{!balance?.plan?.planKey?t("月額プランの登録後に購入できます。"):null}</p>
+          <PackPurchaseTerms/>
+          <div className="pack-grid">
+            {catalog.packs.map((p) => {
+              const available = purchasesEnabled && p.available !== false && !!balance?.plan?.planKey && !!balance.plan.activeUntil && Date.parse(balance.plan.activeUntil)>Date.now();
+              return (
+                <PackCard key={p.key} pack={p} baseline={catalog.packs.find(x=>x.key==="pack_small")} available={available} busy={!!busy} processing={busy===p.key} onSelect={()=>buy(p.key)}/>
+              );
+            })}
+          </div>
+          </>
+        )}
+      </section>
+
+      {embedded && (
+        <EmbeddedCheckoutModal
+          clientSecret={embedded.clientSecret}
+          publishableKey={embedded.publishableKey}
+          packSessionId={embedded.packSessionId}
+          onClose={closeEmbedded}
+        />
+      )}
+
+      <section className="billing-section">
+        <h2 className="section-title">{t("よくある質問")}</h2>
+        <div className="faq">
+          {faq.map((f, i) => (
+            <details key={i}>
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

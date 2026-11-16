@@ -1,0 +1,11 @@
+[Unit]
+Description=AdSurf compose disk workspace flags
+After=local-fs.target
+Before=docker.service
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 -B /opt/adsurf-media/media-workspace-mount-prepare.py
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

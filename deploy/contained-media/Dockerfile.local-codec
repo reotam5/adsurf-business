@@ -1,0 +1,13 @@
+# LOCAL MAC DEV codec image for the contained media probe/convert (arm64 native).
+# Mirrors the staging qualification image's probe path: same worker script,
+# same entrypoint/user contract. Build context: deploy/contained-media/
+# libheif (+ libde265/dav1d plugins) is required because ffmpeg decodes only
+# the first tile of HEIF grids; heif-convert/heif-info handle full images.
+FROM python:3.13-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libheif-examples libheif-plugin-libde265 libheif-plugin-dav1d ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0555 svg_parse.py media_struct.py doc_count.py /usr/local/bin/
+RUN pip install --no-cache-dir pikepdf olefile==0.47
+COPY --chmod=0555 probe-worker.py /usr/local/bin/adsurf-media-probe
+COPY --chmod=0555 convert-worker.py /usr/local/bin/adsurf-media-convert
+USER 65532:65532
+ENTRYPOINT ["python3", "/usr/local/bin/adsurf-media-probe"]

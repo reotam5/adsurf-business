@@ -1,0 +1,5 @@
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:image-run-contract
+  dev-web:
+    image: adsurf-dev-web:image-run-alignment

@@ -1,0 +1,104 @@
+/* video-edit-node.css - compact VED card inside StudioNode */
+.ved-compact { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
+.ved-compact-head { display: flex; align-items: center; gap: 6px; }
+.ved-compact-title { font-size: 12px; font-weight: 600; flex: 1; }
+.ved-compact-open { display: inline-flex; align-items: center; gap: 4px; }
+.ved-compact-timeline { display: flex; flex-direction: column; gap: 3px; }
+.ved-compact-track { position: relative; height: 12px; border-radius: 3px; background: rgba(127,127,127,0.12); overflow: hidden; }
+.ved-compact-clip { position: absolute; top: 1px; bottom: 1px; border-radius: 2px; opacity: 0.85; }
+.ved-compact-empty { font-size: 11px; margin: 4px 0; }
+
+/* Maximized editor and scoped fork reset. Final appearance still needs the
+   required designer and pixel review after integration. */
+.ved-editor-veil { position:fixed; inset:0; z-index:1000; display:flex; align-items:stretch; justify-content:stretch; padding:12px; background:rgb(0 0 0 / .6); color:var(--foreground); font-family:Arial,sans-serif; font-size:14px; line-height:1.5; }
+.ved-editor-veil *, .ved-editor-veil *::before, .ved-editor-veil *::after { box-sizing:border-box; border-style:solid; border-width:0; border-color:var(--border); }
+.ved-editor-veil button, .ved-editor-veil input, .ved-editor-veil select, .ved-editor-veil textarea { font:inherit; color:inherit; }
+.ved-editor-veil button { cursor:pointer; }
+.ved-editor-veil button:disabled { cursor:not-allowed; }
+.ved-editor-veil svg { flex-shrink:0; }
+.ved-editor-shell { display:flex; flex-direction:column; width:100%; height:100%; min-width:0; min-height:0; overflow:hidden; background:var(--background); color:var(--foreground); border:1px solid var(--border); border-radius:12px; box-shadow:0 24px 80px rgb(0 0 0 / .4); }
+.ved-editor-header { display:flex; align-items:center; gap:12px; flex:0 0 auto; min-height:44px; padding:8px 14px; border-bottom:1px solid var(--border); }
+.ved-editor-title { font-weight:600; margin-right:auto; }
+.ved-editor-close { display:grid; place-items:center; padding:6px; border-radius:6px; background:transparent; }
+.ved-editor-close:hover { background:var(--accent); }
+.ved-editor-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(220px,24%) minmax(0,1fr) minmax(220px,24%); overflow:hidden; }
+.ved-editor-assets, .ved-editor-properties, .ved-editor-preview { min-height:0; min-width:0; overflow:auto; }
+.ved-editor-assets { border-right:1px solid var(--border); }
+.ved-editor-properties { border-left:1px solid var(--border); }
+.ved-editor-timeline { flex:0 0 34%; min-height:180px; max-height:50%; min-width:0; overflow:hidden; border-top:1px solid var(--border); }
+.ved-editor-conflict { display:flex; gap:8px; align-items:center; color:var(--caution); font-size:12px; }
+.ved-editor-conflict button { padding:4px 8px; border:1px solid currentColor; border-radius:4px; background:transparent; }
+@media(max-width:900px) { .ved-editor-veil { padding:0; } .ved-editor-shell { border-radius:0; } .ved-editor-body { grid-template-columns:190px minmax(0,1fr) 190px; } }
+
+/* v13: compact editing + export mount + small-screen panel toggles */
+.ved-compact-clip { border: 0; padding: 0; cursor: pointer; }
+.ved-compact-clip:disabled { cursor: default; opacity: 0.6; }
+.ved-compact-clip.selected { outline: 2px solid var(--primary, #fff); outline-offset: 0; opacity: 1; }
+.ved-compact-tools { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+.ved-compact-tools button { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; padding: 2px 6px; border-radius: 3px; border: 1px solid var(--border); background: transparent; cursor: pointer; }
+.ved-compact-tools button:disabled { opacity: 0.5; cursor: default; }
+.ved-compact-add { display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 4px; }
+.ved-compact-add button { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 3px 6px; border: 0; background: transparent; cursor: pointer; text-align: left; }
+.ved-compact-add button:hover:not(:disabled) { background: rgba(127,127,127,0.15); }
+.ved-editor-export { display: inline-flex; align-items: center; margin-left: auto; }
+.ved-editor-export + .ved-editor-paneltoggle, .ved-editor-export + .ved-editor-close { margin-left: 4px; }
+.ved-editor-paneltoggle { display: none; align-items: center; justify-content: center; padding: 4px; border: 0; background: transparent; cursor: pointer; }
+.ved-editor-header { gap: 6px; }
+.ved-editor-title { flex: 0 0 auto; }
+.ved-editor-header .ved-editor-conflict { flex: 1; }
+
+/* Small screens (HIS v12 area 4): side panels become explicit overlays. */
+@media (max-width: 700px) {
+  .ved-editor-body { position: relative; grid-template-columns: minmax(0, 1fr); }
+  .ved-editor-preview { grid-column: 1; }
+  .ved-editor-assets, .ved-editor-properties { display: none; position: absolute; top: 0; bottom: 0; width: min(300px, 85%); background: var(--background); z-index: 6; }
+  .ved-editor-assets.open { display: block; left: 0; border-right: 1px solid var(--border); }
+  .ved-editor-properties.open { display: block; right: 0; border-left: 1px solid var(--border); }
+  .ved-editor-paneltoggle { display: inline-flex; }
+}
+
+/* Compact VED is an editing panel, not a centered generic media placeholder. */
+.editor-root .anode.kind-video_edit .anode-preview { display:block; min-height:0; text-align:left; }
+.editor-root .anode.kind-video_edit .anode-body:empty { display:none; }
+.ved-compact { width:100%; min-width:0; box-sizing:border-box; gap:12px; padding:14px; color:var(--ink,#222); text-align:left; }
+.ved-compact-head { flex-wrap:wrap; gap:8px; }
+.ved-compact-open { min-height:44px; padding:6px 9px; }
+.ved-compact-timeline { gap:8px; width:100%; min-width:0; }
+.ved-compact-summary { display:flex; justify-content:space-between; gap:8px; font-size:11px; font-weight:600; }
+.ved-compact-summary span:last-child,.ved-compact-ruler,time { font-variant-numeric:tabular-nums; }
+.ved-compact-ruler { display:flex; justify-content:space-between; gap:8px; font-size:10px; color:var(--muted,#666); border-bottom:1px solid var(--line,#ccc); padding-bottom:4px; }
+.ved-compact-row { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.ved-compact-trackname { font-size:10px; color:var(--muted,#666); overflow-wrap:anywhere; }
+.ved-compact-track { height:36px; overflow:hidden; }
+.ved-compact-clip { display:flex; align-items:center; text-align:left; padding:0 6px; opacity:1; color:#fff; overflow:hidden; min-width:2px; }
+.ved-compact-clip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px; font-weight:600; }
+.ved-compact-clip.selected { outline:2px solid var(--ink,#222); outline-offset:-2px; }
+.ved-compact-cliplist { display:flex; flex-direction:column; gap:3px; }
+.ved-compact-cliplist button { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:44px; width:100%; border:1px solid transparent; padding:5px 7px; text-align:left; background:var(--paper,#fff); color:inherit; font-size:12px; cursor:pointer; }
+.ved-compact-cliplist button[aria-pressed=true] { border-color:var(--ink,#222); }
+.ved-compact-cliplist button span { min-width:0; overflow-wrap:anywhere; }
+.ved-compact-cliplist time { flex-shrink:0; color:var(--muted,#666); font-size:11px; }
+.ved-compact-selection { padding-top:8px; border-top:1px solid var(--line,#ccc); }
+.ved-compact-selection p { margin:0 0 6px; font-size:11px; overflow-wrap:anywhere; }
+.ved-compact-tools { flex-wrap:wrap; gap:5px; }
+.ved-compact-tools button { min-height:44px; padding:5px 8px; font-size:11px; color:inherit; }
+.ved-compact-empty { margin:0; padding:14px 0; color:var(--muted,#666); line-height:1.6; }
+.ved-compact-empty p { margin:0 0 4px; }
+.ved-compact-hint { margin:2px 0 0; font-size:11px; color:var(--muted,#666); }
+.ved-compact button:focus-visible { outline:2px solid var(--ink,#222); outline-offset:2px; }
+
+/* DSN v32: stable title/actions hierarchy and explicit touch controls. */
+.ved-compact-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+.ved-compact-heading { grid-column:auto; display:flex; align-items:center; gap:7px; }
+.ved-compact-open { justify-content:center; white-space:normal; font-size:11px; text-align:center; }
+.ved-compact-clip { color:var(--ed-sheet,var(--paper)); }
+.ved-compact-tools { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; }
+.ved-compact-tools button { justify-content:center; min-width:44px; min-height:44px; }
+.ved-compact-tools button:last-child { grid-column:1/-1; }
+.ved-compact-head .ved-compact-open { font-family:inherit; line-height:1.4; letter-spacing:0; padding:6px 5px; }
+.ved-compact-head .ved-compact-open svg { flex-shrink:0; }
+.ved-compact { container-type:inline-size; container-name:ved-compact; }
+@container ved-compact (max-width:360px) {
+  .ved-compact-head { grid-template-columns:minmax(0,1fr); }
+  .ved-compact-head .ved-compact-open { width:100%; }
+}

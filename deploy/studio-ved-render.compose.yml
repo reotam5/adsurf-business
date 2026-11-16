@@ -1,0 +1,78 @@
+# VED render worker service - overlay for deploy/studio-compose.yml.
+# Author: VED task agent (detached packet). The integrator reviews/merges
+# into the canonical compose; service name and env contract follow
+# apps/api/src/ved-render-worker.ts and the house worker pattern
+# (apps/api/src/worker.ts: env gate, plain node, no hot reload).
+#
+#   docker compose -f deploy/studio-compose.yml -f deploy/studio-ved-render.compose.yml up studio-ved-render
+#
+# The service is OFF unless STUDIO_VED_RENDER_ENABLED=1 (the process idles
+# otherwise), so merging this overlay never activates rendering by default.
+#
+# Image contract (HIS v9 point 10): the dedicated studio-ved-render target
+# (Dockerfile.ved-render.diff) carries Chromium + fonts AND the baked-in
+# render bundle (render.html + render.js) at /app/ved-render-bundle. No
+# declared-but-empty volume: the bundle is immutable image content.
+name: adsurf-studio
+services:
+  studio-ved-render:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: studio-ved-render # dedicated image: studio-api + Chromium + baked render bundle
+    restart: unless-stopped
+    # Entrypoint is the flock wrapper (HIS arch D): it holds an exclusive
+    # advisory OS lock on the stable lock inode <spool>/.ved-worker.lock for
+    # the worker's whole lifetime (kernel crash-close release; the inode is
+    # never unlinked/renamed; no TTL, no rename CAS). The worker VERIFIES the
+    # held lock at startup and refuses to run bare.
+    command: ["/bin/sh", "/app/ved-render/ved-render-worker-flock.sh", "node", "dist/ved-render-worker.js"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
+      STUDIO_VED_RENDER_ENABLED: ${STUDIO_VED_RENDER_ENABLED:-0}
+      VED_RENDER_BUNDLE_DIR: /app/ved-render-bundle
+      CHROMIUM_PATH: /usr/bin/chromium
+      # Bounded spool (HIS v10 point 10): media + render output stream to a
+      # DISK volume, not tmpfs/RAM - the old 2g tmpfs could never hold the
+      # 4GiB input + 1GiB output bounds and tmpfs spends the 6g RAM budget.
+      # Chromium's profile (and with it OPFS, where the page spools) shares
+      # a unique profile-<attempt> directory under this volume; the byte bounds are enforced in code
+      # (ved-render-bounds) and spool files are unlinked in the job finally.
+      VED_RENDER_SPOOL_DIR: /var/tmp/ved-spool
+      HOME: /var/tmp/ved-spool/home
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+    # --- Containment (author's chosen posture; the integrator verifies it
+    # at install - these are implementation facts, not install claims) ------
+    # Non-root: node:22-alpine's built-in `node` user (uid/gid 1000). The
+    # Chromium kernel sandbox needs a setuid helper unavailable in this
+    # container, so the worker launches Chromium with --no-sandbox and the
+    # CONTAINER provides the isolation instead: non-root uid, all
+    # capabilities dropped, no privilege escalation, read-only root fs with
+    # bounded tmpfs scratch, and the page context route-blocking every
+    # non-loopback request (apps/api/src/ved-render-worker.ts).
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=2g,mode=1777 # bounded scratch for Chromium runtime temp
+    volumes:
+      - ved-render-spool:/var/tmp/ved-spool # disk-backed media/output spool (see above)
+    mem_limit: 6g
+    cpus: 2.0
+    pids_limit: 512
+    networks: [studionet]
+
+volumes:
+  ved-render-spool:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      # Must be an exclusive, mounted 8GiB disk filesystem. The worker
+      # verifies capacity/type and refuses the unbounded host root/tmpfs.
+      device: ${VED_RENDER_SPOOL_HOST_DIR:?provision an exclusive 8GiB disk filesystem first}

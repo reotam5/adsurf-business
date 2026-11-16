@@ -1,0 +1,30 @@
+# Apply only with /opt/adsurf-repo/adsurf-dev/docker-compose.yml.
+# Never use against production. Build tags independently from this file.
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:${STUDIO_IMAGE_TAG:?STUDIO_IMAGE_TAG required}
+    environment:
+      TZ: UTC
+      STUDIO_ASSET_WRITES_ENABLED: "0"
+      STUDIO_STAGING: "1"
+      STUDIO_TRUSTED_PROXIES: "172.19.0.4"
+      STUDIO_BACKGROUND_ENABLED: "1"
+      STUDIO_COMPOSE_ENABLED: "1"
+      STUDIO_COMPOSE_FONT: "/usr/share/fonts/noto/NotoSansCJK-Regular.ttc"
+      STUDIO_COMPOSE_SUPERVISOR_SOCKET: /media-runtime/compose.sock
+      STUDIO_COMPOSE_DIRECT_DATABASE_URL: "postgres://adsurf:${ADSURF_DEV_DB_PASSWORD:?ADSURF_DEV_DB_PASSWORD required}@172.19.0.3:5432/adsurf"
+      STUDIO_UPLOADS_ENABLED: "0"
+      STUDIO_PLAN_LAPSE_RETENTION_ENABLED: "0"
+      STUDIO_RUNNER_ENABLED: "0"
+      STUDIO_RETENTION_ENABLED: "0"
+      STUDIO_RUNS_ENABLED: "0"
+      WORKFLOW_STARTS_ENABLED: "0"
+      STUDIO_BILLING_EFFECTS_ENABLED: "true"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "true"
+    volumes:
+      - /var/lib/adsurf-dev-media-api-work:/tmp:rw
+    depends_on:
+      dev-db:
+        condition: service_healthy
+  dev-web:
+    image: adsurf-dev-web:${STUDIO_IMAGE_TAG:?STUDIO_IMAGE_TAG required}

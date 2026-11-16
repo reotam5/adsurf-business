@@ -23,7 +23,7 @@ type CreditSettlement = {
   idempotencyKey: string;
 };
 
-async function availableBalance(executor: any, userId: string) {
+export async function availableBalance(executor: any, userId: string) {
   const [row] = await executor.select({
     total: sql<number>`
       coalesce(sum(${creditLedger.amount}) filter (where coalesce(${creditLedger.creditBucket}, 'pack') = 'pack'), 0)

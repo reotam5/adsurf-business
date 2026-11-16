@@ -1,0 +1,246 @@
+import{PackCard}from"../pack-card";
+import{authClient}from"../auth";
+import{onboarding}from"../onboarding-api";
+import{SurveyPages}from"../onboarding-survey";
+import{readCanvasDestination,rememberCanvasDestination,clearCanvasDestination,safeCanvasDestination}from"../onboarding-continuation";
+import { useCallback, useEffect, useState } from "react";
+import { billing, type BillingBalance, type BillingCatalog } from "../api";
+import { toast } from "../toasts";
+import { onCreditsRefresh, refetchBalanceThroughSettle, creditsRefreshSignaledRecently, loadBalanceOnce } from "../credits-refresh";
+import { afterCheckoutReturn } from "../checkout-completion";
+import { useTranslation } from "react-i18next";
+
+
+
+// Display tier names by catalog key (server nameJa stays the admin-facing label).
+export {PLAN_LABELS,RECOMMENDED_PLAN} from "../plan-card";
+import {PlanCard,RECOMMENDED_PLAN} from "../plan-card";
+export const PACK_LABELS: Record<string, string> = { pack_small: "SMALL", pack_medium: "MEDIUM", pack_large: "LARGE" };
+
+
+import {EmbeddedCheckoutModal} from "../embedded-checkout";
+export {EmbeddedCheckoutModal} from "../embedded-checkout";
+import {PlanChangeDialog} from "../plan-change";
+
+export function BillingPage() {
+  const session=authClient.useSession(),userId=session.data?.user?.id??"";
+  const [needsSurvey,setNeedsSurvey]=useState(false);
+  const intended=safeCanvasDestination(new URLSearchParams(window.location.search).get("next"))??readCanvasDestination(userId);
+
+  const { t } = useTranslation();
+  const [selectedPlan] = useState(()=>new URLSearchParams(window.location.search).get("plan"));
+
+  const [balance, setBalance] = useState<BillingBalance | null>(null);
+  const [interval,setInterval]=useState<"month"|"year">("year");
+  const [catalog, setCatalog] = useState<BillingCatalog | null>(null);
+  useEffect(()=>{if(!catalog?.plans.some(p=>p.key===selectedPlan))return;const timer=setTimeout(()=>{document.getElementById(`plan-${selectedPlan}`)?.scrollIntoView({block:"center",behavior:"smooth"})},100);return()=>clearTimeout(timer)},[catalog,selectedPlan]);
+  const [catalogErr, setCatalogErr] = useState("");
+  const [busy, setBusy] = useState("");
+  const [embedded, setEmbedded] = useState<{ clientSecret: string; publishableKey: string; packSessionId?: string | null } | null>(null);
+  // Stable identity: the modal effect depends on onClose; an inline arrow would re-run
+  // initEmbeddedCheckout on every parent render and thrash the Stripe mount.
+  const closeEmbedded = useCallback(() => setEmbedded(null), []);
+
+  useEffect(() => {
+    setBalance(null);loadBalanceOnce(setBalance);
+    billing.catalog().then(setCatalog).catch((e) => setCatalogErr(e.message ?? t("価格情報を取得できません")));
+  }, [userId]);
+
+  // CBR: another surface's purchase (editor purchase modal, checkout return while this
+  // page is mounted) refreshes this page's balance through the same settle window.
+  useEffect(() => {
+    let cancel: (() => void) | null = null;
+    const refresh = () => {
+      cancel?.();
+      cancel = refetchBalanceThroughSettle(setBalance);
+    };
+    const off = onCreditsRefresh(refresh);
+    if (creditsRefreshSignaledRecently()) refresh();
+    return () => { off(); cancel?.(); };
+  }, []);
+
+  // EMB: return from an embedded checkout completion (?checkout=success). The credit
+  // grant arrives via webhook, which can lag the redirect by a moment, so every balance
+  // surface refetches through the settle window (shared CBR invalidation).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") !== "success") return;
+    const returnedSession = params.get("session_id");
+    window.history.replaceState({}, "", "/billing");
+    toast(t("購入ありがとうございます。クレジットを反映しています…"));
+    afterCheckoutReturn(returnedSession); // CRD: notifies, then server-verified confirm + honest result
+  }, []);
+
+  const buy = async (itemKey: string) => {
+    setBusy(itemKey);
+    try {
+      const survey=await onboarding.read();
+      if(!survey.completed){setNeedsSurvey(true);return;}
+      if(intended)rememberCanvasDestination(userId,intended);
+      const r = await billing.checkout(itemKey,intended??undefined,interval);
+      if (r.checkout?.clientSecret && r.checkout.publishableKey) {
+        setEmbedded({ clientSecret: r.checkout.clientSecret, publishableKey: r.checkout.publishableKey, packSessionId: catalog?.packs.some((p) => p.key === itemKey) ? r.checkout.id : null });
+        return;
+      }
+      if (r.checkout?.url) {
+        window.location.href = r.checkout.url;
+        return;
+      }
+      toast(t("決済の準備がまだできていません。"), true);
+    } catch (e: any) {
+      toast(e.message ?? t("購入手続きを開始できませんでした"), true);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  useEffect(()=>{
+    if(!userId||!intended||!balance?.plan?.planKey)return;
+    let live=true;
+    billing.balance().then(fresh=>{if(!live)return;const until=fresh.plan?.activeUntil?Date.parse(fresh.plan.activeUntil):0;if(fresh.plan?.planKey&&until>Date.now()){clearCanvasDestination(userId);window.location.assign(intended)}}).catch(()=>{});
+    return()=>{live=false};
+  },[userId,intended,balance]);
+  if(needsSurvey)return <SurveyPages key={userId} onComplete={()=>setNeedsSurvey(false)}/>;
+
+  const credits = balance?.balance?.balance ?? null;
+  const currentPlanKey = balance?.plan?.planKey ?? null;
+  // Plan change: server-declared only (absent flag = no controls, fail-closed for money).
+  // Cross-interval contract (BIL candidate vs 3047): any (plan, interval) pair different
+  // from the current subscription's pair may be offered. planChangeInterval now serves
+  // ONLY as the advertisement of the current subscription's interval (month/year/null);
+  // null/absent = current pair unknown = no change controls (fail-closed: without the
+  // current pair the UI cannot tell a change from a re-purchase of the same pair).
+  const planChangesEnabled = catalog?.planChangesEnabled === true;
+  const activePlan = !!currentPlanKey && !!balance?.plan?.activeUntil && Date.parse(balance.plan.activeUntil) > Date.now();
+  const currentInterval = catalog?.planChangeInterval === "month" || catalog?.planChangeInterval === "year" ? catalog.planChangeInterval : null;
+  const planRank: Record<string, number> = { plan_intro: 0, plan_mid: 1, plan_pro: 2 };
+  const [changeTarget, setChangeTarget] = useState<string | null>(null);
+  // Availability is server-declared only: purchases render active ONLY when the catalog
+  // payload explicitly says purchasesEnabled === true. Absent means not declared, which
+  // renders as unavailable (fail-closed for money). No client-side assumption.
+  const purchasesEnabled = catalog?.purchasesEnabled === true;
+  const purchaseNote = typeof catalog?.purchaseNote === "string" && catalog.purchaseNote.trim() ? catalog.purchaseNote : null;
+
+  const planNote = catalog?.plans.find((p) => p.available === false && typeof p.purchaseNote === "string" && p.purchaseNote.trim())?.purchaseNote ?? null;
+  // Server fail-closed notes stay the source of truth; known reasons are localized in
+  // presentation, unknown reasons surface verbatim.
+  const localizeNote = (note: string) =>
+    note === "プラン購入は準備中です。" || note === "購入手続きは準備中です。" ? t(note) : note;
+
+  const faq: {q:string;a:string}[] = [
+    {q:t("クレジットパックは返金できますか？"),a:t("pack.refundPolicy")},
+    {q:t("生成にはいくらかかりますか？"),a:t("必要なクレジットはモデルと設定で変わります。見積もりが表示されるモデルでは、実行前に必要なクレジットを確認できます。課金は実際の使用量に基づいて確定し、失敗がサーバーで確定した生成は返却対象です。最終的な課金・返却は履歴と残高で確認できます。")},
+    {q:t("クレジットに有効期限はありますか？"),a:t("クレジットパックで購入したクレジットに有効期限はありません。プランのクレジットは毎月の付与でリセットされます。")},
+    {q:t("プランのクレジットは繰り越せますか？"),a:t("繰り越されず、次の付与でプランの付与数にリセットされます。残高がマイナスの場合は、新しい付与がマイナス分の相殺にあてられます。")},
+    {q:t("クレジットはいつ付与されますか？"),a:t("月払い・年払いどちらも、お支払い開始日を基準に毎月付与されます。年払いは12か月分を最初にまとめてお支払いいただき、クレジットは毎月の付与です。")},
+    {q:t("プランはいつでも解約できますか？"),a:t("はい。お支払い済みの期間の終わりまでプランを利用できます。月払いは次の更新日以降、年払いは翌年の更新の請求が止まります。")},
+    {q:t("クレジットが足りないときは？"),a:t("残高がマイナスの場合は、追加クレジットの購入や次のプラン付与で残高が戻ると、新しい生成を開始できます。")},
+  ];
+
+  return (
+    <div className="billing">
+      <h1 className="page-title">{t("料金・クレジット")}</h1>
+      <p className="billing-sub">{t("制作スタイルに合わせて、お好きなプランをお選びください。")}</p>
+
+      <div className="billing-balance">
+        <span className="bal-label">{t("現在の残高")}</span>
+        <span className="bal-num">{credits === null ? "—" : credits.toLocaleString("ja-JP")}</span>
+        <span className="bal-unit">{t("クレジット")}</span>
+      </div>
+
+      {catalogErr && <p className="field-error">{t("価格情報を取得できません:")} {catalogErr}</p>}
+
+      {catalog && !purchasesEnabled && (
+        <p className="billing-note">
+          {purchaseNote ? localizeNote(purchaseNote) : t("現在、購入手続きは準備中です。")}
+        </p>
+      )}
+
+      <section className="billing-section">
+        <h2 className="section-title">{t("クレジットを追加")}</h2>
+        <p className="billing-section-desc">{t("必要な分だけ、クレジットを追加。")}</p>
+        {!catalog ? (
+          <div className="empty-note">{t("価格情報を読み込んでいます…")}</div>
+        ) : (
+          <><p className="muted">{!balance?.plan?.planKey?t("プランの登録後に購入できます。"):null}</p>
+          
+          <div className="pack-grid">
+            {catalog.packs.map((p) => {
+              const available = purchasesEnabled && p.available !== false && !!balance?.plan?.planKey && !!balance.plan.activeUntil && Date.parse(balance.plan.activeUntil)>Date.now();
+              return (
+                <PackCard key={p.key} pack={p} baseline={catalog.packs.find(x=>x.key==="pack_small")} available={available} busy={!!busy} processing={busy===p.key} onSelect={()=>buy(p.key)}/>
+              );
+            })}
+          </div>
+            
+          </>
+        )}
+      </section>
+
+      <section className="billing-section">
+        <h2 className="section-title">{t("プラン")}</h2>
+        <p className="billing-section-desc">{t("継続的に制作する方におすすめ。クレジット単価がお得になります。")}</p>
+        {catalog && planNote && purchasesEnabled && <p className="billing-note">{localizeNote(planNote)}</p>}
+        {!catalog ? (
+          <div className="empty-note">{t("価格情報を読み込んでいます…")}</div>
+        ) : (
+          <>{catalog.plans.some(p=>p.currency==="usd")&&<div className="val-billing-toggle" role="group" aria-label={t("請求間隔")}>{(["month","year"]as const).map(i=><button key={i} className={interval===i?"active":""} onClick={()=>setInterval(i)}>{t(i==="year"?"年払い":"月払い")}</button>)}</div>}<div className={`plan-grid${catalog.plans.some(p=>p.currency==="usd")?" val-usd-grid":""}`}>
+            {catalog.plans.map((p) => {
+              const available = purchasesEnabled && p.available !== false;
+              // "Current" badge is pair-exact: same plan on the OTHER interval is a
+              // change target (same-tier interval switch), not the current pair.
+              // When the current interval is unknown (planChangeInterval absent), keep
+              // the shipped plan-level badge; change controls stay off either way.
+              const current = currentPlanKey === p.key && (currentInterval === null || interval === currentInterval);
+              const recommended = p.key === RECOMMENDED_PLAN;
+              // Change CTA replaces the purchase CTA for any available (plan, interval)
+              // pair different from the current pair, while the subscription is active.
+              const sameTier = currentPlanKey === p.key;
+              const changeable = planChangesEnabled && activePlan && !current && p.currency === "usd" && currentInterval !== null && p.intervals?.[interval]?.available === true && Object.hasOwn(planRank, p.key) && Object.hasOwn(planRank, currentPlanKey ?? "");
+              // Timing lane is server-decided (year->month always scheduled; rank-down
+              // scheduled; otherwise immediate). Card labels name the TIER direction
+              // only; the dialog's server-quote copy carries the timing.
+              const cta = sameTier ? t("切り替え") : planRank[p.key] > planRank[currentPlanKey ?? ""] ? t("アップグレード") : t("ダウングレード");
+              return (
+                <PlanCard key={p.key} plan={p} interval={interval} recommended={recommended} current={current} selected={selectedPlan===p.key} available={changeable || available} busy={!!busy} processing={busy===p.key} ctaLabel={changeable ? cta : undefined} onSelect={()=>{ if (changeable) { setChangeTarget(p.key); } else { void buy(p.key); } }}/>
+              );
+            })}
+          </div></>
+        )}
+      </section>
+
+
+
+      {changeTarget && (
+        <PlanChangeDialog
+          targetKey={changeTarget}
+          interval={interval}
+          userId={userId}
+          onClose={()=>setChangeTarget(null)}
+          onSettled={()=>{ loadBalanceOnce(setBalance); refetchBalanceThroughSettle(setBalance); }}
+        />
+      )}
+
+      {embedded && (
+        <EmbeddedCheckoutModal
+          clientSecret={embedded.clientSecret}
+          publishableKey={embedded.publishableKey}
+          packSessionId={embedded.packSessionId}
+          onClose={closeEmbedded}
+        />
+      )}
+
+      <section className="billing-section">
+        <h2 id="billing-faq" className="section-title">{t("よくある質問")}</h2>
+        <div className="faq">
+          {faq.map((f, i) => (
+            <details key={i}>
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,8 @@
+.editor-root .compact-selection-group{display:inline-flex;flex-wrap:wrap;gap:0;max-width:100%}
+.editor-root .compact-selection-button{height:28px;min-height:28px;min-width:28px;max-width:180px;padding:0 10px;border-radius:0;line-height:1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
+.editor-root .compact-selection-button+.compact-selection-button{margin-left:-1px}
+.editor-root .compact-selection-button:focus-visible{outline:2px solid var(--ed-ink);outline-offset:2px;z-index:1}
+.editor-root .compact-selection-button{text-transform:none;letter-spacing:normal}
+.editor-root .compact-selection-button[aria-pressed="true"],.editor-root .compact-selection-button[aria-pressed="true"]:hover,.editor-root .compact-selection-button[aria-pressed="true"]:focus{background:#0a0a0a;color:#fff;border-color:#0a0a0a}
+
+.compact-selection-button[aria-pressed="true"],.compact-selection-button[aria-pressed="true"]:hover,.compact-selection-button[aria-pressed="true"]:focus{background:#0a0a0a!important;color:#fff!important;border-color:#0a0a0a!important}

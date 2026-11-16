@@ -1,0 +1,720 @@
+{
+  "elementSchema": {
+    "anyOf": [
+      {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "description",
+            "element_input_urls"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Subject name. It must be unique within the same request and can be referenced in the `prompt` field using `@name`.",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string",
+              "description": "Text description of the subject asset.",
+              "minLength": 1
+            },
+            "element_input_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "image",
+                      "video"
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              },
+              "minItems": 1,
+              "maxItems": 4
+            },
+            "element_input_audio_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "audio"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "List of one-time subject assets. The default is an empty array.\nWhen using only multi-image subjects, up to 7 subjects can be uploaded.\nWhen using only video character subjects, the number of video character subjects must not exceed 3.\nWhen using both video character and multi-image subjects, the number of video character subjects must not exceed 3, and the number of multi-image subjects must not exceed 4.",
+        "default": []
+      },
+      {
+        "type": "array",
+        "description": "List of one-time subject assets. The default is an empty array, with up to 3 subjects. The subject is automatically identified as a multi-image subject or video character subject based on `element_input_urls`.",
+        "maxItems": 3,
+        "default": [],
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "description",
+            "element_input_urls"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Subject name. It must be unique within the same request and can be referenced in the prompt using `@name`."
+            },
+            "description": {
+              "type": "string",
+              "description": "Subject description."
+            },
+            "element_input_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "image",
+                      "video"
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              },
+              "minItems": 1,
+              "maxItems": 4
+            },
+            "element_input_audio_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "audio"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "start_time": {
+              "type": "integer",
+              "description": "Start time for trimming the video character subject, in milliseconds. The default is 0. This applies only when a video is provided in `element_input_urls`.",
+              "default": 0,
+              "minimum": 0
+            },
+            "end_time": {
+              "type": "integer",
+              "description": "End time for trimming the video character subject, in milliseconds. The default is 8,000. It must be greater than `start_time`, and the trimmed duration must be between 3,000 and 8,000 milliseconds.",
+              "default": 8000,
+              "minimum": 3000
+            }
+          }
+        }
+      },
+      {
+        "type": "array",
+        "description": "List of one-time subject assets. The default is an empty array, with up to 3 subjects.",
+        "maxItems": 3,
+        "default": [],
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "description",
+            "element_input_urls"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Subject name."
+            },
+            "description": {
+              "type": "string",
+              "description": "Subject description."
+            },
+            "element_input_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "image",
+                      "video"
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              },
+              "minItems": 1,
+              "maxItems": 4
+            },
+            "element_input_audio_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "audio"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "start_time": {
+              "type": "integer",
+              "description": "Start time for trimming the video character subject, in milliseconds. The default is 0.",
+              "default": 0
+            },
+            "end_time": {
+              "type": "integer",
+              "description": "End time for trimming the video character subject, in milliseconds. The default is 8,000.",
+              "default": 8000
+            }
+          }
+        }
+      },
+      {
+        "type": "array",
+        "description": "List of one-time subject assets. The default is an empty array. The number of subjects is jointly limited by the reference images, reference video, and subject types. When there is no reference video and only multi-image subjects are used, the combined number of reference images and multi-image subjects must not exceed 7. When there is no reference video and only video character subjects are used, the number of video character subjects must not exceed 3. When there is no reference video and both video character and multi-image subjects are used, the number of video character subjects must not exceed 3, and the combined number of reference images and multi-image subjects must not exceed 4.",
+        "default": [],
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "description",
+            "element_input_urls"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Subject name. It must be unique within the same request and can be referenced in the prompt using `@name`."
+            },
+            "description": {
+              "type": "string",
+              "description": "Subject description."
+            },
+            "element_input_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "image",
+                      "video"
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              },
+              "minItems": 1,
+              "maxItems": 4
+            },
+            "element_input_audio_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "audio"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "start_time": {
+              "type": "integer",
+              "description": "Start time for trimming the video character subject, in milliseconds. The default is 0.",
+              "default": 0
+            },
+            "end_time": {
+              "type": "integer",
+              "description": "End time for trimming the video character subject, in milliseconds. The default is 8,000.",
+              "default": 8000
+            }
+          }
+        }
+      },
+      {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "description",
+            "element_input_urls"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Subject name. It must be unique within the same request and can be referenced in the prompt using `@name`."
+            },
+            "description": {
+              "type": "string",
+              "description": "Subject description."
+            },
+            "element_input_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "image",
+                      "video"
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              },
+              "minItems": 1,
+              "maxItems": 4
+            },
+            "element_input_audio_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "audio"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "start_time": {
+              "type": "integer",
+              "description": "Start time for trimming the video character subject, in milliseconds. The default is 0.",
+              "default": 0
+            },
+            "end_time": {
+              "type": "integer",
+              "description": "End time for trimming the video character subject, in milliseconds. The default is 8,000.",
+              "default": 8000
+            }
+          }
+        },
+        "description": "List of one-time subject assets. The number of subjects is jointly limited by the reference images, reference video, and subject types.\n- When a reference video and only multi-image subjects are used, the combined number of reference images and multi-image subjects must not exceed 4.\n- When a reference video and only video character subjects are used, the number of video character subjects must not exceed 1.\n- When a reference video is provided, video character subjects cannot be used together with multi-image subjects or reference images.",
+        "default": []
+      },
+      {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "description",
+            "element_input_urls"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Subject name. It must be unique within the same request and can be referenced in the prompt using `@name`."
+            },
+            "description": {
+              "type": "string",
+              "description": "Subject description."
+            },
+            "element_input_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "image",
+                      "video"
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              },
+              "minItems": 1,
+              "maxItems": 4
+            },
+            "element_input_audio_urls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "audio"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "lineage": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "start_time": {
+              "type": "integer",
+              "description": "Start time for trimming the video character subject, in milliseconds. The default is 0.",
+              "default": 0
+            },
+            "end_time": {
+              "type": "integer",
+              "description": "End time for trimming the video character subject, in milliseconds. The default is 8,000.",
+              "default": 8000
+            }
+          }
+        },
+        "description": "List of one-time subject assets. When a reference video and only multi-image subjects are used, the combined number of reference images and multi-image subjects must not exceed 4. When a reference video and only video character subjects are used, the number of video character subjects must not exceed 1. When a reference video is provided, video character subjects cannot be used together with multi-image subjects or reference images.\nNote: This field is unavailable when video input is provided and `customize_multi_shots=false` (it must be an empty array or omitted).",
+        "default": []
+      }
+    ]
+  },
+  "projection": [
+    {
+      "to": "name",
+      "from": "name",
+      "shape": "one"
+    },
+    {
+      "to": "description",
+      "from": "description",
+      "shape": "one"
+    },
+    {
+      "to": "element_input_urls",
+      "from": "element_input_urls.*.url",
+      "shape": "many"
+    },
+    {
+      "to": "element_input_audio_urls",
+      "from": "element_input_audio_urls.*.url",
+      "shape": "many"
+    }
+  ]
+}

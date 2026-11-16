@@ -70,6 +70,10 @@ export const assets = pgTable("assets", {
   fileName: text("file_name").notNull(),
   contentType: text("content_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
+  favorite: boolean("favorite").notNull().default(false),
+  // "upload" (user-provided) or "generated" (produced by a workflow generation)
+  kind: text("kind").notNull().default("upload"),
+  sourceWorkflowGenerationId: uuid("source_workflow_generation_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -146,6 +150,60 @@ export const generations = pgTable("generations", {
   providerCostUsd: text("provider_cost_usd"),
   priceCardVersion: text("price_card_version").notNull(),
   errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Asset-producing generations from the three generation workflows
+// (character sheet, prop sheet, video scenes). Separate from `generations`,
+// which is tied to the existing shot/ad pipeline (shots.id NOT NULL there).
+export const workflowGenerations = pgTable("workflow_generations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  // "character_sheet" | "prop_sheet" | "video_scene"
+  type: text("type").notNull(),
+  provider: text("provider").notNull().default("kie"),
+  model: text("model").notNull(),
+  prompt: text("prompt").notNull(),
+  inputAssetIds: jsonb("input_asset_ids").notNull().default([]),
+  config: jsonb("config").notNull().default({}),
+  state: text("state").notNull().default("queued"),
+  providerTaskId: text("provider_task_id"),
+  progress: integer("progress").notNull().default(0),
+  outputAssetId: uuid("output_asset_id"),
+  creditsReserved: integer("credits_reserved").notNull().default(0),
+  providerCostUsd: text("provider_cost_usd"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Video tab: user writes one full story; the system drafts one Shotcaller-format
+// prompt per scene. Each scene is independent: its own prompt, references,
+// settings, edits and generation state - editing one never rewrites the others.
+export const workflowStories = pgTable("workflow_stories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  story: text("story").notNull(),
+  videoModel: text("video_model").notNull(),
+  config: jsonb("config").notNull().default({}),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const workflowScenes = pgTable("workflow_scenes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  storyId: uuid("story_id").notNull().references(() => workflowStories.id, { onDelete: "cascade" }),
+  sequence: integer("sequence").notNull(),
+  title: text("title").notNull().default(""),
+  prompt: text("prompt").notNull().default(""),
+  promptVersions: jsonb("prompt_versions").notNull().default([]),
+  refAssetIds: jsonb("ref_asset_ids").notNull().default([]),
+  config: jsonb("config").notNull().default({}),
+  state: text("state").notNull().default("draft"),
+  latestGenerationId: uuid("latest_generation_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -233,4 +291,78 @@ export const assemblies = pgTable("assemblies", {
   errorMessage: text("error_message"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Project chat: tree of conversation nodes with branch selections, attachments, and memory.
+export const chatNodes = pgTable("chat_nodes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id"),
+  role: text("role").notNull(),
+  modelId: text("model_id"),
+  parts: jsonb("parts").notNull().default([]),
+  status: text("status").notNull().default("complete"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("chat_nodes_project_idx").on(t.projectId, t.parentId),
+]);
+
+export const chatBranchSelections = pgTable("chat_branch_selections", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id"),
+  selectedChildId: uuid("selected_child_id").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("chat_branch_selections_uniq").on(t.projectId, t.parentId),
+]);
+
+export const chatFiles = pgTable("chat_files", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  nodeId: uuid("node_id"),
+  storagePath: text("storage_path").notNull(),
+  url: text("url").notNull(),
+  filename: text("filename").notNull(),
+  mimeType: text("mime_type").notNull(),
+  byteSize: integer("byte_size").notNull(),
+  // Tombstone for permanent deletes: set before the object is removed; the row
+  // itself is hard-deleted only after the object is confirmed gone.
+  deletedAt: timestamp("deleted_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("chat_files_project_idx").on(t.projectId),
+]);
+
+// Permanent-delete outbox: one row per chat_files tombstone until its storage
+// object is confirmed deleted (durable retry across restarts).
+export const pendingFileDeletions = pgTable("pending_file_deletions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  fileId: uuid("file_id").notNull(),
+  storagePath: text("storage_path").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("pending_file_deletions_created_idx").on(t.createdAt),
+]);
+
+export const chatMemories = pgTable("chat_memories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  memory: text("memory").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("chat_memories_project_idx").on(t.projectId),
+]);
+
+// Durable ownership binding for workflow stream reconnects.
+export const chatRuns = pgTable("chat_runs", {
+  runId: text("run_id").primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  loadedSkills: jsonb("loaded_skills").$type<string[]>().notNull().default([]),
 });

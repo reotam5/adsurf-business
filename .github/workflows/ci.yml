@@ -1,0 +1,27 @@
+name: PR checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: release-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Release safety tests
+        run: |
+          python3 -m unittest discover -s scripts/release -p 'test_*.py'
+          bash -n scripts/release/build.sh
+          python3 scripts/release/scan.py
+      - name: Build exact production targets without credentials
+        run: |
+          docker build --platform linux/amd64 --target studio-api -t adsurf-ci-api .
+          docker build --platform linux/amd64 --target studio-web -t adsurf-ci-web .
