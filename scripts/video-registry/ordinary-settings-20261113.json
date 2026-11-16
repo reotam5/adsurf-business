@@ -1,0 +1,237 @@
+{
+  "asOf": "2026-11-13",
+  "scope": "Owning-endpoint scalar settings only. No billing, routing, availability or local-policy gate changes.",
+  "models": {
+    "seedance-2": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/bytedance/seedance-2.md"
+      ]
+    },
+    "seedance-2-fast": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/bytedance/seedance-2-fast.md"
+      ]
+    },
+    "seedance-2-mini": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/bytedance/seedance-2-mini.md"
+      ]
+    },
+    "seedance-v1-lite": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "enable_safety_checker",
+          "label": "プロバイダーの安全チェック",
+          "type": "boolean"
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/bytedance/v1-lite-image-to-video.md",
+        "https://docs.kie.ai/market/bytedance/v1-lite-text-to-video.md"
+      ]
+    },
+    "seedance-v1-pro": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "enable_safety_checker",
+          "label": "プロバイダーの安全チェック",
+          "type": "boolean"
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/bytedance/v1-pro-image-to-video.md",
+        "https://docs.kie.ai/market/bytedance/v1-pro-text-to-video.md"
+      ]
+    },
+    "seedance-v1-pro-fast": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/bytedance/v1-pro-fast-image-to-video.md"
+      ]
+    },
+    "hailuo-02-standard": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/hailuo/02-text-to-video-standard.md",
+        "https://docs.kie.ai/market/hailuo/02-image-to-video-standard.md"
+      ]
+    },
+    "hailuo-02-pro": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/hailuo/02-text-to-video-pro.md",
+        "https://docs.kie.ai/market/hailuo/02-image-to-video-pro.md"
+      ]
+    },
+    "hailuo-2.3-standard": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/hailuo/2-3-image-to-video-standard.md"
+      ]
+    },
+    "hailuo-2.3-pro": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/hailuo/2-3-image-to-video-pro.md"
+      ]
+    },
+    "wan-2.2-a14b-turbo": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false,
+          "endpoints": [
+            "text"
+          ]
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/wan/2-2-a14b-image-to-video-turbo.md",
+        "https://docs.kie.ai/market/wan/2-2-a14b-text-to-video-turbo.md"
+      ]
+    },
+    "wan-2.2-a14b-speech": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/wan/2-2-a14b-speech-to-video-turbo.md"
+      ]
+    },
+    "wan-2.5": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/wan/2-5-image-to-video.md",
+        "https://docs.kie.ai/market/wan/2-5-text-to-video.md"
+      ]
+    },
+    "wan-2.6": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/wan/2-6-image-to-video.md",
+        "https://docs.kie.ai/market/wan/2-6-text-to-video.md",
+        "https://docs.kie.ai/market/wan/2-6-video-to-video.md"
+      ]
+    },
+    "wan-2.6-flash": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/wan/2-6-flash-image-to-video.md",
+        "https://docs.kie.ai/market/wan/2-6-flash-video-to-video.md"
+      ]
+    },
+    "grok-imagine-video": {
+      "advanced": [
+        {
+          "key": "nsfw_checker",
+          "label": "追加のNSFWフィルター",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "sources": [
+        "https://docs.kie.ai/market/grok-imagine/text-to-video.md",
+        "https://docs.kie.ai/market/grok-imagine/image-to-video.md"
+      ]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:sha-4b092d9-billingtest1-imagefix1
+    user: "10001:10001"
+    environment:
+      STUDIO_FILES_GENERATED_ONLY: "0"
+      STUDIO_FILES_LIBRARY_ENABLED: "1"
+      STUDIO_FILES_REUSE_ENABLED: "1"
+      STUDIO_UPLOADS_ENABLED: "1"
+      STUDIO_ASSET_WRITES_ENABLED: "1"
+      STUDIO_CLEANUP_ENABLED: "0"
+      STUDIO_RETENTION_ENABLED: "0"
+      STUDIO_PLAN_LAPSE_RETENTION_ENABLED: "0"
+      STUDIO_COMPOSE_OWNER_SWEEP_ENABLED: "0"
+      STUDIO_BILLING_EFFECTS_ENABLED: "true"
+      STUDIO_BILLING_WEBHOOK_ENABLED: "true"
+      STUDIO_MARKETPLACE_PURCHASES_ENABLED: "0"
+      STUDIO_CONTAINED_PROBE_SOCKET: /media-runtime/probe.sock
+      STUDIO_RUNS_ENABLED: "1"
+      WORKFLOW_STARTS_ENABLED: "1"
+      STUDIO_RUNNER_ENABLED: "1"
+    volumes:
+      - /run/adsurf-dev-media:/media-runtime
+  dev-web:
+    image: adsurf-dev-web:sha-0e69af5

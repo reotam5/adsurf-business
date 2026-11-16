@@ -1,0 +1,14 @@
+# Append LAST. Reuse existing generated outputs only, never admit uploads/copies.
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:files-generated-only
+    environment:
+      STUDIO_FILES_LIBRARY_ENABLED: "1"
+      STUDIO_FILES_REUSE_ENABLED: "1"
+      STUDIO_FILES_GENERATED_ONLY: "1"
+      STUDIO_UPLOADS_ENABLED: "0"
+      STUDIO_ASSET_WRITES_ENABLED: "0"
+      STUDIO_CLEANUP_ENABLED: "0"
+      STUDIO_RETENTION_ENABLED: "0"
+      STUDIO_PLAN_LAPSE_RETENTION_ENABLED: "0"
+      STUDIO_COMPOSE_OWNER_SWEEP_ENABLED: "0"

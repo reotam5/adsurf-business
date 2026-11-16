@@ -1,0 +1,129 @@
+/* DIF: image comparison panel (image-diff node). Theme vars match
+   editor-theme.css; layout mirrors the zi-* zoom stage conventions.
+
+   DUI redesign (2026-11-09): the stage follows the compared media's own
+   aspect instead of a fixed landscape strip, so the node no longer frames a
+   small image inside a wide empty box. One control bar sits directly under
+   the stage: source pickers + swap, a segmented view-mode control, and the
+   zoom cluster. Nothing floats over the media. */
+
+.editor-root .diff-panel { display: flex; flex-direction: column; width: 100%; justify-self: stretch; align-self: stretch; }
+
+/* ---- empty / held-unavailable state: compact, no oversized frame ---- */
+.editor-root .diff-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; min-height: 120px; padding: 14px; color: var(--ed-mute);
+  font-size: 11px; text-align: center;
+}
+.editor-root .diff-empty-count { font-size: 10px; }
+
+/* ---- stage: aspect follows the composed pair, clamped so extreme aspects
+   stay usable; clamped cases letterbox inside the viewport deliberately ---- */
+.editor-root .diff-stage {
+  position: relative; width: 100%;
+  min-height: 180px; max-height: min(560px, 62dvh);
+  overflow: hidden;
+  background: var(--ed-tile); touch-action: none; user-select: none;
+  cursor: default;
+}
+.editor-root .diff-stage.diff-pannable { cursor: grab; }
+.editor-root .diff-content {
+  position: absolute; left: 50%; top: 50%; transform-origin: center;
+  max-width: none; max-height: none;
+}
+.editor-root .diff-canvas { display: block; width: 100%; height: 100%; }
+.editor-root .diff-layer {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+}
+.editor-root .diff-layer img {
+  max-width: 100%; max-height: 100%; object-fit: contain; display: block;
+  -webkit-user-drag: none;
+}
+.editor-root .diff-layer-top { z-index: 1; }
+
+/* ---- slider divider: slim light line with a dark halo (reads on any media),
+   small dark grip; A/B tags surface only while hovering or dragging ---- */
+.editor-root .diff-divider {
+  position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px;
+  background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); z-index: 2;
+  pointer-events: none;
+}
+.editor-root .diff-divider-grip {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  display: flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #0A0A0A; color: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.85);
+}
+.editor-root .diff-tag {
+  position: absolute; top: 6px; z-index: 2; pointer-events: none;
+  padding: 1px 5px; font-family: var(--ed-mono); font-size: 9px; line-height: 1.4;
+  background: rgba(255,255,255,.92); color: #0A0A0A; border: 1px solid rgba(0,0,0,.5);
+  opacity: 0; transition: opacity .15s;
+}
+.editor-root .diff-tag-a { left: 6px; }
+.editor-root .diff-tag-b { right: 6px; }
+.editor-root .diff-stage:hover .diff-tag,
+.editor-root .diff-stage.diff-dividing .diff-tag { opacity: 1; }
+
+/* ---- loading / error covers the stage ---- */
+.editor-root .diff-error {
+  position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center;
+  margin: 0; padding: 12px; background: var(--ed-tile); color: var(--ed-ink);
+  font-size: 11px; text-align: center;
+}
+.editor-root .diff-loading {
+  position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center;
+  gap: 6px; background: var(--ed-tile); color: var(--ed-mute); font-size: 11px;
+}
+
+/* ---- control bar: one slim row under the stage, wraps on narrow widths ---- */
+.editor-root .diff-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  padding: 6px 8px;
+  background: var(--ed-sheet); border-top: 1px solid var(--ed-line);
+}
+.editor-root .diff-sources { display: flex; align-items: center; gap: 4px; flex: 1 1 220px; min-width: 0; }
+.editor-root .diff-sources .diff-pick { flex: 1 1 0; min-width: 0; }
+.editor-root .diff-sources .option-trigger { max-width: 100%; min-height: 26px; padding: 3px 6px; font-size: 10px; border-radius: 0; }
+.editor-root .diff-swap { flex: none; width: 24px; height: 24px; min-width: 24px; border-radius: 0; color: var(--ed-mute); }
+.editor-root .diff-swap:hover { background: var(--ed-tile); color: var(--ed-ink); }
+
+/* segmented view-mode control: one bordered group, active segment inked */
+.editor-root .diff-seg { display: inline-flex; flex: none; border: 1px solid var(--ed-line); background: var(--ed-sheet); }
+.editor-root .diff-seg-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 8px; border: 0; background: transparent;
+  color: var(--ed-mute); font-size: 10px; cursor: pointer;
+}
+.editor-root .diff-seg-btn + .diff-seg-btn { border-left: 1px solid var(--ed-line); }
+.editor-root .diff-seg-btn.is-active { background: var(--ed-ink); color: var(--ed-sheet); }
+.editor-root .diff-seg-btn:disabled { opacity: .5; cursor: default; }
+
+/* zoom cluster: pinned to the bar's right end, never over the media */
+.editor-root .diff-zoom { display: inline-flex; align-items: center; gap: 1px; flex: none; margin-left: auto; }
+.editor-root .diff-zoom .icon-btn { width: 22px; height: 22px; min-width: 22px; border-radius: 0; color: var(--ed-ink); }
+.editor-root .diff-zoom .icon-btn:hover { background: var(--ed-tile); }
+.editor-root .diff-pct {
+  min-width: 38px; padding: 1px 2px; border: 0; background: transparent;
+  color: var(--ed-ink); font-size: 10px; font-variant-numeric: tabular-nums;
+  cursor: pointer; text-align: center;
+}
+
+/* touch: bigger targets, same layout */
+@media (pointer: coarse) {
+  .editor-root .diff-bar { gap: 6px 8px; }
+  .editor-root .diff-sources .option-trigger { min-height: 34px; font-size: 11px; }
+  .editor-root .diff-swap { width: 32px; height: 32px; }
+  .editor-root .diff-seg-btn { height: 32px; padding: 0 10px; font-size: 11px; }
+  .editor-root .diff-zoom .icon-btn { width: 32px; height: 32px; }
+  .editor-root .diff-pct { font-size: 11px; }
+}
+
+/* The comparison node has no prompt/run controls, so its anode-body renders
+   empty: hide it (and the preview min-height floor) instead of showing a
+   blank band under the control bar. Conditional body content (e.g. the
+   port-spec error line) still appears because :empty stops matching. */
+.editor-root .anode.kind-image-diff .anode-preview { min-height: 0; }
+.editor-root .anode.kind-image-diff .anode-body:empty { display: none; }
+
+.editor-root .diff-note { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--ed-ink, var(--ink)); overflow-wrap: anywhere; }

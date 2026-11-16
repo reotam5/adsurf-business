@@ -1,0 +1,3 @@
+services:
+  dev-api:
+    image: adsurf-dev-studio-api:own-copy-qualified
