@@ -25,9 +25,19 @@ export type CurrentBinding={version:number;planKey:string;saleId:string;interval
 // One process-level schema probe. The plan-change tables are ADDITIVE: when they are absent
 // (older schema chain, e.g. the readiness harness), no versions or requests can possibly
 // exist, so callers take the original code path byte-for-byte. to_regclass never errors.
+// Columns the plan-change flow writes/reads that are added by ALTERs AFTER the base
+// CREATE TABLE (BIL #4, 2026-11-15): table existence alone false-passed a schema missing
+// verified_period_end (written by recordVerifiedUpgrade, read by binding fulfillment).
+// Missing ANY required column = not ready: fail closed BEFORE any paid provider work.
+const PLAN_CHANGE_REQUEST_COLUMNS=['provider_quote','provider_idempotency_key','provider_sent_at','provider_expires_at','hold_reason','schedule_create_key','schedule_create_sent_at','schedule_update_key','schedule_update_sent_at','schedule_payload','verified_period_end'];
 let schemaProbe:Promise<boolean>|null=null;
 export function planChangeSchemaReady(db:any):Promise<boolean>{
- if(!schemaProbe)schemaProbe=(async()=>{try{const r=await db.execute(sql`SELECT to_regclass('studio_plan_current_bindings') AS b, to_regclass('studio_plan_change_requests') AS r`);return !!(r[0]?.b&&r[0]?.r)}catch{return false}})();
+ if(!schemaProbe)schemaProbe=(async()=>{try{
+  const r=await db.execute(sql`SELECT to_regclass('studio_plan_current_bindings') AS b, to_regclass('studio_plan_change_requests') AS r`);
+  if(!(r[0]?.b&&r[0]?.r))return false;
+  const c=await db.execute(sql`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name='studio_plan_change_requests' AND column_name = ANY(${PLAN_CHANGE_REQUEST_COLUMNS})`);
+  return Number(c[0]?.n)===PLAN_CHANGE_REQUEST_COLUMNS.length;
+ }catch{return false}})();
  return schemaProbe;
 }
 
