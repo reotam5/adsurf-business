@@ -121,18 +121,21 @@ def main():
    copied=call(['docker','run','--rm','--label',LABEL+'='+NONCE,'--network','none','--entrypoint','sha256sum',fixtureId,name],text=True)
    if original!=copied:raise ValueError('Fixture image changed product executable bytes')
 
-  recoveryEnv={**env,'ENV_FILE':'/dev/null','STUDIO_RECOVERY_ONLY':'1','DEL_SYNTHETIC_BOOTSTRAP':'1','STUDIO_MCP_CLONE':'1','STUDIO_STRIPE_MOCK_LOCAL':'1','CANDIDATE_API_ROOT':'/app/apps/api','DEL_MOCK_FIXTURE_FILE':'/tmp/del-recovery-fixture.json','DEL_PROVIDER_RECEIPT_FILE':'/tmp/del-provider-receipt.json'}
-  # Private diagnostic carrier: seed then one sibling invocation, fail closed.
-  # Not public-entry acceptance; never continue to generation2 or retry.
+  recoveryEnv={**env,'ENV_FILE':'/dev/null','STUDIO_RECOVERY_ONLY':'1','DEL_SYNTHETIC_BOOTSTRAP':'1','STUDIO_MCP_CLONE':'1','STUDIO_STRIPE_MOCK_LOCAL':'1','CANDIDATE_API_ROOT':'/app/apps/api','DEL_MOCK_FIXTURE_FILE':'/tmp/del-recovery-fixture.json','DEL_PROVIDER_RECEIPT_FILE':'/tmp/del-provider-receipt.json','STUDIO_MCP_CLONE_CIMD_CLIENT_ID':'https://del-fixture.invalid/client.json','STUDIO_MCP_CLONE_CIMD_REDIRECT_URI':'https://del-fixture.invalid/callback'}
+  # One fixture carrier seeds, direct-entry runs twice in separate processes,
+  # then queries durable settlement. No exported recovery dependency injection.
   command=['docker','run','--name','del-fixture-'+RELEASE[:12],'--label',LABEL+'='+NONCE,'--network',NETWORK,'--memory','768m','--cpus','1']
   for k,v in recoveryEnv.items():command+=['-e',k+'='+v]
-  command += [fixtureId,'node','/fixture/recovery-diagnostic-wrapper.mjs']
-  diagnosticFiles=['recovery-diagnostic-wrapper.mjs','recovery-exception-diagnostic.mjs','mock-readonly-preload.mjs','recursive-deny.mjs','seed-synthetic.mjs']
-  binding={'acceptance':False,'release':RELEASE,'baseImageId':BASE_ID,'fixtureImageId':fixtureId,'files':{name:hashlib.sha256((fixtureDir/name).read_bytes()).hexdigest()for name in diagnosticFiles}}
-  (OUT/'private-diagnostic-binding.json').write_text(json.dumps(binding)+'\n')
-  try:call(command,text=True,timeout=180)
-  finally:
-   if inspect('del-fixture-'+RELEASE[:12])['Image']!=fixtureId:raise ValueError('Fixture carrier image mismatch')
-  raise RuntimeError('Private diagnostic is not acceptance; generation2 prohibited')
+  command += [fixtureId,'node','/fixture/direct-entry-qualification.mjs']
+  result=call(command,text=True,timeout=180)
+  if inspect('del-fixture-'+RELEASE[:12])['Image']!=fixtureId:raise ValueError('Fixture carrier image mismatch')
+  record('actual direct-entry eligible recovery twice with mock provider deny',json.loads(result.splitlines()[-1]))
+  for role in ['api','worker']:call(['docker','rm',proof['generations'][role]['containerId']])
+  for role in ['api','worker']:up(role,env)
+  READY_DEADLINE=time.monotonic()+45;second=await_ready(image)
+  if any(second[r]['generation']['containerId']==proof['generations'][r]['containerId']for r in second):raise ValueError('Generation did not change')
+  record('candidate restart uses distinct container and boot generations',second)
+  record('rollback candidate actual drain before restore',drain_group(call,OUT/'generation-two',{'api':image['Id'],'worker':image['Id']}))
+  record('scope',{'source':RELEASE,'image':image['Id'],'actualDocker':True,'providerNetwork':'internal-only','backgroundExecution':False,'legacyImageAccepted':False,'prodTouched':False})
  finally:cleanup()
 if __name__=='__main__':main()
