@@ -1,0 +1,21 @@
+name: Private BIL DEL skipped resume probe
+on:
+  push:
+    branches: [bot/private-del-bil-resume-probe-20261117]
+permissions: {}
+jobs:
+  conditional-probe:
+    if: vars.BIL_DEL_RESUME_PROBE == 'ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Read isolated variable and original event identity
+        env:
+          VALUE: ${{ vars.BIL_DEL_RESUME_PROBE }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          test "$VALUE" = ready
+          test "$ATTEMPT" -gt 1
+          printf 'RESUME_PROBE_OK sha=%s ref=%s attempt=%s value=%s\n' "$SHA" "$REF" "$ATTEMPT" "$VALUE"
