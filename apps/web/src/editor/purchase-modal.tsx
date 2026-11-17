@@ -1,11 +1,12 @@
 import{PlanCard}from"../plan-card";
 import{PackCard}from"../pack-card";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { billing, type BillingBalance, type BillingCatalog } from "../api";
 import { toast } from "../toasts";
 import { EmbeddedCheckoutModal, RECOMMENDED_PLAN } from "../pages/billing";
 import { onCreditsRefresh, refetchBalanceThroughSettle, creditsRefreshSignaledRecently, loadBalanceOnce } from "../credits-refresh";
+import { useModalKeyboard } from "../modal-focus";
 
 // BUY: generation-blocking billing states (server codes payment_method_required,
 // balance_blocked, insufficient_credits) used to dead-end at a toast. The Run action opens
@@ -30,7 +31,7 @@ export function PurchaseModal({ workflowId, reason, onClose }: { workflowId: str
   const [balance, setBalance] = useState<BillingBalance | null>(null);
   const [catalogErr, setCatalogErr] = useState("");
   const [busy, setBusy] = useState("");
-  const [embedded, setEmbedded] = useState<{ clientSecret: string; publishableKey: string; packSessionId?: string | null } | null>(null);
+  const [embedded, setEmbedded] = useState<{ clientSecret: string; publishableKey: string; packSessionId?: string | null; planSession?: { sessionId: string; itemKey: string } | null } | null>(null);
   // Stable identity: the checkout modal effect depends on onClose; an inline arrow would
   // re-run initEmbeddedCheckout on every render and thrash the Stripe mount.
   const closeEmbedded = useCallback(() => setEmbedded(null), []);
@@ -53,11 +54,14 @@ export function PurchaseModal({ workflowId, reason, onClose }: { workflowId: str
     return () => { off(); cancel?.(); };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Full keyboard flow (keyboard access): initial focus, Tab containment, Escape, opener focus
+  // return on unmount. Containment pauses while the embedded checkout iframe is open:
+  // its key events live in the cross-origin frame, so trapping here would break the
+  // payment form's own keyboard flow. Escape stays active exactly as before.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const embeddedRef = useRef(embedded);
+  embeddedRef.current = embedded;
+  useModalKeyboard(dialogRef, onClose, () => !embeddedRef.current);
 
   // PAY: a purchaser whose card was never saved (pre-fix pack checkout) can register a
   // card for free instead of paying again. Server enforces completed-purchase eligibility.
@@ -85,7 +89,7 @@ export function PurchaseModal({ workflowId, reason, onClose }: { workflowId: str
       if(isUsdPlan){ window.location.href=`/billing?plan=${encodeURIComponent(itemKey)}&next=${encodeURIComponent(`/studio/${workflowId}`)}`; return; }
       const r = await billing.checkout(itemKey, `/studio/${workflowId}`);
       if (r.checkout?.clientSecret && r.checkout.publishableKey) {
-        setEmbedded({ clientSecret: r.checkout.clientSecret, publishableKey: r.checkout.publishableKey, packSessionId: catalog?.packs.some((p) => p.key === itemKey) ? r.checkout.id : null });
+        setEmbedded({ clientSecret: r.checkout.clientSecret, publishableKey: r.checkout.publishableKey, packSessionId: catalog?.packs.some((p) => p.key === itemKey) ? r.checkout.id : null, planSession: catalog?.packs.some((p) => p.key === itemKey) ? null : { sessionId: r.checkout.id, itemKey } });
         return;
       }
       if (r.checkout?.url) { window.location.href = r.checkout.url; return; }
@@ -135,7 +139,7 @@ export function PurchaseModal({ workflowId, reason, onClose }: { workflowId: str
     note === "プラン購入は準備中です。" || note === "購入手続きは準備中です。" || note === "月額プランのクレジット条件が未確定のため、プラン購入はまだ有効化されていません。" || note === "決済機能はまだ有効化されていません。" ? t(note) : note;
 
   return (
-    <div className="purchase-dialog" role="dialog" aria-modal="true" aria-label={heading}
+    <div ref={dialogRef} className="purchase-dialog" role="dialog" aria-modal="true" aria-label={heading}
       style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8, overflowY: "auto" }}>
       <div className="purchase-dialog-panel" style={{ position: "relative", width: "100%", maxWidth: 1180, maxHeight: "calc(100dvh - 16px)", overflowY: "auto", WebkitOverflowScrolling: "touch", margin: "auto", background: "#fff", border: "2px solid #000", padding: 16, color: "#000" }}>
         <button type="button" onClick={onClose} aria-label={t("閉じる")}
@@ -178,6 +182,7 @@ export function PurchaseModal({ workflowId, reason, onClose }: { workflowId: str
           clientSecret={embedded.clientSecret}
           publishableKey={embedded.publishableKey}
           packSessionId={embedded.packSessionId}
+          planSession={embedded.planSession}
           onClose={closeEmbedded}
         />
       )}

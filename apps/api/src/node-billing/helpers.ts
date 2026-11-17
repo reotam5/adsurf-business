@@ -85,6 +85,19 @@ export async function authorizeGeneration(input: AuthorizeInput): Promise<Author
   await ensureSignupBonus(input.userId); // compatibility no-op; historical signup lots remain usable
   return db.transaction(async (tx) => {
     await lockUser(tx, input.userId);
+    // DEL fence (authority): shared deletion advisory + durable tombstone
+    // INSIDE the authorization transaction, after the user billing lock.
+    // No new paid ticket may be admitted to an account being deleted or
+    // already deleted; the deletion flow's locked blocker recheck serializes
+    // against this check, so an admitted generation is always settled before
+    // the user scrub can commit.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('studio_account_deletion'), hashtext(${input.userId}))`);
+    {
+      const delRows = (await tx.execute(sql`SELECT state FROM studio_account_deletion_requests WHERE user_id = ${input.userId}`)) as any[];
+      const del = Array.isArray(delRows) ? delRows[0] : (delRows as any)?.rows?.[0];
+      if (del?.state === 'deleting') throw new BillingError("account_deleting", "アカウント削除の処理中のため、新しい生成を開始できません。", 409);
+      if (del?.state === "done") throw new BillingError("account_already_deleted", "このアカウントは既に削除されています。", 410);
+    }
     const [existing] = await tx.select().from(studioBillingTickets)
       .where(eq(studioBillingTickets.idempotencyKey, input.idempotencyKey));
     if (existing) {

@@ -312,6 +312,44 @@ async function loadPlannerSnapshot(ex: SqlLike, creatorId: string, eligibleAsOf?
   return { rewards, roots, minimumUsdMicros: null };
 }
 
+// Interim DEL safety gate, not a settlement/recovery feature. Uses caller's
+// transaction and the existing creator advisory; no separate snapshot/pool.
+export async function assertCreatorDeletionSettled(ex:SqlLike,creatorId:string,lockForPurge=true):Promise<void>{
+ if(lockForPurge){
+ const lock=firstRow(await ex`SELECT pg_try_advisory_xact_lock(hashtext('studio_creator_payout'),hashtext(${creatorId})) AS acquired`);
+ // Never WAIT for creator lock while holding the deletion user lock: payout
+ // admission takes creator advisory before user/FK locks. Try+hold avoids
+ // inversion and leaves the original operation free to finish after rollback.
+ if(lock?.acquired!==true)throw new BillingError('delete_earnings_unverifiable','報酬と出金の確認が完了していないため、アカウントは削除されていません。',409);
+ // No exclusive reward fence here: purge writes nothing to creator reward,
+ // balance, payout, allocation or ledger rows, so settlement cannot race it.
+ // An exclusive try-lock against continuous shared accrual could starve and
+ // block deletion forever.
+ }
+// TEMPORARY protective hold until the closed-creator payout lane is
+ // implemented: deleting a creator with unpaid
+ // or future earnings would strand that money, because both payout lanes
+ // refuse deleted creators today. This is sequencing safety, never a
+ // permanent undeletability policy and never forfeiture; the retained-claim
+ // design removes it together with the closed-creator payout lane. It reads the
+ // attribution anchors, never the live workflow rows, so it stays truthful
+ // as content purge proceeds. Protects PURGE only, never the verified
+ // renewal cancel.
+ const origins=firstRow(await ex`SELECT 1 FROM studio_workflow_attribution_anchors WHERE owner_id=${creatorId} AND usage_reward=true LIMIT 1`);
+ if(origins)throw new BillingError('delete_earnings_unresolved','未払いまたは今後発生する報酬があるため、アカウントはまだ削除できません。報酬の支払い経路が整い次第、削除できるようになります。',409);
+ const held=firstRow(await ex`SELECT 1 FROM studio_creator_payouts WHERE creator_id=${creatorId} AND status IN ('pending_commit','processing','unknown')
+  UNION ALL SELECT 1 FROM studio_creator_usage_rewards ur JOIN studio_billing_tickets tk ON tk.id=ur.ticket_id
+   WHERE ur.creator_id=${creatorId} AND tk.status<>'refunded' AND ur.amount_usd_micros<>0
+    AND NOT EXISTS(SELECT 1 FROM studio_creator_payout_allocations a JOIN studio_creator_payouts p ON p.id=a.payout_id
+      WHERE a.reward_id=ur.id AND p.status IN ('pending_commit','processing','unknown','succeeded'))
+  UNION ALL SELECT 1 FROM studio_creator_balances b WHERE b.creator_id=${creatorId}
+    AND b.balance_tenths_jpy<>0 LIMIT 1`);
+ if(held)throw new BillingError('delete_earnings_unresolved','未払いまたは今後発生する報酬があるため、アカウントはまだ削除できません。報酬の支払い経路が整い次第、削除できるようになります。',409);
+ const roots=await loadRootStates(ex,creatorId,null);
+ if(roots.some(root=>root.settledV!==0n||root.unsettledPositive!==0n||root.unsettledNegative!==0n))
+  throw new BillingError('delete_earnings_unresolved','未払いまたは今後発生する報酬があるため、アカウントはまだ削除できません。報酬の支払い経路が整い次第、削除できるようになります。',409);
+}
+
 const plannerError = (f: PlannerFailure): BillingError => {
   switch (f.kind) {
     case "payout_nothing_payable": return new BillingError("payout_nothing_payable", "出金可能な残高がありません。", 402);
@@ -488,6 +526,24 @@ export async function requestCreatorPayout(creatorId: string, deps: { accountGat
     // advisory - the two shared no lock, so a recovery-applied reversal could
     // interleave between pool read and allocation write.
     await tx`SELECT pg_advisory_xact_lock(hashtext('studio_creator_payout'), hashtext(${creatorId}))`;
+    // "user" row KEY SHARE FIRST: payout mutations reference the creator's
+    // user row (implicit FK KEY SHARE); the deletion flow locks the user
+    // FOR UPDATE before its deletion advisory - without this the orders
+    // invert.
+    await tx`SELECT id FROM "user" WHERE id = ${creatorId} FOR KEY SHARE`;
+    // DEL fence: shared deletion advisory + durable state, checked INSIDE this
+    // transaction under the same locks the deletion flow holds, so the check
+    // and the reservation below serialize with setup/content (covers both the
+    // user-initiated lane and the month-end runner lane). 'deleting',
+    // 'done' refuses new work; the lock serializes admission with purge.
+    await tx`SELECT pg_advisory_xact_lock(hashtext('studio_account_deletion'), hashtext(${creatorId}))`;
+    const delState = firstRow(await tx`SELECT state FROM studio_account_deletion_requests WHERE user_id = ${creatorId}`);
+    if (delState && (delState.state === 'deleting')) {
+      throw new BillingError("account_deleting", "アカウント削除の処理中のため、この操作は現在利用できません。", 409);
+    }
+    if (delState && delState.state === 'done') {
+      throw new BillingError("account_already_deleted", "このアカウントは既に削除されています。", 409);
+    }
     // Durable monotonic reservation sequence assigned UNDER the fence (review
     // point 2): nextval here means seq order IS request serialization order.
     // created_at defaults to transaction START (before the advisory wait) and

@@ -579,3 +579,42 @@
 
 
 .plan-card:hover,.plan-card:focus-within,.pack-card:hover,.pack-card:focus-within{box-shadow:none!important}
+
+/* Billing controls: plan carousel controls are mobile-only (dots already were);
+   base display:none, restored inside the existing <=767px track styles. */
+.val-carousel-controls{display:none}
+@media(max-width:767px){.val-carousel-controls{display:flex}}
+/* Billing controls: cadence toggle - unambiguous selected state in dark theme.
+   Light theme keeps black-on-white active; dark theme white inactive buttons read as
+   selected, so active gets the accent fill. aria-pressed carries the state in code. */
+.val-billing-toggle button.active{font-weight:700}
+:root[data-theme="dark"] .val-billing-toggle{border-color:#e8e8e8}:root[data-theme="dark"] .val-billing-toggle button{background:#151515;color:#e8e8e8}:root[data-theme="dark"] .val-billing-toggle button+button{border-left-color:#e8e8e8}:root[data-theme="dark"] .val-billing-toggle button.active{background:#d9ff4f;color:#111}
+/* Billing controls: a disabled cadence-change control must LOOK disabled
+   (held/unknown/unverified pending-change states). */
+.billing-note .btn:disabled{opacity:.45;cursor:not-allowed}
+/* plan-card CTA: same rule while a change is pending (busy gate) */
+.plan-cta:disabled{opacity:.45;cursor:not-allowed}
+
+/* Billing controls: carousel arrows/dots/labels must stay visible in the app's
+   dark theme, keyed off data-theme (set for every preference, including explicit dark
+   under OS light), not the OS media query. Focus rings on all carousel/toggle controls. */
+:root[data-theme="dark"] .val-carousel-controls button{border-color:#e8e8e8;color:#e8e8e8}
+:root[data-theme="dark"] .val-carousel-controls span{color:#e8e8e8}
+:root[data-theme="dark"] .val-carousel-dots button i{border-color:#e8e8e8}
+:root[data-theme="dark"] .val-carousel-dots button.active i{background:#e8e8e8}
+:root[data-theme="dark"] .val-carousel-position p{color:#999}
+.val-carousel-controls button:focus-visible,.val-carousel-dots button:focus-visible,.val-billing-toggle button:focus-visible{outline:2px solid #111;outline-offset:2px}
+:root[data-theme="dark"] .val-carousel-controls button:focus-visible,:root[data-theme="dark"] .val-carousel-dots button:focus-visible,:root[data-theme="dark"] .val-billing-toggle button:focus-visible{outline-color:#d9ff4f}
+
+/* Keep billing heading spacing consistent when the catalog subtitle is absent. */
+.shell .billing-sub{margin-bottom:0}
+.shell .billing-balance{margin-top:20px}
+/* A disabled pack purchase must be visually distinct from an enabled purchase. */
+.shell .pack-cta:disabled,.shell .pack-cta:disabled:hover{background:var(--ap-tile);border-color:var(--ap-dot);color:var(--ap-mute);cursor:not-allowed;opacity:1}
+/* Catalog retry remains clear when enabled and muted while its read is pending. */
+.shell .billing-catalog-status .btn{border:2px solid var(--ap-ink);background:var(--ap-sheet);color:var(--ap-ink)}
+.shell .billing-catalog-status .btn:hover:not(:disabled){border-color:var(--ap-ink)}
+.shell .billing-catalog-status .btn:disabled,.shell .billing-catalog-status .btn:disabled:hover{border-color:var(--ap-mute);color:var(--ap-mute);background:var(--ap-sheet);cursor:wait}
+/* Reserve the same single-line savings header on every pack card so prices stay aligned. */
+.pack-card .pack-value-tag{max-width:none;overflow-wrap:normal;white-space:nowrap}
+.pack-card .pack-name{min-height:33px}

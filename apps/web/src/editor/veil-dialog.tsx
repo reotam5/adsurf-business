@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 // Shared canvas popup shell (FOC2, user phonemsg-01M6W5A0YRD6VJF7J9RDFGEN4B): every
@@ -18,12 +18,44 @@ import { createPortal } from "react-dom";
 // onPaneContextMenu and opened the canvas menu instead of the native one.
 // Stop only propagation - default is untouched, so the native context menu
 // (e.g. the image menu in the media preview) keeps working.
-export function VeilDialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function VeilDialog({ label, onClose, children, accountLayout = false, restoreFocusRef, fallbackFocusRef, finalFallbackFocusRef }: { label: string; onClose: () => void; children: ReactNode; accountLayout?: boolean; restoreFocusRef?: RefObject<HTMLElement | null>; fallbackFocusRef?: RefObject<HTMLElement | null>; finalFallbackFocusRef?: RefObject<HTMLElement | null> }) {
   const box = useRef<HTMLDivElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const restore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    box.current?.focus();
-    return () => { restore?.focus(); };
+    if (!accountLayout) return;
+    // Only account confirmations opt into page-scroll locking and visual-viewport sizing.
+    const prior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const viewport = window.visualViewport;
+    const sync = () => {
+      const el = veil.current;
+      if (!el) return;
+      el.style.setProperty("--acct-viewport-height", `${viewport?.height ?? window.innerHeight}px`);
+      el.style.setProperty("--acct-viewport-top", `${viewport?.offsetTop ?? 0}px`);
+    };
+    sync();
+    viewport?.addEventListener("resize", sync);
+    viewport?.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      viewport?.removeEventListener("resize", sync);
+      viewport?.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+      document.body.style.overflow = prior;
+    };
+  }, [accountLayout]);
+  useEffect(() => {
+    const restore = restoreFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    if (accountLayout) box.current?.focus({ preventScroll: true });
+    else box.current?.focus();
+    return () => {
+      if (accountLayout) {
+        const status = fallbackFocusRef?.current;
+        const target = restore?.isConnected ? restore : status?.isConnected ? status : finalFallbackFocusRef?.current;
+        if (target?.isConnected) target.focus({ preventScroll: true });
+      }
+      else restore?.focus();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const onKey = (e: KeyboardEvent) => {
@@ -48,7 +80,7 @@ export function VeilDialog({ label, onClose, children }: { label: string; onClos
     }
   };
   return createPortal(
-    <div className="dialog-veil" onClick={onClose} onContextMenu={(e) => e.stopPropagation()}>
+    <div ref={veil} className={accountLayout ? "dialog-veil acct-modal-veil" : "dialog-veil"} onClick={onClose} onContextMenu={(e) => e.stopPropagation()}>
       <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className="dialog" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()} onKeyDown={onKey}>
         {children}
       </div>

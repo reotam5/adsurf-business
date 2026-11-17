@@ -12,7 +12,7 @@ def digest(path):
 def verify(root):
  root=pathlib.Path(root);m=json.loads((root/'manifest.json').read_text())
  if set(m)!={'schema','commit','images','scope'} or m['schema']!=1 or not COMMIT.fullmatch(m['commit']):raise ValueError('Invalid release identity')
- if m['scope']!={'services':['api','web'],'schema':'verify-only','worker':'retain-current'}:raise ValueError('Unsupported release scope')
+ if m['scope']!={'services':['api','web'],'schema':'verify-predecessors-install-del-recover','worker':{'service':'worker','image':'api','command':['node','dist/worker.js']}}:raise ValueError('Unsupported release scope')
  if set(m['images'])!=set(SERVICES):raise ValueError('Missing service')
  for service in SERVICES:
   image=m['images'][service];filename=service+'.tar.gz'
@@ -29,5 +29,5 @@ if __name__=='__main__':
    i=json.loads(subprocess.check_output(['docker','image','inspect',name]))[0]
    if i['Config'].get('Labels',{}).get('org.opencontainers.image.revision')!=a.commit:raise SystemExit('Image revision label mismatch')
    images[service]={'file':service+'.tar.gz','sha256':digest(root/(service+'.tar.gz')),'id':i['Id']}
-  (root/'manifest.json').write_text(json.dumps({'schema':1,'commit':a.commit,'images':images,'scope':{'services':['api','web'],'schema':'verify-only','worker':'retain-current'}},indent=2)+'\n')
+  (root/'manifest.json').write_text(json.dumps({'schema':1,'commit':a.commit,'images':images,'scope':{'services':['api','web'],'schema':'verify-predecessors-install-del-recover','worker':{'service':'worker','image':'api','command':['node','dist/worker.js']}}},indent=2)+'\n')
  m=verify(root);print('RELEASE_BUNDLE_VERIFIED '+m['commit'])
