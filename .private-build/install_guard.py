@@ -15,8 +15,19 @@ cmd=[npm,'ci','--ignore-scripts','--no-audit','--no-fund','--registry=https://re
 start=time.monotonic();p=None;reason=None;stop=False;groupClosed=False
 for sg in [signal.SIGTERM,signal.SIGINT,signal.SIGHUP]:
  signal.signal(sg,lambda *_:globals().__setitem__('stop',True))
-def ephemeral(path):
- return pathlib.Path(path).is_relative_to(C/'cache')
+from custody import layout
+installLayout=layout(json.loads((R/'package-lock.json').read_text()))
+dependencyRoots=[R/'node_modules']+[R/p for p in installLayout['containers'] if p.endswith('/node_modules')]
+mutableRoots=[C/'cache',C/'tmp']+dependencyRoots
+workspaceLinks={str(R/p):R/meta['resolved'] for p,meta in json.loads((R/'package-lock.json').read_text())['packages'].items() if meta.get('link')}
+liveRaces={'count':0,'sample':[]}
+def mutable(path):
+ q=pathlib.Path(path)
+ return any(q==root or q.is_relative_to(root) for root in mutableRoots)
+def record_race(path):
+ liveRaces['count']+=1
+ rel=str(pathlib.Path(path).relative_to(R.parent))
+ if len(liveRaces['sample'])<20 and rel not in liveRaces['sample']:liveRaces['sample'].append(rel[:300])
 def error_summary(e):
  name=getattr(e,'filename',None)
  if name:
@@ -25,25 +36,35 @@ def error_summary(e):
  return type(e).__name__+':'+str(name or '[no-path]')[:300]
 def size(live=False):
  total=0
- def walk_error(e):
-  if live and isinstance(e,FileNotFoundError) and e.filename and ephemeral(e.filename):return
+ def vanished(e,path):
+  if live and isinstance(e,FileNotFoundError) and mutable(path):record_race(path);return
   raise e
- for root in [C,R/'node_modules']:
-  if not root.exists():continue
+ def walk_error(e):vanished(e,e.filename or R.parent)
+ for root in [C]+dependencyRoots:
+  # Pre-install dependency roots may not exist yet, including in a failed attempt.
+  try:
+   root.lstat();assert not root.is_symlink(),'install_root_symlink'
+  except FileNotFoundError:
+   if live and mutable(root):record_race(root);continue
+   raise
   for b,ds,fs in os.walk(root,onerror=walk_error):
    for name in ds:
     q=pathlib.Path(b)/name
-    if ephemeral(q) and q.is_symlink():raise RuntimeError('cache_symlink:'+str(q.relative_to(C)))
+    try:
+     st=q.lstat()
+     if q.is_symlink():
+      assert str(q) in workspaceLinks and q.resolve()==workspaceLinks[str(q)].resolve(),'install_directory_symlink'
+    except FileNotFoundError as e:vanished(e,q)
    for f in fs:
     q=pathlib.Path(b)/f
     try:
+     st=q.lstat()
      if q.is_symlink():
-      if ephemeral(q):raise RuntimeError('cache_symlink:'+str(q.relative_to(C)))
+      # npm .bin symlinks are expected; all other file symlinks fail here.
+      assert q.is_relative_to(R) and q.parent.name=='.bin' and q.resolve().is_relative_to(R) and q.resolve().is_file(),'install_file_symlink'
       continue
-     total+=q.stat().st_size
-    except FileNotFoundError:
-     if live and ephemeral(q):continue
-     raise
+     total+=st.st_size
+    except FileNotFoundError as e:vanished(e,q)
  return total
 try:
  with OUT.open('xb')as log:
@@ -101,6 +122,6 @@ finally:
   assert mem()>=2*1024**3,'final_memory_floor'
  except Exception as e:reason='final_resource_guard:'+str(e)
  changed=hashlib.sha256((R/'package-lock.json').read_bytes()).hexdigest()!=LOCK
- result={'reason':reason,'rc':rc,'lockChanged':changed,'elapsed':time.monotonic()-start,'bytes':size(),'free':shutil.disk_usage(R).free,'memAvailable':mem(),'command':cmd,'groupClosed':groupClosed,'success':rc==0 and not reason and not changed and groupClosed}
+ result={'reason':reason,'rc':rc,'lockChanged':changed,'elapsed':time.monotonic()-start,'bytes':size(),'free':shutil.disk_usage(R).free,'memAvailable':mem(),'command':cmd,'groupClosed':groupClosed,'liveSamplingRaces':liveRaces,'success':rc==0 and not reason and not changed and groupClosed}
  (C/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))
 if not result['success']:sys.exit(2)
