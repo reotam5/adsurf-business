@@ -26,19 +26,10 @@ assert {str(p.relative_to(R))for p in R.rglob('*')if p.is_file()}==set(expected)
 for rel,x in expected.items():assert(R/rel).stat().st_size==x['bytes']and h(R/rel)==x['sha256']
 overlay=['apps/web/src/pages/account.tsx','apps/web/src/editor/veil-dialog.tsx','apps/web/src/style.css']
 for rel in overlay:shutil.copyfile(P/'overlay'/rel,R/rel)
-def vector(base,exclude_modules=False):
- rows={}
- for p in base.rglob('*'):
-  rel=p.relative_to(base)
-  if exclude_modules and rel.parts[0]=='node_modules':continue
-  st=p.lstat()
-  if p.is_symlink():
-   target=p.resolve();assert target.is_relative_to(R.resolve()),'external_symlink';rows[str(rel)]=['link',os.readlink(p)]
-  elif p.is_dir():rows[str(rel)]=['dir',st.st_mode&0o777]
-  else:
-   assert p.is_file()and st.st_nlink==1,'nonordinary';rows[str(rel)]=['file',st.st_mode&0o777,st.st_size,h(p)]
- return rows
-pre=vector(R,True);assert not list(R.rglob('.npmrc'))
+from custody import layout,vector,compare
+spec=layout(json.loads((R/'package-lock.json').read_text()))
+assert len(spec['packages'])==6
+pre=vector(R,spec,'source');assert not list(R.rglob('.npmrc'))
 L=R/'package-lock.json';assert h(L)=='140442ba7371cee14e081de0560b4b2d602d48c7fa0567686b8c5ddb6f88097c'
 for k,v in json.loads(L.read_text())['packages'].items():
  u=v.get('resolved','')
@@ -88,14 +79,14 @@ finally:
 auxiliary_guard()
 assert not cancelled and irc==0,'installer_failed_or_cancelled'
 assert {'node':tool(node),'npm':tool(npm)}==toolPre,'postinstall_tool_drift'
-assert vector(R,True)==pre,'source_vector_drift'
+compare(pre,vector(R,spec,'source'),'source_vector_drift')
 # Dynamic Linux dependency custody from exact locked install; no copied Mac native binaries.
 pins=[]
 for name,entry in [('vite','dist/node/index.js'),('@vitejs/plugin-react','dist/index.js')]:
  root=R/'node_modules'/name;pkg=root/'package.json';e=root/entry
  pins.append({'name':name,'entry':str(e),'entrySha256':h(e),'package':str(pkg),'packageSha256':h(pkg)})
 pin=T/'dependency-pins.json';pin.write_text(json.dumps(pins))
-installed=vector(R/'node_modules')
+installed=vector(R,spec,'dependencies')
 assert len(installed)<120000
 assert subprocess.check_output([node,'-p','process.versions.node'],env=clean,text=True).split('.')[0]=='22'
 OUT=T/'verified';cache=T/'cache';OUT.mkdir();log=T/'build.log'
@@ -146,8 +137,8 @@ assert sum(p.stat().st_size for base in[OUT,cache]if base.exists()for p in base.
 assert mem()>=2*1024**3 and shutil.disk_usage(T).free>=2*1024**3 and log.stat().st_size<=16*1024**2
 assert log.read_text().count('PRIVATE_WEB_BUILD_DONE')==1
 assert(OUT/'index.html').is_file()and(OUT/'favicon.png').is_file()
-assert vector(R,True)==pre,'source_vector_drift'
-assert vector(R/'node_modules')==installed,'installed_vector_drift'
+compare(pre,vector(R,spec,'source'),'source_vector_drift')
+compare(installed,vector(R,spec,'dependencies'),'installed_vector_drift')
 rows=[];total=0
 for p in OUT.rglob('*'):
  assert not p.is_symlink()
