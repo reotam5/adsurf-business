@@ -185,5 +185,19 @@ For each queue check:
 5. Admit only fully evidenced candidates to PR Review. Leave merge authority with Reo.
 6. Follow reviewed merges to verified release outcomes, then close Done issues.
 7. Report actionable blockers or changed expectations; keep quiet when the queue is unchanged. Never let an absent worker or expired watch silently look like active progress.
+8. Capture each lesson that made work faster or safer into "Speed lessons and continuous learning" via the documentation PR route, so it becomes a standing rule rather than a one-off note.
+
+## 10. Speed lessons and continuous learning
+
+These lessons are standing rules, recorded from real sessions so future work follows them from the start. Add a new lesson here, through the normal documentation PR route, whenever a session surfaces a faster or safer way to work.
+
+- [ ] Parallel by default. A shared development machine is not by itself a reason to serialize issues. Before queuing one issue behind another, name the actual conflict: a shared file or worktree, port, database, Docker service, or measured CPU, memory, or disk pressure. No real conflict means both issues run at once, each in its own worktree with its own ports and outputs. Record the real conflict and the reservation when one exists; never invent a serial queue.
+- [ ] Isolate to unblock. When shared state genuinely blocks a step, prefer a clean isolated copy of the needed source over waiting for the shared resource. Verify the isolated copy matches the reviewed baseline before trusting results from it.
+- [ ] Hand off complete context early. Every assignment to a specialist starts with the decisions, source pointers, access, and acceptance checks they need. Nobody should rediscover intent or ask again for what was already known.
+- [ ] Reuse verified work. When part of a candidate is unchanged since its last independent review, confirm the unchanged parts match exactly and re-verify only the changed material. A later change invalidates only the checks it affects.
+- [ ] Batch and fix at the source. Group safe reads and setup into one pass instead of many round trips. When a build prerequisite is missing, fix it once at the owning build route so every issue benefits, instead of per-issue workarounds.
+- [ ] Truthful status, always. A card sits in In Progress whenever work is actually underway; active work never waits in Planning, and nothing reaches Done before merge and verified release. Stale lanes hide real progress and distort priorities.
+- [ ] Preserve evidence. Keep original failed-run logs, artifacts, and user data. Verify fixes against preserved evidence; never repair, overwrite, or discard it.
+- [ ] Ask Reo only what only he can answer. Every avoidable question is a queue delay; direction stays with the project owner.
 
 This workflow does not authorize bulk import, tracker migration, spending, or unrelated feature scope. It preserves the already-approved automatic API/web deployment of PRs Reo reviews and merges into main; no additional blanket approval is required for that supported release path.
