@@ -1,5 +1,5 @@
 """Receiver-owned shutdown custody. No uploaded scripts and no provider requests."""
-import datetime,hashlib,json,os,pathlib,re,uuid,math,time
+import datetime,hashlib,io,json,os,pathlib,re,tarfile,uuid,math,time
 ROLES=('api','worker')
 LANES={'api':{'executor','invoice','http_and_registered_timers'},'worker':{'executor'}}
 HEX=re.compile(r'[0-9a-f]{64}')
@@ -36,9 +36,7 @@ def inventory(call,role,ref=None):
  if not re.fullmatch(r'[0-9a-f]{40}',revision or ''):raise ValueError('Missing immutable image revision')
  stamp(r['State']['StartedAt'])
  if r['State'].get('Running'):
-  cmdline=call(['docker','exec',r['Id'],'cat','/proc/1/cmdline'],timeout=15)
-  if isinstance(cmdline,bytes):cmdline=cmdline.decode()
-  if cmdline.rstrip('\0').split('\0')!=expected:raise ValueError('PID1 command mismatch')
+  assert_runtime_process(call,r)
  assert_executable_diff(call,r)
  return {'role':role,'release':revision,'containerId':r['Id'],'imageId':r['Image'],'startedAt':r['State']['StartedAt'],'state':r['State']}
 
@@ -177,8 +175,62 @@ def assert_executable_config(r):
  if any(environment.get(k)for k in ['NODE_OPTIONS','NODE_PATH','LD_PRELOAD','LD_LIBRARY_PATH']):raise ValueError('Unverified executable environment override')
 
 
+# Exact observed Docker Engine 29.9.1 docker-init 0.19.0, independently
+# matched to the root-owned host binary. Engine upgrades fail closed until
+# reviewed. This is not an exemption for arbitrary /sbin or executable drift.
+DOCKER_INIT_SHA256='408ad42545eaa5535f090bf19ef5995aafdd7e4a97b754154412365fdc3286bf'
+INIT_DIFF={'C /sbin','A /sbin/docker-init'}
+
+def init_enabled(r):
+ value=r.get('HostConfig',{}).get('Init')
+ if value is not None and type(value)is not bool:raise ValueError('Invalid Docker init contract')
+ return value is True
+
+def assert_docker_init_bytes(call,r):
+ if not init_enabled(r):raise ValueError('Unowned init executable change')
+ # Docker exposes its injected mount as an empty regular-file placeholder
+ # through docker cp (including on the observed running container). Bind the
+ # trusted daemon binary independently, never mistake placeholder bytes for it.
+ host=pathlib.Path('/usr/libexec/docker/docker-init');stat=host.lstat()
+ if not host.is_file()or host.is_symlink()or stat.st_uid!=0 or stat.st_gid!=0 or stat.st_mode&0o022 or hashlib.sha256(host.read_bytes()).hexdigest()!=DOCKER_INIT_SHA256:raise ValueError('Unreviewed host Docker init')
+ raw=call(['docker','cp',r['Id']+':/sbin/docker-init','-'],timeout=15)
+ if not isinstance(raw,bytes)or len(raw)>2*1024*1024:raise ValueError('Invalid init copy')
+ with tarfile.open(fileobj=io.BytesIO(raw),mode='r:')as archive:
+  members=archive.getmembers()
+  if len(members)!=1 or members[0].name!='docker-init' or not members[0].isfile()or members[0].size!=0:raise ValueError('Unexpected init mount placeholder')
+ # Running ownership is additionally bound to actual /proc/1/exe bytes in
+ # assert_runtime_process. Terminal inspection cannot create that live proof;
+ # drain custody and the matching app receipts remain mandatory separately.
+
+def process_args(call,r,path):
+ raw=call(['docker','exec',r['Id'],'cat',path],timeout=15)
+ if isinstance(raw,bytes):raw=raw.decode()
+ if not raw.endswith('\0'):raise ValueError('Invalid process command record')
+ return raw[:-1].split('\0')
+
+def assert_runtime_process(call,r):
+ expected=r.get('Config',{}).get('Cmd')
+ if not init_enabled(r):
+  if process_args(call,r,'/proc/1/cmdline')!=expected:raise ValueError('PID1 command mismatch')
+  return
+ assert_docker_init_bytes(call,r)
+ if process_args(call,r,'/proc/1/cmdline')!=['/sbin/docker-init','--','docker-entrypoint.sh']+expected:raise ValueError('Docker init command mismatch')
+ running=call(['docker','exec',r['Id'],'cat','/proc/1/exe'],timeout=15)
+ if not isinstance(running,bytes)or hashlib.sha256(running).hexdigest()!=DOCKER_INIT_SHA256:raise ValueError('PID1 init executable mismatch')
+ children=call(['docker','exec',r['Id'],'cat','/proc/1/task/1/children'],text=True,timeout=15).split()
+ if len(children)!=1 or not re.fullmatch(r'[2-9][0-9]*|1[0-9]+',children[0]):raise ValueError('Docker init needs one owned child')
+ if process_args(call,r,'/proc/'+children[0]+'/cmdline')!=expected:raise ValueError('Docker init child command mismatch')
+ again=call(['docker','exec',r['Id'],'cat','/proc/1/task/1/children'],text=True,timeout=15).split()
+ if again!=children:raise ValueError('Docker init child changed during inspection')
+
 def assert_executable_diff(call,r):
- changes=call(['docker','container','diff',r['Id']],text=True,timeout=15)
- for line in changes.splitlines():
+ changes=call(['docker','container','diff',r['Id']],text=True,timeout=15).splitlines()
+ protected=[]
+ for line in changes:
+  if not re.fullmatch(r'[ACD] /.*',line):raise ValueError('Invalid executable diff record')
   changed=line[2:]
-  if any(changed==p or changed.startswith(p+'/')or p.startswith(changed.rstrip('/')+'/')for p in ['/app/apps/api/dist','/app/node_modules','/app/vendor','/app/packages','/usr','/bin','/sbin','/lib','/lib64','/etc/ld.so.preload']):raise ValueError('Served executable changed from immutable image')
+  if any(changed==p or changed.startswith(p+'/')or p.startswith(changed.rstrip('/')+'/')for p in ['/app/apps/api/dist','/app/node_modules','/app/vendor','/app/packages','/usr','/bin','/sbin','/lib','/lib64','/etc/ld.so.preload']):protected.append(line)
+ if protected:
+  if len(protected)!=len(INIT_DIFF)or set(protected)!=INIT_DIFF:raise ValueError('Served executable changed from immutable image')
+  assert_docker_init_bytes(call,r)
+  if r.get('State',{}).get('Running'):assert_runtime_process(call,r)
