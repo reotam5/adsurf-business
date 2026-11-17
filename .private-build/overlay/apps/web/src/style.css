@@ -1,0 +1,1186 @@
+/* AdSurf revamp design system - own brand, Flows-matched structure.
+   THM: dark mode is hand-authored in theme-dark.css. The dark-theme generator
+   (scripts/generate-dark-theme.mjs) and its predev/prebuild hooks are removed. */
+:root{
+  font-family:'DM Sans','Noto Sans JP',sans-serif;
+  font-synthesis:none;text-rendering:optimizeLegibility;
+  --ink:#242321;--ink-2:#4a4844;--muted:#898985;--line:#ebeae7;--line-2:#d8d5cf;
+  --paper:#ffffff;--canvas:#f7f8fa;--canvas-dot:#b9b7b2;
+  --accent:#242321;--accent-ink:#000000;--accent-soft:#f4ffd0;--accent-lime:#D9FF4F;
+  --green:#3c9271;--red:#d0453e;--amber:#b97f1e;
+  --c-image:#3b82f6;--c-video:#8b5cf6;--c-audio:#ec4899;--c-text:#10b981;--c-document:#d97706;--c-util:#6b7280;
+  --radius:12px;--shadow:0 8px 30px rgba(36,35,33,.10);--shadow-sm:0 2px 8px rgba(36,35,33,.08);
+  color:var(--ink);background:var(--canvas);font-size:14px;
+}
+*{box-sizing:border-box}
+html,body,#root{height:100%;margin:0}
+body{background:var(--canvas);color:var(--ink)}
+button{font:inherit;color:inherit;cursor:pointer}
+input,textarea,select{font:inherit;color:var(--ink)}
+a{color:var(--accent);text-decoration:none}
+::placeholder{color:var(--muted)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;padding:10px 16px;font-weight:600;font-size:13px;border:1px solid var(--line);background:var(--paper);transition:.15s}
+.btn:hover{border-color:var(--line-2);box-shadow:var(--shadow-sm)}
+.btn-primary{background:var(--ink);border-color:var(--ink);color:var(--canvas)}
+.btn-primary:hover{opacity:.88;box-shadow:none}
+.btn-accent{background:var(--accent);border-color:var(--accent);color:#ffffff}
+.btn-accent:hover{background:var(--accent-ink);box-shadow:none}
+.btn-ghost{background:transparent;border-color:transparent}
+.btn-ghost:hover{background:var(--canvas);box-shadow:none}
+.btn-sm{padding:6px 10px;font-size:12px;border-radius:8px}
+.btn:disabled{opacity:1;cursor:not-allowed;box-shadow:none;color:var(--muted)}
+/* Primary/accent disabled (user 2026-11-07): opacity-washing made white text unreadable
+   on the washed-out dark background; use an explicit readable muted state instead. */
+.btn-primary:disabled,.btn-accent:disabled{background:var(--line);border-color:var(--line);color:var(--ink)}
+.input{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:10px 12px;font-size:13px}
+.input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;background:var(--paper)}
+.muted{color:var(--muted)}
+
+.shell{display:flex;min-height:100%}
+.sidebar{width:216px;flex:none;border-right:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;padding:14px 10px;gap:2px;position:sticky;top:0;height:100vh}
+.sidebar-brand{display:flex;align-items:center;gap:8px;padding:6px 10px 14px;font-weight:700;font-size:16px}
+.sidebar-brand img{width:auto;height:20px}
+.nav-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:9px;border:none;background:none;font-weight:600;font-size:13px;color:var(--ink-2);text-align:left;width:100%}
+.nav-item:hover{background:var(--canvas)}
+.nav-item.active{background:var(--accent-soft);color:var(--accent-ink)}
+.sidebar-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+.credit-pill{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;row-gap:2px;line-height:1.35;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;background:var(--canvas);width:100%}
+.main{flex:1;min-width:0;padding:28px 32px}
+.main-inner{max-width:1080px}
+/* NAV: mobile top bar carries only the menu button + brand; the sidebar becomes the
+   drawer. The veil shares the canvas popup backdrop treatment (--popup-veil-blur). */
+.shell-topbar{display:none}
+.nav-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid var(--line);border-radius:0;background:var(--paper);color:var(--ink);cursor:pointer}
+.nav-menu-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-veil{position:fixed;inset:0;z-index:1250;background:rgba(20,19,18,.35);backdrop-filter:blur(var(--popup-veil-blur,2.5px));-webkit-backdrop-filter:blur(var(--popup-veil-blur,2.5px))}
+.page-title{font-size:22px;font-weight:700;margin:0 0 4px}
+.page-sub{color:var(--muted);margin:0 0 22px;font-size:13px}
+
+.auth-wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
+.auth-card{width:380px;padding:28px;display:flex;flex-direction:column;gap:14px}
+.auth-card h1{margin:0;font-size:20px}
+.auth-brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px}
+.auth-brand img{width:24px;height:24px}
+.auth-tabs{display:flex;background:var(--canvas);border-radius:10px;padding:3px}
+.auth-tabs button{flex:1;border:none;background:none;padding:8px;border-radius:8px;font-weight:600;color:var(--muted)}
+.auth-tabs button.active{background:var(--paper);color:var(--ink);box-shadow:var(--shadow-sm)}
+.google-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:11px;font-weight:600}
+.google-btn:hover{border-color:var(--line-2)}
+.field-error{color:var(--red);font-size:12px;margin:0}
+.field-ok{color:var(--green);font-size:12px;margin:0}
+.auth-or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:11px}
+.auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line)}
+
+.dash-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;gap:12px;flex-wrap:wrap}
+.grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.flow-card{padding:14px;display:flex;flex-direction:column;gap:10px;cursor:pointer;transition:.15s;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:var(--radius)}
+.flow-card:hover{box-shadow:var(--shadow);transform:translateY(-1px)}
+.flow-thumb{height:120px;border-radius:8px;background:var(--canvas);display:grid;place-items:center;color:var(--muted);overflow:hidden}
+.flow-thumb img{width:100%;height:100%;object-fit:cover}
+.flow-meta{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);gap:8px}
+.flow-name{font-weight:700;font-size:14px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--canvas);color:var(--muted);white-space:nowrap}
+.badge-public{background:var(--accent-soft);color:var(--accent-ink)}
+.badge-paid{background:#e8f1fe;color:#1d5fbf}
+
+.editor-root{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--canvas)}
+.editor-topbar{position:absolute;top:8px;left:10px;right:10px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;z-index:30;pointer-events:none;flex-wrap:wrap}
+.editor-topbar .editor-group{min-width:0;flex-shrink:1}
+.editor-topbar .editor-group:last-child{flex-shrink:0;margin-left:auto}
+.editor-group{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px rgba(50,60,120,.10)}
+.zoom-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:40;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(50,60,120,.16);padding:4px;display:flex;flex-direction:column;min-width:110px}
+.zoom-menu button{background:none;border:none;text-align:left;padding:6px 10px;border-radius:7px;font-size:12.5px;cursor:pointer}
+.zoom-menu button:hover{background:var(--canvas)}
+.editor-brand{display:flex;align-items:center;gap:8px;font-weight:700;padding-right:6px;border-right:1px solid var(--line);margin-right:2px}
+.editor-brand img{width:20px;height:20px}
+.editor-title{border:none;background:none;font-weight:700;font-size:14px;padding:6px 8px;border-radius:8px;min-width:40px;max-width:320px;flex:1 1 auto;resize:none;overflow:hidden;line-height:1.3;font-family:inherit;white-space:pre-wrap;word-break:break-word}
+.editor-title:hover,.editor-title:focus{background:var(--canvas);outline:none}
+.editor-title-display{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;line-clamp:1;overflow:hidden;cursor:text;user-select:none}
+.editor-title-display:hover{background:var(--canvas)}
+.anode-output-text{padding:14px;display:block;text-align:left;white-space:pre-wrap;max-height:220px;overflow-y:auto;cursor:text;user-select:text;overscroll-behavior:contain}
+.save-state{font-size:11px;color:var(--muted);min-width:56px}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:none;color:var(--ink-2)}
+.icon-btn:hover{background:var(--canvas)}
+.icon-btn:disabled{opacity:.4}
+.canvas-wrap{flex:1;position:relative;box-sizing:border-box}
+.react-flow{background:var(--canvas)}
+
+
+.anode{width:340px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+/* Drag/cursor consistency (user report 2026-11-08): the node body outside real
+   controls drags the node; controls keep their own cursors. Config selects take
+   their natural width so the rest of the row stays a drag surface. */
+.react-flow__node.draggable .anode{cursor:grab}
+.react-flow__node.draggable.dragging .anode{cursor:grabbing}
+.anode .anode-prompt{cursor:text}
+.anode-body .option-trigger{align-self:flex-start;max-width:100%}
+.anode-body .option-trigger .option-field-label{flex:none}
+.anode-label .renameable-node-title{cursor:grab}
+.anode.wide{width:560px}
+.anode.selected .anode-card{outline:2px solid var(--ink);outline-offset:1px}
+/* Header rows: title grows and wraps, model truncates, trash is pinned to the
+   first line's top right and never drops to its own row. */
+.anode-label{display:flex;align-items:flex-start;gap:2px 6px;padding:0 4px;font-size:11px;font-weight:700;color:var(--muted)}
+.anode-label>svg{flex:none;margin-top:1px}
+.anode-label .renameable-node-title{flex:1 1 0;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.3}
+.anode-label .model{margin-left:0;font-weight:600;color:var(--ink-2);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+.anode-label .anode-del{width:18px;height:18px;min-width:18px;border-radius:0;color:var(--muted);padding:0;flex:none}
+/* Rename editor fills the header row like the title and uses the shared focus ring. */
+.anode-label .node-rename{flex:1 1 0;min-width:0;width:auto}
+.node-rename:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.anode-label .anode-del:hover{color:var(--ink);background:none}
+.anode-media{position:relative}
+/* LLM has no media preview, so its card can be shorter than the stacked input
+   sockets need; the floor keeps the clamped sockets (nodes.tsx) inside the card. */
+.anode.kind-llm .anode-card{min-height:86px}
+.anode-card{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-sm);overflow:hidden;position:relative}
+/* display:contents keeps every control a direct flex item of the strip so model select,
+   params and actions share rows naturally. Wrap measurement happens in JS over the
+   children's offsetTop (the span itself has no box). */
+.parameter-controls{display:contents}
+/* Connected-input notice rows: icon and message need real spacing (user CPY follow-up). */
+.connected-text-context{align-self:center;min-height:31px;display:flex;flex-direction:column}
+.connected-text-value{display:flex;align-items:flex-start;font-size:11px;line-height:1.45;color:var(--muted);padding:0}
+.anode-strip .param-toggle{order:99;flex-basis:100%;display:inline-flex;align-items:center;justify-content:flex-start;gap:4px;font:inherit;font-size:10px;color:var(--muted);background:none;border:none;border-radius:0;padding:3px 0;cursor:pointer;min-height:0}
+.anode-strip .param-toggle:hover{color:var(--ink);text-decoration:underline}
+.anode-strip .param-toggle:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.anode-strip{display:flex;align-items:center;gap:6px;padding:5px 10px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sm);width:fit-content;max-width:100%;flex-wrap:wrap}
+.anode-strip select{border:1px solid var(--line);border-radius:7px;background:var(--paper);font-size:11px;padding:3px 8px;max-width:140px}
+/* Spinnerless numeric param field; empty means 自動. Matches the strip selects. */
+.anode-strip .param-num{width:56px;border:1px solid var(--line);border-radius:7px;font-size:11px;padding:3px 6px;background:var(--paper);appearance:textfield;-moz-appearance:textfield}
+.anode-strip .param-num::-webkit-outer-spin-button,.anode-strip .param-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.anode-strip .icon-btn{width:26px;height:26px}
+/* Delete stays clearly visible and comfortably tappable in every strip (user 2026-11-07). */
+.anode-strip .icon-btn.anode-del{width:32px;height:32px;color:var(--ink)}
+.anode-strip .icon-btn.anode-del svg{width:16px;height:16px}
+.anode-preview{min-height:140px;background:var(--canvas);display:grid;place-items:center;color:var(--muted);font-size:12px;position:relative;text-align:center;padding:0}
+.anode-preview img,.anode-preview video{width:100%;display:block;object-fit:cover;max-height:280px}
+.anode-preview audio{width:92%;margin:10px 0}
+.anode-preview.compact{min-height:0}
+.anode-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.anode-prompt{width:100%;border:none;background:none;resize:none;font-size:13px;min-height:38px;overflow:hidden;field-sizing:content}
+/* Long prompts (user report 2026-11-08): the prompt editor spans the full body
+   width and grows with its content - no blank side strip, no clipped text. */
+.anode-body>.anode-prompt-scroll{grid-column:1/-1;align-self:start}
+/* Long prompts (user report 2026-11-08): a Radix scroll area caps the prompt
+   editor height with a slim overlay scrollbar; native editing and touch
+   scrolling are preserved, no inner border. */
+.anode-prompt-scroll{position:relative;overflow:hidden;width:100%;max-height:min(300px,45vh)}
+.anode-prompt-viewport{width:100%;height:100%;max-height:inherit;border-radius:inherit}
+.anode-prompt-viewport>div{display:block !important}
+.anode-scrollbar{display:flex;user-select:none;touch-action:none;padding:2px;width:9px;background:transparent}
+.anode-scrollbar[data-state="hidden"]{display:none}
+.anode-scrollbar-thumb{flex:1;background:rgba(0,0,0,.22);border-radius:4px;position:relative}
+.anode-scrollbar-thumb::before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:100%;height:100%;min-width:8px;min-height:24px}
+.anode-body>.anode-run{justify-self:end}
+.anode-prompt:focus{outline:none}
+.anode-foot{display:flex;align-items:center;gap:6px;padding:8px 12px;border-top:1px solid var(--line);flex-wrap:wrap;position:relative}
+.anode-foot select{border:1px solid var(--line);border-radius:7px;background:var(--paper);font-size:11px;padding:3px 6px;max-width:140px}
+.anode-run{margin-left:auto;display:flex;align-items:stretch}
+.run-btn{background:var(--ink);color:var(--canvas);border:none;border-radius:8px 0 0 8px;padding:6px 14px;font-weight:700;font-size:12px}
+.run-btn:hover{opacity:.86}
+.run-btn:disabled{opacity:.45}
+.run-caret{background:var(--ink);color:var(--canvas);border:none;border-left:1px solid rgba(255,255,255,.3);border-radius:0 8px 8px 0;padding:6px 8px}
+.run-caret svg{display:block}
+.run-menu{position:absolute;right:0;bottom:calc(100% + 6px);background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);min-width:240px;z-index:30;overflow:hidden;text-align:left}
+.run-menu button{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;border:none;background:none;padding:10px 12px;font-size:12px;font-weight:600}
+.run-menu button:hover{background:var(--canvas)}
+.run-menu small{color:var(--muted);font-weight:500}
+.status-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.st-queued{background:var(--amber)}
+.st-running{background:var(--c-image);animation:pulse 1s infinite}
+.st-succeeded{background:var(--green)}
+.st-failed{background:var(--red)}
+@keyframes pulse{50%{opacity:.35}}
+.anode-badges{position:absolute;top:-9px;right:10px;display:flex;gap:4px;z-index:3}
+.stale-tag{background:var(--amber);color:#fff;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;box-shadow:var(--shadow-sm)}
+.err-line{color:var(--red);font-size:11px;padding:6px 12px 8px;margin:0}
+.cost-tag{font-size:11px;color:var(--muted);font-weight:600}
+
+.port{width:26px;height:26px;border-radius:9px;display:grid;place-items:center;color:#fff;border:2px solid var(--paper);box-shadow:var(--shadow-sm)}
+.port svg{pointer-events:none}
+.port.t-image{background:var(--c-image)}.port.t-video{background:var(--c-video)}.port.t-audio{background:var(--c-audio)}.port.t-text{background:var(--c-text)}.port.t-document{background:var(--c-document)}.port.t-any{background:var(--c-util)}
+
+.ctx-menu{position:fixed;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);min-width:230px;z-index:40;overflow:hidden;padding:5px}
+.ctx-title{font-size:11px;color:var(--muted);padding:6px 10px 3px;font-weight:600}
+.ctx-item{display:flex;align-items:center;gap:9px;width:100%;border:none;background:none;padding:8px 10px;border-radius:8px;font-size:13px;font-weight:600;text-align:left}
+.ctx-item:hover{background:var(--canvas)}
+.ctx-item svg{flex:none}
+.ctx-sep{height:1px;background:var(--line);margin:4px 6px}
+
+.dialog-veil{position:fixed;inset:0;background:rgba(20,19,18,.45);display:grid;grid-template-columns:minmax(0,1fr);place-items:center;z-index:100;padding:20px}
+/* Shared popup veil treatment (FOC2): one backdrop policy for every canvas popup
+   layer. Per-type veils tune it through the shared vars (.popup-veil--panel in
+   model-picker.css keeps the lighter 1.5px picker/panel look); VeilDialog modals
+   and anchored panels both sit on this. */
+.popup-veil{position:fixed;inset:0;z-index:1100;background:var(--popup-veil-bg,rgba(20,19,18,.35))}
+.dialog-veil,.popup-veil{backdrop-filter:blur(var(--popup-veil-blur,2.5px));-webkit-backdrop-filter:blur(var(--popup-veil-blur,2.5px))}
+/* Anchored popup panels (model picker, node settings) portal to body and sit above
+   their veil; menu veils layer above panels so an open menu dims the panel beneath. */
+.anchored-panel{z-index:1200;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
+.popup-veil--menu{z-index:1300}
+/* Lighter backdrop under anchored panels (moved from model-picker.css). */
+.popup-veil--panel{--popup-veil-bg:rgba(120,120,120,.10);--popup-veil-blur:1.5px}
+/* Menus must sit above the menu veil: option-menu is 10000, actb-menu was 40. */
+.actb-menu{z-index:10000}
+.dialog{width:440px;max-width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;background:var(--paper);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
+/* Neutral themed keyboard focus on modal dialogs instead of the UA blue ring. */
+.dialog:focus{outline:none}
+.dialog:focus-visible,.dialog:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.dialog h2{margin:0;font-size:17px}
+.seg{display:flex;background:var(--canvas);border-radius:10px;padding:3px}
+.seg button{flex:1;border:none;background:none;padding:8px;border-radius:8px;font-weight:600;color:var(--muted);font-size:13px}
+.seg button.active{background:var(--paper);color:var(--ink);box-shadow:var(--shadow-sm)}
+
+.share-wrap{height:100vh;min-height:100vh;display:flex;flex-direction:column;background:var(--canvas)}
+.share-top{height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 18px;background:var(--paper);border-bottom:1px solid var(--line)}
+.share-top .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.share-body{flex:1;min-height:0;position:relative;overflow:hidden}
+.locked-wrap{position:absolute;inset:0;display:grid;place-items:center;padding:20px}
+.locked-canvas{position:absolute;inset:0;filter:blur(16px);pointer-events:none;user-select:none;overflow:hidden;padding:40px;display:flex;gap:30px;align-items:flex-start;justify-content:center}
+.locked-canvas .anode{flex:none}
+.blur-card{position:relative;z-index:10;width:370px;max-width:94vw;text-align:center;padding:28px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.blur-card h2{margin:0;font-size:18px}
+
+.section-title{font-size:15px;font-weight:700;margin:26px 0 12px}
+
+.table{width:100%;border-collapse:collapse;font-size:13px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.table th{text-align:left;color:var(--muted);font-size:11px;font-weight:600;padding:8px 12px;border-bottom:1px solid var(--line)}
+.table td{padding:10px 12px;border-bottom:1px solid var(--line)}
+.table tr:last-child td{border-bottom:none}
+
+.toast-stack{position:fixed;bottom:20px;right:20px;display:flex;flex-direction:column;gap:8px;z-index:200}
+.toast{background:var(--ink);color:var(--canvas);padding:11px 16px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:var(--shadow);border:none;text-align:left}
+.toast.err{background:var(--red);color:#fff}
+.empty-note{border:1px dashed var(--line-2);border-radius:12px;padding:34px;text-align:center;color:var(--muted)}
+.legal-body{max-width:720px;line-height:1.9;font-size:13px}
+.legal-body h2{font-size:15px;margin:26px 0 8px}
+
+/* composition preview node */
+.anode-preview .comp{width:100%;display:flex;flex-direction:column;align-items:stretch}
+.anode-preview .comp>video,.anode-preview .comp>img{width:100%;display:block;object-fit:cover;max-height:200px}
+.run-recheck{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px;align-self:center}
+.run-recheck:hover{background:var(--canvas)}
+
+.graph-preview-root .anode-strip{display:none}
+
+/* Custom audio player (asset-derived waveform; replaces native browser audio chrome) */
+.au-player{display:flex;flex-direction:column;gap:6px;width:100%;padding:8px 10px;box-sizing:border-box}
+.au-row{display:grid;grid-template-columns:24px max-content minmax(0,1fr) 24px 24px;align-items:center;gap:4px;width:100%;min-width:0;background:var(--ink);border-radius:10px;padding:7px 9px;box-sizing:border-box}
+.au-play{width:24px;height:24px;flex:none;border:none;border-radius:50%;background:var(--paper);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
+.au-play:disabled{opacity:.5;cursor:default}
+.au-time{font-size:10px;color:#fff;opacity:.85;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:64px;text-align:left}
+.au-time i{opacity:.5;font-style:normal;margin:0 2px}
+.au-wave{display:flex;align-items:center;gap:.5px;flex:1;height:26px;min-width:0;cursor:pointer;border-radius:3px}
+.au-wave:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.au-wave .au-bar{flex:1 1 0;background:#fff;opacity:.38;border-radius:1px;min-width:0}
+.au-wave .au-bar.played{opacity:1;background:var(--accent)}
+.au-wave.loading .au-bar{animation:auPulse 1.1s ease-in-out infinite alternate}
+@keyframes auPulse{from{opacity:.12}to{opacity:.4}}
+.au-row .icon-btn{width:24px;height:24px;min-width:0;padding:0;color:#fff;opacity:.85}
+.au-row .icon-btn:hover{opacity:1}
+.au-more-wrap{position:relative;min-width:0;width:24px}
+.au-error{flex-direction:row;align-items:center;gap:8px;padding:10px;font-size:11px;color:var(--ink-2)}
+.au-voice-chip{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:10px;color:var(--ink-2);background:var(--paper)}
+
+/* Composition tracks: thumbnails, wave strips, playhead, reload */
+
+/* Ports must sit ABOVE the card (the card clips/overlaps the pill center, making the
+   handle ungrabbable - found via elementFromPoint probe). */
+.anode .react-flow__handle{z-index:6}
+.au-menu a.ctx-item{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink);font-size:12px;font-weight:600}
+
+/* Audio clip chips get a deliberate two-row layout: identity+move on row 1,
+   play/wave/time then mute/volume on row 2 - the single-row chip crowded
+   fixed-width controls into overlap (reviewer v16 fix 1). */
+.au-play-error{font-size:10px;color:var(--red)}
+/* Model-role handles: labels live inside the card edge, with separate hit targets. */
+.role-port .port-role-label{position:absolute;left:calc(100% + 5px);color:var(--ink-2);background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:2px 4px;font-size:9px;font-weight:500;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-sm)}
+.role-port{z-index:12!important}
+.port-validation{font-size:10px;margin:0;line-height:1.5}
+
+.port-input-panel{position:absolute;top:0;left:0;right:0;border:1px solid var(--line);border-radius:10px;background:var(--paper);pointer-events:none}
+.role-port .port-role-label{border:none;box-shadow:none;background:none;font-size:10px;left:calc(100% + 8px)}
+.role-port:not(.connectable){opacity:.55}
+
+.invalid-port{background:var(--red)!important;border-color:var(--paper)!important;opacity:.8}
+
+.port-mode-note{position:absolute;left:14px;font-size:9px;color:var(--muted);pointer-events:none}
+
+.port-unavailable-toggle{position:absolute;left:14px;border:none;background:none;color:var(--muted);font-size:9px;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+
+/* Reference-grounded Flows node anatomy: media + prompt, edge sockets, detached controls. */
+.anode-label{font-size:10px;font-weight:500;padding:0 2px;color:var(--muted)}
+.anode-label .model{font-weight:500}
+.anode-card{border-radius:11px;box-shadow:0 1px 3px #00000005}
+.anode-preview{min-height:191px;background:#f1f1f2}
+.anode-preview.compact{min-height:0}
+.generation-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:var(--muted);font-size:10px}
+.anode-body{padding:9px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:end;min-height:53px}
+.anode-body>p,.anode-body>.muted{grid-column:1/-1}
+.anode-prompt{min-height:31px;font-size:11px;line-height:1.45;padding:0;align-self:center}
+.anode-run{margin-left:0;align-self:end}
+.run-btn{font-size:10px;padding:5px 8px}
+.run-caret{padding:4px 3px}
+.anode-strip{align-self:center;padding:4px 8px;gap:3px;box-shadow:0 1px 3px #00000005;background:#ffffffa8;border-color:#00000005;max-width:100%}
+.anode-strip select{border:0;background:transparent;padding:3px 4px;border-radius:4px;font-size:10px;max-width:132px}
+.anode-strip .icon-btn{width:23px;height:23px;color:var(--muted)}
+.port{width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;border:none!important;border-radius:50%!important;box-shadow:none!important}
+.port.t-image{background:#c6e5f6!important;color:#6498b3!important}
+.port.t-video{background:#dfd0f6!important;color:#9975ba!important}
+.port.t-audio{background:#e9c8eb!important;color:#b17db3!important}
+.port.t-document{background:#f6e3c2!important;color:#b3863d!important}
+.port.t-text,.port.t-any{background:#e6e6e7!important;color:#8d8d91!important}
+.role-port .port-role-label{display:none;left:calc(100% + 9px);padding:4px 7px;background:var(--paper);border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow-sm);font-size:10px;z-index:20}
+.role-port:hover .port-role-label,.role-port:focus .port-role-label{display:block}
+/* THM: media-socket hover preview - input thumbnails in exact edge (= model
+   request) order, labeled image1/video1/audio1; unresolved, expired or
+   broken-thumbnail sources render an explicit empty state, never stale output. */
+.role-port .port-inputs-preview{display:none;position:absolute;left:calc(100% + 9px);top:-6px;z-index:21;background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-sm);padding:6px;flex-direction:column;gap:5px;pointer-events:none}
+.role-port:hover .port-inputs-preview,.role-port:focus-within .port-inputs-preview,.port-inputs-preview:hover,.port-inputs-preview.is-pinned,.port-inputs-preview.is-reordering{display:flex;pointer-events:auto}
+.role-port .port-inputs-preview{width:max-content;min-width:0;transition:none}
+.port-inputs-preview[data-port-constrained="true"]{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.port-inputs-preview > .port-inputs-item,.port-inputs-preview > .port-inputs-heading,.port-inputs-preview > .port-inputs-empty{flex-shrink:0}
+.port-inputs-bridge{display:none;position:absolute;z-index:20;pointer-events:auto;visibility:hidden}
+.role-port:hover > .port-inputs-bridge,.role-port:focus-within > .port-inputs-bridge,.port-inputs-bridge.is-pinned,.port-inputs-bridge.is-reordering{display:block}
+.port-inputs-heading{font-size:10px;line-height:1.4;font-weight:500;color:var(--muted);white-space:nowrap}
+.port-inputs-item{display:flex;align-items:center;gap:6px;white-space:nowrap;border-radius:5px;touch-action:none}
+.port-inputs-item[tabindex]{cursor:grab}
+.port-inputs-item[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.port-inputs-item.is-dragging{cursor:grabbing;position:relative;z-index:2;background:var(--paper);box-shadow:var(--shadow-sm)}
+.port-inputs-preview.is-reordering .port-inputs-item:not(.is-dragging){transition:transform .15s ease}
+.port-inputs-grip{color:var(--muted);flex:none}
+.port-inputs-thumb{width:28px;height:28px;object-fit:cover;border-radius:5px;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;background:#f1f1f2;color:var(--muted);overflow:hidden}
+.port-inputs-name{font-size:9px;font-weight:600;color:var(--ink-2);flex:1}
+.port-inputs-item.is-unavailable .port-inputs-thumb{border-style:dashed}
+.port-inputs-item.is-unavailable .port-inputs-name{color:var(--muted)}
+.role-port:not(.connectable){opacity:.5}
+.port-validation{font-size:10px;line-height:1.4}
+
+.node-input-help{flex-basis:100%;border-top:1px solid var(--line);padding-top:6px;font-size:10px;color:var(--muted)}
+.node-input-help p{margin:4px 0}
+
+.anode-strip{flex-wrap:nowrap;gap:2px;padding:4px 6px}
+.anode-strip select{max-width:120px;padding:3px 2px}
+.anode-strip .icon-btn{width:20px;height:22px;flex:none}
+.au-player{padding:6px 8px;gap:5px}
+.au-row{background:transparent;border-radius:0;padding:0;grid-template-columns:22px max-content minmax(0,1fr) 20px 20px;gap:4px}
+.au-play{width:22px;height:22px;background:#e6e6e7;color:var(--ink)}
+.au-time{color:var(--ink-2);min-width:54px;font-size:9px}
+.au-wave{height:23px}
+.au-wave .au-bar{background:#a6a6ac;opacity:.5}
+.au-wave .au-bar.played{background:var(--ink-2);opacity:1}
+.au-row .icon-btn{color:var(--muted);width:20px;height:22px}
+.au-voice-chip{background:transparent;border:0;padding:3px 1px;font-size:9px}
+
+.anode-label{font-size:11px;color:#737378}
+.anode-label .model{color:#59595e}
+.anode-card,.anode-body{background:#f1f1f2}
+.anode-strip .node-model-select{max-width:198px;flex:none;padding-right:16px}
+.anode-badges{top:7px;right:8px}
+.stale-tag{font-size:9px;padding:3px 6px;box-shadow:none}
+
+.anode-strip .node-model-select{field-sizing:content;width:auto;min-width:85px;max-width:230px}
+
+/* Flows shell proportions, retaining AdSurf account/billing navigation. */
+.main{width:100%;padding:30px 36px}.main-inner{max-width:1180px;margin:0 auto}.dash-head .page-sub{margin-bottom:0}.dash-head{margin-bottom:30px}.flow-card{border:0;padding:0;gap:9px;background:none}.flow-card:hover{box-shadow:none;transform:none}.flow-thumb{height:auto;aspect-ratio:16/9;border-radius:12px}.flow-name{font-size:13px}.grid-cards{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:25px 18px}.flow-meta{font-size:11px}
+.library-search{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--muted)}.library-search input{flex:1;min-width:0;background:none;border:0;outline:none;font-size:12px}.library-filters{display:flex;gap:8px;margin:9px 0 20px}.library-filters select{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;background:var(--paper)}
+/* NAV drawer <=700px: top bar with menu button; sidebar slides in from the left. */
+@media(max-width:700px){
+  .shell{flex-direction:column}
+  .shell-topbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:900}
+  .shell-topbar .brand-img{height:18px;width:auto}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:min(272px,82vw);height:auto;border-right:1px solid var(--line);padding:14px 10px;transform:translateX(-102%);visibility:hidden;transition:transform .18s ease,visibility 0s .18s;z-index:1300;box-shadow:6px 0 0 rgba(10,10,10,.12)}
+  .sidebar.open{transform:none;visibility:visible;transition:transform .18s ease}
+  .sidebar-brand{padding:6px 10px 14px}
+  .sidebar-foot{margin-left:0;margin-top:auto;flex-direction:column;align-items:stretch}
+  .main{padding:24px 16px}
+  .anode-strip .node-model-select{max-width:198px}
+}
+.sidebar-foot .nav-item{white-space:nowrap;flex:none}.sidebar-foot .credit-pill{width:auto;flex:none}.sidebar-foot{flex-shrink:0}
+
+.input-list-btn{border:0;background:none;font-size:10px;padding:3px 5px;color:var(--ink-2);white-space:nowrap;border-radius:4px}.input-list-btn:focus-visible,.role-port:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.node-input-panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px;box-shadow:var(--shadow-sm);max-height:420px;overflow:auto;font-size:11px;display:flex;flex-direction:column;gap:9px;cursor:default}
+.node-input-panel>p{margin:0;line-height:1.5}.input-role-row{border-top:1px solid var(--line);padding-top:8px}.input-role-row>label{display:block;font-weight:600;margin-bottom:5px}.input-role-row>label span{font-weight:400;color:var(--muted)}.input-role-row>p{font-size:10px;line-height:1.5;margin:0;color:var(--muted);overflow-wrap:anywhere}.input-connect-row{display:flex;gap:6px}.input-connect-row select{min-width:0;flex:1;width:0;border:1px solid var(--line);background:var(--paper);border-radius:6px;font-size:11px;padding:5px}.input-connect-row .btn{font-size:10px;padding:5px 8px}.input-edge-list{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:7px}.input-edge-list>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px}.input-edge-list strong{color:var(--red);font-weight:500;display:block;font-size:10px}.input-edge-list .btn{font-size:10px;padding:4px 7px}
+
+.input-connect-row{flex-wrap:wrap}.node-input-panel button{min-height:30px}
+
+.node-input-panel{position:fixed;right:16px;top:100px;width:min(360px,calc(100vw - 32px));max-height:calc(100vh - 230px);z-index:35;overscroll-behavior:contain;touch-action:pan-y}.node-input-panel .node-detail-heading{flex-basis:auto}.node-input-panel button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.node-identity{font-size:8px;font-weight:400;color:var(--muted);display:inline-block;max-width:78px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}.node-input-panel .node-detail-heading>span{overflow-wrap:anywhere;min-width:0}.input-connect-row .btn{overflow-wrap:anywhere;text-align:left}.input-role-row:focus{outline:2px solid var(--accent);outline-offset:2px}.input-edge-list span{overflow-wrap:anywhere}
+
+.anode-label{flex-wrap:wrap}.node-identity{max-width:none;overflow:visible;overflow-wrap:anywhere;white-space:normal;max-inline-size:190px}/* superseded: first-of-type title cap removed so the title fills the row and the trash pins to the node's right edge (user HDR follow-up) */
+
+/* Real media controls without browser-native overlays obscuring the reference preview. */
+.vid-player{width:100%;position:relative;background:#ececed;color:var(--ink);display:flex;flex-direction:column;min-width:0}.anode-preview .vid-player>video{width:100%;max-height:280px;object-fit:contain;display:block}.comp>.vid-player>video{max-height:250px}.vid-controls{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--paper);border-top:1px solid var(--line);min-width:0}.vid-controls button,.vid-controls a{display:grid;place-items:center;width:22px;height:22px;flex:none;border:0;border-radius:4px;background:none;color:var(--ink-2);padding:0}.vid-controls button:hover{background:var(--canvas)}.vid-time{font-size:9px;white-space:nowrap;font-variant-numeric:tabular-nums}.vid-controls input[type=range]{flex:1;min-width:20px;width:0;height:16px;accent-color:var(--ink-2)}.vid-controls input.vid-volume{flex:none;width:42px}.vid-error{font-size:10px;padding:8px;line-height:1.5;color:var(--ink);border-top:1px solid var(--line)}.vid-error button{border:1px solid var(--line);border-radius:5px;background:var(--paper);padding:3px 6px;margin-left:6px;font-size:10px}.vid-player:fullscreen{height:100%;justify-content:center;background:#000}.vid-player:fullscreen>video{max-height:calc(100vh - 50px);flex:1;object-fit:contain}.vid-controls button:focus-visible,.vid-controls a:focus-visible{outline:2px solid var(--accent)}
+.comp-clip-summary{display:flex;gap:6px;align-items:center;cursor:pointer;list-style:none;min-height:25px;padding:3px 6px;border-radius:4px;background:#f1edfc}
+.comp-clip-summary::-webkit-details-marker{display:none}
+.comp-clip-summary>span:nth-child(2){flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.comp-clip-summary>small{font-size:9px;white-space:nowrap}
+.comp-clip-color{width:8px;height:8px;flex:none;border-radius:2px;background:#c5b7f0}
+.audio .comp-clip-color{background:#dfb9df}
+.comp-clip-summary::after{content:'⌄';padding-left:5px;color:var(--muted)}
+.comp-clip-controls{padding:7px;background:var(--canvas);display:flex;align-items:center;gap:5px;flex-wrap:wrap;border:1px solid var(--line);border-radius:0 0 5px 5px}
+/* Shared catalog menus and node-local connections. No OS popup or detached list. */
+.option-trigger{display:inline-flex;align-items:center;gap:6px;justify-content:space-between;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);font:inherit;font-size:11px;padding:5px 8px;max-width:100%;cursor:pointer}
+.option-trigger>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.option-trigger:focus-visible,.option-item[data-highlighted]{outline:2px solid var(--ink);outline-offset:1px}.option-trigger:disabled{opacity:.5;cursor:default}
+.option-menu{z-index:10000;max-height:min(320px,var(--radix-select-content-available-height));min-width:var(--radix-select-trigger-width);max-width:calc(100vw - 24px);border:1px solid var(--ink);border-radius:0;padding:4px;background:var(--paper);color:var(--ink);box-shadow:4px 4px 0 var(--ink);font-size:12px;overflow:hidden}
+.option-item{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:30px;padding:6px 10px;border-radius:0;cursor:pointer;outline:none}.option-item[data-highlighted]{background:var(--accent-lime);color:#0A0A0A}.option-item[data-disabled]{opacity:.4;pointer-events:none}
+.node-local-inputs{padding:10px;border-top:1px solid var(--line);background:var(--paper);border-radius:0 0 12px 12px;max-height:270px;overflow:auto;min-width:0;color:var(--ink)}
+.node-local-inputs .node-detail-heading{font-size:11px}.role-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.role-tabs button{border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:10px;background:var(--paper);color:var(--muted);cursor:pointer}.role-tabs button.active{background:var(--bg);color:var(--ink);border-color:var(--accent)}.role-tabs small{opacity:.7}
+.node-local-inputs .input-role-row{padding:6px 0;border:0;display:block}.node-local-inputs .input-role-row>label{font-size:11px;display:block;margin-bottom:6px}.node-local-inputs .input-role-row p{font-size:11px;line-height:1.5}.node-local-inputs .input-connect-row{display:flex;flex-wrap:wrap;gap:5px}.node-local-inputs .input-connect-row button{font-size:10px}.local-connection{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:11px;padding:5px 0}.local-connection small{display:block;color:var(--red);font-size:10px}
+.edge-delete{position:absolute;pointer-events:all;display:grid;place-items:center;width:24px;height:24px;border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--muted);cursor:pointer;box-shadow:0 1px 4px #00000018}.edge-delete:hover,.edge-delete:focus-visible{color:var(--red);border-color:var(--red);outline:2px solid var(--paper)}
+.anode-strip .option-trigger.node-model-select{max-width:155px;min-width:75px;padding-right:6px}.anode-strip{flex-wrap:wrap;justify-content:flex-start}.anode-strip>.option-trigger{padding:4px 6px;font-size:10px}.node-local-inputs button{min-height:30px}.node-local-inputs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.node-local-inputs{overscroll-behavior:contain;touch-action:pan-y}.edge-delete{min-width:24px;min-height:24px}
+.input-connect-row .source-preview{display:block;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:9px;font-weight:400;line-height:1.4}
+.edge-control button{font:inherit;font-size:11px;cursor:pointer;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 1px 4px #00000018}.edge-group-trigger,.edge-single-delete{display:flex;align-items:center;gap:6px;min-height:36px;padding:6px 9px}.edge-single-delete>span{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.edge-group-menu{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);width:260px;max-width:calc(100vw - 32px);padding:6px;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 5px 20px #00000024;display:flex;flex-direction:column;gap:6px}.edge-group-menu .edge-role-delete{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;padding:8px;line-height:1.5}.edge-role-delete>span{flex:1}.edge-role-delete>svg{flex:none}.edge-group-close{min-height:36px}.edge-control button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.edge-role-delete:hover,.edge-single-delete:hover{color:var(--red);border-color:var(--red)}
+.edge-single-delete{width:120px;min-height:44px;justify-content:space-between}.edge-single-delete>span{min-width:0;max-width:85px}.edge-single-delete>svg{flex:none}
+
+/* Compact midpoint controls retain 44px touch targets without covering whole media rows. */
+.edge-single-delete,.edge-group-trigger{width:44px;height:44px;min-height:44px;padding:6px;justify-content:center;gap:2px}.edge-group-trigger{font-size:10px}
+.comp input[type=range],.vid-player input[type=range]{accent-color:var(--ink-2)}
+.library-filters .option-trigger{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:5px 9px;background:var(--paper)}
+
+.edge-control .edge-group-trigger{background:transparent;border:0;box-shadow:none;width:56px;height:44px;padding:0}.edge-group-trigger>span{display:flex;align-items:center;gap:3px;padding:3px 5px;font-size:10px;line-height:16px;background:var(--paper);border:1px solid var(--line);border-radius:5px;box-shadow:0 1px 3px #00000012}.edge-group-trigger:hover>span,.edge-group-trigger:focus-visible>span{border-color:var(--ink);background:var(--surface-2)}
+.edge-control .edge-group-trigger>span{white-space:nowrap;flex-wrap:nowrap;font-size:9px;line-height:14px;max-width:none}.edge-control .edge-group-trigger{width:64px}.edge-control .edge-group-trigger svg{flex:none}
+
+
+.edge-control .edge-group-trigger{width:88px}.edge-control .edge-group-trigger>span{max-width:84px;overflow:hidden}.edge-group-trigger>span{white-space:nowrap}
+
+.edge-group-menu{max-height:min(360px,calc(100dvh - 32px));overflow-y:auto;overscroll-behavior:contain}.edge-group-menu .edge-role-delete,.edge-group-menu .edge-group-close{flex-shrink:0}
+
+/* Editing controls stay readable across canvas zoom and touch devices. */
+.option-item[data-highlighted]{outline:2px solid var(--ink);outline-offset:-2px}
+.option-field-label{font-size:.85em;color:var(--muted);margin-right:5px}
+.option-menu .option-item{min-height:40px;font-size:13px}
+.role-tabs button.active{border-color:var(--ink-2);background:var(--canvas)}
+.run-block-reason{font-size:11px;line-height:1.5;margin:5px 0;color:var(--red);overflow-wrap:anywhere}
+/* Contextual labels appear only while inspecting a port or dragging a connection. */
+.role-port.connectingto .port-role-label,.react-flow:has(.react-flow__handle.connectingfrom) .role-port .port-role-label{display:block}
+@media(pointer:coarse){
+ .option-menu .option-item{min-height:38px;font-size:13px}
+ .anode-strip{border:1px solid var(--line);border-radius:9px;justify-content:flex-start;gap:4px}
+ .anode-strip>span:empty{display:none}
+ .anode-strip .option-field-label{font-size:8px;margin-right:3px}
+ .anode-strip>.option-trigger{padding:5px 6px}
+ .anode-strip .icon-btn,.anode-strip .input-list-btn{min-width:28px;min-height:28px}
+}
+@media(pointer:coarse) and (max-width:700px){
+ .anode-strip>.option-trigger{min-height:34px;font-size:12px}
+ .anode-strip .option-field-label{font-size:10px}
+ .anode-strip .icon-btn,.anode-strip .input-list-btn{min-width:36px;min-height:36px}
+ .anode-strip .parameter-controls input{min-height:34px;font-size:12px;box-sizing:border-box}
+ .anode-strip .icon-btn svg{width:16px;height:16px}
+ .anode-strip .input-list-btn{font-size:12px}
+ .anode-run .run-btn,.anode-run .run-caret{min-height:34px;font-size:12px}
+ .anode-label .anode-del{min-width:36px;min-height:36px}
+ .anode-run .run-caret{min-width:32px}
+ .run-block-reason{font-size:13px;line-height:1.5}
+ .anode-prompt{font-size:13px}
+}
+.option-trigger:focus-visible{outline-offset:-2px}
+
+.edge-delete-icon{display:grid;place-items:center;width:44px;height:44px;padding:0}
+
+.edge-control .edge-delete-icon{display:grid;place-items:center;width:18px;height:18px;padding:0;background:transparent;border:0;border-radius:50%;box-shadow:none}
+.edge-delete-disc{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#008ff4;color:#b6e5ff;pointer-events:none}
+.edge-control .edge-delete-icon:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.edge-control .edge-delete-icon.edge-delete-touch{width:44px;height:44px;background:#008ff41a;outline:1px solid #008ff455;outline-offset:-1px}
+
+/* Empty SFX output band, observed in the Flows reference at 416s. */
+.sound-effect-placeholder{display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:7px 10px;font-size:10px;color:var(--muted);line-height:1.4}
+
+.sfx-controls-strip{width:fit-content;max-width:100%}.sfx-controls-strip .node-model-select{max-width:125px!important}.sfx-controls-strip>.parameter-controls{min-width:0}
+
+.sfx-controls-strip .node-model-select>span:first-child{min-width:0;flex:1}.sfx-controls-strip .node-model-select>svg{flex:none}
+
+/* SFX reference anatomy: model in caption, three primary controls below card. */
+.sfx-header-controls{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.sfx-header-controls .node-model-select{border:0;background:transparent;padding:0;font-size:10px;min-width:0;max-width:240px;color:inherit}
+.sfx-header-controls .node-model-select>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfx-header-controls .node-model-select>svg{flex:none}
+.sfx-header-controls .icon-btn{width:20px;height:20px;min-height:20px;min-width:20px;padding:2px}
+.sfx-node .sound-effect-placeholder{border-bottom:1px solid #dedee0}
+.sfx-node .sfx-controls-strip{width:fit-content;max-width:100%;flex-wrap:wrap;justify-content:center;gap:2px;padding:3px 5px;border:1px solid #00000005;border-radius:9px;background:#ffffffb8}
+.sfx-node .sfx-controls-strip .option-trigger{border:0;background:transparent;font-size:10px;min-height:24px;padding:3px 4px;gap:3px}
+@media(pointer:coarse) and (max-width:700px){.sfx-node .sfx-controls-strip .option-trigger{min-height:44px;min-width:44px;font-size:12px}.sfx-header-controls .icon-btn{min-width:32px;min-height:32px}.sfx-header-controls .node-model-select{min-height:32px;max-width:220px}}
+
+.sfx-node .sound-effect-placeholder{width:100%;box-sizing:border-box}.sfx-node .anode-preview.compact{padding:0}
+
+.sfx-run-menu .option-item{white-space:normal;min-width:0;overflow-wrap:anywhere}.sfx-run-menu .option-item small{max-width:100%;line-height:1.4}
+
+.composition-node.wide{width:340px}
+.comp-stage-empty{min-height:125px;display:flex!important;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+.run-scope-description,.run-scope-quote{line-break:strict;word-break:normal;overflow-wrap:normal!important}
+
+
+
+
+
+
+/* Relative card anatomy observed within reference416: SFX/Composition ~3:4 Video. */
+.sfx-node,.composition-node.wide{width:256px}
+.composition-node .comp-stage-empty{flex-direction:column;gap:8px;min-height:150px;font-size:10px}
+@media(max-width:699px){.sfx-node .sfx-controls-strip .option-trigger{min-height:44px;min-width:44px;font-size:12px}.sfx-header-controls .icon-btn{min-width:44px;min-height:44px}.sfx-header-controls .node-model-select{min-height:44px;max-width:180px}.sfx-node .sfx-controls-strip{max-width:100%;flex-wrap:wrap}.sfx-node .parameter-controls{flex-wrap:wrap}}
+
+/* Compact Video controls: every parameter lays across the strip, wrapping as needed. */
+.video-node .anode-strip{flex-wrap:wrap;gap:2px;padding:4px;max-width:100%}
+.video-node .anode-strip .parameter-controls{gap:2px}
+.video-node .anode-strip .option-trigger{font-size:10px;padding:4px 3px;gap:1px;min-width:0}
+.video-node .anode-strip .node-model-select{min-width:70px;max-width:110px!important}
+.video-node .anode-strip>span:empty{display:none}
+.video-node .anode-strip .icon-btn{min-width:24px;min-height:24px;flex:none}
+.video-node .anode-strip .icon-btn.anode-del{min-width:32px;min-height:32px;color:var(--ink)}
+.composition-node .comp-stage-empty{min-height:125px}
+.composition-node .run-block-reason{margin:0;line-height:1.45;text-wrap:pretty}
+@media(max-width:699px){.video-node .anode-strip{flex-wrap:wrap}.video-node .anode-strip .parameter-controls{flex-wrap:wrap}.video-node .anode-strip .option-trigger,.video-node .anode-strip .icon-btn{min-height:44px;min-width:44px;font-size:12px}.video-node .anode-strip .node-model-select{max-width:150px!important}}
+
+.anode.kind-upload .anode-body:empty{display:none}.asset-node .anode-card{padding:0}.asset-node .anode-body:empty{display:none}.asset-node .asset-preview{width:100%;min-height:150px;overflow:hidden;border-radius:12px}.asset-node .asset-preview>img{display:block;width:100%;height:100%;max-height:280px;object-fit:contain}.asset-replace{background:none;border:0;font-size:10px;color:var(--muted);cursor:pointer}.asset-replace:hover{text-decoration:underline}
+
+.asset-node .asset-preview{position:relative}.asset-run-from{position:absolute;line-height:1.2;cursor:pointer}.asset-run-from:focus-visible{outline:2px solid #7754dd;outline-offset:2px}.asset-run-from:disabled{cursor:not-allowed}
+
+/* Composition result anatomy grounded in native432-434; hover transport is compatibility, not claimed native parity. */
+.composition-node .anode-card{background:#fff;border:1px solid #bebebe;box-shadow:none;border-radius:12px}
+.composition-node .anode-label{color:#242424}.composition-node .anode-preview{aspect-ratio:16/9;min-height:0;background:#fff;display:block}
+.composition-node .comp,.composition-node .comp-stage-empty{aspect-ratio:16/9;min-height:0!important;width:100%;padding:0!important;display:flex;align-items:center;justify-content:center}
+.composition-node .anode-body{padding:0;gap:0}.composition-node .anode-body>p{padding:8px;margin:0!important}
+.composition-node .anode-run{position:absolute;right:9px;bottom:9px;z-index:4;grid-column:auto}
+.composition-node .run-btn,.composition-node .run-caret{font-weight:500;font-size:11px;min-height:24px;padding:4px 7px;background:#141414;color:#fff}
+.vid-overlay{aspect-ratio:16/9;background:#fff;display:block;overflow:hidden}
+.anode-preview .vid-overlay>video{width:100%;height:100%;max-height:none;aspect-ratio:16/9;object-fit:cover}
+.vid-overlay .vid-controls{position:absolute;bottom:0;left:0;right:0;z-index:3;opacity:0;pointer-events:none;transform:translateY(100%);transition:opacity .12s,transform .12s}
+.vid-overlay:hover .vid-controls,.vid-overlay:focus-within .vid-controls{opacity:1;pointer-events:auto;transform:none}
+.vid-overlay .vid-controls>a{display:none}
+.vid-overlay-download,.vid-overlay-speaker{position:absolute;top:6px;width:24px;height:24px;border:0;border-radius:7px;background:#fffffff2;color:#222;display:grid;place-items:center;z-index:4;padding:0}
+.vid-overlay-download{left:6px}.vid-overlay-speaker{right:6px}
+.vid-overlay button:focus-visible,.vid-overlay a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.node-rename{width:120px;min-width:0;font:inherit;border:1px solid #aaa;border-radius:3px;padding:0 2px;background:#fff;color:#222}
+
+/* Asset action belongs to the media grid cell, never a guessed control-strip height. */
+.vid-with-action{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto}
+.anode-preview .vid-with-action>video{grid-area:1/1}.vid-with-action>.vid-controls{grid-area:2/1}
+.vid-media-action{grid-area:1/1;position:relative;pointer-events:none;z-index:2;min-width:0;min-height:0}
+.vid-media-action>.asset-run-from{pointer-events:auto;bottom:4px}
+/* User report 2026-11-08: run-from-here uses the shared run-button look. */
+.asset-run-from,.asset-preview-video .asset-run-from{bottom:6px;right:6px;border:0;background:var(--ink);color:var(--canvas);text-shadow:none;min-height:0;min-width:0;padding:6px 12px;font-weight:700;font-size:11px;border-radius:8px;box-shadow:0 1px 4px #00000030}
+.asset-run-from:disabled{background:transparent;color:#ddd}
+
+.composition-node .comp{display:block}.composition-node .anode-preview .vid-overlay{height:auto;width:100%;flex:none}.composition-node .anode-body:empty{display:none}
+
+.renameable-node-title{position:relative;cursor:text}.renameable-node-title:hover::after{content:attr(data-rename-hint);position:absolute;top:calc(100% + 6px);left:0;z-index:30;background:#202020;color:#fff;font-size:10px;line-height:1.3;padding:5px 7px;border-radius:4px;white-space:nowrap;pointer-events:none}
+/* Measured raw432/434: socket diameter5.8% media width, centers0.66d outside;
+   video73%,audio89.5%,output10.4%. Unknown extra role is compatibility, not native. */
+.composition-node .anode-media>.port{width:5.8%!important;height:auto!important;aspect-ratio:1;border:0;min-width:0!important;min-height:0!important}
+.composition-node .anode-media>.port svg{width:58%;height:58%}
+.composition-node .anode-media>.react-flow__handle-left{left:-3.83%;transform:translate(-50%,-50%)}
+.composition-node .anode-media>.react-flow__handle-right{right:-3.66%;top:10.4%!important;transform:translate(50%,-50%)}
+.composition-node .anode-media>.role-port[data-handleid="__compose_clips_video"]{top:73%!important;bottom:auto!important}
+.composition-node .anode-media>.role-port[data-handleid="__compose_clips_audio"]{top:89.5%!important;bottom:auto!important}
+/* Aggregate clips input remains a real compatibility role. Put it in unused space,
+   not on the measured native video/audio sockets. */
+.composition-node .anode-media>.role-port[data-handleid="clips"]{top:45%!important;bottom:auto!important}
+
+/* Selected native border hugs the media; no light border between two rings. */
+.composition-node.selected .anode-card{border-color:#202020;outline:none;box-shadow:0 0 0 1px #202020}
+
+/* Keep Run fixed on approach. Compatibility transport leaves its occupied corner free. */
+.composition-node .anode-card:hover:has(.vid-overlay) .anode-run,.composition-node .anode-card:focus-within:has(.vid-overlay) .anode-run,.composition-node .anode-preview:hover .anode-run,.composition-node .anode-preview:focus-within .anode-run{bottom:9px}
+.vid-overlay .vid-controls{right:80px;gap:2px;padding:4px 3px;flex-wrap:wrap;background:#ffffffed}
+.vid-overlay .vid-time{display:none!important}
+@media(pointer:coarse){.vid-overlay .vid-controls{opacity:1;pointer-events:auto;transform:none}}
+.renameable-node-title:focus-visible{outline:2px solid #7754dd;outline-offset:2px}.asset-run-from:disabled{color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;opacity:.7}
+/* Port anchors follow the fixed-ratio media, never appended error text. */
+.composition-node .anode-media{container-type:inline-size}
+.composition-node .anode-media>.role-port[data-handleid="__compose_clips_video"]{top:41.0625cqw!important}
+.composition-node .anode-media>.role-port[data-handleid="__compose_clips_audio"]{top:50.34375cqw!important}
+.composition-node .anode-media>.role-port[data-handleid="clips"]{top:25.3125cqw!important}
+.composition-node .anode-media>.react-flow__handle-right{top:5.85cqw!important}
+/* Unboxed asset action stays legible on light and dark frames. */
+.asset-run-from{color:var(--canvas)}
+.asset-run-from:disabled{opacity:.65}
+.composition-node .anode-card{padding-left:0!important}
+.composition-node .run-btn:disabled{opacity:1;background:#343434;color:#e9e9e9;cursor:not-allowed}
+
+/* Same-source419(empty) /432(filled): equal185mediaheight atVideo328width. */
+.composition-node.composition-empty{width:255.5px}.composition-node.composition-filled{width:340px}
+.composition-empty .anode-preview,.composition-empty .comp,.composition-empty .comp-stage-empty{aspect-ratio:4/3}
+.composition-node .anode-media>.port{width:19px!important;height:19px!important;aspect-ratio:auto}
+.composition-node .anode-media>.react-flow__handle-left{left:-13px}
+.composition-node .anode-media>.react-flow__handle-right{right:-13px}
+.composition-empty .anode-media>.role-port[data-handleid="__compose_clips_video"]{top:54.75cqw!important}
+.composition-empty .anode-media>.role-port[data-handleid="__compose_clips_audio"]{top:67.125cqw!important}
+.composition-empty .anode-media>.role-port[data-handleid="clips"]{top:33.75cqw!important}
+.composition-empty .anode-media>.react-flow__handle-right{top:7.8cqw!important}
+.sfx-header-controls>span{white-space:nowrap}.sfx-controls-strip .option-trigger svg{display:inline;vertical-align:middle}
+
+/* Fixed common socket diameter matches same-frame100/200/62 captures. */
+.port{width:19px!important;height:19px!important;min-width:19px!important;min-height:19px!important}
+.sfx-node{width:255px}
+
+/* Text raw170 at89%:185x124CSScard, no detached controls. */
+.text-node{width:193.25px}.text-node .anode-card{background:#fff}
+/* kind-text: these rules were keyed on a .text-node class the markup never emits, so the
+   text node fell back to the generic two-column body grid (squashed prompt, wasted
+   button column). Single column: prompt fills the node width, run button below right. */
+.anode.kind-text .anode-body{min-height:0;aspect-ratio:3/2;box-sizing:border-box;display:grid;grid-template-columns:1fr;grid-template-rows:1fr auto;padding:10px}
+.anode.kind-text .anode-prompt{align-self:start;min-height:0;height:100%;width:100%;box-sizing:border-box}
+/* No radius here: the shared .editor-root .run-btn theme rule owns the square shape. */
+.anode.kind-text .text-run-from{justify-self:end;align-self:end;font-weight:700;padding:5px 8px;font-size:10px}
+.image-node .anode-preview:has(.generation-placeholder),.video-node .anode-preview:has(.generation-placeholder){aspect-ratio:16/9;min-height:0;background:#fafafa}
+.anode.kind-text .anode-body,.image-node .anode-body,.video-node .anode-body{background:#fff}
+.anode.kind-text .anode-body{aspect-ratio:auto;min-height:127.5px}
+.anode.kind-text .anode-prompt{height:auto;min-height:72px}
+.image-node .anode-body,.video-node .anode-body{min-height:42px}
+
+/* Official Flows doc TTS observed voice-row above prompt, narrower thanVideo. */
+.voice-node{width:255px}.voice-node .anode-body{background:#fff}
+.voice-selection-row{padding:7px 10px;background:#fff;border-bottom:1px solid #eee}
+.voice-selection-row .option-trigger{width:100%;min-width:0;justify-content:space-between;text-align:left;font-size:11px;background:transparent;border:0;padding:4px 0}
+.voice-selection-row .option-trigger>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(pointer:coarse){.voice-selection-row .option-trigger{min-height:44px}}
+
+/* Tutorial218: square-upload/image-generation width ratio113/203; current340base =>189.3. Only verified loaded square images. */
+.asset-square-node{width:190px}
+.asset-square-node .asset-preview{min-height:0;aspect-ratio:1}
+.asset-square-node .asset-preview>img{height:100%;max-height:none;object-fit:contain}
+.asset-square-node .anode-label{flex-wrap:nowrap;gap:3px}
+.asset-square-node .anode-label>span:first-of-type{flex:1;min-width:0;max-width:none;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.asset-square-node .anode-label .model{display:flex;align-items:center;gap:1px;overflow:visible;flex-shrink:0;min-width:28px;max-width:44px;flex-basis:28px}
+.asset-square-node .asset-replace{font-size:9px;max-width:44px;min-width:28px;padding:0 2px;white-space:nowrap;line-height:1.15}
+.asset-square-node .asset-run-from{background:#171717;color:#fff;text-shadow:none;min-height:24px;padding:5px 7px;font-size:9px;bottom:6px;right:6px}
+.asset-square-node .asset-run-from:disabled{background:#171717;color:#fff;text-shadow:none;opacity:.65}
+@media(pointer:coarse){.asset-square-node .anode-label{align-items:center}.asset-square-node .anode-label .model{align-self:center}.asset-square-node .anode-label .asset-replace{min-height:44px}.asset-square-node .asset-run-from{min-height:44px;min-width:44px}}
+.asset-square-node .anode-media>.react-flow__handle.source{right:-13px;top:19px!important}
+.anode-run .run-btn{white-space:nowrap;min-width:max-content}
+
+:root[data-theme="dark"] .anode .run-btn:disabled{color:#f4f4f5;background:#525252;opacity:1}
+
+:root[data-theme="dark"] .canvas-wrap{background:var(--theme-page-background)}
+:root[data-theme="dark"] .anode-strip{background:var(--paper);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .anode-strip .input-list-btn,:root[data-theme="dark"] .anode-strip .icon-btn{color:var(--ink)}
+
+:root[data-theme="dark"] .canvas-wrap .react-flow{background:var(--theme-page-background)}
+.asset-node .asset-run-from{background:#171717;color:#fff;text-shadow:none;border-radius:999px;padding:5px 7px;font-size:9px;min-height:24px}
+.asset-node .asset-run-from:disabled{background:#171717;color:#fff;opacity:.65}
+@media(pointer:coarse){.asset-node .asset-run-from{min-height:44px;min-width:44px}}
+
+/* Keep Image Run at the prompt row right, even when a full-width error precedes it. */
+.image-node .anode-body>.anode-run{grid-column:2;justify-self:end}
+
+/* Keep Run right-aligned when validation rows span the node body. */
+.voice-node .anode-body>.anode-run{grid-column:2;justify-self:end}
+/* Match the neighboring prompt text inset while retaining the editable overlay. */
+.image-node .reference-prompt-paint,.image-node .reference-prompt textarea{padding-left:0;padding-right:0}
+
+.anode-run.is-busy .run-btn:disabled{opacity:1;background:#242424;color:#fff}
+.voice-node .anode-body>.anode-prompt-scroll{grid-column:1/-1}
+.video-node .anode-preview:has(.gso) .reference-tile{border-radius:4px;border:1px solid #fff}
+.video-node .anode-preview:has(.gso) .reference-tile img{border-radius:3px}
+/* Reference output centers sit outside the card; inputs are unchanged. */
+.image-node .anode-media>.react-flow__handle.source,.video-node .anode-media>.react-flow__handle.source,.voice-node .anode-media>.react-flow__handle.source,.sfx-node .anode-media>.react-flow__handle.source,.asset-node:not(.asset-square-node) .anode-media>.react-flow__handle.source{right:-13px}
+
+/* Aspect-ratio-shaped node media area: generated media fills the ratio box. */
+
+/* phone: keep topbar controls reachable without horizontal pan */
+@media (max-width:560px){
+  /* Mobile header (user feedback 2026-11-08): one boxed bar holds back+title so
+     long titles get the full row; utility controls float as an unboxed,
+     right-aligned icon row beneath instead of a second boxed strip. */
+  .editor-topbar{top:6px;left:6px;right:6px;gap:4px;flex-direction:column;align-items:stretch}
+  .editor-topbar .editor-group{width:100%;max-width:100%;box-sizing:border-box}
+  .editor-group{padding:4px 6px;gap:4px;flex-wrap:wrap}
+  .editor-topbar .editor-group:last-child{flex-shrink:1;justify-content:flex-end;margin-left:0;background:none;border:none;box-shadow:none;padding:0 2px}
+  .editor-topbar .btn-primary{padding:0 10px;font-size:12px;white-space:nowrap}
+  .editor-title{max-width:none;flex:1 1 auto;min-width:0;font-size:13px;padding:4px 6px}
+  .editor-brand{display:none}
+  .editor-topbar button{min-height:40px}
+  .editor-topbar .icon-btn,.editor-topbar .editor-back{min-width:40px}
+  .editor-title-display{-webkit-line-clamp:2;line-clamp:2}
+  .save-state{display:none}
+  .icon-btn{width:30px;height:30px}
+  .anode-strip .param-toggle{padding:6px 0}
+  .btn-sm{padding:5px 9px;font-size:12px;gap:4px}
+}
+
+/* mono brand assets: invert on dark themes */
+.brand-img{display:block}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .brand-img{filter:invert(1)}}
+:root[data-theme="dark"] .brand-img{filter:invert(1)}
+
+/* Touch: the edge delete disc keeps its 18px visual but gains a reliable hit ring;
+   the enlarged 44px state still applies when geometry is confirmed unambiguous. */
+@media(pointer:coarse){
+ .edge-control .edge-delete-icon{width:32px;height:32px}
+ .edge-control .edge-delete-icon.edge-delete-touch{width:44px;height:44px}
+}
+
+/* Touch edge deletion: the enlarged state also enlarges the visible disc and
+   disables double-tap page zoom over the control so rapid taps stay taps. */
+.edge-control{touch-action:manipulation}
+.edge-control .edge-delete-icon.edge-delete-touch .edge-delete-disc{width:24px;height:24px}
+
+/* RUN: colorful generating indicator + Run-button loading state (user request).
+   The hue-rotating conic frame sits on the card border; the spinner rides the
+   existing disabled Run button. */
+@keyframes anode-frame-hue { to { filter: hue-rotate(360deg); } }
+@keyframes anode-frame-pulse {
+  0%, 100% { box-shadow: 0 0 4px 1px rgba(64,160,255,.45); }
+  50% { box-shadow: 0 0 16px 4px rgba(190,90,255,.55); }
+}
+.anode.is-generating .anode-card { animation: anode-frame-pulse 1.6s ease-in-out infinite; }
+.anode.is-generating .anode-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 3px;
+  background: conic-gradient(#ff4d8d, #ffb340, #f5e960, #34e89e, #3fb6ff, #a66bff, #ff4d8d);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  /* Below the 26px port sockets (.react-flow__handle z-index:6) so the frame
+     never covers a socket icon; sockets stay visible and connectable. */
+  z-index: 5;
+  animation: anode-frame-hue 2.4s linear infinite;
+}
+@keyframes run-spin { to { transform: rotate(360deg); } }
+.run-loading { display: inline-flex; align-items: center; gap: 6px; }
+.run-spinner {
+  width: 11px; height: 11px; flex: none;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.35);
+  border-top-color: #fff;
+  animation: run-spin .7s linear infinite;
+}
+
+/* RUN: credit-cost chip on the Run button - sparkle + number, unit explicit in title/aria */
+.run-cost-label { display: inline-flex; align-items: center; }
+.run-cost { display: inline-flex; align-items: center; gap: 3px; margin-left: 7px; font-size: 10px; font-weight: 700; opacity: .8; }
+
+/* === PRV large media preview (todo-01M6Z02PXE3XT97GHTWBBCF86A; user phonemsg-01M6Z02G88SR596Y22N31R4KQW) - append-only section; media stays draggable: openers fire only on a press that did not move === */
+.asset-preview img[data-preview-open],.anode-preview img[data-preview-open]{cursor:zoom-in}
+.vid-player>video[data-surface-click]{cursor:zoom-in}
+.media-expand{position:absolute;top:6px;left:6px;z-index:5;display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:6px;background:var(--paper);color:var(--ink-2);box-shadow:0 1px 4px #0003;cursor:pointer;opacity:0;transition:opacity .15s;padding:0}
+.anode-preview:hover .media-expand,.asset-preview:hover .media-expand,.media-expand:focus-visible{opacity:1}
+.media-expand.media-expand-inline{position:static;opacity:1;flex:none;margin-left:4px;box-shadow:none;border:1px solid var(--line)}
+.media-openable{display:flex;align-items:center;gap:2px;width:100%}
+.media-openable>.au-player{flex:1;min-width:0}
+.dialog:has(.media-preview-modal){width:min(1080px,100%);padding:14px;gap:10px}
+.media-preview-modal{display:flex;flex-direction:column;gap:10px;min-height:0}
+.mpm-head{display:flex;align-items:center;gap:6px;min-height:32px}
+.mpm-title{flex:1;min-width:0;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mpm-action{width:32px;height:32px;flex:none}
+.mpm-media{display:block;max-width:100%;max-height:74dvh;width:auto;height:auto;margin:0 auto;object-fit:contain;border-radius:8px;background:var(--canvas)}
+.media-preview-modal .vid-player>video{max-height:68dvh}
+.media-preview-modal .au-player{margin:24px 0}
+@media (max-width:560px){.dialog:has(.media-preview-modal){padding:10px}.mpm-media{max-height:66dvh}}
+
+/* ===== HDR + EDG (2026-11-08) =====
+   HDR: the title lives in a plain flex cell (the line-clamped display div as a
+   direct flex item measured at full content width and broke the row). On mobile
+   the header is chromeless: no card boxes, no divider - a slim back/title/share
+   row over a quiet ghost-icon row; pinch covers zooming, the % menu stays one
+   tap away. EDG: only an explicitly selected wire rises above nodes (zIndex
+   2000 set in displayEdges; node select/drag never lifts incident wires). The
+   delete control rides in the label renderer, kept above the selected wire. */
+.editor-title-cell{flex:1 1 0;min-width:0;display:flex;align-items:center;align-self:stretch}
+.editor-title-cell .editor-title{flex:0 1 auto;width:100%;min-width:0;box-sizing:border-box}
+.editor-topbar textarea.editor-title{max-height:120px;overflow-y:auto}
+/* single-line ellipsis is bulletproof (line-clamp left a clipped ghost line) */
+.editor-title-display{display:block;white-space:nowrap;text-overflow:ellipsis}
+.react-flow__edgelabel-renderer{z-index:2500}
+.editor-share-mobile{display:none}
+@media (max-width:560px){
+  .editor-topbar{background:none;border:none;box-shadow:none;padding:4px 4px 0;gap:0}
+  .editor-topbar .editor-group{background:none;border:none;box-shadow:none;border-radius:0;padding:0 2px;gap:2px}
+  .editor-topbar .editor-group:first-child{border-bottom:none}
+  .editor-topbar .editor-group:last-child{justify-content:flex-start;gap:6px}
+  .editor-share-desktop{display:none}
+  .editor-share-mobile{display:inline-flex}
+  .editor-root .editor-topbar .editor-back{border-right:0;padding:0 10px}
+  .editor-topbar .btn-sm{background:none;border-color:transparent;box-shadow:none;color:var(--ink-2);padding:4px 8px}
+  .editor-topbar .btn-sm:hover{background:var(--paper)}
+  .editor-topbar .btn-primary{background:var(--ink);border-color:var(--ink);color:var(--canvas);padding:6px 12px;border-radius:999px}
+  .editor-topbar .btn-primary:hover{background:var(--ink)}
+  .editor-title-display{padding:6px 2px;-webkit-line-clamp:1;line-clamp:1}
+}
+
+/* HIS: selectable generation-history strip above the node media area */
+.anode-history {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* bottom padding: overflow-x auto makes the container a vertical clip box
+     too; without room the item's bottom border is cut off (user 2026-11-08) */
+  padding: 4px 6px 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.anode-history-item {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, opacity .15s ease;
+}
+.anode-history-item:hover { border-color: var(--accent); }
+.anode-history-item.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.anode-history-item.stale { opacity: .55; }
+.anode-history-item:disabled { cursor: default; opacity: .6; }
+.anode-history-item img,
+.anode-history-item video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.anode-history-text {
+  font-size: 8px;
+  line-height: 1.2;
+  padding: 2px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  word-break: break-all;
+}
+.anode-history-latest {
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  border-radius: 7px;
+  font-size: 10px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.anode-history-latest:hover { color: var(--accent); border-color: var(--accent); }
+
+/* CFG: "..." overflow menu trigger on the node configuration strip */
+.anode-strip-more { margin-left: auto; }
+
+/* HIS: version overlay on history thumbs (v1 oldest, stable across new runs).
+   User 2026-11-08: keep the thumbnail background; the version number is a
+   CENTERED overlay on it, not a separate boxed badge. */
+.anode-history-item{position:relative}
+.anode-history-ver{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;line-height:1;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.65),0 0 5px rgba(0,0,0,.45);pointer-events:none}
+
+/* HIS: text-run thumbs carry the version label alone (user 2026-11-08: no text snippet previews, plain centered label, no box) */
+.anode-history-ver.text-only{position:static;color:inherit;text-shadow:none;font-size:11px;padding:0}
+
+/* BTN: run-from-here busy/disabled must stay readable over media - the base
+   disabled rule made it transparent with faint text (invisible over images). */
+.asset-node .asset-run-from:disabled,.asset-square-node .asset-run-from:disabled,.asset-run-from:disabled{background:#171717;color:#fff;text-shadow:none;opacity:1;cursor:not-allowed}
+
+/* CFG (user 2026-11-08, ElevenLabs reference): borderless compact configuration
+   bar - plain text pickers and ghost icon actions, no boxed container. The
+   earlier bordered strip read as a heavy wide bar on media nodes. */
+.anode-strip{background:transparent;border:0;box-shadow:none;border-radius:0;padding:2px 4px;gap:8px;width:auto}
+.anode-strip select{border:0;background:transparent;font-size:11px;color:var(--ink);padding:2px 2px;max-width:150px}
+.anode-strip select:hover{color:var(--accent)}
+.anode-strip .param-num{border:0;background:transparent;font-size:11px;color:var(--ink);padding:2px 2px}
+.anode-strip .icon-btn{border:0;background:transparent;color:var(--muted)}
+.anode-strip .icon-btn:hover{color:var(--ink);background:var(--paper)}
+/* the model/param pickers are Radix triggers, not native selects: same borderless text treatment */
+.anode-strip .option-trigger{border:0;background:transparent;box-shadow:none;border-radius:0;padding:2px 2px;font-size:11px;color:var(--ink);min-height:0}
+.anode-strip .option-trigger:hover{color:var(--accent)}
+.anode-strip .option-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* CFG follow-up (user 2026-11-08): editor-theme.css (.editor-root .anode-strip,
+   imported later by editor.tsx with higher specificity) re-adds the strip
+   rectangle. Neutralize here so the editor lane's own file stays untouched. */
+.editor-root .anode .anode-strip{background:transparent;border:0;box-shadow:none;padding:2px 4px}
+:root[data-theme="dark"] .editor-root .anode .anode-strip{background:transparent;border-color:transparent}
+
+/* CFG v2 (user-approved design 2026-11-08, proposal v2): one cohesive pill
+   below the node - white bar, 1.5px ink border, 34px, radius 10; segments with
+   hairline dividers; whole-segment black hover; param chips show values only;
+   ... renders only when the model has additional settings (params overflow).
+   Delete stays at the node top-right, never in the bar. */
+.editor-root .anode .anode-strip{display:inline-flex;align-items:stretch;height:34px;width:fit-content;align-self:center;background:#fff;border:1.5px solid #111;border-radius:10px;box-shadow:none;padding:0;gap:0;overflow:hidden;font-size:13px;font-weight:500;color:#111}
+.editor-root .anode .anode-strip>.option-trigger,.editor-root .anode .anode-strip>.parameter-controls,.editor-root .anode .anode-strip>a[download],.editor-root .anode .anode-strip>.anode-strip-more{position:relative;display:inline-flex;align-items:center;align-self:stretch;border:0;background:transparent;border-radius:0;padding:0 12px;min-height:0;box-shadow:none;white-space:nowrap;color:#111;font-size:13px;font-weight:500}
+.editor-root .anode .anode-strip>.anode-strip-more,.editor-root .anode .anode-strip>a[download]{padding:0 10px}
+.editor-root .anode .anode-strip>*+*::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:1px;height:14px;background:rgba(17,17,17,.2)}
+.editor-root .anode .anode-strip .parameter-controls{display:inline-flex;align-items:stretch;gap:0}
+.editor-root .anode .anode-strip .parameter-controls .param-control{position:relative;display:inline-flex;align-items:center;align-self:stretch}
+.editor-root .anode .anode-strip .parameter-controls .param-control+.param-control::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:1px;height:14px;background:rgba(17,17,17,.2);z-index:1}
+.editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger{display:inline-flex;align-items:center;align-self:stretch;border:0;background:transparent;border-radius:0;padding:0 12px;min-height:0;box-shadow:none;white-space:nowrap;color:#111;font-size:13px;font-weight:500}
+/* Legacy label/input controls (checkbox rows, number/string fields) have no
+   option-trigger padding of their own; give them horizontal room so adjacent
+   controls keep a sensible gap instead of running together. */
+.editor-root .anode .anode-strip .parameter-controls .param-control:not(:has(>.option-trigger)){padding:0 10px}
+.editor-root .anode .anode-strip .option-field-label{display:none}
+/* UNT: unit-less strip selects opt back into a visible short label (ParamControls
+ * passes fieldLabel only when the value carries no unit); unit-carrying values
+ * (15秒) stay label-free so the unit is never duplicated. */
+.editor-root .anode .anode-strip .option-trigger.has-field-label .option-field-label{display:inline}
+.editor-root .anode .anode-strip .option-trigger:hover,.editor-root .anode .anode-strip .option-trigger[data-state="open"],.editor-root .anode .anode-strip a[download]:hover,.editor-root .anode .anode-strip .anode-strip-more:hover{background:#111;color:#fff}
+.editor-root .anode .anode-strip .icon-btn{border:0;background:transparent;color:#111}
+:root[data-theme="dark"] .editor-root .anode .anode-strip{background:var(--ed-sheet);border-color:var(--ed-ink);color:var(--ed-ink)}
+:root[data-theme="dark"] .editor-root .anode .anode-strip .option-trigger,:root[data-theme="dark"] .editor-root .anode .anode-strip .icon-btn{color:var(--ed-ink)}
+:root[data-theme="dark"] .editor-root .anode .anode-strip .option-trigger:hover,:root[data-theme="dark"] .editor-root .anode .anode-strip .option-trigger[data-state="open"],:root[data-theme="dark"] .editor-root .anode .anode-strip a[download]:hover,:root[data-theme="dark"] .editor-root .anode .anode-strip .anode-strip-more:hover{background:var(--ed-ink);color:var(--ed-sheet)}
+
+/* CFG v2 fix: strip icons are flex items that can shrink to zero width inside
+   the fit-content pill - pin their size. */
+.editor-root .anode .anode-strip .icon-btn svg{flex:none;width:14px;height:14px}
+
+/* CFG v2 fix 2: hover/open must out-specify the param-control base rule
+   (.anode-strip .parameter-controls .param-control>.option-trigger = 0,6,0). */
+.editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger:hover,.editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger[data-state="open"]{background:#111;color:#fff}
+:root[data-theme="dark"] .editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger:hover,:root[data-theme="dark"] .editor-root .anode .anode-strip .parameter-controls .param-control>.option-trigger[data-state="open"]{background:var(--ed-ink);color:var(--ed-sheet)}
+
+/* CFG v2 fix 3: full untruncated model/param names in the bar (approved design).
+   Old theme caps the trigger text with max-width + ellipsis; lift both on the
+   trigger and any inner text wrapper; the fit-content pill grows instead. */
+.editor-root .anode .anode-strip .option-trigger{max-width:none;overflow:visible}
+.editor-root .anode .anode-strip .option-trigger>*{max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap}
+
+/* CFG v2 fix 4: product-consistent corners + icon button sizing.
+   Pill radius matches the product option-trigger controls (7px); strip icon
+   buttons shed the global .icon-btn fixed 34px box and old 20x22 strip
+   overrides - they size from the pinned 14px glyph + 10px side padding and
+   stretch to the 34px bar height, flush corners inside the segmented bar. */
+.editor-root .anode .anode-strip{border-radius:0}
+.editor-root .anode .anode-strip .icon-btn{width:auto;height:auto;min-width:0;min-height:0;flex:none;align-self:stretch;border-radius:0;padding:0 10px}
+
+/* CFG v2 fix 5: the parameter-controls wrapper must not carry the segment's
+   12px padding - the inner trigger paints the hover fill, so wrapper padding
+   showed as white gutters between the fill and the hairline dividers. */
+.editor-root .anode .anode-strip>.parameter-controls{padding:0}
+
+/* Shared control row: keep every segment on one centered baseline, including
+   the initial all-controls measurement and compact overflow state. */
+.editor-root .anode .anode-strip { flex-wrap: nowrap; min-height: 34px; height: 34px; line-height: 1; }
+.editor-root .anode .anode-strip > .parameter-controls { flex-wrap: nowrap; flex-shrink: 0; }
+.editor-root .anode .anode-strip .param-control { height: 100%; min-height: 0; }
+.editor-root .anode .anode-strip .option-trigger { height: 100%; line-height: 1; flex-shrink: 0; }
+.editor-root .anode .anode-strip .option-trigger > span { display: inline-flex; align-items: center; line-height: 1; }
+.option-scroll-viewport { touch-action: pan-y; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+.option-scroll-viewport .option-item { touch-action: pan-y; }
+
+.editor-root .anode .anode-strip[data-params-expanded="true"] { flex-wrap: wrap; height: auto; align-items: center; }
+/* VIS: when required (run-blocking) settings cannot fit one row even after the
+   secondary action demotes into "...", the strip gets the same wrap-unlock as
+   the expanded state so required controls stay visible instead of clipping
+   behind overflow:hidden. */
+.editor-root .anode .anode-strip[data-priority-overflow="true"] { flex-wrap: wrap; height: auto; align-items: center; }
+.editor-root .anode .anode-strip[data-params-expanded="true"] > .parameter-controls { display: contents; }
+.editor-root .anode .anode-strip[data-params-expanded="true"] > .parameter-controls::before { display: none; }
+.editor-root .anode .anode-strip[data-params-expanded="true"] .param-control,
+.editor-root .anode .anode-strip[data-params-expanded="true"] > .option-trigger,
+.editor-root .anode .anode-strip[data-params-expanded="true"] > .icon-btn,
+.editor-root .anode .anode-strip[data-params-expanded="true"] > a[download] { height: 32px; min-height: 32px; align-self: center; }
+
+/* AV transport controls keep their own row; run-from is a separate footer. */
+.anode.kind-upload .asset-preview-video,
+.anode.kind-upload .asset-preview-audio { position: relative; padding-bottom: 48px; box-sizing: border-box; }
+.asset-node .asset-preview-document{display:flex;align-items:center;gap:8px;padding:14px;color:var(--muted)}
+.asset-node .asset-preview-document-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--ink)}
+.anode.kind-upload .asset-preview-video > .asset-run-from,
+.anode.kind-upload .asset-preview-audio > .asset-run-from { bottom: 4px; right: 6px; }
+
+/* VID: explicit saved-setting conflicts use a separate full-width recovery row.
+   Ordinary BAR compact/expanded parameter rows keep their existing geometry. */
+.editor-root .anode .anode-strip:has(>.param-conflicts){height:auto;flex-wrap:wrap;align-items:center}
+.editor-root .anode .anode-strip:has(>.param-conflicts)>.option-trigger,
+.editor-root .anode .anode-strip:has(>.param-conflicts)>.parameter-controls,
+.editor-root .anode .anode-strip:has(>.param-conflicts)>.anode-strip-more{height:32px;min-height:32px;align-self:auto}
+.editor-root .anode .anode-strip>.param-conflicts{order:100;flex:1 0 100%;width:100%;min-width:0;box-sizing:border-box;padding:6px 10px;margin-top:0!important;border-top:1px solid var(--line);white-space:normal;line-height:1.4}
+.editor-root .anode .anode-strip .param-conflict{width:100%;min-width:0;white-space:normal}
+.editor-root .anode .anode-strip .param-conflict>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.editor-root .anode .anode-strip .param-conflict-clear{flex-shrink:0;white-space:nowrap;min-height:28px}
+.editor-root .anode:has(.param-conflicts) .run-block-reason,.editor-root .anode .anode-strip .param-conflict{color:var(--ed-ink,var(--ink,#111))!important}
+
+/* VPD: scoped dark-player contrast and theme-aware keyboard focus. */
+html[data-theme="dark"] .vid-controls button,html[data-theme="dark"] .vid-controls a{color:var(--ink)}
+html[data-theme="dark"] .asset-run-from{background:#171717;color:#fff;border:1px solid var(--line)}
+.vid-controls input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* VPD: readable keyboard focus, scoped to the shared player only. */
+.vid-player :is(button,a,input[type=range]):focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+html[data-theme="dark"] .vid-player :is(button,a,input[type=range]):focus-visible{outline-color:var(--accent-lime)}
+
+/* Node execution errors and recovery notices use neutral readable ink in both themes. */
+.anode .err-line{color:var(--ink)}
+
+
+/* BAR: two-zone configuration strip. Only controls wrap; overflow is reserved
+   beside the first row and cannot become a detached second row. Shared across
+   media types and driven by node layout width, not viewport or canvas zoom. */
+.editor-root .anode .anode-strip {
+  display:flex; flex-wrap:nowrap; align-items:flex-start;
+  width:100%; max-width:100%; min-width:0; height:auto; min-height:34px;
+}
+.editor-root .anode .anode-strip > .anode-strip-controls {
+  display:flex; flex:1 1 auto; min-width:0; flex-wrap:wrap;
+  align-items:stretch; align-content:flex-start; gap:0;
+}
+.editor-root .anode .anode-strip .anode-strip-controls > .parameter-controls { display:contents; }
+.editor-root .anode .anode-strip .anode-strip-controls > .option-trigger,
+.editor-root .anode .anode-strip .anode-strip-controls .param-control,
+.editor-root .anode .anode-strip .anode-strip-controls > a[download] {
+  position:relative; display:inline-flex; align-items:center;
+  flex:0 0 auto; max-width:100%; min-width:0; min-height:32px; height:auto;
+  align-self:stretch; box-sizing:border-box;
+}
+.editor-root .anode .anode-strip .anode-strip-controls > .option-trigger,
+.editor-root .anode .anode-strip .anode-strip-controls > a[download] {
+  border:0; border-radius:0; background:transparent; padding:0 12px;
+  font-size:13px; font-weight:500; color:var(--ed-ink,#111);
+}
+.editor-root .anode .anode-strip .anode-strip-controls .option-trigger { min-height:32px; height:auto; max-width:100%; }
+.editor-root .anode .anode-strip .anode-strip-controls .node-model-select { max-width:100%!important; }
+.editor-root .anode .anode-strip .anode-strip-controls .node-model-select > span {
+  min-width:0; white-space:normal; overflow-wrap:anywhere; line-height:1.2;
+}
+.editor-root .anode .anode-strip .anode-strip-controls .option-trigger > svg,
+.editor-root .anode .anode-strip .anode-strip-controls .option-trigger > span:last-child:has(svg) { flex-shrink:0; }
+.editor-root .anode .anode-strip > .anode-strip-more {
+  flex:0 0 34px; width:34px; min-width:34px; height:32px; min-height:32px;
+  margin-left:0; padding:0; align-self:flex-start; justify-content:center;
+}
+/* Old sibling dividers assumed a single row. Suppress them, then paint only
+   measured same-row boundaries. The pinned menu needs no leading divider. */
+.editor-root .anode .anode-strip > *::before,
+.editor-root .anode .anode-strip .parameter-controls .param-control::before { content:none; }
+.editor-root .anode .anode-strip .anode-strip-controls > [data-bar-row-start="false"]::before,
+.editor-root .anode .anode-strip .parameter-controls .param-control[data-bar-row-start="false"]::before {
+  content:""; position:absolute; left:0; top:50%; transform:translateY(-50%);
+  width:1px; height:14px; background:var(--ed-line,rgba(17,17,17,.2)); z-index:1;
+}
+.editor-root .anode .anode-strip .anode-strip-controls > .param-conflicts {
+  order:100; flex:1 0 100%; width:100%; min-width:0; box-sizing:border-box;
+  padding:6px 10px; margin-top:0!important; border-top:1px solid var(--line);
+  white-space:normal; line-height:1.4;
+}
+.editor-root .anode .anode-strip .anode-strip-controls > .option-trigger:hover,
+.editor-root .anode .anode-strip .anode-strip-controls > .option-trigger[data-state="open"],
+.editor-root .anode .anode-strip .anode-strip-controls > a[download]:hover {
+  background:var(--ed-ink,#111); color:var(--ed-sheet,#fff);
+}
+.editor-root .anode .anode-strip[data-priority-overflow="true"],
+.editor-root .anode .anode-strip[data-params-expanded="true"] {
+  flex-wrap:nowrap; align-items:flex-start; height:auto;
+}
+.editor-root .anode .anode-strip[data-params-expanded="true"] > .anode-strip-more {
+  align-self:flex-start;
+}
+.editor-root .anode .anode-strip .parameter-controls .param-control[data-bar-row-start="true"]::before {
+  content:none;
+}
+.editor-root .anode .anode-strip .anode-strip-controls .node-model-select { text-align:left; }
+
+
+/* BAR compact state is exactly one row. Requiredness affects validation and
+   attention, not how many secondary settings force their way into that row. */
+.editor-root .anode .anode-strip[data-params-expanded="false"] .anode-strip-controls { flex-wrap:nowrap; }
+.editor-root .anode .anode-strip[data-params-expanded="false"] .anode-strip-controls > .node-model-select {
+  flex:1 1 0; min-width:0; width:0; padding:0 10px;
+}
+.editor-root .anode .anode-strip[data-params-expanded="false"] .node-model-select > span {
+  display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.editor-root .anode .anode-strip[data-params-expanded="false"] .parameter-controls .option-field-label { display:none; }
+.editor-root .anode .anode-strip[data-params-expanded="false"] .anode-strip-controls .param-control,
+.editor-root .anode .anode-strip[data-params-expanded="false"] .anode-strip-controls .option-trigger { height:32px; min-height:32px; }
+.editor-root .anode .anode-strip-more[data-attention="true"]::after {
+  content:""; position:absolute; width:5px; height:5px; right:5px; top:5px;
+  border-radius:50%; background:var(--ed-ink,#111);
+}
+
+
+/* BLR: each parameter trigger fills its own row-height wrapper. Do not use a
+   percentage height through the display:contents parameter grouping: WebKit
+   has no percentage-height dependency for the active background geometry. */
+.editor-root .anode .anode-strip .anode-strip-controls .param-control {
+  align-items:stretch;
+}
+.editor-root .anode .anode-strip .anode-strip-controls .param-control > .option-trigger {
+  align-self:stretch; height:auto; min-height:32px; display:inline-flex; align-items:center;
+}
+
+/* ORD: base DOM slots stay fixed; one transform preview, one insertion slot. */
+.port-inputs-insertion{position:absolute;left:6px;right:6px;border:1px dashed var(--line);border-radius:5px;pointer-events:none}
+.port-inputs-unlink{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer;touch-action:manipulation}
+.port-inputs-unlink:hover{color:var(--ink);background:var(--paper)}
+.port-inputs-unlink:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.port-inputs-unlink:disabled{opacity:.45;cursor:default}
+.port-inputs-empty{font-size:11px;color:var(--muted);padding:4px 0}
+@media(pointer:coarse){.port-inputs-unlink{width:44px;height:44px}}
+
+/* Active socket help owns its stacking context, including touch-pinned help.
+   During connection all labels stay compact; only the active tip expands. */
+.role-port:hover,.role-port:focus-within,.role-port.is-tip-pinned{z-index:50!important}
+.role-port.is-tip-pinned .port-role-label{display:block}
+.role-port .port-role-label{max-width:min(280px,calc(100vw - 40px));}
+.role-port .port-role-label small{display:none!important}
+.role-port:hover .port-role-label small,.role-port:focus-within .port-role-label small,.role-port.is-tip-pinned .port-role-label small{display:block!important}
+.role-port:has(.port-inputs-preview.is-pinned),.role-port:has(.port-inputs-preview.is-reordering){z-index:51!important}
+
+/* DEL: opt-in account confirmations only. Shared canvas modal geometry stays unchanged. */
+.dialog-veil.acct-modal-veil {
+  z-index: 10001;
+  top: var(--acct-viewport-top, 0px);
+  bottom: auto;
+  height: var(--acct-viewport-height, 100dvh);
+  box-sizing: border-box;
+  padding: max(12px, env(safe-area-inset-top)) 18px max(12px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.acct-modal-veil > .dialog {
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  max-width: 100%;
+  height: min(720px, calc(var(--acct-viewport-height, 100dvh) - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))));
+  max-height: 100%;
+  min-height: 0;
+  padding: 22px;
+  overflow: hidden;
+}
+.acct-modal-veil .acct-dialog {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 0;
+  gap: 14px;
+}
+.acct-modal-veil .acct-dialog-title { flex: none; margin: 0; }
+.acct-modal-veil .acct-dialog-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  overflow-wrap: anywhere;
+  padding: 2px;
+  margin: -2px;
+  scroll-padding: 8px;
+}
+.acct-modal-veil .acct-dialog-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.acct-modal-veil .acct-dialog-actions > button { min-height: 44px; }
+.acct-modal-veil .acct-dialog-input { max-width: 100%; box-sizing: border-box; }

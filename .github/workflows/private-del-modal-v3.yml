@@ -1,0 +1,41 @@
+name: Private DEL modal v3 build only
+on:
+  push:
+    branches: [bot/private-del-modal-v3-20261117]
+    tags-ignore: ['**']
+permissions:
+  contents: read
+concurrency:
+  group: private-del-modal-v3-20261117
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-del-modal-v3-20261117'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          package-manager-cache: false
+          check-latest: false
+      - name: Verify exact control vector
+        run: |
+          set -euo pipefail
+          cd .private-build
+          sha256sum --check CONTROL-SHA256SUMS
+      - name: Build exact private candidate once
+        run: |
+          set -euo pipefail
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" NODE_BINARY="$(command -v node)" NPM_BINARY="$(command -v npm)" /usr/bin/timeout --signal=TERM --kill-after=40 1100 /usr/bin/python3 -B .private-build/run.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: private-del-modal-v3-${{ github.sha }}
+          path: ${{ runner.temp }}/del-modal-v3-artifact
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
