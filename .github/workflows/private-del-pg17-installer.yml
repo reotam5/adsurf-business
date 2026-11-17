@@ -1,0 +1,38 @@
+name: Private PG17 DEL installer behavior
+on:
+  push:
+    branches: [bot/private-del-pg17-installer-20261117]
+permissions:
+  contents: read
+jobs:
+  installer:
+    if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-del-pg17-installer-20261117'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Exact source and isolated installer
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/del-pg17-preflight"
+          docker info --format '{{.Architecture}}' | tee "$RUNNER_TEMP/del-pg17-preflight/arch.txt"
+          df -k "$RUNNER_TEMP" | tee "$RUNNER_TEMP/del-pg17-preflight/disk.txt"
+          test "$(docker info --format '{{.Architecture}}')" = x86_64
+          test "$(df --output=avail -k "$RUNNER_TEMP" | tail -1 | xargs)" -gt 4000000
+          python3 .installer-check/verify.py
+          env -i PATH="$PATH" RUNNER_TEMP="$RUNNER_TEMP" timeout --signal=TERM --kill-after=30 330 python3 .installer-check/run.py
+      - name: Cleanup only nonce-owned resources
+        if: always()
+        run: python3 .installer-check/cleanup_owned.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: private-del-pg17-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/del-pg17-evidence
+            ${{ runner.temp }}/del-pg17-preflight
+          retention-days: 1
+          if-no-files-found: warn

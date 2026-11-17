@@ -1,0 +1,19 @@
+{
+  "baselineSourceCommit": "90a154cee430588825fb9cbab81c64871f57d907",
+  "scope": "PG17 installer behavior only, not production image or literal target clone",
+  "syntheticPrerequisites": true,
+  "files": {
+    "Dockerfile": "2de0fa5867a3a91cb795bac630ca28c2b2524154554762f269339932697ada75",
+    "private-installer-workflow.yml": "c05d4b3cb9e73bed9b68ce1edd343620e4ebbdcee1fd75c27decea0b1e2c21ed",
+    "run.py": "5870ce20d6b6835e1e714e3a56fb791cdb86bf6fdc252b1b76a8b4a7c85db427",
+    "qualified-schema-only.sql": "e594e3eff52de1b6b4428b6e1b25efed531ef7e14ca5b3813f8591a596c3b918",
+    "cleanup_owned.py": "9df43b77e696fa1200850bdce48aeef39446e4dd9c1126961a1aaf9f5e479096",
+    ".dockerignore": "5bc15b405573a1fbb00247ce6aeb03902e69c55267116085a7b7c9c4b1d736ad",
+    "predecessor.sql": "c1719774eee70509013f6a79d70c8fdaad5c37a551d6c8920d18c15b0e0b2354",
+    "test-installer.mjs": "4111c4a4ef0ecd8864a8175cae36e434228c14d7d21d22da4ae7bad04fdfbcba",
+    "verify.py": "8bbeb36c7ba1183e4328f987e55bf4138bbb9545854981fa437d835e3ea83df4",
+    "apps/api/src/node-billing/release-migrations/20261115-account-deletion-v1.sql": "e7975f6ad5f58e6c1e229fdf15a792388497d6a176a7c50a73b6b3a8b2efa74b",
+    "scripts/del-schema-contract.mjs": "b166a5f55daf569d61ddb5ca6b0b7f57140f30d8604a9ed201e3baa006c92a21",
+    "scripts/install-del-release-schema.mjs": "96339aa481162d41509a12c4c0d167b3cdae190e9304d8f5a93830c4a34fa0f9"
+  }
+}
