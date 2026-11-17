@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 // Shared canvas popup shell (FOC2, user phonemsg-01M6W5A0YRD6VJF7J9RDFGEN4B): every
@@ -18,7 +18,7 @@ import { createPortal } from "react-dom";
 // onPaneContextMenu and opened the canvas menu instead of the native one.
 // Stop only propagation - default is untouched, so the native context menu
 // (e.g. the image menu in the media preview) keeps working.
-export function VeilDialog({ label, onClose, children, accountLayout = false }: { label: string; onClose: () => void; children: ReactNode; accountLayout?: boolean }) {
+export function VeilDialog({ label, onClose, children, accountLayout = false, restoreFocusRef }: { label: string; onClose: () => void; children: ReactNode; accountLayout?: boolean; restoreFocusRef?: RefObject<HTMLElement | null> }) {
   const box = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -45,9 +45,13 @@ export function VeilDialog({ label, onClose, children, accountLayout = false }: 
     };
   }, [accountLayout]);
   useEffect(() => {
-    const restore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    box.current?.focus();
-    return () => { restore?.focus(); };
+    const restore = restoreFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    if (accountLayout) box.current?.focus({ preventScroll: true });
+    else box.current?.focus();
+    return () => {
+      if (accountLayout) { if (restore?.isConnected) restore.focus({ preventScroll: true }); }
+      else restore?.focus();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const onKey = (e: KeyboardEvent) => {

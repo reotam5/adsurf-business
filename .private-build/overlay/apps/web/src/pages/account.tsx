@@ -232,6 +232,13 @@ export function AccountPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteFacts, setDeleteFacts] = useState<AccountDeletionFacts | null>(null);
   const [deleteFactsErr, setDeleteFactsErr] = useState(false);
+  const deleteOpener = useRef<HTMLElement | null>(null);
+  const [deleteBackground, setDeleteBackground] = useState<{ facts: AccountDeletionFacts | null; error: boolean } | null>(null);
+  // Presentation only: keep the opener and page height stable while fresh dialog facts load.
+  // Keep the connected opener on a failed refresh too; the next open still re-fetches.
+  const background = deleteBackground && (deleteOpen || !deleteFacts || deleteFactsErr) ? deleteBackground : { facts: deleteFacts, error: deleteFactsErr };
+  const backgroundFacts = background.facts;
+  const backgroundFactsErr = background.error;
   // After the gate split (repair 7), purge-only blockers hold the schedule/
   // execution but never the verified renewal cancel. Only cancel-safety
   // races (plan change) and the interim earnings barrier block a period-end
@@ -272,6 +279,8 @@ export function AccountPage() {
     new Date(iso).toLocaleDateString(dateLocale(), { year: "numeric", month: dateLocale().startsWith("ja") ? "numeric" : "short", day: "numeric" });
 
   const openDelete = () => {
+    deleteOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDeleteBackground({ facts: backgroundFacts, error: backgroundFactsErr });
     setDeleteOpen(true);
     setDeleteTyped("");
     setDeleteFail("");
@@ -298,7 +307,7 @@ export function AccountPage() {
   };
 
   const confirmDelete = async () => {
-    if (deleteBusy) return;
+    if (deleteBusy || !deleteFacts || deleteFactsErr) return;
     setDeleteBusy(true);
     setDeleteFail("");
     // Server-minted deletion proof (HIS v10): the RECEIPT chooses the
@@ -385,7 +394,7 @@ export function AccountPage() {
   // withdrawn:true. A verified cancellation stays canceled; an unverified
   // one is never claimed. No plan is reactivated either way.
   const confirmWithdraw = async () => {
-    if (withdrawBusy) return;
+    if (withdrawBusy || !deleteFacts || deleteFactsErr) return;
     const requestId = deleteFacts?.deletion?.requestId;
     if (!requestId) { setWithdrawFailed(true); return; }
     setWithdrawBusy(true);
@@ -417,7 +426,7 @@ export function AccountPage() {
   // the server (no verification is skipped); success is only the server's
   // scheduled:true, then facts are refetched.
   const confirmRetryStalled = async () => {
-    if (retryBusy) return;
+    if (retryBusy || !deleteFacts || deleteFactsErr) return;
     const requestId = deleteFacts?.deletion?.requestId;
     if (!requestId) { setRetryFailed(true); return; }
     setRetryBusy(true);
@@ -889,31 +898,31 @@ export function AccountPage() {
       <section className="acct-section">
         <h2 className="acct-h2">{t("del.delete.title")}</h2>
         <div className="card acct-delete">
-          {deleteFactsErr ? <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p> : !deleteFacts ? <p className="acct-dialog-state">{t("del.delete.checking")}</p> : deleteFacts.actionMode==='blocked' ? <p className="acct-dialog-state">{t("del.delete.verificationRequired")}</p> : <>
-          <p className="acct-payout-desc">{t(deleteFacts?.actionMode==='paid_period_end' ? "del.delete.desc" : deleteFacts?.actionMode==='local_period_end' ? "del.delete.descLocal" : "del.delete.descNone",{periodEnd:plan?.activeUntil?formatPlanDate(plan.activeUntil):""})}</p>
-          {deleteFacts?.deletion?.paymentCleanupStarted && <p className="acct-dialog-state">{t("del.delete.paymentCleanupIncomplete")}</p>}
-          {deleteFacts?.deletion?.verificationDelayed && <p className="acct-dialog-state">{t("del.delete.verificationDelayed")}</p>}
-          {deleteFacts?.deletion?.state==='pending_period_end' && deleteFacts.deletion.effectiveAt && new Date(deleteFacts.deletion.effectiveAt) <= new Date() && deleteFacts.deletion.verificationDelayed ? (
-            <p className="acct-dialog-state">{t(deleteFacts.deletion.holdCode === 'delete_earnings_unresolved' ? "del.delete.heldEarnings" : (deleteFacts.deletion.holdCode === 'delete_content_verification_required' || deleteFacts.deletion.holdCode === 'delete_shared_client_verification_required') ? "del.delete.heldReview" : "del.delete.held")}</p>
-          ) : deleteScheduledAt || (deleteFacts?.deletion?.state==='pending_period_end' && deleteFacts.deletion.effectiveAt) ? (
+          {backgroundFactsErr ? <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p> : !backgroundFacts ? <p className="acct-dialog-state">{t("del.delete.checking")}</p> : backgroundFacts.actionMode==='blocked' ? <p className="acct-dialog-state">{t("del.delete.verificationRequired")}</p> : <>
+          <p className="acct-payout-desc">{t(backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.desc" : backgroundFacts?.actionMode==='local_period_end' ? "del.delete.descLocal" : "del.delete.descNone",{periodEnd:plan?.activeUntil?formatPlanDate(plan.activeUntil):""})}</p>
+          {backgroundFacts?.deletion?.paymentCleanupStarted && <p className="acct-dialog-state">{t("del.delete.paymentCleanupIncomplete")}</p>}
+          {backgroundFacts?.deletion?.verificationDelayed && <p className="acct-dialog-state">{t("del.delete.verificationDelayed")}</p>}
+          {backgroundFacts?.deletion?.state==='pending_period_end' && backgroundFacts.deletion.effectiveAt && new Date(backgroundFacts.deletion.effectiveAt) <= new Date() && backgroundFacts.deletion.verificationDelayed ? (
+            <p className="acct-dialog-state">{t(backgroundFacts.deletion.holdCode === 'delete_earnings_unresolved' ? "del.delete.heldEarnings" : (backgroundFacts.deletion.holdCode === 'delete_content_verification_required' || backgroundFacts.deletion.holdCode === 'delete_shared_client_verification_required') ? "del.delete.heldReview" : "del.delete.held")}</p>
+          ) : deleteScheduledAt || (backgroundFacts?.deletion?.state==='pending_period_end' && backgroundFacts.deletion.effectiveAt) ? (
             <>
-            <p className="acct-dialog-state">{t("del.delete.scheduled")} {formatPlanDate(deleteScheduledAt ?? deleteFacts?.deletion?.effectiveAt ?? "")}</p>
-            {deleteFacts?.deletion?.withdrawEligible === true && (
+            <p className="acct-dialog-state">{t("del.delete.scheduled")} {formatPlanDate(deleteScheduledAt ?? backgroundFacts?.deletion?.effectiveAt ?? "")}</p>
+            {backgroundFacts?.deletion?.withdrawEligible === true && (
               <button type="button" className="btn" disabled={withdrawBusy} onClick={() => { setWithdrawFailed(false); setWithdrawOpen(true); }}>
                 {t("del.withdraw.cta")}
               </button>
             )}
             </>
-          ) : deleteFacts?.deletion?.state==='scheduling' ? (
+          ) : backgroundFacts?.deletion?.state==='scheduling' ? (
             <>
-            <p className="acct-dialog-state">{t(deleteFacts.deletion.schedulingStalled ? "del.delete.schedulingStalled" : "del.delete.scheduling")}</p>
-            {deleteFacts.deletion.schedulingStalled && (
+            <p className="acct-dialog-state">{t(backgroundFacts.deletion.schedulingStalled ? "del.delete.schedulingStalled" : "del.delete.scheduling")}</p>
+            {backgroundFacts.deletion.schedulingStalled && (
               <>
               <button type="button" className="btn" disabled={retryBusy} onClick={confirmRetryStalled}>
                 {t("del.delete.retryStalled")}
               </button>
               {retryFailed && <p className="acct-dialog-state">{t("del.delete.retryStalledFailed")}</p>}
-              {deleteFacts.deletion.withdrawEligible === true && (
+              {backgroundFacts.deletion.withdrawEligible === true && (
                 <button type="button" className="btn" disabled={withdrawBusy} onClick={() => { setWithdrawFailed(false); setWithdrawOpen(true); }}>
                   {t("del.withdraw.cta")}
                 </button>
@@ -923,7 +932,7 @@ export function AccountPage() {
             </>
           ) : (
           <button type="button" className="btn acct-delete-cta" onClick={openDelete}>
-            {t(deleteFacts?.actionMode==='paid_period_end' ? "del.delete.cta" : "del.delete.ctaNone")}
+            {t(backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.cta" : "del.delete.ctaNone")}
           </button>
           )}
           </>}
@@ -958,7 +967,7 @@ export function AccountPage() {
       )}
 
       {deleteOpen && (
-        <VeilDialog accountLayout label={t("del.delete.title")} onClose={() => (deleteBusy ? undefined : setDeleteOpen(false))}>
+        <VeilDialog accountLayout restoreFocusRef={deleteOpener} label={t("del.delete.title")} onClose={() => (deleteBusy ? undefined : setDeleteOpen(false))}>
           <div className="acct-dialog">
             <h3 className="acct-dialog-title">{t("del.delete.dialogTitle")}</h3>
             <div className="acct-dialog-scroll">

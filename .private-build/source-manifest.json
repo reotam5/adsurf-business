@@ -18116,5 +18116,27 @@
     }
   ],
   "normalGeneratedOutputsUnchanged": true,
-  "expectedLeaves": 3017
+  "expectedLeaves": 3017,
+  "privateOverlayBinding": {
+    "baseCommit": "e424c390d9fca2923d77b790659d0f727ee8304f",
+    "baseSourceManifestSHA256": "281b8db939b269a235da5eec1222754196fc167f3ecf3662465137740b669e5e",
+    "scope": "focus-repair-v4 source only; archive vector remains pre-overlay; control checksums bind overlay files",
+    "files": [
+      {
+        "path": "apps/web/src/pages/account.tsx",
+        "bytes": 61708,
+        "sha256": "97bde66cf46d5942c3fd0e2692ef89321830275eafe150babf2c6315436c4485"
+      },
+      {
+        "path": "apps/web/src/editor/veil-dialog.tsx",
+        "bytes": 4225,
+        "sha256": "b91b8eed34dab59efccb37299f1be2e43d058a53e287f6ba50b5d3d458759fbf"
+      },
+      {
+        "path": "apps/web/src/style.css",
+        "bytes": 95870,
+        "sha256": "aefbebbec683ab5ab6e452f844596c8b2a92e28fd96716690d63b10c631f1177"
+      }
+    ]
+  }
 }
