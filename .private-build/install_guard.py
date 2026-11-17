@@ -5,12 +5,12 @@ assert hashlib.sha256((R/'package-lock.json').read_bytes()).hexdigest()==LOCK
 assert not(R/'node_modules').exists()
 C=R.parent/(R.name+'-install-state-a2');C.mkdir(mode=0o700);(C/'home').mkdir();(C/'tmp').mkdir();(C/'cache').mkdir()
 (C/'empty-user.npmrc').write_text('');(C/'empty-global.npmrc').write_text('')
-OUT=C/'install.log';floor=11811160064;cap=4*1024**3
-assert shutil.disk_usage(R).free>=floor+cap
+OUT=C/'install.log';floor=2*1024**3;cap=4*1024**3
+assert shutil.disk_usage(R).free>=9*1024**3
 mem=lambda:next(int(x.split()[1])*1024 for x in pathlib.Path('/proc/meminfo').read_text().splitlines()if x.startswith('MemAvailable:'))
 assert mem()>=5*1024**3
 node=os.environ['CI_NODE_BINARY'];npm=os.environ['CI_NPM_BINARY'];assert pathlib.Path(node).is_file()and pathlib.Path(npm).is_file()
-E={'PATH':str(pathlib.Path(node).parent)+':/usr/bin:/bin','HOME':str(C/'home'),'TMPDIR':str(C/'tmp'),'LANG':'C','LC_ALL':'C','NPM_CONFIG_CACHE':str(C/'cache'),'NPM_CONFIG_USERCONFIG':str(C/'empty-user.npmrc'),'NPM_CONFIG_GLOBALCONFIG':str(C/'empty-global.npmrc'),'NPM_CONFIG_REGISTRY':'https://registry.npmjs.org/','NPM_CONFIG_AUDIT':'false','NPM_CONFIG_FUND':'false','NPM_CONFIG_IGNORE_SCRIPTS':'true','PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD':'1'}
+E={'PATH':str(pathlib.Path(node).parent)+':/usr/bin:/bin','HOME':str(C/'home'),'TMPDIR':str(C/'tmp'),'TMP':str(C/'tmp'),'TEMP':str(C/'tmp'),'LANG':'C','LC_ALL':'C','NPM_CONFIG_CACHE':str(C/'cache'),'NPM_CONFIG_USERCONFIG':str(C/'empty-user.npmrc'),'NPM_CONFIG_GLOBALCONFIG':str(C/'empty-global.npmrc'),'NPM_CONFIG_REGISTRY':'https://registry.npmjs.org/','NPM_CONFIG_AUDIT':'false','NPM_CONFIG_FUND':'false','NPM_CONFIG_IGNORE_SCRIPTS':'true','PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD':'1'}
 cmd=[npm,'ci','--ignore-scripts','--no-audit','--no-fund','--registry=https://registry.npmjs.org/']
 start=time.monotonic();p=None;reason=None;stop=False;groupClosed=False
 for sg in [signal.SIGTERM,signal.SIGINT,signal.SIGHUP]:

@@ -43,7 +43,19 @@ L=R/'package-lock.json';assert h(L)=='140442ba7371cee14e081de0560b4b2d602d48c7fa
 for k,v in json.loads(L.read_text())['packages'].items():
  u=v.get('resolved','')
  if u.startswith('http'):assert u.startswith('https://registry.npmjs.org/')and v.get('integrity')
-assert shutil.disk_usage(T).free>=20*1024**3
+admission={'workspaceDevice':P.stat().st_dev,'tempDevice':T.stat().st_dev,'freeBytes':shutil.disk_usage(T).free,'memAvailableBytes':next(int(x.split()[1])*1024 for x in pathlib.Path('/proc/meminfo').read_text().splitlines()if x.startswith('MemAvailable:'))}
+print('CI_ADMISSION_BEFORE_ASSERT',json.dumps(admission),flush=True)
+assert admission['workspaceDevice']==admission['tempDevice'],'separate_filesystem_unqualified'
+assert admission['freeBytes']>=9*1024**3
+# Covers ALL tmp paths explicitly passed to npm/node/esbuild. No ambient host tmp.
+def auxiliary_guard():
+ tmpRoots=[T/'tmp',T/'input'/'accepted-del-inputs-install-state-a2'/'tmp']
+ tmpBytes=sum(p.stat().st_size for base in tmpRoots if base.exists()for p in base.rglob('*')if p.is_file()and not p.is_symlink())
+ logBytes=sum(p.stat().st_size for p in T.rglob('*.log')if p.is_file()and not p.is_symlink())
+ assert tmpBytes<=512*1024**2,'tmp_cap'
+ assert logBytes<=64*1024**2,'all_logs_cap'
+ return {'tmpBytes':tmpBytes,'logBytes':logBytes}
+
 assert subprocess.check_output([str(pathlib.Path(os.environ['NODE_BINARY']).resolve()),'-p','process.versions.node'],text=True).split('.')[0]=='22'
 mem=lambda:next(int(x.split()[1])*1024 for x in pathlib.Path('/proc/meminfo').read_text().splitlines()if x.startswith('MemAvailable:'))
 assert mem()>=5*1024**3
@@ -52,7 +64,7 @@ node=str(pathlib.Path(os.environ['NODE_BINARY']).resolve());assert pathlib.Path(
 def tool(p):
  q=pathlib.Path(p);st=q.lstat();assert q.resolve()==q and q.is_file()and not q.is_symlink()and st.st_nlink==1;return{'path':str(q),'bytes':st.st_size,'sha256':h(q)}
 toolPre={'node':tool(node),'npm':tool(npm)}
-clean={'PATH':node_dir+':/usr/bin:/bin','LANG':'C','LC_ALL':'C','HOME':str(T/'home'),'TMPDIR':str(T/'tmp')};(T/'home').mkdir();(T/'tmp').mkdir()
+clean={'PATH':node_dir+':/usr/bin:/bin','LANG':'C','LC_ALL':'C','HOME':str(T/'home'),'TMPDIR':str(T/'tmp'),'TMP':str(T/'tmp'),'TEMP':str(T/'tmp')};(T/'home').mkdir();(T/'tmp').mkdir()
 py=sys.executable
 clean['CI_NODE_BINARY']=node;clean['CI_NPM_BINARY']=npm
 # Coordinator cancellation is relayed to owned installer. Installer owns/reaps npm group.
@@ -61,14 +73,19 @@ try:
  installer=subprocess.Popen(['/usr/bin/timeout','--signal=TERM','--kill-after=40','480',py,'-B',str(P/'install_guard.py'),str(R),h(L)],env=clean,close_fds=True)
  deadline=time.monotonic()+530
  while installer.poll() is None:
+  auxiliary_guard()
   if cancelled:
    installer.terminate();break
   assert time.monotonic()<deadline,'installer_phase_deadline'
   time.sleep(.2)
+except Exception:
+ if installer and installer.poll() is None:installer.terminate()
+ raise
 finally:
  if installer:
   try: irc=installer.wait(timeout=45)
   except subprocess.TimeoutExpired:installer.kill();irc=installer.wait(timeout=10)
+auxiliary_guard()
 assert not cancelled and irc==0,'installer_failed_or_cancelled'
 assert {'node':tool(node),'npm':tool(npm)}==toolPre,'postinstall_tool_drift'
 assert vector(R,True)==pre,'source_vector_drift'
@@ -93,7 +110,8 @@ try:
    if cancelled:why='cancelled'
    if time.monotonic()-start>480:why='build_timeout'
    if mem()<2*1024**3:why='memory_floor'
-   if shutil.disk_usage(T).free<11*1024**3:why='disk_floor'
+   auxiliary_guard()
+   if shutil.disk_usage(T).free<2*1024**3:why='disk_floor'
    if log.stat().st_size>16*1024**2:why='log_cap'
    used=sum(p.stat().st_size for base in[OUT,cache]if base.exists()for p in base.rglob('*')if p.is_file())
    if used>1024**3:why='output_cache_cap'
@@ -121,10 +139,11 @@ finally:
   end=time.monotonic()+10
   while members():
    assert time.monotonic()<end,'owned_group_not_absent';time.sleep(.1)
+auxiliary_guard()
 assert rc==0 and why is None and not cancelled,(rc,why)
 assert {'node':tool(node),'npm':tool(npm)}==toolPre,'postbuild_tool_drift'
 assert sum(p.stat().st_size for base in[OUT,cache]if base.exists()for p in base.rglob('*')if p.is_file())<=1024**3
-assert mem()>=2*1024**3 and shutil.disk_usage(T).free>=11*1024**3 and log.stat().st_size<=16*1024**2
+assert mem()>=2*1024**3 and shutil.disk_usage(T).free>=2*1024**3 and log.stat().st_size<=16*1024**2
 assert log.read_text().count('PRIVATE_WEB_BUILD_DONE')==1
 assert(OUT/'index.html').is_file()and(OUT/'favicon.png').is_file()
 assert vector(R,True)==pre,'source_vector_drift'
@@ -137,6 +156,7 @@ for p in OUT.rglob('*'):
 assert len(rows)<5000 and total<1024**3
 # ONLY verified dist + bounded receipts, never workspace/environment/npm cache/private config/logs.
 assert not cancelled,'cancelled_before_artifact'
-A=pathlib.Path(os.environ['RUNNER_TEMP'])/'del-modal-v3-artifact';assert not A.exists();A.mkdir();shutil.copytree(OUT,A/'dist')
-(A/'manifest.json').write_text(json.dumps({'complete':False,'kind':'private-build-only','sourceManifestSHA':h(P/'source-manifest.json'),'lockSHA':h(L),'dependencyPins':pins,'verifiedToolPreIdentity':toolPre,'nodeVersion':subprocess.check_output([node,'--version'],env=clean,text=True).strip(),'files':rows,'totalBytes':total,'buildRC':rc},indent=2)+'\n')
+A=pathlib.Path(os.environ['RUNNER_TEMP'])/'del-modal-v3-artifact';assert not A.exists();A.mkdir();assert A.stat().st_dev==OUT.stat().st_dev;OUT.rename(A/'dist')
+(A/'manifest.json').write_text(json.dumps({'complete':False,'kind':'private-build-only','sourceManifestSHA':h(P/'source-manifest.json'),'lockSHA':h(L),'dependencyPins':pins,'verifiedToolPreIdentity':toolPre,'nodeVersion':subprocess.check_output([node,'--version'],env=clean,text=True).strip(),'files':rows,'totalBytes':total,'buildRC':rc,'admission':admission,'finalAuxiliary':auxiliary_guard()},indent=2)+'\n')
+assert shutil.disk_usage(A).free>=3*1024**3,'postartifact_disk_floor'
 print('DEL_PRIVATE_CANDIDATE_VERIFIED',len(rows),total)
