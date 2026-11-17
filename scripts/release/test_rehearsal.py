@@ -1,12 +1,12 @@
 """Whole receiver with fake Docker/health/OIDC, concrete receipt parsers."""
 import hashlib,importlib.util,io,json,os,pathlib,sys,tarfile,tempfile,unittest,copy
-import yaml
+import yaml,owned_release_job,generation_shutdown
 from unittest.mock import patch
 HERE=pathlib.Path(__file__).parent;sys.path.insert(0,str(HERE))
 spec=importlib.util.spec_from_file_location('receiver_flow',HERE/'server.py');receiver=importlib.util.module_from_spec(spec);spec.loader.exec_module(receiver)
 DATE='2026-11-17T08:00:00Z';NEW='a'*40;OLD='b'*40;IMAGE='sha256:'+'1'*64;WEB='sha256:'+'2'*64;OLDIMAGE='sha256:'+'9'*64
 class Flow(unittest.TestCase):
- def exercise(self,legacy=False,failed_health=False,failure=None):
+ def exercise(self,legacy=False,failed_health=False,failure=None,rollback_failure=False,metadata_failure=None):
   import legacy_transition
   with tempfile.TemporaryDirectory()as tmp:
    root=pathlib.Path(tmp);state=root/'state';state.mkdir();(state/'ENABLED').touch();base=root/'compose.yml'
@@ -63,14 +63,34 @@ class Flow(unittest.TestCase):
    inp=type('Input',(),{'buffer':io.BytesIO(b'token\n'+body)})();allow=copy.deepcopy(legacy_transition.LEGACY)
    for role in allow:allow[role]['entrySHA256']=hashlib.sha256(b'legacy-entry').hexdigest()
    def identity(_p,role,_c,image):return 'adsurf-release-'+role+':'+NEW,{image},{'rootfs':{'diff_ids':[]}}
-   with patch.object(receiver,'ROOT',state),patch.object(receiver,'BASE',base),patch.object(receiver,'call',side_effect=call),patch.object(receiver,'verify_oidc',return_value='123-1'),patch.object(receiver,'schema_check',side_effect=ValueError('predecessor mismatch')if failure=='schema'else None),patch.object(receiver,'cleanup_old_images'),patch.object(receiver,'healthy',side_effect=[False,True]if failed_health else[True]),patch.object(receiver.shutil,'disk_usage',return_value=type('Disk',(),{'free':10*1024**3})()),patch('archive.identity',side_effect=identity),patch.object(legacy_transition,'LEGACY',allow),patch.object(sys,'stdin',inp),patch.dict(os.environ,{'SSH_ORIGINAL_COMMAND':'deploy '+NEW+' '+digest}):
+   original_persist=generation_shutdown.persist
+   def persist(path,value):
+    if pathlib.Path(path).name==metadata_failure:raise OSError('SECRET IO FAILURE')
+    return original_persist(path,value)
+   with patch.object(generation_shutdown,'persist',side_effect=persist),patch.object(owned_release_job,'close_pending',side_effect=ValueError('SECRET')if rollback_failure else owned_release_job.close_pending),patch.object(receiver,'ROOT',state),patch.object(receiver,'BASE',base),patch.object(receiver,'call',side_effect=call),patch.object(receiver,'verify_oidc',return_value='123-1'),patch.object(receiver,'schema_check',side_effect=ValueError('predecessor mismatch')if failure=='schema'else None),patch.object(receiver,'cleanup_old_images'),patch.object(receiver,'healthy',side_effect=[False,True]if failed_health else[True]),patch.object(receiver.shutil,'disk_usage',return_value=type('Disk',(),{'free':10*1024**3})()),patch('archive.identity',side_effect=identity),patch.object(legacy_transition,'LEGACY',allow),patch.object(sys,'stdin',inp),patch.dict(os.environ,{'SSH_ORIGINAL_COMMAND':'deploy '+NEW+' '+digest}):
     if failed_health or failure:
      with self.assertRaises((RuntimeError,ValueError)):receiver.main()
     else:receiver.main()
+   transactions=[p for p in state.iterdir()if p.is_dir()]
+   if metadata_failure=='rollback-failure.json':
+    transaction=transactions[0];self.assertTrue((state/'WORKER_ACTIVATION_STOP').exists());self.assertTrue((transaction/'failure.json').exists());self.assertFalse((transaction/'rollback-failure.json').exists());self.assertFalse((transaction/'result').exists());self.assertEqual(current['api']['Image'],IMAGE);return calls
+   if metadata_failure:
+    transaction=transactions[0];self.assertEqual((transaction/'result').read_text(),'ROLLED_BACK\n');self.assertTrue((state/'WORKER_ACTIVATION_STOP').exists());self.assertEqual(current['api']['Image'],OLDIMAGE);self.assertTrue(current['api']['State']['Running']);self.assertFalse((transaction/metadata_failure).exists());self.assertTrue((transaction/('rollback.json'if metadata_failure=='failure.json'else'failure.json')).exists());return calls
+   if failed_health:
+    saved=json.loads((transactions[0]/'failure.json').read_text());self.assertEqual(saved['phase'],'public_health');self.assertEqual(saved['code'],'PUBLIC_HEALTH_FAILED')
+    if rollback_failure:
+     metadata=json.loads((transactions[0]/'rollback-failure.json').read_text());self.assertEqual(metadata['phase'],'close_pending');self.assertNotIn('SECRET',json.dumps(metadata));self.assertTrue((state/'WORKER_ACTIVATION_STOP').exists());self.assertFalse((transactions[0]/'rollback.json').exists());return calls
+    self.assertEqual(json.loads((transactions[0]/'rollback.json').read_text())['result'],'RESTORED')
+   if failure=='partial-drain':
+    self.assertEqual(json.loads((transactions[0]/'failure.json').read_text())['phase'],'old_close')
    if failure:
     self.assertFalse(any('up'in x or 'run'in x for x in calls));return calls
    self.assertFalse((state/'WORKER_ACTIVATION_STOP').exists());run=[x for x in calls if 'run'in x and x[:2]==['docker','compose']];self.assertEqual(len(run),2);self.assertFalse(jobs)
    return calls
+ def test_rollback_failure_diagnostic_io_keeps_primary_and_interlock(self):self.exercise(failed_health=True,rollback_failure=True,metadata_failure='rollback-failure.json')
+ def test_primary_diagnostic_io_does_not_bypass_rollback(self):self.exercise(failed_health=True,metadata_failure='failure.json')
+ def test_rollback_diagnostic_io_keeps_interlock(self):self.exercise(failed_health=True,metadata_failure='rollback.json')
+ def test_primary_survives_rollback_failure(self):self.exercise(failed_health=True,rollback_failure=True)
  def test_partial_drain_never_blindly_restarts(self):self.exercise(failure='partial-drain')
  def test_missing_receipt_never_signals_or_runs(self):self.exercise(failure='missing-receipt')
  def test_compose_preflight_failure_before_mutation(self):self.exercise(failure='preflight')

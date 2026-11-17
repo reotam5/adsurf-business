@@ -147,6 +147,34 @@ def cleanup_old_images(commit):
   call(['docker','image','rm','--no-prune',image_id]);removed+=1
  # No volumes, containers, networks, build cache, or parent-image prune is used.
  print('RELEASE_CLEANUP_COMPLETE '+str(removed),flush=True)
+FAILURE_PHASES={'old_close','install','schema_verify','recovery','candidate_start','candidate_readiness','public_health','close_pending','candidate_close','restore','rollback_health'}
+READINESS_CODES={'STARTUP_MALFORMED','STARTUP_MISSING','STARTUP_DUPLICATE','STARTUP_ROLE_MISMATCH','GENERATION_MISMATCH','GENERATION_CHANGED','STARTUP_RELEASE_MISMATCH','STARTUP_TIMEOUT','STARTUP_DISAPPEARED','STARTUP_CHANGED'}
+class PhaseFailure(ValueError):
+ def __init__(self,code):super().__init__(code);self.code=code
+
+def failure_metadata(phase,error,commit,run):
+ from generation_shutdown import ReadinessError
+ code='INTERNAL_ERROR'
+ if isinstance(error,ReadinessError)and error.code in READINESS_CODES:code=error.code
+ elif isinstance(error,PhaseFailure)and error.code in {'INSTALL_RESULT_MISSING','PUBLIC_HEALTH_FAILED','ROLLBACK_HEALTH_FAILED'}:code=error.code
+ elif isinstance(error,subprocess.CalledProcessError):code='COMMAND_FAILED'
+ elif isinstance(error,subprocess.TimeoutExpired):code='COMMAND_TIMEOUT'
+ elif isinstance(error,ValueError):code='INVARIANT_FAILED'
+ # Never serialize exception strings, dynamic class names, arguments or output.
+ value={'type':'adsurf_release_failure_v1','phase':phase if phase in FAILURE_PHASES else 'unknown','code':code,'release':commit,'run':run}
+ if isinstance(error,ReadinessError)and error.role in {'api','worker'}:value['role']=error.role
+ if isinstance(error,subprocess.CalledProcessError)and type(error.returncode)is int:value['exitCode']=error.returncode
+ return value
+
+def diagnostic_write(persist,path,value):
+ try:persist(path,value);return True
+ except Exception:
+  # Diagnostic failure must never suppress safety closure/rollback. Keep the
+  # durable activation interlock if any required diagnostic could not land.
+  try:print('RELEASE_DIAGNOSTIC_WRITE_FAILED',file=sys.stderr,flush=True)
+  except Exception:pass
+  return False
+
 def main():
  # No shell, file path or compose argument is accepted from the caller.
  match=COMMAND.fullmatch(os.environ.get('SSH_ORIGINAL_COMMAND',''))
@@ -225,33 +253,53 @@ def main():
    command=['docker','compose','-p','adsurf-current','-f',str(BASE),'up','-d','--no-deps','api','web','worker']
    new_started=False
    old_quiesced=False
+   phase='old_close'
    try:
     if legacy:
      old_proof=terminate_known_legacy(call,release/'old-generations');old_generations=old_proof['roles']
     else:
      old_proof=drain_group(call,release/'old-generations');old_generations=old_proof['generations']
     old_quiesced=True
+    phase='install'
     raw,owned=release_job(call,candidate,release/'jobs','install',commit,runtime_ids['api'],BASE.parent)
-    if not any(line in ['DEL_SCHEMA_INSTALLED','DEL_SCHEMA_ALREADY_INSTALLED'] for line in raw.splitlines()):raise ValueError('Missing committed installer result')
+    if not any(line in ['DEL_SCHEMA_INSTALLED','DEL_SCHEMA_ALREADY_INSTALLED'] for line in raw.splitlines()):raise PhaseFailure('INSTALL_RESULT_MISSING')
+    phase='schema_verify'
     schema_check(include_del=True)
+    phase='recovery'
     recovery=recover_until_ready(call,candidate,release/'jobs',commit,runtime_ids['api'],BASE.parent)
     persist(release/'recovery.json',recovery)
+    phase='candidate_start'
     atomic_write(BASE,candidate.read_bytes())
     new_started=True
     call(command)
-    ready_group(call,{'api':runtime_ids['api'],'worker':runtime_ids['api']},commit)
-    if not healthy():raise ValueError('Postdeploy health checks failed')
-   except Exception:
-    if not old_quiesced:raise RuntimeError('Old generation closure unresolved; transaction retained')
-    from owned_release_job import close_pending
-    close_pending(call,release/'jobs')
-    if new_started:
-     close_partial_group(call,release/'new-before-rollback',{'api':runtime_ids['api'],'worker':runtime_ids['api']},old_generations)
-    atomic_write(BASE,rollback);call(command)
-    (release/'result').write_text('ROLLED_BACK\n')
-    if not healthy():raise RuntimeError('Rollback health failed; recovery transaction retained')
+    phase='candidate_readiness'
+    ready=ready_group(call,{'api':runtime_ids['api'],'worker':runtime_ids['api']},commit)
+    persist(release/'readiness.json',ready)
+    phase='public_health'
+    if not healthy():raise PhaseFailure('PUBLIC_HEALTH_FAILED')
+   except Exception as primary:
+    # Durable primary diagnosis precedes cleanup. Never replace it with rollback
+    # failure metadata or leak application/compose output into a receipt.
+    diagnostic_ok=diagnostic_write(persist,release/'failure.json',failure_metadata(phase,primary,commit,run))
+    if not old_quiesced:raise RuntimeError('Old generation closure unresolved; transaction retained')from None
+    try:
+     from owned_release_job import close_pending
+     phase='close_pending';close_pending(call,release/'jobs')
+     if new_started:
+      phase='candidate_close'
+      close_partial_group(call,release/'new-before-rollback',{'api':runtime_ids['api'],'worker':runtime_ids['api']},old_generations)
+     phase='restore';atomic_write(BASE,rollback);call(command)
+     (release/'result').write_text('ROLLED_BACK\n')
+     phase='rollback_health'
+     if not healthy():raise PhaseFailure('ROLLBACK_HEALTH_FAILED')
+     rollback_recorded=diagnostic_write(persist,release/'rollback.json',{'type':'adsurf_release_rollback_v1','result':'RESTORED','release':commit,'run':run})
+     diagnostic_ok=diagnostic_ok and rollback_recorded
+    except Exception as rollback_error:
+     diagnostic_write(persist,release/'rollback-failure.json',failure_metadata(phase,rollback_error,commit,run))
+     raise RuntimeError('Rollback unresolved; recovery transaction retained')from None
+    if not diagnostic_ok:raise RuntimeError('Previous group restored; diagnostic write unresolved, interlock retained')from None
     durable_unlink(ROOT/'WORKER_ACTIVATION_STOP')
-    raise RuntimeError('Release failed and previous API/web/worker group restored')
+    raise RuntimeError('Release failed and previous API/web/worker group restored')from None
    durable_unlink(ROOT/'WORKER_ACTIVATION_STOP')
    (release/'result').write_text('DEPLOYED\n');(ROOT/'current.json').write_text(json.dumps(m)+'\n')
    print('DEPLOYED '+commit)
