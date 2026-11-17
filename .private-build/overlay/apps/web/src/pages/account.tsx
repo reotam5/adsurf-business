@@ -233,6 +233,8 @@ export function AccountPage() {
   const [deleteFacts, setDeleteFacts] = useState<AccountDeletionFacts | null>(null);
   const [deleteFactsErr, setDeleteFactsErr] = useState(false);
   const deleteOpener = useRef<HTMLElement | null>(null);
+  const deleteStatusFocus = useRef<HTMLParagraphElement | null>(null);
+  const deleteHeadingFocus = useRef<HTMLHeadingElement | null>(null);
   const [deleteBackground, setDeleteBackground] = useState<{ facts: AccountDeletionFacts | null; error: boolean } | null>(null);
   // Presentation only: keep the opener and page height stable while fresh dialog facts load.
   // Keep the connected opener on a failed refresh too; the next open still re-fetches.
@@ -896,9 +898,9 @@ export function AccountPage() {
 
       {/* DEL: destructive entry last on the page (DSN v2 spec section 4). */}
       <section className="acct-section">
-        <h2 className="acct-h2">{t("del.delete.title")}</h2>
+        <h2 ref={deleteHeadingFocus} tabIndex={-1} className="acct-h2 acct-delete-focus-fallback">{t("del.delete.title")}</h2>
         <div className="card acct-delete">
-          {backgroundFactsErr ? <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p> : !backgroundFacts ? <p className="acct-dialog-state">{t("del.delete.checking")}</p> : backgroundFacts.actionMode==='blocked' ? <p className="acct-dialog-state">{t("del.delete.verificationRequired")}</p> : <>
+          {backgroundFactsErr ? <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p> : !backgroundFacts ? <p className="acct-dialog-state">{t("del.delete.checking")}</p> : backgroundFacts.actionMode==='blocked' ? <p ref={deleteStatusFocus} tabIndex={-1} role="status" className="acct-dialog-state acct-delete-status">{t("del.delete.verificationRequired")}</p> : <>
           <p className="acct-payout-desc">{t(backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.desc" : backgroundFacts?.actionMode==='local_period_end' ? "del.delete.descLocal" : "del.delete.descNone",{periodEnd:plan?.activeUntil?formatPlanDate(plan.activeUntil):""})}</p>
           {backgroundFacts?.deletion?.paymentCleanupStarted && <p className="acct-dialog-state">{t("del.delete.paymentCleanupIncomplete")}</p>}
           {backgroundFacts?.deletion?.verificationDelayed && <p className="acct-dialog-state">{t("del.delete.verificationDelayed")}</p>}
@@ -967,7 +969,7 @@ export function AccountPage() {
       )}
 
       {deleteOpen && (
-        <VeilDialog accountLayout restoreFocusRef={deleteOpener} label={t("del.delete.title")} onClose={() => (deleteBusy ? undefined : setDeleteOpen(false))}>
+        <VeilDialog accountLayout restoreFocusRef={deleteOpener} fallbackFocusRef={deleteStatusFocus} finalFallbackFocusRef={deleteHeadingFocus} label={t("del.delete.title")} onClose={() => (deleteBusy ? undefined : setDeleteOpen(false))}>
           <div className="acct-dialog">
             <h3 className="acct-dialog-title">{t("del.delete.dialogTitle")}</h3>
             <div className="acct-dialog-scroll">

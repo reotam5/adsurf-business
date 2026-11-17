@@ -18,7 +18,7 @@ import { createPortal } from "react-dom";
 // onPaneContextMenu and opened the canvas menu instead of the native one.
 // Stop only propagation - default is untouched, so the native context menu
 // (e.g. the image menu in the media preview) keeps working.
-export function VeilDialog({ label, onClose, children, accountLayout = false, restoreFocusRef }: { label: string; onClose: () => void; children: ReactNode; accountLayout?: boolean; restoreFocusRef?: RefObject<HTMLElement | null> }) {
+export function VeilDialog({ label, onClose, children, accountLayout = false, restoreFocusRef, fallbackFocusRef, finalFallbackFocusRef }: { label: string; onClose: () => void; children: ReactNode; accountLayout?: boolean; restoreFocusRef?: RefObject<HTMLElement | null>; fallbackFocusRef?: RefObject<HTMLElement | null>; finalFallbackFocusRef?: RefObject<HTMLElement | null> }) {
   const box = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -49,7 +49,11 @@ export function VeilDialog({ label, onClose, children, accountLayout = false, re
     if (accountLayout) box.current?.focus({ preventScroll: true });
     else box.current?.focus();
     return () => {
-      if (accountLayout) { if (restore?.isConnected) restore.focus({ preventScroll: true }); }
+      if (accountLayout) {
+        const status = fallbackFocusRef?.current;
+        const target = restore?.isConnected ? restore : status?.isConnected ? status : finalFallbackFocusRef?.current;
+        if (target?.isConnected) target.focus({ preventScroll: true });
+      }
       else restore?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
