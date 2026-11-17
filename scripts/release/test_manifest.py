@@ -3,7 +3,7 @@ spec=importlib.util.spec_from_file_location('manifest',pathlib.Path(__file__).wi
 class BundleTests(unittest.TestCase):
  def setUp(self):
   self.temp=tempfile.TemporaryDirectory();self.root=pathlib.Path(self.temp.name)
-  self.m={'schema':1,'commit':'a'*40,'scope':{'services':['api','web'],'schema':'verify-only','worker':'retain-current'},'images':{}}
+  self.m={'schema':1,'commit':'a'*40,'scope':{'services':['api','web'],'schema':'verify-predecessors-install-del-recover','worker':{'service':'worker','image':'api','command':['node','dist/worker.js']}},'images':{}}
   for s in mod.SERVICES:
    (self.root/(s+'.tar.gz')).write_bytes(b'image-'+s.encode());self.m['images'][s]={'file':s+'.tar.gz','sha256':mod.digest(self.root/(s+'.tar.gz')),'id':'sha256:'+'b'*64}
   self.save()

@@ -1,3 +1,5 @@
+import {startOwnedInterval} from '../owned-interval.js';
+import {startBillingAuxiliary} from './billing-auxiliary.js';
 import {makeTransferFeeEvidenceClient} from "./creator-payout-fee-evidence.js";
 import{registerPlanChangeRoutes}from"./plan-change-routes.js";
 import {getCurrentBillingCatalog,createCurrentCheckout} from "./current-checkout.js";
@@ -31,6 +33,13 @@ import { reconcileCheckoutSession, recoverPendingPackCheckouts } from "./reconci
 import { createHash } from "node:crypto";
 import { isMoneySchemaReady } from "./money-stripe.js";
 import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, hasWorkflowPurchase, listPurchases } from "./helpers.js";
+import { retryStalledAccountDeletion,
+  prepareAccountDeletion, getAccountDeletionFacts,
+  requestPeriodEndDeletion, registerAccountDeletionSweep, withdrawAccountDeletionRequest,
+  sweepAccountDeletionWork, retryAccountDeletionStorageDeletions,
+  type SettlementDeps,
+} from "./account-deletion.js";
+import { assertAccountFinancialAdmission, confirmTokenResolveAllowed, parseAccountDeletionConfirmToken, resolveDeletedByConfirmToken } from "./account-deletion-fence.js";
 import { listRefundAttempts, processAdminRefund } from "./refund.js";
 import { listPackRefundEligibility, processAdminPackRefund } from "./pack-refunds.js";
 import { getPayoutPolicyConfig, isPayoutPolicySchemaReady, requireConfiguredPayoutPolicy, createConfigSendingFeeGate } from "./payout-policy-config.js";
@@ -106,6 +115,14 @@ async function routeExpectedLivemode(deps: NodeBillingDeps): Promise<boolean> {
   return deps.getStripeClient ? false : expectedStripeLivemode();
 }
 
+// Session check WITHOUT writing a reply: routes that carry an alternate
+// proof path (account deletion) must decide the response AFTER evaluating
+// both proofs, so the 401 cannot be sent before the token check .
+async function sessionUser(req: any): Promise<{ id: string } | null> {
+  const session = await auth.api.getSession({ headers: req.headers });
+  return session?.user?.id ? (session.user as { id: string }) : null;
+}
+
 async function requireUser(req: any, reply: FastifyReply): Promise<{ id: string } | null> {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session?.user?.id) {
@@ -149,6 +166,7 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
   }
   registerPlanChangeRoutes(app,{requireUser,rejectSuspended:id=>rejectSuspended(deps,id),client:deps.getStripeClient??getStripe,expectedLivemode:()=>routeExpectedLivemode(deps),requireEffects:requireEffectsEnabled,handleError});
   app.post("/api/studio/billing/checkout/reconcile-plan",async(req:any,reply)=>{const user=await requireUser(req,reply);if(!user)return;try{requireEffectsEnabled();await rejectSuspended(deps,user.id);const client=await(deps.getStripeClient??getStripe)();const{reconcileOwnedPlan}=await import("./plan-reconcile.js");return{reconcile:await reconcileOwnedPlan(client,user.id,await routeExpectedLivemode(deps))}}catch(e){return handleError(reply,e)}});
+app.post("/api/studio/billing/checkout/reconcile-plan-session",async(req:any,reply)=>{const user=await requireUser(req,reply);if(!user)return;try{requireEffectsEnabled();await rejectSuspended(deps,user.id);const sessionId=String(req.body?.sessionId??"");if(!sessionId)throw new BillingError("checkout_session_required","購入情報を確認できません。",400);const client=await(deps.getStripeClient??getStripe)();const{reconcileMountedPlanSession}=await import("./plan-reconcile.js");return{reconcile:await reconcileMountedPlanSession(client,user.id,await routeExpectedLivemode(deps),sessionId)}}catch(e){return handleError(reply,e)}});
   app.get("/api/studio/billing/balance", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
     if(planSalesEnabled(user.id)){const{refreshPlanSaleCredits}=await import('./plan-sale-credits.js');await refreshPlanSaleCredits(user.id)}
@@ -208,29 +226,14 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
       if (!prior && !subscriptionAllowsAppUse(await getPlanState(user.id))) throw new BillingError("purchase_required", "カードの登録には有効なプランまたは購入履歴が必要です。", 402);
       const returnTo = typeof req.body?.returnTo === "string" ? req.body.returnTo : null;
       if (returnTo !== null && !/^\/(billing|account|explore|studio)(\/[A-Za-z0-9_-]+)?$/.test(returnTo)) throw new BillingError("invalid_return_to", "戻り先が不正です。", 400);
-      const client = await (deps.getStripeClient ?? getStripe)();
-      const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
-      const [cust] = await db.select().from(studioBillingCustomers).where(eq(studioBillingCustomers.userId, user.id)).limit(1);
-      let customerId = cust?.stripeTestCustomerId ?? null;
-      if (!customerId) {
-        const email = (user as { email?: string }).email ?? null;
-        const created = await client.customers.create({ ...(email ? { email } : {}), metadata: { userId: user.id } }, { idempotencyKey: `studio-cust:${user.id}` });
-        customerId = created.id;
-        await db.insert(studioBillingCustomers).values({ userId: user.id, stripeTestCustomerId: customerId })
-          .onConflictDoUpdate({ target: studioBillingCustomers.userId, set: { stripeTestCustomerId: customerId, updatedAt: new Date() } });
-      }
-      const session = await client.checkout.sessions.create({
-        mode: "setup", ui_mode: "embedded", currency: "usd", locale: "ja", customer: customerId,
-        return_url: `${webUrl}${returnTo ?? "/billing"}?card=ready`,
-        metadata: { userId: user.id, source: "card-setup" },
-        // Managed Payments is account-default on this Stripe account and rejects setup mode;
-        // disable per-session, matching the legacy billing endpoint's setup sessions.
-        managed_payments: { enabled: false },
-      // No fixed idempotency key: setup sessions are free and re-runnable (registering a
-      // new card later must not collide with an earlier key). Matches the legacy endpoint.
-      } as never);
-      if (!session.client_secret) throw new BillingError("setup_unavailable", "カード登録ページを開始できませんでした。", 502);
-      return { checkout: { id: session.id, url: session.url ?? null, clientSecret: session.client_secret, publishableKey: await getPublishableKey() } };
+      requireEffectsEnabled();
+      const publishableKey=await getPublishableKey();
+      const webUrl=process.env.WEB_URL??'http://localhost:5173';
+      const result=await startBillingAuxiliary(user.id,'card_setup',{email:(user as {email?:string}).email??null,
+        returnUrl:`${webUrl}${returnTo??'/billing'}?card=ready`},
+        {getClient:()=>(deps.getStripeClient??getStripe)(),expectedLivemode:()=>routeExpectedLivemode(deps)});
+      if(!result.checkout?.clientSecret)throw new BillingError('setup_unavailable','カード登録ページを開始できませんでした。',409);
+      return {checkout:{...result.checkout,publishableKey}};
     } catch (e) { return handleError(reply, e); }
   });
 
@@ -301,18 +304,82 @@ export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillin
     return { subscription: await getPlanState(user.id) };
   });
 
+  // Combined account-page UI; preserve existing cancellation API compatibility.
   app.post("/api/studio/billing/subscription/cancel", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
     try {
       requireEffectsEnabled();
-      const [customer] = await db.select().from(studioBillingCustomers).where(eq(studioBillingCustomers.userId, user.id));
-      if (!customer?.stripeSubscriptionId) throw new BillingError("no_subscription", "有効なプランがありません。", 404);
-      const client = await (deps.getStripeClient ?? getStripe)();
-      await client.subscriptions.update(customer.stripeSubscriptionId, { cancel_at_period_end: true });
-      await db.update(studioBillingCustomers).set({ cancelAtPeriodEnd: true, updatedAt: new Date() })
-        .where(eq(studioBillingCustomers.userId, user.id));
-      return { subscription: { planKey: customer.planKey, cancelAtPeriodEnd: true, activeUntil: customer.planCurrentPeriodEnd } };
+      return await startBillingAuxiliary(user.id,'cancel',{},
+        {getClient:()=>(deps.getStripeClient??getStripe)(),expectedLivemode:()=>routeExpectedLivemode(deps)});
     } catch (e) { return handleError(reply, e); }
+  });
+  app.get("/api/studio/billing/account/deletion-facts",async(req:any,reply)=>{
+    const user=await requireUser(req,reply);if(!user)return;
+    try{return {facts:await getAccountDeletionFacts(user.id)}}catch(e){return handleError(reply,e)}
+  });
+  const deletionDeps={getClient:()=>(deps.getStripeClient??getStripe)() as Promise<any>,expectedLivemode:()=>routeExpectedLivemode(deps)};
+  registerAccountDeletionSweep(deletionDeps,()=>effectsEnabled());
+  // DEL owns only its own durable queues. Unrelated cleanup and payout gates
+  // stay unchanged. Both shutdown hooks stop admission before awaiting IO.
+  if (process.env.STUDIO_BACKGROUND_ENABLED === '1') {
+    const lane = (run: () => Promise<unknown>, label: string) => {
+      const owner = startOwnedInterval({ intervalMs: 60_000, immediate: true,
+        run: async () => { if (effectsEnabled()) await run(); },
+        onError: () => app.log.error({ lane: label }, 'DEL background pass failed') });
+      app.addHook('preClose', () => owner.stop());
+      app.addHook('onClose', () => owner.stop());
+    };
+    lane(sweepAccountDeletionWork, 'account_deletion');
+    lane(retryAccountDeletionStorageDeletions, 'account_deletion_storage');
+  }
+  app.post("/api/studio/billing/account/delete/prepare",async(req:any,reply)=>{
+    const user=await requireUser(req,reply);if(!user)return;
+    try{requireEffectsEnabled();return await prepareAccountDeletion(user.id)}catch(e){return handleError(reply,e)}
+  });
+  app.post("/api/studio/billing/account/delete/withdraw",async(req:any,reply)=>{
+    const user=await requireUser(req,reply);if(!user)return;
+    try{
+      requireEffectsEnabled();
+      const requestId=String(req.body?.requestId??'');
+      if(!requestId)throw new BillingError('delete_withdraw_unavailable','削除予定を確認できませんでした。アカウントは削除されていません。',409);
+      return await withdrawAccountDeletionRequest(user.id,requestId);
+    }catch(e){return handleError(reply,e)}
+  });
+  app.post("/api/studio/billing/admin/deletion-operator-act",async(req:any,reply)=>{
+    const user=await requireUser(req,reply);if(!user)return;
+    if(!currentAdmin(user))return reply.code(403).send({error:'admin_required'});
+    try{
+      requireEffectsEnabled();
+      const queue=String(req.body?.queue??''),target=String(req.body?.target??''),action=String(req.body?.action??'');
+      const note=req.body?.note!=null?String(req.body.note):null;
+      const outcome=req.body?.outcome!=null?String(req.body.outcome):null;
+      // Identity comes from the authenticated admin session, never from the
+      // request body; the SQL function re-resolves it against memberships.
+      return await db.execute(sql`SELECT public.studio_deletion_operator_act(${queue},${target},${action},${user.id},${note},${outcome})`);
+    }catch(e){return handleError(reply,e)}
+  });
+  app.post("/api/studio/billing/account/delete/retry-stalled",async(req:any,reply)=>{
+    const user=await requireUser(req,reply);if(!user)return;
+    try{
+      requireEffectsEnabled();
+      const requestId=String(req.body?.requestId??'');
+      if(!requestId)throw new BillingError('delete_not_prepared','削除の申請を確認できませんでした。',409);
+      return await retryStalledAccountDeletion(user.id,requestId);
+    }catch(e){return handleError(reply,e)}
+  });
+  app.post("/api/studio/billing/account/delete",async(req:any,reply)=>{
+    const token=parseAccountDeletionConfirmToken(req.body?.confirmToken);
+    const user=await sessionUser(req);
+    if(!user){
+      if(token&&confirmTokenResolveAllowed(token)&&await resolveDeletedByConfirmToken(token).catch(()=>false))return {deleted:true,already:true};
+      return reply.code(401).send({error:{code:'unauthorized',message:'ログインが必要です。'}});
+    }
+    try{
+      requireEffectsEnabled();
+      if(!token)throw new BillingError('delete_not_prepared','削除の事前確認が見つかりません。',409);
+      // Admission verifies this exact receipt under the user/fence locks.
+      return await requestPeriodEndDeletion(user.id,deletionDeps,token,String(req.body?.actionMode??''));
+    }catch(e){return handleError(reply,e)}
   });
 
   // Real-money workflow checkout (user 2026-11-04: workflow purchases use real money, not

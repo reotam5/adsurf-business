@@ -24,6 +24,9 @@ ALTER TABLE studio_plan_change_requests ADD COLUMN IF NOT EXISTS provider_idempo
 ALTER TABLE studio_plan_change_requests ADD COLUMN IF NOT EXISTS provider_sent_at timestamptz;
 ALTER TABLE studio_plan_change_requests ADD COLUMN IF NOT EXISTS provider_expires_at timestamptz;
 ALTER TABLE studio_plan_change_requests ADD COLUMN IF NOT EXISTS hold_reason text;
+-- Verified period end: written by recordVerifiedUpgrade, read by binding fulfillment.
+-- Additive/idempotent; no backfill, no rewrite (billing schema readiness).
+ALTER TABLE studio_plan_change_requests ADD COLUMN IF NOT EXISTS verified_period_end timestamptz;
 CREATE OR REPLACE FUNCTION studio_plan_change_lifecycle() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF OLD.status IS DISTINCT FROM NEW.status AND NOT (
