@@ -1,5 +1,10 @@
+import {recoveryContext} from "../recovery-context.js";
+import {startOwnedInterval} from '../owned-interval.js';
+import {reconcileOwnedSetupCompletion} from './billing-auxiliary.js';
+import {boundedProvider} from './provider-boundary.js';
+import {assertAccountFinancialAdmission,assertAccountNotDeleting} from './account-deletion-fence.js';
 import{fulfillPlanChangeInvoice}from"./plan-change-webhook.js";
-import{verifySaleCheckout,fulfillSaleInvoice}from'./plan-sale-webhook.js';
+import{verifySaleCheckout,fulfillSaleInvoice,fulfillScheduledSaleUpdate}from'./plan-sale-webhook.js';
 // Stripe TEST-mode checkout lifecycle + webhook processing for the revamp billing module.
 //
 // Rules (lead review 2026-11-04, all enforced here):
@@ -54,6 +59,7 @@ const isActive = (status: string) => status === "active" || status === "trialing
 async function lockUser(tx: any, userId: string) {
   const [u] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
   if (!u) throw new WebhookPermanent("user_not_found", "unknown user on billing lifecycle event");
+  await assertAccountNotDeleting(tx,userId);
 }
 
 // Retry only while young; a permanently unknown reference is skipped + recorded.
@@ -78,10 +84,19 @@ export async function beginCheckoutIntent(input: {
 }): Promise<BeginCheckoutResult> {
   return db.transaction(async (tx) => {
     await lockUser(tx, input.userId);
+    await assertAccountFinancialAdmission(tx,input.userId);
     const [customer] = await tx.select().from(studioBillingCustomers)
       .where(eq(studioBillingCustomers.userId, input.userId));
-    if (input.kind === "plan" && customer?.stripeSubscriptionId && customer.planKey) {
-      throw new BillingError("plan_already_active", "既にプランに加入しています。プラン変更は未対応です。まず現在のプランを解約してください。", 409);
+    if (input.kind === "plan" && customer?.stripeSubscriptionId) {
+      // Guard on the stored subscription id ALONE, not id+planKey: the lifecycle handler
+      // (onSubscriptionLifecycle) clears both together on lapse and checkout sets both
+      // together on purchase, so id-present + planKey-absent is a mid-transition or
+      // unverified state - never a clean re-subscribe. Fail closed in both branches; the
+      // guidance never sends the user to cancel/rebuy.
+      if (customer.planKey) {
+        throw new BillingError("plan_already_active", "現在ご利用中のプランがあるため、新しいプランの購入はできません。", 409);
+      }
+      throw new BillingError("plan_binding_unverified", "支払い状況を確認できないため、新しいプランの購入はできません。しばらくしてからお試しください。", 409);
     }
     const pendings = await tx.select().from(studioBillingCheckoutIntents)
       .where(and(
@@ -318,6 +333,17 @@ export async function fulfillPackCheckout(
     refType: ref.refType, refId: ref.refId,
     metadata: { itemKey: intent.itemKey, ...(ref.via ? { via: ref.via } : {}) },
   }, async (tx) => {
+    // DEL fence (authority, inside the grant transaction): a deletion IN
+    // FLIGHT (or ambiguous provider outcome) is transient - the caller's
+    // retry settles it. 'done' still GRANTS: pack money was captured and a
+    // paid grant is owed; the ledger row lands on the scrubbed id as a
+    // preserved financial record (no access follows - the user has no
+    // session). Refusing or skipping paid grants would strand real money.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('studio_account_deletion'), hashtext(${intent.userId}))`);
+    const delRow = (await tx.execute(sql`SELECT state FROM studio_account_deletion_requests WHERE user_id = ${intent.userId}`)) as any[];
+    if (delRow[0]?.state === 'deleting') {
+      throw new WebhookTransient("account_deletion_in_flight", "アカウント削除の処理中です。");
+    }
     // applied=false only proves the key exists: verify the existing entry is THIS user's
     // pack grant of the expected size before declaring the purchase funded.
     const [entry] = await tx.select().from(studioBillingLedger).where(eq(studioBillingLedger.idempotencyKey, key));
@@ -341,6 +367,11 @@ export async function fulfillPackCheckout(
 
 async function onCheckoutCompleted(client: Stripe, event: Stripe.Event, log: Log, expectedLivemode?: boolean): Promise<WebhookOutcome> {
   const s = event.data.object as any;
+  if(s.mode==='setup'){
+    const lane=expectedLivemode??await expectedStripeLivemode();
+    const owned=await reconcileOwnedSetupCompletion(boundedProvider(client),event,lane);
+    return {outcome:owned?'processed':'skipped',detail:owned?'owned_setup_recorded':'untracked_setup_session'};
+  }
   // Owned-intent verification: grant only for sessions this server created.
   const [intent] = await db.select().from(studioBillingCheckoutIntents)
     .where(eq(studioBillingCheckoutIntents.sessionId, String(s.id)));
@@ -378,6 +409,8 @@ async function onCheckoutCompleted(client: Stripe, event: Stripe.Event, log: Log
       throw new WebhookPermanent("pack_payment_mismatch", "支払い内容を確認できません。");
     }
     await fulfillPackCheckout(intent!, { id: String(s.id) }, { refType: "stripe_event", refId: event.id });
+    const deleted=(await db.execute(sql`SELECT 1 FROM studio_account_deletion_requests WHERE user_id=${intent!.userId} AND state='done'`)) as any[];
+    if(deleted.length){await recordDeletedAccountPaidHold(event,intent!.userId,'');return {outcome:'pending',detail:'paid_after_account_deletion_needs_review'};}
     return { outcome: "processed" };
   }
   if(s.currency==='usd'&&await verifySaleCheckout(client,intent!,s,expectedLivemode)){await replayPendingInvoicePaid(client,String(s.subscription),log,expectedLivemode);return{outcome:'processed'}}
@@ -387,6 +420,26 @@ async function onCheckoutCompleted(client: Stripe, event: Stripe.Event, log: Log
   throw new WebhookPermanent("currency_mismatch", "通貨が一致しません。");
 }
 
+
+// A paid event for a scrubbed account is an unresolved financial obligation,
+// never successful fulfillment or rejected history. Preserve full signed
+// payload plus immutable provider ids/amount. This marker makes no refund or
+// settlement; a pack moneyrecord has already been preserved by its normal lane.
+async function recordDeletedAccountPaidHold(event:Stripe.Event,userId:string,subId:string):Promise<void>{
+ const object=event.data.object as any;const isInvoice=event.type==='invoice.paid';
+ await db.transaction(async tx=>{
+  await tx.execute(sql`INSERT INTO studio_account_deletion_financial_holds(event_id,user_id,subscription_id,provider_invoice_id,provider_checkout_session_id,provider_payment_intent_id,event_type,amount_paid_minor,currency,payload)
+   VALUES(${event.id},${userId},${subId||null},${isInvoice?String(object.id):null},${isInvoice?null:String(object.id)},${typeof object.payment_intent==='string'?object.payment_intent:object.payment_intent?.id??null},${event.type},${Number.isSafeInteger(object.amount_paid??object.amount_total)?(object.amount_paid??object.amount_total):null},${typeof object.currency==='string'?object.currency:null},${JSON.stringify(event)}::jsonb)
+   ON CONFLICT(event_id) DO NOTHING`);
+  // Only invoices belong in the invoice replay queue. The independent hold is
+  // authoritative for a paid pack; no fake subscription id enters a sweeper.
+  if(isInvoice){
+   await tx.execute(sql`INSERT INTO studio_billing_pending_events(event_id,type,subscription_id,payload,state,detail,event_created)
+    VALUES(${event.id},${event.type},${subId},${JSON.stringify(event)}::jsonb,'needs_review','paid_after_account_deletion',(${new Date(event.created*1000).toISOString()}::timestamptz AT TIME ZONE 'UTC'))
+    ON CONFLICT(event_id) DO UPDATE SET state='needs_review',detail='paid_after_account_deletion',resolved_at=NULL,claimed_at=NULL`);
+  }
+ });
+}
 async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log, expectedLivemode?: boolean): Promise<WebhookOutcome> {
   const inv = event.data.object as any;
   // Stripe Basil: subscription id moved to parent.subscription_details.subscription.
@@ -417,8 +470,36 @@ async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log, expe
         : "unknown_subscription_association_late");
     return { outcome: "pending", detail: "unknown_subscription_association" };
   }
+  // DEL tombstone: a deleted account is never granted (ack so redelivery
+  // stops; the credit issuer is tombstoned too). A deletion IN FLIGHT (or an
+  // ambiguous provider outcome) stays pending so the retry lands after the
+  // fence settles ('done' -> skipped above on redelivery; 'failed' -> normal
+  // fulfillment resumes).
+  const delState = (await db.execute(sql`SELECT state FROM studio_account_deletion_requests WHERE user_id = ${userId}`)) as any[];
+  if (delState[0]?.state === "done") {await recordDeletedAccountPaidHold(event,userId,String(subId));return {outcome:"pending",detail:"paid_after_account_deletion_needs_review"};}
+  if (delState[0]?.state === 'deleting') {
+    // Durable, same pattern as the association race: the event is recorded
+    // BEFORE ack so the settle-after-deletion retry is app-owned, never
+    // dependent on provider redelivery.
+    await recordPendingInvoicePaid(event, String(subId), log, "account_deletion_in_flight");
+    return { outcome: "pending", detail: "account_deletion_in_flight" };
+  }
+  try {
+    if(inv.currency==='usd'&&inv.billing_reason==='subscription_update'&&await fulfillScheduledSaleUpdate(client,intent,inv,expectedLivemode)){await replayPendingInvoicePaid(client,String(subId),log,expectedLivemode);return{outcome:'processed'}}
+  } catch (e: any) {
+    if ((e instanceof WebhookPermanent || e instanceof BillingError) && ["account_deleted","account_already_deleted"].includes(e.code)) {await recordDeletedAccountPaidHold(event,userId,String(subId));return {outcome:"pending",detail:"paid_after_account_deletion_needs_review"};}
+    throw e;
+  }
   if(inv.currency==='usd'&&inv.billing_reason==='subscription_update'&&await fulfillPlanChangeInvoice(client,intent,inv,expectedLivemode??await expectedStripeLivemode()))return{outcome:'processed'};
-  if(inv.currency==='usd'&&await fulfillSaleInvoice(client,intent,inv,expectedLivemode)){await replayPendingInvoicePaid(client,String(subId),log,expectedLivemode);return{outcome:'processed'}}
+  try {
+    if(inv.currency==='usd'&&await fulfillSaleInvoice(client,intent,inv,expectedLivemode)){await replayPendingInvoicePaid(client,String(subId),log,expectedLivemode);return{outcome:'processed'}}
+  } catch (e: any) {
+    // DEL: the in-tx tombstone guard closed the race after the pre-check -
+    // treat a confirmed-deleted account as the processed ack, never a loud
+    // permanent failure.
+    if ((e instanceof WebhookPermanent || e instanceof BillingError) && ["account_deleted","account_already_deleted"].includes(e.code)) {await recordDeletedAccountPaidHold(event,userId,String(subId));return {outcome:"pending",detail:"paid_after_account_deletion_needs_review"};}
+    throw e;
+  }
   // Legacy JPY subscription lane removed 2026-11-14: only canonical USD sale invoices are
   // fulfilled. A non-USD invoice on an owned intent is a loud permanent mismatch (visible
   // to reconcile), never a silent skip. Any remaining JPY-era subscription must be
@@ -456,37 +537,63 @@ async function replayPendingInvoicePaid(client: Stripe, subId: string, log: Log,
       lt(studioBillingPendingEvents.claimedAt, new Date(Date.now() - REPLAY_CLAIM_LEASE_MS))),
   );
   const pendings = await db.select().from(studioBillingPendingEvents)
-    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), claimable));
+    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), claimable)).limit(recoveryContext()?Math.max(0,recoveryContext()!.cap-recoveryContext()!.lanes.invoice.attempted):2147483647);
+  // DEL tombstone: done invoices become needs_review, never rejected or
+  // fulfilled. Transaction-local deleting is only a defensive retry check.
+  const delSub = await client.subscriptions.retrieve(subId).catch(() => null);
+  const delUserId = (delSub as any)?.metadata?.userId as string | undefined;
+  const delState = delUserId
+    ? ((await db.execute(sql`SELECT state FROM studio_account_deletion_requests WHERE user_id = ${delUserId}`)) as any[])[0]?.state as string | undefined
+    : undefined;
+  if (delState === "deleting") return; // stay pending
+  if (delState === "done") {
+    for(const p of pendings){const counts=recoveryContext()?.lanes.invoice;if(counts&&counts.attempted>=recoveryContext()!.cap)break;if(counts)counts.attempted++;await recordDeletedAccountPaidHold(p.payload as unknown as Stripe.Event,delUserId!,subId);}
+    return;
+  }
   for (const p of pendings) {
+    const counts=recoveryContext()?.lanes.invoice;if(counts&&counts.attempted>=recoveryContext()!.cap)break;
     const claimed = await db.update(studioBillingPendingEvents)
       .set({ state: "replaying", claimedAt: new Date() })
       .where(and(eq(studioBillingPendingEvents.eventId, p.eventId), claimable))
       .returning({ eventId: studioBillingPendingEvents.eventId });
     if (claimed.length === 0) continue; // claimed by a concurrent replay
+    if(counts)counts.attempted++;
     const event = p.payload as unknown as Stripe.Event;
     try {
-      await onInvoicePaid(client, event, log, expectedLivemode);
-      await db.update(studioBillingPendingEvents)
+      const replayResult = await onInvoicePaid(client, event, log, expectedLivemode);
+      if (replayResult.outcome === "pending") {
+        // Not settled this pass (e.g. account deletion in flight): release the
+        // claim back to pending so a later pass settles it - never consume.
+        await db.update(studioBillingPendingEvents)
+          .set({ state: "pending", claimedAt: null })
+          .where(and(eq(studioBillingPendingEvents.eventId, p.eventId),eq(studioBillingPendingEvents.state,"replaying")));
+        continue;
+      }
+      const finalized=await db.update(studioBillingPendingEvents)
         .set({ state: "replayed", detail: null, resolvedAt: new Date() })
-        .where(eq(studioBillingPendingEvents.eventId, p.eventId));
+        .where(and(eq(studioBillingPendingEvents.eventId, p.eventId),eq(studioBillingPendingEvents.state,"replaying"))).returning({eventId:studioBillingPendingEvents.eventId});
+      if(!finalized.length)continue;
       await db.update(studioBillingStripeEvents)
         .set({ outcome: "processed", detail: "replayed_after_association" })
         .where(eq(studioBillingStripeEvents.eventId, p.eventId));
+      if(counts)counts.completed++;
       log("warn", { eventId: p.eventId, subId }, "pending invoice.paid replayed after association");
     } catch (e) {
       if (e instanceof WebhookPermanent) {
-        await db.update(studioBillingPendingEvents)
+        const rejected=await db.update(studioBillingPendingEvents)
           .set({ state: "rejected", detail: e.code, resolvedAt: new Date() })
-          .where(eq(studioBillingPendingEvents.eventId, p.eventId));
+          .where(and(eq(studioBillingPendingEvents.eventId, p.eventId),eq(studioBillingPendingEvents.state,"replaying"))).returning({eventId:studioBillingPendingEvents.eventId});
+        if(!rejected.length)continue;
         await db.update(studioBillingStripeEvents)
           .set({ outcome: "skipped", detail: e.code })
           .where(eq(studioBillingStripeEvents.eventId, p.eventId));
         log("warn", { eventId: p.eventId, code: e.code }, "pending invoice.paid rejected on replay");
       } else {
+        if(counts)counts.failed++;
         // Transient again (Stripe/API/DB): back to pending for the next trigger.
         await db.update(studioBillingPendingEvents)
           .set({ state: "pending", claimedAt: null })
-          .where(eq(studioBillingPendingEvents.eventId, p.eventId));
+          .where(and(eq(studioBillingPendingEvents.eventId, p.eventId),eq(studioBillingPendingEvents.state,"replaying")));
         log("error", { err: String(e), eventId: p.eventId }, "pending invoice.paid replay failed transiently; kept pending");
       }
     }
@@ -551,6 +658,18 @@ export function startPendingInvoicePaidSweeper(log: Log) {
       await replayPendingInvoicePaid(client, r.subscriptionId, log);
     }
   };
-  const t = setInterval(() => { void tick().catch((e) => log("error", { err: String(e) }, "pending invoice.paid sweep failed")); }, 120_000);
-  t.unref?.();
+  return startOwnedInterval({ run: tick, intervalMs: 120_000,
+    onError: () => log("error", { lane: "pending_invoice_paid" }, "pending invoice.paid sweep failed") });
+}
+
+// Single bounded pass. The async context follows recursive invoice replay, so
+// a subscription with many events cannot exceed the global event budget.
+export async function recoverPendingInvoicePaidOnce(client?:Stripe):Promise<void>{
+ const context=recoveryContext();if(!context)throw new Error('recovery_context_required');
+ const rows=await db.selectDistinct({subscriptionId:studioBillingPendingEvents.subscriptionId}).from(studioBillingPendingEvents)
+ .innerJoin(studioBillingCheckoutIntents,eq(studioBillingCheckoutIntents.stripeSubscriptionId,studioBillingPendingEvents.subscriptionId))
+ .where(or(eq(studioBillingPendingEvents.state,'pending'),and(eq(studioBillingPendingEvents.state,'replaying'),lt(studioBillingPendingEvents.claimedAt,new Date(Date.now()-REPLAY_CLAIM_LEASE_MS))))).limit(context.cap);
+ if(!rows.length)return;
+ const recoveryClient=client??await (await import('./stripe.js')).getStripe();
+ for(const row of rows){if(context.lanes.invoice.attempted>=context.cap)break;try{await replayPendingInvoicePaid(recoveryClient,row.subscriptionId,()=>{});}catch{context.lanes.invoice.failed++;}}
 }

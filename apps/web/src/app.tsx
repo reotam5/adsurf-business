@@ -4,7 +4,7 @@ import {SubscriptionBoundary} from "./subscription-access";
 import { useEffect, useRef, useState } from "react";
 import { createRootRoute, createRoute, createRouter, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LayoutGrid, Compass, CreditCard, UserRound, ShieldCheck, LogOut, Coins, Menu } from "lucide-react";
-import { authClient } from "./auth";
+import { authClient, signOutWithConnect } from "./auth";
 import { studio } from "./api";
 import { AuthPage } from "./pages/auth";
 import { OAuthConsentPage } from "./pages/oauth-consent";
@@ -124,7 +124,7 @@ function Shell() {
         ))}
         <div className="sidebar-foot">
           <div className="credit-pill"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Coins size={14} />{t("残高")}</span><span>{credits === null ? "—" : credits.toLocaleString("ja-JP")} {t("クレジット")}</span></div>
-          <button className="nav-item" onClick={async () => { await authClient.signOut(); if(session?.user?.id)clearCanvasDestination(session.user.id); navigate({ to: "/login", search: { next: "/" } }); }}>
+          <button className="nav-item" onClick={async () => { await signOutWithConnect(); if(session?.user?.id)clearCanvasDestination(session.user.id); window.location.assign("/login"); }}>
             <LogOut size={16} />{t("ログアウト")}
           </button>
         </div>

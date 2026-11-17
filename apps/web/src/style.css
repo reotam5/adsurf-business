@@ -1135,3 +1135,55 @@ html[data-theme="dark"] .vid-player :is(button,a,input[type=range]):focus-visibl
 .role-port .port-role-label small{display:none!important}
 .role-port:hover .port-role-label small,.role-port:focus-within .port-role-label small,.role-port.is-tip-pinned .port-role-label small{display:block!important}
 .role-port:has(.port-inputs-preview.is-pinned),.role-port:has(.port-inputs-preview.is-reordering){z-index:51!important}
+
+/* DEL: opt-in account confirmations only. Shared canvas modal geometry stays unchanged. */
+.dialog-veil.acct-modal-veil {
+  z-index: 10001;
+  top: var(--acct-viewport-top, 0px);
+  bottom: auto;
+  height: var(--acct-viewport-height, 100dvh);
+  box-sizing: border-box;
+  padding: max(12px, env(safe-area-inset-top)) 18px max(12px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.acct-modal-veil > .dialog {
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  max-width: 100%;
+  height: min(720px, calc(var(--acct-viewport-height, 100dvh) - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))));
+  max-height: 100%;
+  min-height: 0;
+  padding: 22px;
+  overflow: hidden;
+}
+.acct-modal-veil .acct-dialog {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 0;
+  gap: 14px;
+}
+.acct-modal-veil .acct-dialog-title { flex: none; margin: 0; }
+.acct-modal-veil .acct-dialog-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  overflow-wrap: anywhere;
+  padding: 2px;
+  margin: -2px;
+  scroll-padding: 8px;
+}
+.acct-modal-veil .acct-dialog-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.acct-modal-veil .acct-dialog-actions > button { min-height: 44px; }
+.acct-modal-veil .acct-dialog-input { max-width: 100%; box-sizing: border-box; }
+
+/* Held deletion status only: separate copy from the existing card border. */
+.shell .card.acct-delete.acct-delete-held { padding: 12px; }

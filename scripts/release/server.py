@@ -5,7 +5,7 @@ ROOT=pathlib.Path('/var/lib/adsurf-release-pipeline')
 BASE=pathlib.Path('/opt/adsurf-releases/current2655/compose.yml')
 COMMAND=re.compile(r'(validate|deploy) ([0-9a-f]{40}) ([0-9a-f]{64})')
 LIMIT=2*1024**3
-EXPECTED_SCHEMA={'studio_ved_schema_installs':('ved-bootstrap-v24','120bd417a04ba6e3fa7ce89f70c7cac4b613f3b41899ff199a9396e3927bbff0'),'studio_bil_schema_installs':('residual-route-prep-v5','483e9623d481effb44dcc407cb7e62b37707ffa9afa6653389371efabdf7f1fd')}
+EXPECTED_SCHEMA={'studio_ved_schema_installs':('ved-bootstrap-v24','120bd417a04ba6e3fa7ce89f70c7cac4b613f3b41899ff199a9396e3927bbff0'),'studio_bil_schema_installs':('residual-route-prep-v5','483e9623d481effb44dcc407cb7e62b37707ffa9afa6653389371efabdf7f1fd'),'studio_del_schema_installs':('account-deletion-folded-v1','e7975f6ad5f58e6c1e229fdf15a792388497d6a176a7c50a73b6b3a8b2efa74b')}
 def call(args,**kwargs):return subprocess.check_output(args,stderr=subprocess.STDOUT,**kwargs)
 def receive(stream,dest,expected):
  h=hashlib.sha256();size=0
@@ -24,8 +24,9 @@ def unpack(archive,dest):
   if sum(x.size for x in members)>LIMIT or any(x.size>LIMIT for x in members):raise ValueError('Expanded bundle exceeds cap')
   for x in members:
    with tar.extractfile(x) as source,open(dest/x.name,'xb') as target:shutil.copyfileobj(source,target)
-def schema_check():
+def schema_check(include_del=False):
  for table,(key,value) in EXPECTED_SCHEMA.items():
+  if table=='studio_del_schema_installs'and not include_del:continue
   q=f"SELECT sha256 FROM {table} WHERE id='{key}'"
   actual=call(['docker','exec','adsurf-business-db-1','sh','-c','psql -U "$POSTGRES_USER" -d adsurf_current -At -c "$1"','sh',q],text=True).strip()
   if actual!=value:raise ValueError('Required production schema baseline missing')
@@ -34,6 +35,14 @@ def atomic_write(path,data):
  with open(temporary,'wb') as out:
   os.chmod(temporary,0o600);out.write(data);out.flush();os.fsync(out.fileno())
  os.replace(temporary,path)
+ directory=os.open(str(path.parent),os.O_RDONLY)
+ try:os.fsync(directory)
+ finally:os.close(directory)
+def durable_unlink(path):
+ path=pathlib.Path(path);path.unlink()
+ directory=os.open(str(path.parent),os.O_RDONLY)
+ try:os.fsync(directory)
+ finally:os.close(directory)
 def healthy():
  for _ in range(30):
   try:
@@ -123,8 +132,10 @@ def main():
  if not match:raise ValueError('Only fixed validate/deploy command is allowed')
  mode,commit,checksum=match.groups()
  ROOT.mkdir(mode=0o700,exist_ok=True)
+ if (ROOT/'DEL_CUSTODY_STOP').exists():raise ValueError('DEL custody stop requires reviewed clearance')
  with open(ROOT/'release.lock','a') as lock:
   fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  if any((ROOT/name).exists() for name in ['DEL_CUSTODY_STOP','DEL_ACTIVE_CUSTODY','WORKER_ACTIVATION_STOP']):raise ValueError('DEL durable custody interlock requires recovery')
   token=sys.stdin.buffer.readline(16384).decode('ascii').strip()
   if mode=='deploy':
    if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
@@ -161,12 +172,17 @@ def main():
    if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
    import yaml
    original=BASE.read_bytes();config=yaml.safe_load(original)
+   worker=config['services'].get('worker')
+   if not worker or worker.get('command')!=['node','dist/worker.js']:raise ValueError('Unknown production worker contract')
+   current_worker=json.loads(call(['docker','inspect','adsurf-current-worker-1']))[0]
+   labels=current_worker.get('Config',{}).get('Labels',{})
+   if labels.get('com.docker.compose.project')!='adsurf-current' or labels.get('com.docker.compose.service')!='worker' or current_worker.get('Config',{}).get('Cmd')!=['node','dist/worker.js'] or current_worker.get('Config',{}).get('Entrypoint')!=['docker-entrypoint.sh']:raise ValueError('Worker runtime contract changed')
    previous=yaml.safe_load(original)
-   for name in ['api','web']:
+   for name in ['api','web','worker']:
     prior=json.loads(call(['docker','inspect','adsurf-current-'+name+'-1']))[0]
     previous['services'][name]['image']=prior['Image']
    rollback=yaml.safe_dump(previous,sort_keys=False).encode()
-   for name in ['api','web']:config['services'][name]['image']=runtime_ids[name]
+   for name in ['api','web','worker']:config['services'][name]['image']=runtime_ids['api' if name=='worker' else name]
    volumes=config['services']['api'].get('volumes',[])
    known='./release-ved30-save-20261115/video-edit-routes.js:/app/apps/api/dist/node-studio/video-edit-routes.js:ro'
    config['services']['api']['volumes']=[x for x in volumes if x!=known]
@@ -174,19 +190,48 @@ def main():
    (release/'before.yml').write_bytes(rollback);(release/'original.yml').write_bytes(original);(release/'manifest.json').write_text(json.dumps(m,indent=2)+'\n')
    candidate=release/'candidate.yml';atomic_write(candidate,yaml.safe_dump(config,sort_keys=False).encode())
    call(['docker','compose','-p','adsurf-current','--project-directory',str(BASE.parent),'-f',str(candidate),'config','--quiet'])
-   atomic_write(BASE,candidate.read_bytes())
-   command=['docker','compose','-p','adsurf-current','-f',str(BASE),'up','-d','--no-deps','api','web']
+   from generation_shutdown import configure_roles,drain_group,ready_group,persist,close_partial_group
+   from legacy_transition import LEGACY,terminate_known_legacy
+   from owned_release_job import execute as release_job
+   from release_transaction import recover_until_ready
+   configure_roles(config,commit)
+   atomic_write(candidate,yaml.safe_dump(config,sort_keys=False).encode())
+   atomic_write(ROOT/'WORKER_ACTIVATION_STOP',json.dumps({'commit':commit,'transaction':str(release)}).encode())
+   legacy_images={role:json.loads(call(['docker','container','inspect','adsurf-current-'+role+'-1']))[0]['Image'] for role in ['api','worker']}
+   legacy=all(legacy_images[role]==LEGACY[role]['image'] for role in ['api','worker'])
+   # Both old ownership generations are terminal BEFORE any installer/recovery.
+   # Candidate compose run uses its same immutable API image, fixed entrypoints.
+   command=['docker','compose','-p','adsurf-current','-f',str(BASE),'up','-d','--no-deps','api','web','worker']
+   new_started=False
+   old_quiesced=False
    try:
+    if legacy:
+     old_proof=terminate_known_legacy(call,release/'old-generations');old_generations=old_proof['roles']
+    else:
+     old_proof=drain_group(call,release/'old-generations');old_generations=old_proof['generations']
+    old_quiesced=True
+    raw,owned=release_job(call,candidate,release/'jobs','install',commit,runtime_ids['api'],BASE.parent)
+    if not any(line in ['DEL_SCHEMA_INSTALLED','DEL_SCHEMA_ALREADY_INSTALLED'] for line in raw.splitlines()):raise ValueError('Missing committed installer result')
+    schema_check(include_del=True)
+    recovery=recover_until_ready(call,candidate,release/'jobs',commit,runtime_ids['api'],BASE.parent)
+    persist(release/'recovery.json',recovery)
+    atomic_write(BASE,candidate.read_bytes())
+    new_started=True
     call(command)
-    for name in ['api','web']:
-     actual=json.loads(call(['docker','inspect','adsurf-current-'+name+'-1']))[0]
-     if actual['Image']!=runtime_ids[name]:raise ValueError('Served image identity mismatch')
+    ready_group(call,{'api':runtime_ids['api'],'worker':runtime_ids['api']},commit)
     if not healthy():raise ValueError('Postdeploy health checks failed')
    except Exception:
+    if not old_quiesced:raise RuntimeError('Old generation closure unresolved; transaction retained')
+    from owned_release_job import close_pending
+    close_pending(call,release/'jobs')
+    if new_started:
+     close_partial_group(call,release/'new-before-rollback',{'api':runtime_ids['api'],'worker':runtime_ids['api']},old_generations)
     atomic_write(BASE,rollback);call(command)
     (release/'result').write_text('ROLLED_BACK\n')
-    if not healthy():raise RuntimeError('Rollback health failed; operator required')
-    raise RuntimeError('Release failed and previous API/web release restored')
+    if not healthy():raise RuntimeError('Rollback health failed; recovery transaction retained')
+    durable_unlink(ROOT/'WORKER_ACTIVATION_STOP')
+    raise RuntimeError('Release failed and previous API/web/worker group restored')
+   durable_unlink(ROOT/'WORKER_ACTIVATION_STOP')
    (release/'result').write_text('DEPLOYED\n');(ROOT/'current.json').write_text(json.dumps(m)+'\n')
    print('DEPLOYED '+commit)
 if __name__=='__main__':
