@@ -94,5 +94,6 @@ jobs:
             -i "$RUNNER_TEMP/deploy-key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/known-hosts" \
             -o BatchMode=yes -o ConnectTimeout=30 \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o TCPKeepAlive=yes \
             -o "ProxyCommand=$RUNNER_TEMP/cloudflared access ssh --hostname %h" \
             "adsurf-deploy@$DEPLOY_HOST" "deploy $SHA $checksum"
