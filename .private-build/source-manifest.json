@@ -18118,9 +18118,9 @@
   "normalGeneratedOutputsUnchanged": true,
   "expectedLeaves": 3017,
   "privateOverlayBinding": {
-    "baseCommit": "87e81e14b64b6722bb53580338f4a9f8b8e9ac03",
+    "baseCommit": "e9ef2e36000ec1d5f569806bc3e5f27fcc5adc96",
     "baseSourceManifestSHA256": "281b8db939b269a235da5eec1222754196fc167f3ecf3662465137740b669e5e",
-    "scope": "focus-alert-canceled-copy-coherent-dates-v9r3; original archive and controls unchanged",
+    "scope": "v10r2 owned result epoch/reveal; original archive and all other product/control files unchanged",
     "files": [
       {
         "path": "apps/web/src/editor/veil-dialog.tsx",
@@ -18134,8 +18134,8 @@
       },
       {
         "path": "apps/web/src/pages/account.tsx",
-        "bytes": 64358,
-        "sha256": "007d26c8d25bffee0c22e329b51335eb755466c7db67629cca53bdaf7472d69f"
+        "bytes": 66444,
+        "sha256": "530764b84f2fb36815043d2aa9bca8c8a2cfbdccbc689149bdc1138eed5b03b1"
       },
       {
         "path": "apps/web/src/style.css",
@@ -18143,6 +18143,6 @@
         "sha256": "9ca5048826af17674d3a65e61acd691d8cd821c0d7b4863dfa40e950443b4f08"
       }
     ],
-    "previousCandidateSourceManifestSHA256": "840ebb3157dbd703c9f7b778ae7e0f538629e67c04e4abcf141b08e1a9445ca9"
+    "previousCandidateSourceManifestSHA256": "e9d26f15ee8571c4db375353b9754dbcb437a1685102c4d95b7a072b61a57808"
   }
 }

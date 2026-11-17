@@ -272,19 +272,55 @@ export function AccountPage() {
   const [withdrawFailed, setWithdrawFailed] = useState(false);
   const [withdrawnResult, setWithdrawnResult] = useState<{ verified: boolean; periodEnd: string | null } | null>(null);
   const retryControlFocus = useRef<HTMLButtonElement | null>(null);
-  const withdrawnStatusFocus = useRef<HTMLParagraphElement | null>(null);
+  const retryAlertReveal = useRef<HTMLParagraphElement | null>(null);
+  const withdrawAttemptEpoch = useRef(0);
+  const withdrawResultEpoch = useRef<number | null>(null);
+  const withdrawMounted = useRef(false);
+  const [withdrawRevealReady, setWithdrawRevealReady] = useState<number | null>(null);
   useEffect(() => {
-    // A disabled retry control can lose focus to BODY. Restore only after
-    // the failed attempt has settled; do not move the user's page position.
-    if (retryFailed && !retryBusy) retryControlFocus.current?.focus({ preventScroll: true });
+    withdrawMounted.current = true;
+    return () => {
+      withdrawMounted.current = false;
+      withdrawAttemptEpoch.current += 1;
+      withdrawResultEpoch.current = null;
+    };
+  }, []);
+  const withdrawnStatusFocus = useRef<HTMLParagraphElement | null>(null);
+  const revealIfClipped = (target: HTMLElement | null) => {
+    if (!target?.isConnected) return;
+    const rect = target.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop ?? 0;
+    const left = viewport?.offsetLeft ?? 0;
+    if (rect.top < top || rect.bottom > top + (viewport?.height ?? window.innerHeight)
+      || rect.left < left || rect.right > left + (viewport?.width ?? window.innerWidth)) {
+      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
+  };
+  useEffect(() => {
+    // Restore the settled retry control without an unnecessary page jump,
+    // then reveal the whole recovery message only if it is clipped.
+    if (retryFailed && !retryBusy) {
+      retryControlFocus.current?.focus({ preventScroll: true });
+      revealIfClipped(retryAlertReveal.current);
+    }
   }, [retryBusy, retryFailed]);
   useEffect(() => {
-    // The withdrawn request removes its opener. Focus the truthful result
-    // after the modal unmounts; native focus reveals the result if offscreen.
-    if (!withdrawnResult) return;
+    // A withdrawal's own facts refresh can replace the old request with a
+    // lead/CTA above this result. Consume this reveal once, after that
+    // refresh settles and React has committed its final layout.
+    if (withdrawRevealReady === null || withdrawOpen || !withdrawnResult) return;
+    const epoch = withdrawRevealReady;
+    setWithdrawRevealReady(null);
+    if (!withdrawMounted.current || epoch !== withdrawAttemptEpoch.current
+      || epoch !== withdrawResultEpoch.current) return;
+    withdrawResultEpoch.current = null;
     const target = withdrawnStatusFocus.current ?? deleteHeadingFocus.current;
-    if (target?.isConnected) target.focus();
-  }, [withdrawnResult]);
+    if (target?.isConnected) {
+      target.focus({ preventScroll: true });
+      revealIfClipped(target);
+    }
+  }, [withdrawRevealReady, withdrawOpen, withdrawnResult]);
 
   const loadPlan = () => {
     setPlanErr("");
@@ -422,6 +458,10 @@ export function AccountPage() {
     if (withdrawBusy || !deleteFacts || deleteFactsErr) return;
     const requestId = deleteFacts?.deletion?.requestId;
     if (!requestId) { setWithdrawFailed(true); return; }
+    const attemptEpoch = ++withdrawAttemptEpoch.current;
+    withdrawResultEpoch.current = null;
+    let withdrawnSucceeded = false;
+    setWithdrawRevealReady(null);
     setWithdrawBusy(true);
     setWithdrawFailed(false);
     try {
@@ -429,6 +469,8 @@ export function AccountPage() {
       if (r.withdrawn !== true) {
         setWithdrawFailed(true);
       } else {
+        withdrawnSucceeded = true;
+        withdrawResultEpoch.current = attemptEpoch;
         setWithdrawOpen(false);
         setDeleteScheduledAt(null);
         // Truthful success mapping: the verified-cancellation wording is
@@ -443,7 +485,11 @@ export function AccountPage() {
       setWithdrawFailed(true);
     }
     setWithdrawBusy(false);
-    billing.deletionFacts().then(setDeleteFacts).catch(() => {});
+    billing.deletionFacts().then(setDeleteFacts).catch(() => {}).finally(() => {
+      if (withdrawnSucceeded && withdrawMounted.current
+        && attemptEpoch === withdrawAttemptEpoch.current
+        && attemptEpoch === withdrawResultEpoch.current) setWithdrawRevealReady(attemptEpoch);
+    });
     loadPlan();
   };
 
@@ -946,7 +992,7 @@ export function AccountPage() {
               <button ref={retryControlFocus} type="button" className="btn" disabled={retryBusy} onClick={confirmRetryStalled}>
                 {t("del.delete.retryStalled")}
               </button>
-              {retryFailed && <p role="alert" className="acct-dialog-state">{t("del.delete.retryStalledFailed")}</p>}
+              {retryFailed && <p ref={retryAlertReveal} role="alert" className="acct-dialog-state">{t("del.delete.retryStalledFailed")}</p>}
               {backgroundFacts.deletion.withdrawEligible === true && (
                 <button type="button" className="btn" disabled={withdrawBusy} onClick={() => { setWithdrawFailed(false); setWithdrawOpen(true); }}>
                   {t("del.withdraw.cta")}
