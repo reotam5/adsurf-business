@@ -14,7 +14,7 @@ try{
  await pg`INSERT INTO studio_workflows(id,owner_id,name,graph) VALUES(${workflow},${uid},'Synthetic','{"nodes":[],"edges":[]}'::jsonb)`;
  await pg`INSERT INTO studio_billing_quotes(id,user_id,workflow_id,node_id,model_id,kie_credits,credits,expires_at) VALUES(${quote},${uid},${workflow},'node','synthetic',2,1,now()+interval '1 day')`;
  await pg`INSERT INTO studio_billing_tickets(id,quote_id,user_id,idempotency_key,status) VALUES(${ticket},${quote},${uid},${run},'open')`;
- await pg`INSERT INTO studio_billing_lots(user_id,lot,balance) VALUES(${uid},'plan',100)`;
+ await pg`INSERT INTO studio_billing_lots(user_id,lot,balance) VALUES(${uid},'plan',0)`;
  await pg`INSERT INTO studio_node_runs(id,workflow_id,node_id,user_id,node_type,model_id,ticket_id,status,idempotency_key,output,llm_terminal_intent,claimed_by,claim_expires_at) VALUES(${run},${workflow},'node',${uid},'llm','synthetic',${ticket},'running',${run},${JSON.stringify({providerTerminalState:'success',text:'Synthetic retained completed answer',actualProviderCredits:2})}::jsonb,'{"outcome":"succeeded"}'::jsonb,'dead-process',now()-interval '1 hour')`;
  await pg`INSERT INTO studio_plan_sales(id,plan_key,version,status,terms,monthly_stripe_price_id) VALUES(${saleId},'plan_mid',${Number.parseInt(randomUUID().slice(0,7),16)},'archived',${JSON.stringify(terms)}::jsonb,${price})`;
  await pg`INSERT INTO studio_billing_customers(user_id,stripe_test_customer_id,stripe_subscription_id,plan_key) VALUES(${uid},${customer},${sub},'plan_mid')`;
