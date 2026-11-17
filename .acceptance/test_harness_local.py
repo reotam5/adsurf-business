@@ -28,6 +28,19 @@ class Review(unittest.TestCase):
    cleanup_owned.run=wrong
    with self.assertRaises(ValueError):cleanup_owned.cleanup({'nonce':nonce})
   finally:cleanup_owned.run=original
+ def test_database_readiness_refuses_temporary_missing_wrong_and_timeout(self):
+  import subprocess
+  with tempfile.TemporaryDirectory()as t:
+   os.environ.update(RUNNER_TEMP=t,GITHUB_SHA='a'*40);g=runpy.run_path(str(HERE/'docker_acceptance.py'),run_name='source_review_only');fn=g['await_database'];glob=fn.__globals__;seen=[]
+   results=[subprocess.CalledProcessError(2,['psql'],output='TCP refused'),subprocess.CalledProcessError(2,['psql'],output='database missing'),subprocess.TimeoutExpired(['psql'],1), 'postgres\n','adsurf_current\n']
+   def call(args,**kw):
+    self.assertIn('127.0.0.1',args);self.assertEqual(args[args.index('-d')+1],'adsurf_current');self.assertLessEqual(kw['timeout'],5);seen.append(args)
+    item=results.pop(0)
+    if isinstance(item,Exception):raise item
+    return item
+   glob['call']=call;fn();self.assertEqual(len(seen),5)
+   glob['DEADLINE']=0
+   with self.assertRaises(RuntimeError):fn()
  def test_signal_enters_finally(self):
   with tempfile.TemporaryDirectory()as t:
    os.environ.update(RUNNER_TEMP=t,GITHUB_SHA='a'*40);g=runpy.run_path(str(HERE/'docker_acceptance.py'),run_name='source_review_only');seen=[]

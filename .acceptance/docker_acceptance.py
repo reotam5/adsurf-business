@@ -40,6 +40,17 @@ def record(name,value):
  rows.append({'test':name,'result':value});(OUT/'results.json').write_text(json.dumps(rows,indent=2)+'\n')
 def inspect(ref):return json.loads(call(['docker','inspect',ref],text=True))[0]
 def sql(text):return call(['docker','exec','-i',DB,'psql','-v','ON_ERROR_STOP=1','-U','postgres','-d','adsurf_current'],input=text.encode())
+def await_database():
+ deadline=min(DEADLINE,time.monotonic()+45)
+ while time.monotonic()<deadline:
+  try:
+   # Official postgres entrypoint temp init server is Unix-socket-only. TCP
+   # plus exact DB query cannot succeed on it before POSTGRES_DB is created.
+   result=call(['docker','exec',DB,'psql','-h','127.0.0.1','-v','ON_ERROR_STOP=1','-U','postgres','-d','adsurf_current','-Atqc','SELECT current_database()'],text=True,timeout=min(5,max(.1,deadline-time.monotonic())))
+   if result.strip()=='adsurf_current':return
+  except (subprocess.CalledProcessError,subprocess.TimeoutExpired):pass
+  time.sleep(.2)
+ raise RuntimeError('Final TCP exact-database readiness deadline')
 def await_ready(image):
  while time.monotonic()<min(DEADLINE,READY_DEADLINE):
   try:
@@ -71,10 +82,7 @@ def main():
  call(['docker','network','create','--label',LABEL+'='+NONCE,'--internal',NETWORK])
  try:
   call(['docker','run','-d','--name',DB,'--label',LABEL+'='+NONCE,'--mount','type=tmpfs,destination=/var/lib/postgresql/data,tmpfs-size=536870912','--network',NETWORK,'--memory','768m','--cpus','1','-e','POSTGRES_HOST_AUTH_METHOD=trust','-e','POSTGRES_DB=adsurf_current','postgres:14-alpine'])
-  for _ in range(100):
-   try:call(['docker','exec',DB,'pg_isready','-U','postgres'],timeout=5);break
-   except (subprocess.CalledProcessError,subprocess.TimeoutExpired):time.sleep(.2)
-  else:raise RuntimeError('Disposable PostgreSQL not ready')
+  await_database()
   fixture=ROOT/'.acceptance/fixture/qualified-schema-only.sql';sql(fixture.read_text())
   env={'DATABASE_URL':'postgres://postgres@'+DB+':5432/adsurf_current','NODE_ENV':'development','STUDIO_BACKGROUND_ENABLED':'0','STUDIO_BILLING_EFFECTS_ENABLED':'false','STUDIO_RELEASE_ID':RELEASE,'TZ':'UTC','API_URL':'http://127.0.0.1:3000','API_PORT':'3000','PORT':'3000'}
   for role in ['api','worker']:up(role,env)
