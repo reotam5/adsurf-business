@@ -27,7 +27,15 @@ DEADLINE=time.monotonic()+390
 rows=[]
 def call(args,**kwargs):
  kwargs['timeout']=min(kwargs.get('timeout',120),max(.1,DEADLINE-time.monotonic()))
- return subprocess.check_output(args,stderr=subprocess.STDOUT,**kwargs)
+ try:return subprocess.check_output(args,stderr=subprocess.STDOUT,**kwargs)
+ except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
+  # Diagnostic only: source contains synthetic DB identity, never live secrets.
+  raw=error.output or b''
+  if isinstance(raw,str):raw=raw.encode()
+  number=len(list(OUT.glob('subprocess-failure-*.json')))
+  (OUT/('subprocess-failure-'+str(number)+'.log')).write_bytes(raw[:262144])
+  (OUT/('subprocess-failure-'+str(number)+'.json')).write_text(json.dumps({'argv':args,'type':type(error).__name__,'returncode':getattr(error,'returncode',None),'bytes':len(raw),'truncated':len(raw)>262144})+'\n')
+  raise
 def record(name,value):
  rows.append({'test':name,'result':value});(OUT/'results.json').write_text(json.dumps(rows,indent=2)+'\n')
 def inspect(ref):return json.loads(call(['docker','inspect',ref],text=True))[0]
@@ -73,6 +81,7 @@ def main():
   READY_DEADLINE=time.monotonic()+45;ready=await_ready(image);record('exact built candidate actual API health + worker startup',ready)
   proof=drain_group(call,OUT/'generation-one',{'api':image['Id'],'worker':image['Id']});record('actual Docker PID1 SIGTERM generation-bound drain both roles',proof)
   for role,g in proof['generations'].items():
+   (OUT/(role+'-post-stop-inspect.json')).write_text(json.dumps(inspect(g['containerId']),indent=2)+'\n')
    raw=logs(call,g);(OUT/(role+'-generation.log')).write_text(raw)
    stale='\n'.join('2000-01-01T00:00:00Z '+line.split(' ',1)[1]for line in raw.splitlines()if ' 'in line)
    for label,modified in [('missing',raw.splitlines()[0]),('stale',stale)]:
