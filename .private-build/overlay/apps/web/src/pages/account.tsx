@@ -241,11 +241,13 @@ export function AccountPage() {
   const background = deleteBackground && (deleteOpen || !deleteFacts || deleteFactsErr) ? deleteBackground : { facts: deleteFacts, error: deleteFactsErr };
   const backgroundFacts = background.facts;
   const backgroundFactsErr = background.error;
+  const backgroundRenewalCanceled = backgroundFacts?.actionMode === 'paid_period_end' && backgroundFacts.plan.cancelAtPeriodEnd === true;
   // After the gate split (repair 7), purge-only blockers hold the schedule/
   // execution but never the verified renewal cancel. Only cancel-safety
   // races (plan change) and the interim earnings barrier block a period-end
   // request at admission; all classes still block the immediate path.
   const delPeriodEndMode = deleteFacts?.actionMode==='paid_period_end' || deleteFacts?.actionMode==='local_period_end';
+  const dialogRenewalCanceled = deleteFacts?.actionMode === 'paid_period_end' && deleteFacts.plan.cancelAtPeriodEnd === true;
   const delPurgeOnlyBlocked = !!deleteFacts && (deleteFacts.blockers.payoutInFlight || deleteFacts.blockers.runsInFlight
     || deleteFacts.blockers.renderJobsInFlight || deleteFacts.blockers.fontAcquisitionInFlight);
   const [deleteTyped, setDeleteTyped] = useState("");
@@ -269,6 +271,20 @@ export function AccountPage() {
   const [withdrawBusy, setWithdrawBusy] = useState(false);
   const [withdrawFailed, setWithdrawFailed] = useState(false);
   const [withdrawnResult, setWithdrawnResult] = useState<{ verified: boolean; periodEnd: string | null } | null>(null);
+  const retryControlFocus = useRef<HTMLButtonElement | null>(null);
+  const withdrawnStatusFocus = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    // A disabled retry control can lose focus to BODY. Restore only after
+    // the failed attempt has settled; do not move the user's page position.
+    if (retryFailed && !retryBusy) retryControlFocus.current?.focus({ preventScroll: true });
+  }, [retryBusy, retryFailed]);
+  useEffect(() => {
+    // The withdrawn request removes its opener. Focus the truthful result
+    // after the modal unmounts; native focus reveals the result if offscreen.
+    if (!withdrawnResult) return;
+    const target = withdrawnStatusFocus.current ?? deleteHeadingFocus.current;
+    if (target?.isConnected) target.focus();
+  }, [withdrawnResult]);
 
   const loadPlan = () => {
     setPlanErr("");
@@ -908,7 +924,7 @@ export function AccountPage() {
         <h2 ref={deleteHeadingFocus} tabIndex={-1} className="acct-h2 acct-delete-focus-fallback">{t("del.delete.title")}</h2>
         <div className={backgroundHeld ? "card acct-delete acct-delete-held" : "card acct-delete"}>
           {backgroundFactsErr ? <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p> : !backgroundFacts ? <p className="acct-dialog-state">{t("del.delete.checking")}</p> : backgroundFacts.actionMode==='blocked' ? <p ref={deleteStatusFocus} tabIndex={-1} role="status" className="acct-dialog-state acct-delete-status">{t("del.delete.verificationRequired")}</p> : <>
-          {!backgroundHasRequest && <p className="acct-payout-desc">{t(backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.desc" : backgroundFacts?.actionMode==='local_period_end' ? "del.delete.descLocal" : "del.delete.descNone",{periodEnd:plan?.activeUntil?formatPlanDate(plan.activeUntil):""})}</p>}
+          {!backgroundHasRequest && <p className="acct-payout-desc">{t(backgroundRenewalCanceled ? (backgroundFacts.plan.activeUntil ? "del.delete.descCanceled" : "del.delete.descCanceledNoDate") : backgroundFacts?.actionMode==='paid_period_end' ? (backgroundFacts.plan.activeUntil ? "del.delete.desc" : "del.delete.descNoDate") : backgroundFacts?.actionMode==='local_period_end' ? (backgroundFacts.plan.activeUntil ? "del.delete.descLocal" : "del.delete.descLocalNoDate") : "del.delete.descNone",{periodEnd:backgroundFacts.plan.activeUntil ? formatPlanDate(backgroundFacts.plan.activeUntil) : ""})}</p>}
           {backgroundFacts?.deletion?.paymentCleanupStarted && <p className="acct-dialog-state">{t(backgroundHeld ? "del.delete.paymentCleanupHeld" : "del.delete.paymentCleanupIncomplete")}</p>}
           {backgroundFacts?.deletion?.verificationDelayed && !backgroundHeld && <p className="acct-dialog-state">{t("del.delete.verificationDelayed")}</p>}
           {backgroundHeld ? (
@@ -927,10 +943,10 @@ export function AccountPage() {
             <p className="acct-dialog-state">{t(backgroundFacts.deletion.schedulingStalled ? "del.delete.schedulingStalled" : "del.delete.scheduling")}</p>
             {backgroundFacts.deletion.schedulingStalled && (
               <>
-              <button type="button" className="btn" disabled={retryBusy} onClick={confirmRetryStalled}>
+              <button ref={retryControlFocus} type="button" className="btn" disabled={retryBusy} onClick={confirmRetryStalled}>
                 {t("del.delete.retryStalled")}
               </button>
-              {retryFailed && <p className="acct-dialog-state">{t("del.delete.retryStalledFailed")}</p>}
+              {retryFailed && <p role="alert" className="acct-dialog-state">{t("del.delete.retryStalledFailed")}</p>}
               {backgroundFacts.deletion.withdrawEligible === true && (
                 <button type="button" className="btn" disabled={withdrawBusy} onClick={() => { setWithdrawFailed(false); setWithdrawOpen(true); }}>
                   {t("del.withdraw.cta")}
@@ -941,7 +957,7 @@ export function AccountPage() {
             </>
           ) : (
           <button type="button" className="btn acct-delete-cta" onClick={openDelete}>
-            {t(backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.cta" : "del.delete.ctaNone")}
+            {t(backgroundRenewalCanceled ? "del.delete.ctaCanceled" : backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.cta" : "del.delete.ctaNone")}
           </button>
           )}
           </>}
@@ -951,7 +967,7 @@ export function AccountPage() {
               truthful (the account is intact) and the next facts reload
               re-renders with the verified date. */}
           {withdrawnResult && (
-            <p className="acct-dialog-state">{withdrawnResult.verified && withdrawnResult.periodEnd
+            <p ref={withdrawnStatusFocus} role="status" tabIndex={-1} className="acct-dialog-state">{withdrawnResult.verified && withdrawnResult.periodEnd
               ? t("del.withdraw.success", { periodEnd: formatPlanDate(withdrawnResult.periodEnd) })
               : t("del.withdraw.successUnconfirmed")}</p>
           )}
@@ -993,8 +1009,8 @@ export function AccountPage() {
                 // exactly what they are confirming.
                 (deleteFacts.actionMode==='blocked'||deleteFacts.blockers.planChangeInFlight)?
                   ((!deleteFacts.deletion||deleteFacts.deletion.state==='prepared')?<p className="acct-dialog-state">{t('del.cons.blockedPreview')}</p>:null):<>
-                <p className="acct-dialog-body acct-dialog-timing">{t(deleteFacts.actionMode==='paid_period_end' ? "del.cons.timingLead" : deleteFacts.actionMode==='local_period_end' ? "del.cons.timingLocalLead" : "del.cons.timingNone", { periodEnd: deleteFacts.plan.activeUntil ? formatPlanDate(deleteFacts.plan.activeUntil) : "" })}</p>
-                {(deleteFacts.actionMode==='paid_period_end'||deleteFacts.actionMode==='local_period_end') && <p className="acct-dialog-body acct-dialog-effect-date">{t("del.cons.effectDate",{periodEnd:deleteFacts.plan.activeUntil?formatPlanDate(deleteFacts.plan.activeUntil):""})}</p>}
+                <p className="acct-dialog-body acct-dialog-timing">{t(dialogRenewalCanceled ? (deleteFacts.plan.activeUntil ? "del.cons.timingCanceled" : "del.cons.timingCanceledNoDate") : deleteFacts.actionMode==='paid_period_end' ? (deleteFacts.plan.activeUntil ? "del.cons.timingLead" : "del.cons.timingLeadNoDate") : deleteFacts.actionMode==='local_period_end' ? (deleteFacts.plan.activeUntil ? "del.cons.timingLocalLead" : "del.cons.timingLocalLeadNoDate") : "del.cons.timingNone", { periodEnd: deleteFacts.plan.activeUntil ? formatPlanDate(deleteFacts.plan.activeUntil) : "" })}</p>
+                {(deleteFacts.actionMode==='paid_period_end'||deleteFacts.actionMode==='local_period_end') && !!deleteFacts.plan.activeUntil && <p className="acct-dialog-body acct-dialog-effect-date">{t("del.cons.effectDate",{periodEnd:deleteFacts.plan.activeUntil?formatPlanDate(deleteFacts.plan.activeUntil):""})}</p>}
                 <>
                 <p className="acct-dialog-scrollhint">{t("del.delete.scrollDetails")}</p>
                 <ul className="acct-dialog-list">
@@ -1068,7 +1084,7 @@ export function AccountPage() {
                   || deleteTyped !== t("del.confirmPhrase")}
                 onClick={confirmDelete}
               >
-                {deleteBusy ? t("処理中…") : t(deleteFacts?.actionMode==='paid_period_end' ? "del.delete.confirm" : "del.delete.ctaNone")}
+                {deleteBusy ? t("処理中…") : t(dialogRenewalCanceled ? "del.delete.ctaCanceled" : deleteFacts?.actionMode==='paid_period_end' ? "del.delete.confirm" : "del.delete.ctaNone")}
               </button>)}
             </div>
           </div>

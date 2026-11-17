@@ -18118,9 +18118,9 @@
   "normalGeneratedOutputsUnchanged": true,
   "expectedLeaves": 3017,
   "privateOverlayBinding": {
-    "baseCommit": "bdee40bba990ffb372d009f62c842baabdcf37c0",
+    "baseCommit": "87e81e14b64b6722bb53580338f4a9f8b8e9ac03",
     "baseSourceManifestSHA256": "281b8db939b269a235da5eec1222754196fc167f3ecf3662465137740b669e5e",
-    "scope": "held-copy-padding-v8; original archive vector unchanged; checksums bind four overlay files",
+    "scope": "focus-alert-canceled-copy-coherent-dates-v9r3; original archive and controls unchanged",
     "files": [
       {
         "path": "apps/web/src/editor/veil-dialog.tsx",
@@ -18129,13 +18129,13 @@
       },
       {
         "path": "apps/web/src/i18n.ts",
-        "bytes": 143566,
-        "sha256": "3fda021750715f2eca0dd58b5bbc1b44bde537f6a3c4ee541b3a0446ef755e96"
+        "bytes": 146027,
+        "sha256": "43758eccf6e90eab1d8efbce1d7695e29d41bc625230084f8dda79a16d018c13"
       },
       {
         "path": "apps/web/src/pages/account.tsx",
-        "bytes": 62522,
-        "sha256": "e7bc30ef668639a38468271cbb4d104f4755157d7046c3d9b6760027df8f61f4"
+        "bytes": 64358,
+        "sha256": "007d26c8d25bffee0c22e329b51335eb755466c7db67629cca53bdaf7472d69f"
       },
       {
         "path": "apps/web/src/style.css",
@@ -18143,6 +18143,6 @@
         "sha256": "9ca5048826af17674d3a65e61acd691d8cd821c0d7b4863dfa40e950443b4f08"
       }
     ],
-    "previousCandidateSourceManifestSHA256": "7e36d14bdf2b5091cc065ef30a5561174be652f49319e596d01d4599f9a54ee8"
+    "previousCandidateSourceManifestSHA256": "840ebb3157dbd703c9f7b778ae7e0f538629e67c04e4abcf141b08e1a9445ca9"
   }
 }
