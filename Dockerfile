@@ -8,7 +8,8 @@ COPY apps/web/package.json apps/web/package.json
 # before npm ci - a workspace listed in the root manifest without its
 # package.json makes npm ci fail.
 COPY packages/opencut-core/package.json packages/opencut-core/package.json
-RUN npm ci
+# Skip only optional native CUDA downloads; browser providers are unchanged.
+RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
 COPY apps ./apps
 COPY scripts ./scripts
 COPY packages ./packages
@@ -23,7 +24,8 @@ COPY vendor ./vendor
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/opencut-core/package.json packages/opencut-core/package.json
-RUN npm ci --omit=dev --workspace=@adsurf/api
+# Skip only optional native CUDA downloads; retain all other install hooks.
+RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci --omit=dev --workspace=@adsurf/api
 
 FROM node:22-alpine AS api
 RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
