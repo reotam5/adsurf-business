@@ -1,22 +1,43 @@
 #!/usr/bin/env python3
 """Root-owned forced command. Install only after review. Never run from upload."""
-import contextlib,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tarfile,tempfile,time,urllib.request
+import contextlib,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tarfile,tempfile,time,urllib.request,signal
 ROOT=pathlib.Path('/var/lib/adsurf-release-pipeline')
 BASE=pathlib.Path('/opt/adsurf-releases/current2655/compose.yml')
 COMMAND=re.compile(r'(validate|deploy) ([0-9a-f]{40}) ([0-9a-f]{64})')
 LIMIT=2*1024**3
 EXPECTED_SCHEMA={'studio_ved_schema_installs':('ved-bootstrap-v24','120bd417a04ba6e3fa7ce89f70c7cac4b613f3b41899ff199a9396e3927bbff0'),'studio_bil_schema_installs':('residual-route-prep-v5','483e9623d481effb44dcc407cb7e62b37707ffa9afa6653389371efabdf7f1fd'),'studio_del_schema_installs':('account-deletion-folded-v1','e7975f6ad5f58e6c1e229fdf15a792388497d6a176a7c50a73b6b3a8b2efa74b')}
 def call(args,**kwargs):return subprocess.check_output(args,stderr=subprocess.STDOUT,**kwargs)
+RECEIVE_IDLE_SECONDS=120
+RECEIVE_TOTAL_SECONDS=900
+RECEIVE_TICK_SECONDS=5
+
 def receive(stream,dest,expected):
- h=hashlib.sha256();size=0
- with open(dest,'xb') as out:
-  while True:
-   chunk=stream.read(1024*1024)
-   if not chunk:break
-   size+=len(chunk)
-   if size>LIMIT:raise ValueError('Bundle exceeds size cap')
-   h.update(chunk);out.write(chunk)
- if h.hexdigest()!=expected:raise ValueError('Bundle transport checksum mismatch')
+ # A broken upstream WebSocket can leave SSH stdin open forever. Bound the
+ # original blocking read itself, not merely the workflow/SSH client. Periodic
+ # metadata-only output keeps the response live but is not a delivery proof.
+ # POSIX main-thread receiver only; refuse to steal an existing alarm owner.
+ if signal.getitimer(signal.ITIMER_REAL)!=(0.0,0.0):raise ValueError('Existing receive alarm owner')
+ previous=signal.getsignal(signal.SIGALRM);started=last=time.monotonic();h=hashlib.sha256();size=0
+ def tick(signum,frame):
+  now=time.monotonic()
+  if now-started>=RECEIVE_TOTAL_SECONDS:raise TimeoutError('Bundle receive total deadline')
+  if now-last>=RECEIVE_IDLE_SECONDS:raise TimeoutError('Bundle receive idle deadline')
+  os.write(2,('RELEASE_RECEIVE_PROGRESS '+str(size)+'\n').encode())
+ signal.signal(signal.SIGALRM,tick)
+ try:
+  signal.setitimer(signal.ITIMER_REAL,RECEIVE_TICK_SECONDS,RECEIVE_TICK_SECONDS)
+  with open(dest,'xb') as out:
+   while True:
+    chunk=stream.read(1024*1024)
+    if not chunk:break
+    now=time.monotonic()
+    if now-started>=RECEIVE_TOTAL_SECONDS:raise TimeoutError('Bundle receive total deadline')
+    size+=len(chunk);last=now
+    if size>LIMIT:raise ValueError('Bundle exceeds size cap')
+    h.update(chunk);out.write(chunk)
+  if h.hexdigest()!=expected:raise ValueError('Bundle transport checksum mismatch')
+ finally:
+  signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,previous)
 def unpack(archive,dest):
  with tarfile.open(archive,'r:') as tar:
   members=tar.getmembers();names=[x.name for x in members]
