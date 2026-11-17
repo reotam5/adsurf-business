@@ -22,8 +22,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 .acceptance/verify_source.py
-          test "$(docker info --format '{{.Architecture}}')" = x86_64
-          test "$(df --output=avail -k "$RUNNER_TEMP" | tail -1)" -gt 15000000
+          mkdir -p "$RUNNER_TEMP/del-docker-evidence"
+          arch=$(docker info --format '{{.Architecture}}')
+          free_kib=$(df --output=avail -k "$RUNNER_TEMP" | tail -1 | xargs)
+          printf 'RUNNER_ARCH=%s\nRUNNER_FREE_KIB=%s\nREQUIRED_ARCH=x86_64\nREQUIRED_FREE_KIB_GT=15000000\n' "$arch" "$free_kib" | tee "$RUNNER_TEMP/del-docker-evidence/preflight.txt"
+          test "$arch" = x86_64 || { echo 'ENVIRONMENT_REFUSED_ARCHITECTURE'; exit 1; }
+          test "$free_kib" -gt 15000000 || { echo 'ENVIRONMENT_REFUSED_DISK_HEADROOM'; exit 1; }
           python3 -m venv "$RUNNER_TEMP/qualification"
           "$RUNNER_TEMP/qualification/bin/pip" install 'PyYAML==6.0.3' 'PyJWT[crypto]==2.10.1'
           "$RUNNER_TEMP/qualification/bin/python" -m unittest discover -s scripts/release -p 'test_*.py'
