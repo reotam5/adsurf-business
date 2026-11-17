@@ -15,14 +15,35 @@ cmd=[npm,'ci','--ignore-scripts','--no-audit','--no-fund','--registry=https://re
 start=time.monotonic();p=None;reason=None;stop=False;groupClosed=False
 for sg in [signal.SIGTERM,signal.SIGINT,signal.SIGHUP]:
  signal.signal(sg,lambda *_:globals().__setitem__('stop',True))
-def size():
+def ephemeral(path):
+ return pathlib.Path(path).is_relative_to(C/'cache')
+def error_summary(e):
+ name=getattr(e,'filename',None)
+ if name:
+  q=pathlib.Path(name)
+  name=str(q.relative_to(R.parent)) if q.is_relative_to(R.parent) else '[outside-owned-root]'
+ return type(e).__name__+':'+str(name or '[no-path]')[:300]
+def size(live=False):
  total=0
+ def walk_error(e):
+  if live and isinstance(e,FileNotFoundError) and e.filename and ephemeral(e.filename):return
+  raise e
  for root in [C,R/'node_modules']:
   if not root.exists():continue
-  for b,ds,fs in os.walk(root):
+  for b,ds,fs in os.walk(root,onerror=walk_error):
+   for name in ds:
+    q=pathlib.Path(b)/name
+    if ephemeral(q) and q.is_symlink():raise RuntimeError('cache_symlink:'+str(q.relative_to(C)))
    for f in fs:
     q=pathlib.Path(b)/f
-    if not q.is_symlink():total+=q.stat().st_size
+    try:
+     if q.is_symlink():
+      if ephemeral(q):raise RuntimeError('cache_symlink:'+str(q.relative_to(C)))
+      continue
+     total+=q.stat().st_size
+    except FileNotFoundError:
+     if live and ephemeral(q):continue
+     raise
  return total
 try:
  with OUT.open('xb')as log:
@@ -36,11 +57,11 @@ try:
    elif OUT.stat().st_size>16*1024**2:reason='log_cap'
    elif shutil.disk_usage(R).free<floor:reason='disk_floor'
    elif mem()<2*1024**3:reason='memory_floor'
-   elif size()>cap:reason='install_cap'
+   elif size(live=True)>cap:reason='install_cap'
    if reason:break
    time.sleep(.5)
 except Exception as e:
- reason='monitor_or_execution_exception:'+type(e).__name__+':'+str(e)[:120]
+ reason='monitor_or_execution_exception:'+error_summary(e)
 finally:
  if p:
   # Signal only our own retained, unreaped process group; no census-derived signaling.
