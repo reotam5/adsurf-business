@@ -23,6 +23,7 @@ jobs:
           set -euo pipefail
           python3 .acceptance/verify_source.py
           mkdir -p "$RUNNER_TEMP/del-docker-evidence"
+          python3 .acceptance/reclaim_hosted_sdk.py
           arch=$(docker info --format '{{.Architecture}}')
           free_kib=$(df --output=avail -k "$RUNNER_TEMP" | tail -1 | xargs)
           printf 'RUNNER_ARCH=%s\nRUNNER_FREE_KIB=%s\nREQUIRED_ARCH=x86_64\nREQUIRED_FREE_KIB_GT=15000000\n' "$arch" "$free_kib" | tee "$RUNNER_TEMP/del-docker-evidence/preflight.txt"
