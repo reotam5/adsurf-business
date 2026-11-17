@@ -1,5 +1,5 @@
 """Receiver-owned shutdown custody. No uploaded scripts and no provider requests."""
-import datetime,hashlib,io,json,os,pathlib,re,tarfile,uuid,math,time
+import datetime,hashlib,io,json,os,pathlib,re,tarfile,uuid,math,time,subprocess
 ROLES=('api','worker')
 LANES={'api':{'executor','invoice','http_and_registered_timers'},'worker':{'executor'}}
 HEX=re.compile(r'[0-9a-f]{64}')
@@ -40,7 +40,7 @@ def inventory(call,role,ref=None):
  assert_executable_diff(call,r)
  return {'role':role,'release':revision,'containerId':r['Id'],'imageId':r['Image'],'startedAt':r['State']['StartedAt'],'state':r['State']}
 
-def records(raw,started):
+def records(raw,started,strict=False):
  values=[]
  for line in raw.splitlines():
   try:
@@ -48,12 +48,23 @@ def records(raw,started):
    if stamp(timestamp)<stamp(started):continue
    x=json.loads(body)
    if isinstance(x,dict):values.append(x)
-  except (ValueError,TypeError):continue
+  except (ValueError,TypeError):
+   if strict and 'adsurf_shutdown_v1' in line:raise ReadinessError('STARTUP_MALFORMED')from None
+   continue
  return values
 
+class ReadinessError(ValueError):
+ def __init__(self,code,role=None):
+  super().__init__(code);self.code=code;self.role=role
+
+class MissingStartup(ReadinessError):
+ def __init__(self,role):super().__init__('STARTUP_MISSING',role)
+
 def startup(rows,role):
- found=[r for r in rows if r.get('type')=='adsurf_shutdown_v1' and r.get('event')=='startup' and r.get('role')==role]
- if len(found)!=1:raise ValueError('Missing or ambiguous startup contract')
+ found=[r for r in rows if r.get('type')=='adsurf_shutdown_v1' and r.get('event')=='startup']
+ if any(r.get('role')!=role for r in found):raise ReadinessError('STARTUP_ROLE_MISMATCH',role)
+ if not found:raise MissingStartup(role)
+ if len(found)!=1:raise ReadinessError('STARTUP_DUPLICATE',role)
  x=found[0]
  if not isinstance(x.get('bootId'),str) or not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}',x['bootId']) or not re.fullmatch(r'[0-9a-f]{40}',x.get('release','')):raise ValueError('Invalid boot identity')
  if x.get('signal','missing')is not None:raise ValueError('Invalid startup signal')
@@ -111,15 +122,42 @@ def drain_group(call,directory,expected_images=None,roles=ROLES):
  transaction['phase']='drained';persist(directory/'shutdown.json',transaction)
  return transaction
 
-def ready_group(call,expected_images,expected_release):
- result={}
- for role in ROLES:
-  g=inventory(call,role)
-  if g['imageId']!=expected_images[role]or g['release']!=expected_release or not g['state'].get('Running'):raise ValueError('Wrong running generation')
-  boot=startup(records(logs(call,g),g['startedAt']),role)
-  if boot['release']!=expected_release:raise ValueError('Wrong asserted release')
-  result[role]={'generation':g,'boot':boot}
- return result
+def ready_group(call,expected_images,expected_release,*,timeout=30,poll_interval=.25,clock=time.monotonic,sleep=time.sleep):
+ if not 0<timeout<=60 or not 0<poll_interval<=1:raise ValueError('Invalid readiness budget')
+ started=clock();deadline=started+timeout;bound={};result={}
+ def bounded_call(args,**kwargs):
+  remaining=deadline-clock()
+  if remaining<=0:raise ReadinessError('STARTUP_TIMEOUT')
+  kwargs['timeout']=min(kwargs.get('timeout',remaining),remaining)
+  try:return call(args,**kwargs)
+  except subprocess.TimeoutExpired:raise ReadinessError('STARTUP_TIMEOUT')from None
+ def observe(role):
+  g=inventory(bounded_call,role)
+  if g['imageId']!=expected_images[role]or g['release']!=expected_release or not g['state'].get('Running')or g['state'].get('Restarting')or g['state'].get('OOMKilled'):raise ReadinessError('GENERATION_MISMATCH',role)
+  identity={k:g[k]for k in ['containerId','imageId','startedAt']}
+  if role in bound and bound[role]!=identity:raise ReadinessError('GENERATION_CHANGED',role)
+  bound.setdefault(role,identity)
+  return g
+ while True:
+  # Re-inspect every peer each round, including peers whose receipt is ready.
+  current={role:observe(role)for role in ROLES}
+  for role,g in current.items():
+   try:boot=startup(records(logs(bounded_call,g),g['startedAt'],strict=True),role)
+   except MissingStartup:
+    if role in result:raise ReadinessError('STARTUP_DISAPPEARED',role)
+    continue
+   if boot['release']!=expected_release:raise ReadinessError('STARTUP_RELEASE_MISMATCH',role)
+   safe_boot={k:boot[k]for k in ['type','event','role','bootId','release','lanes','signal']}
+   if role in result and result[role]['boot']!=safe_boot:raise ReadinessError('STARTUP_CHANGED',role)
+   result[role]={'generation':{k:g[k]for k in ['role','release','containerId','imageId','startedAt']},'boot':safe_boot}
+  if len(result)==len(ROLES):
+   for role in ROLES:observe(role)
+   if clock()>=deadline:raise ReadinessError('STARTUP_TIMEOUT')
+   return result
+  remaining=deadline-clock()
+  if remaining<=0:raise ReadinessError('STARTUP_TIMEOUT',next(role for role in ROLES if role not in result))
+  sleep(min(poll_interval,remaining))
+
 
 def configure_roles(config,release):
  if not re.fullmatch(r'[0-9a-f]{40}',release):raise ValueError('Invalid release')
