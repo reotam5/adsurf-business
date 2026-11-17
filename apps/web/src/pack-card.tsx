@@ -2,7 +2,7 @@ import {useTranslation} from 'react-i18next';
 import {type BillingCatalog} from './api';
 type Pack=BillingCatalog['packs'][number];
 const PACK_LABELS:Record<string,string>={pack_small:'SMALL',pack_medium:'MEDIUM',pack_large:'LARGE'};
-export function PackCard({pack:p,baseline,available,busy,processing,onSelect}:{pack:Pack;baseline?:Pack;available:boolean;busy:boolean;processing:boolean;onSelect:()=>void}){
+export function PackCard({pack:p,baseline,available,busy,processing,onSelect}:{pack:Pack;baseline?:Pack;available:boolean;busy:boolean;processing:boolean;onSelect:(e:React.MouseEvent<HTMLButtonElement>)=>void}){
  const {t,i18n}=useTranslation();const ja=i18n.language.startsWith('ja');
  const usd=p.currency==='usd'&&typeof p.priceUsdCents==='number';
  const unit=usd&&p.credits>0?p.priceUsdCents!/100/p.credits:null;

@@ -1,3 +1,4 @@
+import { qualifyBillingCatalog } from "./billing-response";
 import type { CapabilityContract, CapabilityAsset } from "./lib/capability-contract";
 // Typed client for the canonical /api/studio contract (docs/node-studio/coordination.md).
 // Never fabricate data: every render path reflects real backend state or an honest error.
@@ -52,6 +53,12 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     const code = json?.error?.code ?? `http_${res.status}`;
     let message = json?.error?.message ?? i18n.t("リクエストに失敗しました ({{status}})", { status: res.status });
     if(code==='generation_rate_limited'&&Number.isFinite(json?.error?.retryAfterSeconds))message=i18n.t('val.rateRetry',{seconds:Math.max(1,Math.ceil(json.error.retryAfterSeconds))});
+    // Billing checkout guards (webhook.ts beginCheckoutIntent): localize by stable code,
+    // same pattern as generation/capability codes above.
+    if(code==='plan_already_active')message=i18n.t('現在ご利用中のプランがあるため、新しいプランの購入はできません。');
+    if(code==='plan_binding_unverified')message=i18n.t('支払い状況を確認できないため、新しいプランの購入はできません。しばらくしてからお試しください。');
+    if(code==='plan_checkout_in_progress')message=i18n.t('プランの購入処理を確認中です。しばらく待ってから再度お試しください。');
+    if(code==='checkout_state_conflict')message=i18n.t('購入状態の競合を検出しました。しばらく待ってから再度お試しください。');
     // Translate actual server identity errors only, never predict model admission.
     if(code==='invalid_capability_inputs'&&Array.isArray(json?.error?.issues)) {
       const identity=json.error.issues.find((issue:any)=>issue?.code==='document_identity_unverified'||issue?.code==='midi_identity_unverified');
@@ -419,6 +426,15 @@ export type BillingCatalog = {
   // longer a gate - without it the current pair is unknown and change controls stay off.
   planChangesEnabled?: boolean;
   planChangeInterval?: "month" | "year" | null;
+  // Server-declared reason plan changes are unavailable for this account (billing interval
+  // repair, three-state ground truth): "disabled" = capability off (ops/rollout state);
+  // "no_subscription" = verified absence of a stored paid subscription id; "binding_unverified"
+  // = a subscription id IS stored but its binding could not be verified now (possible paid
+  // account - fail closed). Absent while changes are enabled.
+  planChangeUnavailable?: "disabled" | "no_subscription" | "binding_unverified";
+  // Server-truth in-flight plan change (billing state): persistent page state after
+  // refetch; the cadence control stays disabled while one is active.
+  planChangePending?: { status: string; kind: string; currentPlan: string; targetPlan: string; interval: "month" | "year"; effectiveAt: number };
 };
 
 // Server plan-change DTO (plan-change-routes.ts). effectiveAt is UNIX seconds,
@@ -539,14 +555,71 @@ export type CreditHistoryEvent = {
 };
 export type CreditHistory = { events: CreditHistoryEvent[]; nextCursor: string | null };
 
+// ---- Account deletion: plan cancellation + account deletion (server module
+// node-billing/account-deletion.ts). Server-owned shapes; no client invention. ----
+export type AccountDeletionFacts = {
+  actionMode:'paid_period_end'|'local_period_end'|'verify_no_plan'|'blocked';
+  deletion?:{requestId:string;state:string;effectiveAt:string|null;verificationDelayed:boolean;paymentCleanupStarted:boolean;withdrawEligible:boolean;schedulingStalled:boolean;renewalStopped:boolean;holdCode:string|null};
+  plan: { planKey: string | null; activeUntil: string | null; cancelAtPeriodEnd: boolean };
+  blockers: { planChangeInFlight: boolean; payoutInFlight: boolean; runsInFlight: boolean; renderJobsInFlight: boolean; fontAcquisitionInFlight: boolean };
+  earnings: {
+    payableUsdMicros: number | null;
+    minimumUsdMicros: number | null;
+    receivingAccountRegistered: boolean;
+    payoutPolicyReady: boolean;deletionEligibility:'clear'|'unresolved'|'unverifiable';
+  };
+};
+export type StudioSubscription = {
+  subscription: { planKey: string | null; storageQuotaBytes?: number; activeUntil: string | null; cancelAtPeriodEnd?: boolean };
+};
+
+
 export const billing = {
   balance: () => api<BillingBalance>("/api/studio/billing/balance"),
-  catalog: () => api<BillingCatalog>("/api/studio/billing/catalog"),
+  // DEL: current subscription (GET) and cancel-at-period-end (POST). There is
+  // NO resume control in this scope .
+  subscription: () => api<StudioSubscription>("/api/studio/billing/subscription"),
+  // DEL: pre-deletion facts for the confirmation dialog, and the deletion
+  // itself. Deletion semantics (timing/refund) are owner-decided server-side.
+  deletionFacts: () => api<{facts:AccountDeletionFacts}>("/api/studio/billing/account/deletion-facts").then(r=>r.facts),
+  // PREPARE (receipt) before effects: the server mints the proof token in
+  // this authenticated response; the client persists it, THEN calls
+  // deleteAccount. A lost delete response is recoverable sessionless.
+  prepareDeleteAccount: () =>
+    api<{ prepared?: boolean; already?: boolean; deleted?: boolean; confirmToken?: string }>(
+      "/api/studio/billing/account/delete/prepare",
+      { method: "POST", body: "{}" }
+    ),
+  deleteAccount: (confirmToken?: string, actionMode?:string) =>
+    api<{ deleted?: true; already?: boolean; scheduled?: boolean; effectiveAt?: string; confirmToken?: string; assetsQueuedForObjectDeletion?: number }>(
+      "/api/studio/billing/account/delete",
+      // The token is SERVER-MINTED and returned in a prior response; we only
+      // ever PRESENT a stored one on a retry, never invent one.
+      { method: "POST", body: JSON.stringify(confirmToken ? { confirmToken,actionMode } : {}) }
+    ),
+  // DEL: pre-boundary withdrawal of a confirmed paid-period-end deletion
+  // request . Binds to the exact request ID.
+  retryStalledDeletion: (requestId: string) =>
+    api<{ scheduled?: boolean }>(
+      "/api/studio/billing/account/delete/retry-stalled",
+      { method: "POST", body: JSON.stringify({ requestId }) },
+    ),
+  withdrawDeletion: (requestId: string) =>
+    api<{ withdrawn?: boolean; effectiveAt?: string | null }>(
+      "/api/studio/billing/account/delete/withdraw",
+      { method: "POST", body: JSON.stringify({ requestId }) }
+    ),
+  catalog: async () => qualifyBillingCatalog(await api<unknown>("/api/studio/billing/catalog")),
   checkout: (itemKey: string, returnTo?: string, interval?: "month"|"year") =>
     api<{ checkout: { id: string; url: string | null; clientSecret: string | null; publishableKey: string | null } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey, ...(interval?{interval}:{}), ...(returnTo ? { returnTo } : {}) }) }),
   // CRD: server-verified fulfillment of a completed PACK checkout session (plans: unsupported).
   reconcile: (sessionId: string) =>
     api<{ reconcile: { status: "fulfilled" | "pending" | "expired" | "unsupported"; kind: "pack" | "plan"; itemKey: string; newlyGranted?: boolean; reason?: string } }>("/api/studio/billing/checkout/reconcile", { method: "POST", body: JSON.stringify({ sessionId }) }),
+  // CRD: server-verified fulfillment of the MOUNTED plan checkout session. The server
+  // reconciles exactly this session (no latest-intent fallback) and echoes the bound
+  // sessionId + itemKey so the caller can require equality before claiming success.
+  reconcilePlanSession: (sessionId: string) =>
+    api<{ reconcile: { status: "fulfilled" | "pending" | "expired"; itemKey: string; sessionId: string } }>("/api/studio/billing/checkout/reconcile-plan-session", { method: "POST", body: JSON.stringify({ sessionId }) }),
   // CRD: server-owned recovery of the caller's own unconfirmed pack checkouts (no client ids).
   recoverPending: () =>
     api<{ recover: { checked: number; fulfilled: number; newlyGranted: number; pending: number; expired: number; unverified: number; remaining: number; processing: number } }>("/api/studio/billing/checkout/reconcile-pending", { method: "POST", body: "{}" }),

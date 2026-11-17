@@ -1,3 +1,4 @@
+import {recoveryContext} from "../recovery-context.js";
 import{GenerationLimitError,limitGenerationStart}from'../node-billing/generation-limits.js';
 import {evictStorageForQuota,retryValueStorageDeletions} from "./value-storage-eviction.js";
 import {sweepVedFontPinRetention} from "./ved-font-retention.js";
@@ -1381,6 +1382,18 @@ async function startFreeProviderNode(billing:BillingService,user:SessionUser,wor
  const provider=providerFor(studioModel(node.data.modelId!)!);
  const free=await executeFreeProviderAction(admission,{
  claim:async()=>db.transaction(async tx=>{
+   // DEL fence (authority): shared deletion advisory + durable state INSIDE
+   // the free-claim transaction, before any lock/insert. Canonical order:
+   // deletion advisory < run-license/workflow/admission locks. The "user"
+   // row KEY SHARE comes FIRST (the run-row insert takes an implicit FK KEY
+   // SHARE on it; the deletion flow locks the user FOR UPDATE before its
+   // advisory - without this the orders invert).
+   await tx.execute(sql`SELECT id FROM "user" WHERE id = ${user.id} FOR KEY SHARE`);
+   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('studio_account_deletion'), hashtext(${user.id}))`);
+   {const del=(await tx.execute(sql`SELECT state FROM studio_account_deletion_requests WHERE user_id=${user.id}`)) as any[];
+   const drow=Array.isArray(del)?del[0]:(del as any)?.rows?.[0];
+   if(drow?.state === 'deleting')throw new StudioError(409,"account_deleting","アカウント削除の処理中のため、この操作は現在利用できません。");
+   if(drow?.state==='done')throw new StudioError(409,"account_already_deleted","このアカウントは既に削除されています。");}
    await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,[...inputs.assets,...Object.values(bound.assets).flat(),...(bound.capabilityAssets??[])],isAdminUser(user));await guardCapabilityResultAdmission(tx,user,workflow,bound);await assertRunWorkflowVersion(tx,workflow,user);
    if(resultAction){const {prepareResultAction}=await import('./result-actions.js');await prepareResultAction(user,workflow,resultAction.currency.node,resultAction.source,tx);}
    await limitGenerationStart(tx,user.id,idempotencyKey);
@@ -1481,6 +1494,15 @@ async function startNodeRunOwnedBody(deps: { billing: BillingService }, opts: { 
     // Atomic per-user admission (lead API13): the advisory xact lock serializes
     // the inflight check + insert per user, closing the check-then-insert race.
     const inserted = await db.transaction(async (tx) => {
+      // DEL fence (authority): shared deletion advisory + durable state
+      // INSIDE the compose admission transaction, before any lock/insert.
+      // "user" row KEY SHARE first (implicit FK SHARE on the insert).
+      await tx.execute(sql`SELECT id FROM "user" WHERE id = ${user.id} FOR KEY SHARE`);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('studio_account_deletion'), hashtext(${user.id}))`);
+      {const del=(await tx.execute(sql`SELECT state FROM studio_account_deletion_requests WHERE user_id=${user.id}`)) as any[];
+      const drow=Array.isArray(del)?del[0]:(del as any)?.rows?.[0];
+      if(drow?.state === 'deleting')throw new StudioError(409,"account_deleting","アカウント削除の処理中のため、この操作は現在利用できません。");
+      if(drow?.state==='done')throw new StudioError(409,"account_already_deleted","このアカウントは既に削除されています。");}
       await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));
       await assertRunWorkflowVersion(tx, workflow, user);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${user.id + ":studio-compose-inflight"}))`);
@@ -1527,6 +1549,18 @@ async function startNodeRunOwnedBody(deps: { billing: BillingService }, opts: { 
   // row. Only that winner may dispatch to the provider; a concurrent loser
   // re-reads and returns the winner's run - never a second paid task.
   const inserted = await db.transaction(async (tx) => {
+    // DEL fence (authority): shared deletion advisory + durable tombstone
+    // INSIDE the atomic claim transaction, before the run row insert. A
+    // deletion in flight or done refuses the claim; the catch below releases
+    // the allowance reservation (non-limit errors never settle the ticket).
+    await tx.execute(sql`SELECT id FROM "user" WHERE id = ${user.id} FOR KEY SHARE`);
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('studio_account_deletion'), hashtext(${user.id}))`);
+    {
+      const delRows = (await tx.execute(sql`SELECT state FROM studio_account_deletion_requests WHERE user_id = ${user.id}`)) as any[];
+      const del = Array.isArray(delRows) ? delRows[0] : (delRows as any)?.rows?.[0];
+      if (del?.state === 'deleting') throw new StudioError(409, "account_deleting", "アカウント削除の処理中のため、この操作は現在利用できません。");
+      if (del?.state === "done") throw new StudioError(409, "account_already_deleted", "このアカウントは既に削除されています。");
+    }
     await assertAllowanceAdmission(tx,ticket.id);
     await lockRunLicense(tx,workflow,user.id);await guardAdmissionAssets(tx,user.id,workflow.id,admissionAssets,isAdminUser(user));await guardCapabilityResultAdmission(tx,user,workflow,roleBound);
     await assertRunWorkflowVersion(tx, workflow, user);
@@ -2002,17 +2036,17 @@ async function deferLlmFinalization(run:RunRow,owner:string,error:unknown):Promi
       reconcileReason:"llm_finalization_"+(blocked?"blocked:":"retry:")+code,
       claimedBy:null,claimExpiresAt:new Date(0),updatedAt:new Date()
     }).where(eq(studioNodeRuns.id,locked.id));
-    console.error(blocked?"STUDIO LLM FINALIZATION BLOCKED":"STUDIO LLM FINALIZATION DEFERRED",{runId:locked.id,attempts,code});
+    if(!recoveryContext())console.error(blocked?"STUDIO LLM FINALIZATION BLOCKED":"STUDIO LLM FINALIZATION DEFERRED",{runId:locked.id,attempts,code});
   });
 }
 
-async function recoverOrphanedLlmRuns(deps: {billing:BillingService}): Promise<void> {
+export async function recoverOrphanedLlmRuns(deps: {billing:BillingService}): Promise<void> {
   const candidates = await db.select().from(studioNodeRuns).where(and(
     eq(studioNodeRuns.status,"running"),eq(studioNodeRuns.nodeType,"llm"),isNull(studioNodeRuns.kieTaskId),eq(studioNodeRuns.reconcileBlocked,false),or(isNull(studioNodeRuns.reconcileNextAt),sql`${studioNodeRuns.reconcileNextAt} <= now()`),
     // A claimless legacy row is eligible only during controlled cutover after
     // the old API drained. Never start the worker alongside old running code.
     or(sql`${studioNodeRuns.claimExpiresAt} < now()`,and(isNull(studioNodeRuns.claimedBy),sql`${studioNodeRuns.updatedAt} < now()-interval '3 minutes'`))
-  )).limit(10);
+  )).limit(recoveryContext()?.cap??10);
   for(const run of candidates){
     const claimed=await db.transaction(async tx=>{
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"llm:"+run.id},0))`);
@@ -2022,8 +2056,10 @@ async function recoverOrphanedLlmRuns(deps: {billing:BillingService}): Promise<v
         .returning();
     });
     if(!claimed.length)continue;
+    const counts=recoveryContext()?.lanes.llm;if(counts)counts.attempted++;
     try{await finalizeLlmIntent(claimed[0],executorId,deps.billing);}
-    catch(error){await deferLlmFinalization(claimed[0],executorId,error);}
+    catch(error){if(counts){counts.failed++;if((error as {code?:string})?.code==="provider_run_already_charged")counts.integrityConflicts++;}await deferLlmFinalization(claimed[0],executorId,error);}
+    if(counts){const[fresh]=await db.select({status:studioNodeRuns.status}).from(studioNodeRuns).where(eq(studioNodeRuns.id,run.id));if(fresh&&["succeeded","failed"].includes(fresh.status))counts.completed++;}
 
   }
 }
@@ -2141,12 +2177,13 @@ async function runLlmQueueOwnedBody(deps:{billing:BillingService}):Promise<void>
 // window: settle into pending_usage (a CLEAR reconcile state), then terminal
 // failed. If settle itself fails the run stays non-terminal for retry.
 // Billing follow-through only - no resend, no new paid dispatch.
-async function reconcileUncertainStarts(deps: { billing: BillingService }): Promise<void> {
+export async function reconcileUncertainStarts(deps: { billing: BillingService }): Promise<void> {
   const stale = await db.select().from(studioNodeRuns)
-    .where(and(eq(studioNodeRuns.status, "queued"), sql`${studioNodeRuns.nodeType} <> 'llm'`, sql`${studioNodeRuns.nodeType} <> 'preview'`, sql`${studioNodeRuns.kieTaskId} is null`, sql`${studioNodeRuns.createdAt} < now() - interval '15 minutes'`))
-    .limit(10);
+    .where(and(eq(studioNodeRuns.status, "queued"), sql`${studioNodeRuns.nodeType} <> 'llm'`, sql`${studioNodeRuns.nodeType} <> 'preview'`, sql`${studioNodeRuns.kieTaskId} is null`, sql`${studioNodeRuns.createdAt} < now() - interval '15 minutes'`, recoveryContext()?sql`COALESCE(${studioNodeRuns.requestSnapshot}->'capability'->>'settlement','') <> 'documented-free-provider-action'`:undefined))
+    .limit(recoveryContext()?.cap??10);
   for (const run of stale) {
     if((run.requestSnapshot as any)?.capability?.settlement==="documented-free-provider-action")continue;
+    const counts=recoveryContext()?.lanes.uncertain;if(counts)counts.attempted++;
     try {
       await safeSettle(deps.billing, { ticketId: run.ticketId!, outcome: "succeeded", actualKieCredits: undefined, providerRunId: run.id });
       await db.update(studioNodeRuns).set({
@@ -2154,9 +2191,11 @@ async function reconcileUncertainStarts(deps: { billing: BillingService }): Prom
         errorMessage: "生成開始の結果を確認できませんでした。プロバイダ側で受理された可能性があるため照合が必要です。クレジットは請求されていません。",
         updatedAt: new Date(),
       }).where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "queued")));
-      console.error("STUDIO RUN START UNRECONCILED - manual usage reconciliation needed; no automatic resend", { runId: run.id });
+      if(counts)counts.completed++;
+      if(!counts)console.error("STUDIO RUN START UNRECONCILED - manual usage reconciliation needed; no automatic resend", { runId: run.id });
     } catch (settleErr) {
-      console.error("STUDIO SETTLE FAILED - reconcile pending", { runId: run.id, err: String((settleErr as any)?.message ?? settleErr) });
+      if(counts){counts.failed++;if((settleErr as {code?:string})?.code==="provider_run_already_charged")counts.integrityConflicts++;}
+      if(!counts)console.error("STUDIO SETTLE FAILED - reconcile pending", { runId: run.id, err: String((settleErr as any)?.message ?? settleErr) });
       await db.update(studioNodeRuns).set({ billingStatus: "reconcile", updatedAt: new Date() }).where(eq(studioNodeRuns.id, run.id));
     }
   }
@@ -3110,8 +3149,13 @@ export async function stopStudioRunner(drainMs = llmDrainTimeoutMs()): Promise<v
   executorDraining = true;
   if (timer) { clearInterval(timer); timer = null; }
   if (cleanupTimer) { clearInterval(cleanupTimer); cleanupTimer = null; }
+  ownedStudioWork.drain();
   const deadline = Date.now() + drainMs;
-  while (polling && Date.now() < deadline) await new Promise((r) => setTimeout(r, 250));
+  while ((polling || cleanupRunning || !ownedStudioWork.state().drained) && Date.now() < deadline)
+    await new Promise((r) => setTimeout(r, Math.min(50, Math.max(1, deadline - Date.now()))));
+  const owned = ownedStudioWork.state();
+  if (polling || cleanupRunning || !owned.drained || owned.orphaned)
+    throw new Error('studio_executor_shutdown_incomplete');
 }
 
 // Cleanup unit (lead25/security25/26): ISOLATED from the money-critical poll -
