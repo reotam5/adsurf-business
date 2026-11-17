@@ -1,12 +1,22 @@
-import pathlib,subprocess,json,hashlib,os,time,shutil,tarfile
+import pathlib,subprocess,json,hashlib,os,time,shutil,tarfile,signal
 R=pathlib.Path.cwd();O=pathlib.Path(os.environ['RUNNER_TEMP'])/'cuda-build-evidence';O.mkdir();NONCE=hashlib.sha256(os.environ['GITHUB_SHA'].encode()).hexdigest()[:16];created=[];deadline=time.monotonic()+1500
 report={'sha':os.environ['GITHUB_SHA'],'nonce':NONCE,'platform':'linux/amd64','scope':'two optional native CUDA-extra install skips only','stages':[],'containers':[],'notInference':True,'notDeployment':True}
 def save():
  (O/'result.json').write_text(json.dumps(report,indent=2))
 def call(a,limit=1200):
- t=time.monotonic();p=subprocess.run(a,timeout=min(limit,max(1,int(deadline-t))),check=False);report['stages'].append({'argv':a,'exit':p.returncode,'seconds':time.monotonic()-t});save();assert p.returncode==0
+ t=time.monotonic();end=min(t+limit,deadline);p=subprocess.Popen(a,start_new_session=True);aborted=None;minimum=shutil.disk_usage(O).free
+ while p.poll()is None:
+  free=shutil.disk_usage(O).free;minimum=min(minimum,free)
+  if free<2*1024**3 or time.monotonic()>end:
+   aborted='ephemeral-runner-disk-floor'if free<2*1024**3 else 'bounded-command-deadline';os.killpg(p.pid,signal.SIGTERM)
+   try:p.wait(timeout=10)
+   except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait(timeout=10)
+   break
+  time.sleep(1)
+ report['stages'].append({'argv':a,'exit':p.returncode,'seconds':time.monotonic()-t,'minimumRunnerFreeBytes':minimum,'aborted':aborted});save();assert aborted is None and p.returncode==0
 try:
- assert shutil.disk_usage(O).free>=20*1024**3
+ disk=shutil.disk_usage(O).free;report['runnerAdmission']={'diskFreeBytes':disk,'initialDiskPolicyBytes':2*1024**3,'diskPolicyIsNotProductMinimum':True};save()
+ assert disk>=2*1024**3
  mem=int(next(l.split()[1]for l in pathlib.Path('/proc/meminfo').read_text().splitlines()if l.startswith('MemAvailable:')))*1024;assert mem>=5*1024**3
  report['runnerAdmission']={'availableBytes':mem,'diskFreeBytes':shutil.disk_usage(O).free};save()
  vector=json.loads((R/'.cuda-build/source-vector.json').read_text())
