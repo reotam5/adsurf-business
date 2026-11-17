@@ -1,51 +1,47 @@
 import { useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { LEGAL_CONTENT } from "../legal-content";
 
-// STAGING DRAFTS ONLY. Not legal clearance; the 文書 agent and Reo finalize before production.
-// Deliberately contains no claims about tax treatment, grant timing, transferability, or contact
-// methods that have not been decided yet.
-const PAGES: Record<string, { title: string; body: string[] }> = {
-  terms: {
-    title: "利用規約（草案）",
-    body: [
-      "本規約は、AdSurf（以下「本サービス」）の利用条件を定めるものです。",
-      "禁止事項: 著作権・肖像権を侵害するコンテンツ、有名人に似せた画像の生成、公序良俗に反する不適切な内容の生成・公開を禁止します。",
-      "違反が確認された場合、運営はワークフローの非公開化、アカウントの停止を行うことがあります。",
-      "生成の課金は実際の使用量に基づき確定します。失敗がサーバーで確定した生成は返却対象です。最終的な課金・返却は履歴と残高で確認できます。",
-    ],
-  },
-  tokusho: {
-    title: "特定商取引法に基づく表記（草案）",
-    body: [
-      "販売事業者: Reo Tamai, operating as AdSurf",
-      "連絡先: adsurf.support@gmail.com",
-      "販売価格: 各クレジットパック・月額プランの表示価格。",
-      "支払方法: クレジットカード（Stripe）。",
-      "表示価格の通貨は米ドル（USD）です。税は購入手続きで加算されます。",
-    ],
-  },
-  privacy: {
-    title: "プライバシーポリシー（草案）",
-    body: [
-      "本サービスは、アカウント情報（氏名・メールアドレス）、決済に必要な情報、アップロードされた素材、生成物を、サービス提供の目的で取得・利用します。",
-      "決済処理はStripeに委託します。",
-    ],
-  },
-};
+// Legal copy lives in ../legal-content. It is proposed copy for owner review, not legal advice or certification.
+const TITLES = {
+  terms: { ja: "利用規約", en: "Terms of Service" },
+  tokusho: { ja: "特定商取引法に基づく表記", en: "Specified Commercial Transactions Act Notice" },
+  privacy: { ja: "プライバシーポリシー", en: "Privacy Policy" },
+} as const;
+
+type PageKey = keyof typeof TITLES;
 
 export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { page } = useParams({ strict: false }) as { page: string };
-  const doc = PAGES[pageOverride ?? page] ?? PAGES.terms;
+  const requested = pageOverride ?? page;
+  const key: PageKey = requested === "tokusho" || requested === "privacy" ? requested : "terms";
+  const lang: "ja" | "en" = i18n.language?.toLowerCase().startsWith("ja") ? "ja" : "en";
   return (
     <main className="legal-body" style={{maxWidth:800,margin:"40px auto",padding:"0 24px",lineHeight:1.8}}>
       <a href="/">AdSurf</a>
       <p>Reo Tamai, operating as AdSurf<br/><a href="mailto:adsurf.support@gmail.com">adsurf.support@gmail.com</a></p>
-      <h1 className="page-title">{t(doc.title)}</h1>
-      {doc.body.map((p, i) => <p key={i}>{t(p)}</p>)}
-      {doc === PAGES.terms && <p>{t("pack.refundPolicy")}</p>}
-      <nav><a href="/terms">{t("利用規約")}</a>{" / "}<a href="/privacy">{t("プライバシーポリシー")}</a>{" / "}<a href="/tokusho">{t("特定商取引法に基づく表記")}</a></nav>
-      <p className="muted" style={{ fontSize: 11 }}>{t("※ ステージング用の草案です。公開前に内容を確定します。")}</p>
+      <h1 className="page-title">{TITLES[key][lang]}</h1>
+      {key === "tokusho" ? (
+        <table className="legal-table" style={{width:"100%",borderCollapse:"collapse"}}>
+          <tbody>
+            {LEGAL_CONTENT.tokusho[lang].map(([label, value]) => (
+              <tr key={label}>
+                <th scope="row" style={{textAlign:"left",verticalAlign:"top",padding:"8px 12px 8px 0",whiteSpace:"nowrap"}}>{label}</th>
+                <td style={{padding:"8px 0"}}>{value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        LEGAL_CONTENT[key][lang].map((s) => (
+          <section key={s.h}>
+            <h2 style={{fontSize:18,marginTop:28}}>{s.h}</h2>
+            {s.p.map((line, i) => <p key={i} style={{margin:"6px 0"}}>{line.replace(/^- /, "・")}</p>)}
+          </section>
+        ))
+      )}
+      <nav style={{marginTop:32}}><a href="/terms">{t("利用規約")}</a>{" / "}<a href="/privacy">{t("プライバシーポリシー")}</a>{" / "}<a href="/tokusho">{t("特定商取引法に基づく表記")}</a></nav>
     </main>
   );
 }
