@@ -1,0 +1,28 @@
+name: Private VED read-only host fit
+on:
+  push:
+    branches: [bot/private-ved-host-fit-20261117]
+permissions:
+  contents: read
+jobs:
+  read-only-fit:
+    if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-ved-host-fit-20261117'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Read actual host capacity without workload
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ved-fit"
+          timeout --signal=TERM --kill-after=5 40 python3 .ved-fit/preflight.py --path "$RUNNER_TEMP" --out "$RUNNER_TEMP/ved-fit"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: private-ved-host-fit-${{ github.sha }}
+          path: ${{ runner.temp }}/ved-fit
+          retention-days: 1
+          if-no-files-found: error
