@@ -59,3 +59,10 @@ Startup receipts prove generation identity, not readiness. Existing HTTP health 
 Retained transactions are operator recovery cases, not a bypass flag. The interlock names the exact transaction directory and its saved compose, inventory, custody and receipts. An authorized operator must establish exact-container terminal closure from those records, resolve missing evidence, and restore or continue the selected release under the same lock before clearing the interlock. Do not delete the marker and rerun blindly. No automatic timer resumes a failed transaction.
 
 Repository merge alone cannot activate this receiver. Install and verify the reviewed helper set through the separately authorized operator route before a supported deployment rerun. No production signal, schema write, installation or deployment is part of source qualification.
+
+
+## Docker-managed init custody
+
+The observed production worker uses Docker `init: true`. Docker29.9.1 exposes its injected init mount as exactly `C /sbin` and `A /sbin/docker-init`; `docker cp` returns an empty regular-file mount placeholder, not executable bytes. These two diff records alone do not authorize a release. The receiver additionally requires strict boolean `HostConfig.Init`, the root-owned fixed host init binary and its reviewed SHA-256, plus the actual running PID1 executable hash, exact init wrapper arguments, one stable owned Node child and the unchanged executable mounts/environment checks. Any extra executable diff, different binary, wrapper, child or engine pin fails closed. The ordinary non-init NodePID1 path is unchanged.
+
+Terminal inspection never starts an owner or executes inside it. A terminal init placeholder is not live executable proof: exact generation custody and app shutdown receipts remain mandatory, and legacy terminal records remain cold-termination records. An engine upgrade that changes the pinned init binary needs review before rollout, not a blanket `/sbin` exemption.

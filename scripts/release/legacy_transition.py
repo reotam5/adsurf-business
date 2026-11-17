@@ -2,7 +2,7 @@
 Only this observed immutable image/entry pair is accepted. No caller paths.
 """
 import hashlib,json,pathlib
-from generation_shutdown import persist,assert_executable_config,assert_executable_diff
+from generation_shutdown import persist,assert_executable_config,assert_executable_diff,assert_runtime_process
 LEGACY={
  'api':{'image':'sha256:d4cb1d873b87ba0a79cfe7415acb9869c4b844fef26597644b39215cda59d787','cmd':['node','dist/node-studio-server.js'],'entry':'dist/node-studio-server.js','entrySHA256':'3c10f248001daa04fbcea9fe54e6888df033f9747eff3d31dcc0c0f2130b541a'},
  'worker':{'image':'sha256:2ab1a414d38bd14983273f5bedc54d1e21163668e704c61b47380b85e0a55997','cmd':['node','dist/worker.js'],'entry':'dist/worker.js','entrySHA256':'5203b174e2e752fcf6dc0f96204f278932065cb0f4439c7d950fa22b90cf31ed'},
@@ -13,6 +13,7 @@ def inspect(call,role,ref=None):
  if len(rows)!=1:raise ValueError('Missing legacy role')
  r=rows[0];assert_executable_config(r);assert_executable_diff(call,r);c=r.get('Config',{});labels=c.get('Labels',{});expected=LEGACY[role]
  if r.get('Name')!='/'+name or labels.get('com.docker.compose.project')!='adsurf-current' or labels.get('com.docker.compose.service')!=role or r.get('Image')!=expected['image']or c.get('Cmd')!=expected['cmd']or c.get('Entrypoint')!=['docker-entrypoint.sh']:raise ValueError('Unsupported legacy generation')
+ if r.get('State',{}).get('Running')and r.get('HostConfig',{}).get('Init')is True:assert_runtime_process(call,r)
  return r
 
 def terminate_known_legacy(call,directory):
