@@ -50,6 +50,63 @@ export async function confirmPackCheckout(sessionId: string, isCancelled: () => 
   return last;
 }
 
+// CRD: plan completion controller for the MOUNTED embedded plan checkout. Same polling
+// discipline as packs, but bound to the mounted session: the server reconciles exactly this
+// session, and fulfilled/expired require the server's echoed sessionId (and the purchased
+// itemKey for fulfilled) to equal this checkout's. expired is terminal (session expired
+// unpaid: no payment taken).
+//
+// Two distinct refusals: an IDENTITY refusal (the server's echoed sessionId, or a fulfilled
+// itemKey, does not match THIS checkout - the response cannot belong to it) never continues
+// to access recovery; a GENERIC refusal (unknown/other-user session, verification failure)
+// may recover existing access only. Same refusal copy for both - the distinction is internal.
+export type PlanConfirmResult = { outcome: CheckoutOutcome; identityRefusal: boolean };
+
+export async function confirmPlanCheckoutDetailed(sessionId: string, itemKey: string, isCancelled: () => boolean): Promise<PlanConfirmResult> {
+  let last: CheckoutOutcome = "pending";
+  let identityRefusal = false;
+  for (let i = 0; i < ATTEMPTS; i++) {
+    try {
+      const r = (await billing.reconcilePlanSession(sessionId)).reconcile;
+      if (r.sessionId !== sessionId) { last = "refused"; identityRefusal = true; }
+      else if (r.status === "fulfilled") {
+        if (r.itemKey === itemKey) last = "fulfilled";
+        else { last = "refused"; identityRefusal = true; }
+      }
+      else last = r.status === "expired" ? "expired" : "pending";
+    } catch (e) {
+      if (e instanceof StudioError) {
+        if (e.status === 401) last = "signed_out";
+        else if (e.status >= 400 && e.status < 500) last = "refused";
+        else last = "transient";
+      } else last = "transient";
+    }
+    if (isCancelled()) return { outcome: "cancelled", identityRefusal: false };
+    if (last !== "pending" && last !== "transient") return { outcome: last, identityRefusal };
+    await new Promise((res) => setTimeout(res, GAP_MS));
+    if (isCancelled()) return { outcome: "cancelled", identityRefusal: false };
+  }
+  return { outcome: last, identityRefusal };
+}
+
+export async function confirmPlanCheckout(sessionId: string, itemKey: string, isCancelled: () => boolean): Promise<CheckoutOutcome> {
+  return (await confirmPlanCheckoutDetailed(sessionId, itemKey, isCancelled)).outcome;
+}
+
+// Inline access-recovery handoff set: the exhausted outcomes under which a signed-in inline
+// caller with a continuation may still recover ACCESS (the plan can be active via webhook).
+// fulfilled continues on its own path; cancelled/signed_out never hand off. Access recovery
+// never claims THIS session paid - it only re-checks any-plan access.
+export function planHandoffOutcome(o: CheckoutOutcome): boolean {
+  return o === "pending" || o === "transient" || o === "refused" || o === "expired";
+}
+
+// Plan-specific completion copy: a plan purchase is not a credit grant, so fulfilled uses the
+// plan message instead of the pack "credits reflected" toast. Other outcomes are shared.
+export function planOutcomeMessage(o: CheckoutOutcome): string {
+  return o === "fulfilled" ? i18n.t("プランを反映しました。") : outcomeMessage(o);
+}
+
 export function outcomeMessage(o: CheckoutOutcome): string {
   const t = (k: string) => i18n.t(k);
   switch (o) {

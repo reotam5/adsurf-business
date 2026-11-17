@@ -277,7 +277,7 @@ export async function retryValueStorageDeletions(remove:(key:string)=>Promise<vo
  deletionPassRunning=true;
  try{
  const qaUser=process.env.STUDIO_PLAN_VALUE_QA_USER_ID??null;
- const pending=await db.execute(sql`SELECT id,user_id,object_key FROM studio_value_storage_deletions WHERE done_at IS NULL AND (${qaUser}::text IS NULL OR user_id=${qaUser}) ORDER BY attempts,created_at,id LIMIT 100`);
+ const pending=await db.execute(sql`SELECT id,user_id,object_key FROM studio_value_storage_deletions WHERE done_at IS NULL AND source='val_quota' AND (${qaUser}::text IS NULL OR user_id=${qaUser}) ORDER BY attempts,created_at,id LIMIT 100`); // source filter : the account-deletion lane owns its own rows; never drain another source's outbox
  for(const row of pending){if(!planValueEnabled(String(row.user_id)))continue;
   // Deleting an object is idempotent. No transaction remains open across storage IO.
   try{await remove(String(row.object_key));await db.execute(sql`UPDATE studio_value_storage_deletions SET done_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${String(row.id)}::uuid AND done_at IS NULL`)}

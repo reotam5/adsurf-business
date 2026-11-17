@@ -1,0 +1,45 @@
+name: Private DEL receiver Docker acceptance
+on:
+  push:
+    branches: [bot/private-del-receiver-docker-20261117]
+    tags-ignore: ['**']
+permissions:
+  contents: read
+concurrency:
+  group: private-del-receiver-docker-20261117
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-del-receiver-docker-20261117'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify selected source and safe runner
+        run: |
+          set -euo pipefail
+          python3 .acceptance/verify_source.py
+          test "$(docker info --format '{{.Architecture}}')" = x86_64
+          test "$(df --output=avail -k "$RUNNER_TEMP" | tail -1)" -gt 15000000
+          python3 -m venv "$RUNNER_TEMP/qualification"
+          "$RUNNER_TEMP/qualification/bin/pip" install 'PyYAML==6.0.3' 'PyJWT[crypto]==2.10.1'
+          "$RUNNER_TEMP/qualification/bin/python" -m unittest discover -s scripts/release -p 'test_*.py'
+      - name: Build exact candidate production API once
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=30 1200 docker build --platform linux/amd64 --target studio-api --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "adsurf-acceptance-api:$GITHUB_SHA" .
+      - name: Actual isolated Docker lifecycle and direct-entry recovery
+        run: |
+          set -euo pipefail
+          env -i PATH="$PATH" LANG=C LC_ALL=C GITHUB_SHA="$GITHUB_SHA" RUNNER_TEMP="$RUNNER_TEMP" timeout --signal=TERM --kill-after=30 480 "$RUNNER_TEMP/qualification/bin/python" .acceptance/docker_acceptance.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: private-del-docker-${{ github.sha }}
+          path: ${{ runner.temp }}/del-docker-evidence
+          if-no-files-found: warn
+          retention-days: 1
+          compression-level: 0

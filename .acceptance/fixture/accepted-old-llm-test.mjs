@@ -1,0 +1,17 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
+const root='/home/sandbox/del-legacy-closure/del-legacy-code-closure/worker';
+const {sql:pg}=await import(root+'/dist/db/index.js');const billing=await import(root+'/dist/node-billing/helpers.js');const {recoverOrphanedLlmRuns}=await import(root+'/dist/node-studio/execution-test-export.js');
+const uid='legacy_llm_'+randomUUID().slice(0,8),workflow=randomUUID(),run=randomUUID(),quote=randomUUID(),ticket=randomUUID();const receipt={providerTerminalState:'success',text:'Synthetic retained completed answer',actualProviderCredits:2};let providerCalls=0;globalThis.fetch=async()=>{providerCalls++;throw Error('external dispatch forbidden')};const results=[];
+try{
+ await pg`INSERT INTO "user"(id,name,email) VALUES(${uid},'Synthetic',${uid+'@invalid.test'})`;await pg`INSERT INTO studio_workflows(id,owner_id,name,graph) VALUES(${workflow},${uid},'synthetic',${JSON.stringify({nodes:[{id:'node',type:'llm',data:{}}],edges:[]})}::jsonb)`;
+ await pg`INSERT INTO studio_billing_quotes(id,user_id,workflow_id,node_id,model_id,kie_credits,credits,expires_at) VALUES(${quote},${uid},${workflow},'node','synthetic',2,1,now()+interval '1 day')`;
+ await pg`INSERT INTO studio_billing_tickets(id,quote_id,user_id,idempotency_key,status) VALUES(${ticket},${quote},${uid},${'ticket:'+run},'open')`;
+ await pg`INSERT INTO studio_billing_lots(user_id,lot,balance) VALUES(${uid},'plan',100)`;
+ await pg`INSERT INTO studio_node_runs(id,workflow_id,node_id,user_id,node_type,model_id,ticket_id,status,idempotency_key,output,llm_terminal_intent,claimed_by,claim_expires_at,reconcile_blocked) VALUES(${run},${workflow},'node',${uid},'llm','synthetic',${ticket},'running',${'run:'+run},${JSON.stringify(receipt)}::jsonb,${JSON.stringify({outcome:'succeeded'})}::jsonb,'dead-process',now()-interval '1 hour',false)`;
+ // Synthetic crash state is durable receipt+intent, with publication not yet done.
+ await recoverOrphanedLlmRuns({billing});
+ const [state]=await pg`SELECT status,billing_status,credits_charged,output,claimed_by FROM studio_node_runs WHERE id=${run}`;assert.equal(state.status,'succeeded');assert.equal(state.billing_status,'settled');assert.equal(state.credits_charged,1);assert.deepEqual(state.output,receipt);assert.equal(state.claimed_by,null);
+ const [ledger]=await pg`SELECT count(*)::int AS n,sum(amount)::int AS amount FROM studio_billing_ledger WHERE user_id=${uid} AND entry_type='debit_generation'`;assert.equal(ledger.n,1);assert.equal(ledger.amount,-1);assert.equal((await pg`SELECT output_epoch FROM studio_workflows WHERE id=${workflow}`)[0].output_epoch,1);
+ await recoverOrphanedLlmRuns({billing});assert.equal((await pg`SELECT count(*)::int AS n FROM studio_billing_ledger WHERE user_id=${uid} AND entry_type='debit_generation'`)[0].n,1);assert.equal((await pg`SELECT output_epoch FROM studio_workflows WHERE id=${workflow}`)[0].output_epoch,1);assert.equal(providerCalls,0);
+ results.push({name:'exact old completed receipt before publication recovers once with actual billing ledger and no provider resend',pass:true,run,state,ledger,outputEpoch:1,providerCalls});
+}finally{await pg.end({timeout:2});fs.writeFileSync('/home/sandbox/del-legacy-recovery/llm-realpg-result.json',JSON.stringify(results,null,2));console.log(JSON.stringify(results,null,2));process.exit(results.length===1?0:1)}

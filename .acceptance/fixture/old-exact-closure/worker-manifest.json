@@ -1,0 +1,492 @@
+{
+  "container": "adsurf-current-worker-1",
+  "seeds": [
+    "dist/node-studio/execution.js",
+    "dist/node-billing/helpers.js",
+    "dist/node-studio/llm-tool-results.js"
+  ],
+  "files": [
+    {
+      "path": "dist/node-studio/execution.js",
+      "sha256": "a59914c7dfd4af96189f782c031d3e9f2b61f25375aed407f4d91cda63953ec8",
+      "bytes": 265211
+    },
+    {
+      "path": "dist/node-billing/helpers.js",
+      "sha256": "0cf890f713e512e0a518807369462ef7a64a5ab2b980fc1c65cab194bbe81f77",
+      "bytes": 27175
+    },
+    {
+      "path": "dist/node-studio/llm-tool-results.js",
+      "sha256": "f500d4036cd107831f5cd49986c8c3f3d16e2366001e96e8849d8a0aedfd52af",
+      "bytes": 8022
+    },
+    {
+      "path": "dist/node-billing/generation-limits.js",
+      "sha256": "3b9154b9c01f55824c93252c1009e2abaac50c3c3ea1123566fc36309fa221d4",
+      "bytes": 2958
+    },
+    {
+      "path": "dist/node-studio/value-storage-eviction.js",
+      "sha256": "ffd2104bf53289cd79bab41b45fb5ca4e8a163bf8a1125a5ca7c9c756545334e",
+      "bytes": 13162
+    },
+    {
+      "path": "dist/node-billing/plan-value.js",
+      "sha256": "9b107f8c2592f0f7e40728277cd468627e5b4b6aff774603d933a3085cf93f8c",
+      "bytes": 13926
+    },
+    {
+      "path": "dist/node-studio/admin-state.js",
+      "sha256": "419325aa9ca3c65fce9d54134de4f49b2b95c6ad15b7663cce4c75d712e701b6",
+      "bytes": 4157
+    },
+    {
+      "path": "dist/node-studio/subscription-access.js",
+      "sha256": "ba737f28bf43aaa2452a1b53f93ef66d8d54f540734af0eaee0f921251d4eccc",
+      "bytes": 2605
+    },
+    {
+      "path": "dist/llm-native-functions.js",
+      "sha256": "54026da2f95057619fbbb5dc7ac555295b46d07c56d2c6d9f802ea49f2bd6615",
+      "bytes": 1442
+    },
+    {
+      "path": "dist/node-studio/providers/kie.js",
+      "sha256": "d4b7ac299c7abcd571b312417404bc2c30c814639fcc0c5ea6a55305bc9b6d9f",
+      "bytes": 32416
+    },
+    {
+      "path": "dist/node-studio/sfx-input.js",
+      "sha256": "2ea616686f99b455b00adf8f3003fdeb1193a675c05fe8057970a0f5a6355121",
+      "bytes": 694
+    },
+    {
+      "path": "dist/node-studio/capability-envelope.js",
+      "sha256": "cec69b8093fd71b20b1a8f09a9b035c14ea07ac482ef786bf22256c429b72441",
+      "bytes": 1934
+    },
+    {
+      "path": "dist/node-studio/registered-result.js",
+      "sha256": "4623e7dd566c45b0f1d92480e2691b35dacc9528f09a021ed75495a22de9dba6",
+      "bytes": 687
+    },
+    {
+      "path": "dist/node-studio/owned-work.js",
+      "sha256": "a2a9f01cfd5de110b51af1faafde99603b23cea79cde462c947737f26cec38e3",
+      "bytes": 2912
+    },
+    {
+      "path": "dist/node-studio/capability-finalization-fence.js",
+      "sha256": "ba85db4d773976fe0e783776eea123cf92e3603a19207a99a21e13c73f34d722",
+      "bytes": 3910
+    },
+    {
+      "path": "dist/node-studio/llm-execution-policy.js",
+      "sha256": "31a1b5895d65ec2cc1ccdda3b436c99fa77f15e6b00046b90c1ead17da881b83",
+      "bytes": 1077
+    },
+    {
+      "path": "dist/node-studio/providers/provider.js",
+      "sha256": "c16b79cfa2617513a21cb2203b3e524b8689d1e53167f4e04bcb32920d82d931",
+      "bytes": 2479
+    },
+    {
+      "path": "dist/node-studio/asset-provenance.js",
+      "sha256": "6b00fa4520afeec42123ee077dd45e1d01e652099905f0d00564f9cbd6ad69cb",
+      "bytes": 3614
+    },
+    {
+      "path": "dist/node-studio/reference-mentions.js",
+      "sha256": "5bf27b2c31da5193d1da4b8886e116cb4ae9a13939639fdb65909b2407854c83",
+      "bytes": 5748
+    },
+    {
+      "path": "dist/node-studio/graph-asset-references.js",
+      "sha256": "3d8d1ebd619e0f635b5373c3d23def42bc2edc5a0680d0819930e1a9d48778d9",
+      "bytes": 6496
+    },
+    {
+      "path": "dist/node-studio/asset-reference-guard.js",
+      "sha256": "b624312e18e78e13beaf0213544a12746931af716a5f3a3424faf9a3598f876f",
+      "bytes": 1645
+    },
+    {
+      "path": "dist/node-studio/capability-asset-view.js",
+      "sha256": "180b9648aeb91454ec4f9155af9db9d45f47295db0bc1363a7ee06c29627e214",
+      "bytes": 2714
+    },
+    {
+      "path": "dist/node-studio/capability-binding.js",
+      "sha256": "171efa9c071621173cc2888eb77db10b66e5e962e282e14cd8a89f41ae8a8414",
+      "bytes": 3451
+    },
+    {
+      "path": "dist/node-studio/capability-inputs.js",
+      "sha256": "1b7d34f7526b5b0e59b40bc102f9269c9dad4e823d0e67cd73e07ed2ff34c307",
+      "bytes": 4901
+    },
+    {
+      "path": "dist/node-studio/capability-results.js",
+      "sha256": "d41de7bc618eca2469caaa4b46555c9cfd4641efb82f47b8b4eebb0a7931664a",
+      "bytes": 12794
+    },
+    {
+      "path": "dist/node-studio/capability-evaluator.js",
+      "sha256": "10b1e283eb3354d57edac39237114291db771cafbb0876203dfa35b4be1a7b16",
+      "bytes": 25378
+    },
+    {
+      "path": "dist/node-studio/declarative-operation-contracts.js",
+      "sha256": "dd1d2baa86cfffb5e8a085f04874def45f25d23a63ac87da0fa77c995367b413",
+      "bytes": 34676
+    },
+    {
+      "path": "dist/node-studio/free-provider-action.js",
+      "sha256": "548a54b1dc3cd47e4889bbeeb2a84470d55877b4d15114102177ae13d1f5fd7e",
+      "bytes": 3358
+    },
+    {
+      "path": "dist/node-studio/capability-transport-runtime.js",
+      "sha256": "29f7fa9684ff9a6374e772923fad368c0823aca6fd08054240b287e2594acb91",
+      "bytes": 5599
+    },
+    {
+      "path": "dist/node-studio/named-output.js",
+      "sha256": "548dec0082d49aa89c3b8591591751cb66b4bf64f0410368608ca3d4ba8682fd",
+      "bytes": 1009
+    },
+    {
+      "path": "dist/node-studio/compose-file.js",
+      "sha256": "9f6a9e8c9897959a6ddefdc9e84115f9278ef29cc6d11f71ef929a66026fce75",
+      "bytes": 2219
+    },
+    {
+      "path": "dist/db/index.js",
+      "sha256": "94edf79369716d0d1498dc9e7c393615ba36719cd7930d25362024eb663d0049",
+      "bytes": 350
+    },
+    {
+      "path": "dist/db/node-studio-schema.js",
+      "sha256": "c84dd4c7ed89597e9a222ab58a2899ecf666abbe19d50e0f72124365ac382ba7",
+      "bytes": 16210
+    },
+    {
+      "path": "dist/image-models.js",
+      "sha256": "36ec99e37198fd94994fab111b7b2243513cb962e3acfd8fedc2b39902bb6ed8",
+      "bytes": 74398
+    },
+    {
+      "path": "dist/video-models.js",
+      "sha256": "4f7cd2074547d792adb99891996194d3f0aae1336c84b2a0ad0ad8c02712a182",
+      "bytes": 120190
+    },
+    {
+      "path": "dist/node-studio/media-metadata.js",
+      "sha256": "51927f06ac0b81fb447b1b270dc8af1f8978ca327e29a9d1d9a78a2740c4ed0d",
+      "bytes": 17411
+    },
+    {
+      "path": "dist/node-studio/media-formats.js",
+      "sha256": "b02909feba166285947a552eaa77ba462edee967fdf599274e185dde9c91c19b",
+      "bytes": 11338
+    },
+    {
+      "path": "dist/node-studio/media-admission.js",
+      "sha256": "14b2df4f0ba122efdc5d0b68c9427440be6b279f71877bbd9ec83e6b4775289d",
+      "bytes": 1613
+    },
+    {
+      "path": "dist/node-studio/media-normalization.js",
+      "sha256": "f3d34dabb4e51f3fe19b24b2370dc6236786e3a322cc1b4e18c815855c8a727c",
+      "bytes": 1784
+    },
+    {
+      "path": "dist/node-studio/compose-supervisor-client.js",
+      "sha256": "fad4d8f66b926ab327620106b455085be9f38ea06ad40c5248525bbe6488575b",
+      "bytes": 9840
+    },
+    {
+      "path": "dist/chat-models.js",
+      "sha256": "3f1b8a79355570cf209552cd6babd57439bd6303c63263ab095625b16bddb14b",
+      "bytes": 21547
+    },
+    {
+      "path": "dist/node-studio/catalog.js",
+      "sha256": "98d2f146e10c88bfee357c5b48fe1a93395a9e977efbe817839460292e7ebcab",
+      "bytes": 38364
+    },
+    {
+      "path": "dist/node-studio/graph.js",
+      "sha256": "d08194af27f4f8425b6d1e1390873b00ca21e0b3652901cf08780ae08652ad4b",
+      "bytes": 13351
+    },
+    {
+      "path": "dist/node-studio/quote-hash.js",
+      "sha256": "2d205d7bd78ed4a0ffd0e45b18571c24a390ea85f5ac0948ba98b4179e1376d3",
+      "bytes": 2997
+    },
+    {
+      "path": "dist/node-studio/capabilities.js",
+      "sha256": "61ce47a1398a465fb519c4acf1d90f94addaa33b7fbf0c31be60a02b2d22189e",
+      "bytes": 20040
+    },
+    {
+      "path": "dist/node-studio/operations.js",
+      "sha256": "feba893e74c10c3d9effbdc00642d6afc5ab47f7f8f26f356e6503b026f206f1",
+      "bytes": 16942
+    },
+    {
+      "path": "dist/node-studio/providers/registry.js",
+      "sha256": "18fcd8a6cf657f5c83f30cc4edc7331b5b82efe9bcd7258f6520b548c4efc5c8",
+      "bytes": 971
+    },
+    {
+      "path": "dist/node-studio/compose-ownership.js",
+      "sha256": "983d33d680b52fbdec75d17d7aea55d36543627fc3203cb8b184b499296c2f26",
+      "bytes": 5381
+    },
+    {
+      "path": "dist/node-studio/storage.js",
+      "sha256": "08f5151794fd0f1380f51b3b3f36661059e112f65da7ba4e2b0ed042823bb219",
+      "bytes": 5235
+    },
+    {
+      "path": "dist/node-studio/types.js",
+      "sha256": "3802336ca7cd7b020f171e19fc548cd836601e5fbbab5e37694bb9e9eab0a77c",
+      "bytes": 297
+    },
+    {
+      "path": "dist/node-studio/compose.js",
+      "sha256": "4b140e38581bbf7962b7c91b529d23c215466dd7fd05608f94f0232bac7c6f35",
+      "bytes": 20393
+    },
+    {
+      "path": "dist/node-studio/compose-workspace.js",
+      "sha256": "295f38ba598b3e55581f6aeea1d3de584439a5a3305cc982bde4f09208c09f78",
+      "bytes": 4140
+    },
+    {
+      "path": "dist/node-studio/access.js",
+      "sha256": "fad901c02a0a5410d3fc9ebc47c79364291653a24fcb317fdacec7b339dfa2ac",
+      "bytes": 9364
+    },
+    {
+      "path": "dist/node-studio/output-currency.js",
+      "sha256": "c537c057962cdd479ac220007e756bf5b7ccca4542f8143e5dee1988370fe58a",
+      "bytes": 818
+    },
+    {
+      "path": "dist/node-studio/result-actions.js",
+      "sha256": "2cc05e551156893d788cc9979631358514b69db64a9256f1877dea864e90f0ff",
+      "bytes": 3634
+    },
+    {
+      "path": "dist/node-studio/result-action-admission.js",
+      "sha256": "0b948887886194ce0ee634808efb864ba23c36525558bdb4b3a32ff13b666754",
+      "bytes": 2675
+    },
+    {
+      "path": "dist/node-billing/plan-sale-catalog.js",
+      "sha256": "dbb4104aba664d48a044e2c721ad6f20ea7b72f925b19b17b7bc016c09e12a63",
+      "bytes": 2720
+    },
+    {
+      "path": "dist/node-billing/plan-value-policy.js",
+      "sha256": "6cf6a5ae36cdca1ab7b716489f16506dc690238e94e24e6c29d203ea0a4ffea5",
+      "bytes": 2060
+    },
+    {
+      "path": "dist/db/node-billing-schema.js",
+      "sha256": "6ae18c4d35162dc9b5ad318b9ec37534cbf0109f433e84a231077e580db582cf",
+      "bytes": 18145
+    },
+    {
+      "path": "dist/db/schema.js",
+      "sha256": "09e887927027869214778ce0316506ddf6f2520ea01d4fbff5268dbc3d7b5637",
+      "bytes": 18294
+    },
+    {
+      "path": "dist/node-billing/catalog.js",
+      "sha256": "958c2b56a6f32d4217cf4e2ddcdeb5e7aa1aa2b98f19a258ee5fcc0a01cab52d",
+      "bytes": 9379
+    },
+    {
+      "path": "dist/node-billing/ledger.js",
+      "sha256": "2c69c108a073b49ad278da22fbbc0f07d748139ef90099586e0f9e750a0b196b",
+      "bytes": 8448
+    },
+    {
+      "path": "dist/node-billing/marketplace-gate.js",
+      "sha256": "c0a55f9dce29d8586c3b4ed939e7d4033255a5f85eee2ee7e40ffe2c581e46dd",
+      "bytes": 949
+    },
+    {
+      "path": "dist/node-billing/money-stripe.js",
+      "sha256": "d87a1a6776db4279038267830186534c81c53af66c0b69e08fd4ceaeea2e3c5b",
+      "bytes": 38634
+    },
+    {
+      "path": "dist/node-billing/errors.js",
+      "sha256": "f7139f702cd8c38f6400fb634cd9fca5942117f4e262ddc5cc33033cd2e1e049",
+      "bytes": 937
+    },
+    {
+      "path": "dist/node-billing/creator-rewards.js",
+      "sha256": "b8a7d9ecabccc45e44c6a401e2728b792bed6c1e4ecc108a57781317d94f8bcb",
+      "bytes": 3960
+    },
+    {
+      "path": "dist/node-billing/recovery.js",
+      "sha256": "c63a59c39c4123b829357a0cdb70e0d3367a7396f4d9b93aec337b6707bbc8da",
+      "bytes": 12942
+    },
+    {
+      "path": "dist/node-billing/plan-sale-credits.js",
+      "sha256": "d915f8e400029b159f9d2eb6180aec6fc8c0390c5e06afb460714ce6cc0b5ed5",
+      "bytes": 4708
+    },
+    {
+      "path": "dist/node-billing/generation-origin.js",
+      "sha256": "4cf7e7658bb7365c39d192fa4ff026fb2e1230babfc3f0094a6a1579030083f2",
+      "bytes": 411
+    },
+    {
+      "path": "dist/node-studio/providers/kie-gemini-native.js",
+      "sha256": "f96065c8121c4f7c151f86f40b54b137ae902581e999ef61ba4fe71a15ac7a3f",
+      "bytes": 7766
+    },
+    {
+      "path": "dist/node-studio/providers/capability-http.js",
+      "sha256": "e9f83bd41c5a8945c1900e10f2c5090b29417f2c7f7a979236255f58ed99c07c",
+      "bytes": 2167
+    },
+    {
+      "path": "dist/node-studio/providers/kie-llm-sse.js",
+      "sha256": "e09639442b9f3a5f78dbec7bbf5ba201f2c4471842f9e25b43accfeaa0b99ce0",
+      "bytes": 18318
+    },
+    {
+      "path": "dist/admin-secrets.js",
+      "sha256": "2c2c62f97f5104ba9a06f68e38d2b6070422ab78b159fbe37c42c25d439fa1b2",
+      "bytes": 3991
+    },
+    {
+      "path": "dist/node-studio/compose-supervisor-protocol.js",
+      "sha256": "00fdfdf260ec7269161db87fb470f6fe8d8d9ab3a0879e213fb992c3047bc1d6",
+      "bytes": 6530
+    },
+    {
+      "path": "dist/llm-ordinary-controls.js",
+      "sha256": "84005830678b196e6464f547518e8e725adf3a09ad514a036c94d0b5a00d0d42",
+      "bytes": 13541
+    },
+    {
+      "path": "dist/node-studio/audited-model-contracts.js",
+      "sha256": "09b63a77ef681803ea75abfa6c4ec9846f7982907098c474cd251aedb1cac04d",
+      "bytes": 3164939
+    },
+    {
+      "path": "dist/node-studio/image-quote-parameters.js",
+      "sha256": "785a7829654cfbca4fab512e28195544b3d36938e2c0c46e61929cd82994467b",
+      "bytes": 1344
+    },
+    {
+      "path": "dist/node-studio/files-gates.js",
+      "sha256": "44ce4f0fcb43bd2d11e1bfffcffdb6dca010b75018ce9a8c1fb733fbf3ec1d6d",
+      "bytes": 415
+    },
+    {
+      "path": "dist/node-studio/grok-source-contract.js",
+      "sha256": "8c0962732633fc9ef5c86d064d9d9ba27d9f07721f74f1a0a01fd7d5145b2e88",
+      "bytes": 3709
+    },
+    {
+      "path": "dist/node-studio/documented-input-limits.js",
+      "sha256": "0252c03b16aa5affe3aa6b1ff9137b03d03d0b8764f1ed307eb49341cf09a7bc",
+      "bytes": 23308
+    },
+    {
+      "path": "dist/node-studio/providers/mock.js",
+      "sha256": "ad328aae2675ec79243a4a899b9c8e2b37fdb70d8765ed5d712ccd5b74a8f6b6",
+      "bytes": 17061
+    },
+    {
+      "path": "dist/node-studio/onboarding-state.js",
+      "sha256": "35bdcddf75121ac46825c734a599541efbe850edd837464e6b22ad66c3e61812",
+      "bytes": 1530
+    },
+    {
+      "path": "dist/node-studio/marketplace-publications.js",
+      "sha256": "9029231982c17e689abf3751c22b025fb69a0c41563ec024adcbc7e559b6706e",
+      "bytes": 2357
+    },
+    {
+      "path": "dist/auth.js",
+      "sha256": "7fa2672506b42735caf96201491a26724240c586c2bdb66ac5956af0279f0a2f",
+      "bytes": 6246
+    },
+    {
+      "path": "dist/node-billing/plan-sales.js",
+      "sha256": "c4c24a047e5916062ab16a1e6a68e544c26cb8f3ace3839b8862c5ec201a3243",
+      "bytes": 7983
+    },
+    {
+      "path": "dist/node-billing/plan-sale-terms.js",
+      "sha256": "6adde4b91aadb940eb2e3dd476e3d4c087adeaa46f95c6068c9bd9601a1c8040",
+      "bytes": 3823
+    },
+    {
+      "path": "dist/node-billing/money-marketplace.js",
+      "sha256": "d7f88219d11d1d8e315ece31b83dd65315a00c2eef628f9a9cd8d8b5e6ed6e5c",
+      "bytes": 8054
+    },
+    {
+      "path": "dist/node-billing/money-schema-contract.js",
+      "sha256": "d4cc58c424312072f541e6946cb491814a4131ca719df6602a74c849faca6d07",
+      "bytes": 3186
+    },
+    {
+      "path": "dist/node-billing/stripe.js",
+      "sha256": "c08089d2b0f7d89952c34c4711ee061f2060197bc66ad9b7c7f978d9b505c7b9",
+      "bytes": 10790
+    },
+    {
+      "path": "dist/node-billing/stripe-mode.js",
+      "sha256": "ec7d65943ce09cbbdc25d543d551b2c699d92dfc6e395d6c3464fa0df0f2fe8c",
+      "bytes": 3382
+    },
+    {
+      "path": "dist/node-studio/providers/mock-capability-transport.js",
+      "sha256": "fb9fed2d1590a2ec9399f89452921d292a4cda4b5de8ec95f1a2db3b91a2357f",
+      "bytes": 10098
+    },
+    {
+      "path": "dist/node-studio/providers/mock-output-fixtures.js",
+      "sha256": "1232b7246fccda3afd3a7dca2db7d974f76edff486f31f80516f91142bc60cc8",
+      "bytes": 239271
+    },
+    {
+      "path": "dist/mcp-clone-cimd-transport.js",
+      "sha256": "811ebf8e18dda31f2aee075fd3e62a54ab669fd1e9d4fe73ae1791f5c37e9daa",
+      "bytes": 4021
+    },
+    {
+      "path": "dist/db/oauth-plugin-schema.js",
+      "sha256": "41fd08a819ae6f3c9c6e36bb7bbf45f84344b66bd48594996a31330316e46485",
+      "bytes": 7432
+    },
+    {
+      "path": "dist/studio-signup.js",
+      "sha256": "14247862e5663a0ce3ee9ed7f56bb664b1c385cdd96f92af3999da31c4e63f2e",
+      "bytes": 3805
+    },
+    {
+      "path": "dist/node-billing/stripe-mock.js",
+      "sha256": "79ad77a79f8d5255999e27c9ac75afaed12e326956851ad3d4910990106819af",
+      "bytes": 28448
+    }
+  ],
+  "totalBytes": 4642754,
+  "scope": "code-only relative JS dependency closure, no env/json/records/logpayloads/credentials"
+}

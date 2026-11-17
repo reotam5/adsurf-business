@@ -1,0 +1,717 @@
+[
+  {
+    "path": "seed-synthetic.mjs",
+    "bytes": 4695,
+    "sha256": "c6a0f29b39984fc0dd2515d4fce44b03480ae8984d4351067439ff4cb223c6b3"
+  },
+  {
+    "path": "README.md",
+    "bytes": 5176,
+    "sha256": "246e8557f173bf183eca5a56d028a6f8e64872816b71be46724553db6db2285e"
+  },
+  {
+    "path": "qualified-schema-only.sql",
+    "bytes": 166099,
+    "sha256": "e594e3eff52de1b6b4428b6e1b25efed531ef7e14ca5b3813f8591a596c3b918"
+  },
+  {
+    "path": "invoice-recovery-tests.json",
+    "bytes": 1094,
+    "sha256": "29b4278681e8bb1ea6d7e6c4f2683b219b836e52333ef6e31681cb960a473789"
+  },
+  {
+    "path": "fresh-claim-test.mjs",
+    "bytes": 5042,
+    "sha256": "5ed62a04bf0866a25b2ba939025838b547d8a8fddc476dee3360fedfe40d1d53"
+  },
+  {
+    "path": "fresh-claim-tests.json",
+    "bytes": 2726,
+    "sha256": "12741ddf44cb1a05a880881b3378f2ab66ef49510ad7113ee36c53f5e7221c93"
+  },
+  {
+    "path": "accepted-old-llm-test.mjs",
+    "bytes": 3412,
+    "sha256": "0ea512ab7ccf3de8fea5d6bf41c559f2147c5eeccb33b6739981610a53469463"
+  },
+  {
+    "path": "recovery-test.mjs",
+    "bytes": 4284,
+    "sha256": "e1c1a4ecf8db30f0d0b0bae802753721ddd36ee81f58e3eabbe3408d89141c7e"
+  },
+  {
+    "path": "recovery-tests.json",
+    "bytes": 4530,
+    "sha256": "23455de1d79dbebc920be7dc972c4e8ecc6e839473bba4c7134843a65e993303"
+  },
+  {
+    "path": "mock-readonly-preload.mjs",
+    "bytes": 1616,
+    "sha256": "3a8985b33997b8dbd522e8a93c93d02e04ebdd914483bcd331087c8993c3ad97"
+  },
+  {
+    "path": "invoice-recovery-test.mjs",
+    "bytes": 4275,
+    "sha256": "d880e2bc5ad12a99d4b67bd6c2e1aeb0ec2ae2b53669e609714fefef6754fabf"
+  },
+  {
+    "path": "original-schema-generator.mts",
+    "bytes": 769,
+    "sha256": "4f9dda3d4f8df5fb3665c665bf9a1fda19042f2df189b2fd022d2144117b6e1b"
+  },
+  {
+    "path": "accepted-old-invoice-test.mjs",
+    "bytes": 4306,
+    "sha256": "a172a1a673d66f0b66b7b7722fdf298d4544bbb9ad8aa5b4d386de6f075f85f7"
+  },
+  {
+    "path": "old-exact-closure/worker-manifest.json",
+    "bytes": 16619,
+    "sha256": "52be713a61f56daf757cb35a0d062b4d2435c996da24eafaaf178a69b4086499"
+  },
+  {
+    "path": "old-exact-closure/api-manifest.json",
+    "bytes": 5000,
+    "sha256": "9c7bd8711e4435dd1420d2ad7b8fadbb2fece06b49034668d1dd2fb6a7a0ee39"
+  },
+  {
+    "path": "old-exact-closure/worker/package.json",
+    "bytes": 18,
+    "sha256": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/mcp-clone-cimd-transport.js",
+    "bytes": 4021,
+    "sha256": "811ebf8e18dda31f2aee075fd3e62a54ab669fd1e9d4fe73ae1791f5c37e9daa"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/llm-ordinary-controls.js",
+    "bytes": 13541,
+    "sha256": "84005830678b196e6464f547518e8e725adf3a09ad514a036c94d0b5a00d0d42"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/video-models.js",
+    "bytes": 120190,
+    "sha256": "4f7cd2074547d792adb99891996194d3f0aae1336c84b2a0ad0ad8c02712a182"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/studio-signup.js",
+    "bytes": 3805,
+    "sha256": "14247862e5663a0ce3ee9ed7f56bb664b1c385cdd96f92af3999da31c4e63f2e"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/auth.js",
+    "bytes": 6246,
+    "sha256": "7fa2672506b42735caf96201491a26724240c586c2bdb66ac5956af0279f0a2f"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/llm-native-functions.js",
+    "bytes": 1442,
+    "sha256": "54026da2f95057619fbbb5dc7ac555295b46d07c56d2c6d9f802ea49f2bd6615"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/admin-secrets.js",
+    "bytes": 3991,
+    "sha256": "2c2c62f97f5104ba9a06f68e38d2b6070422ab78b159fbe37c42c25d439fa1b2"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/image-models.js",
+    "bytes": 74398,
+    "sha256": "36ec99e37198fd94994fab111b7b2243513cb962e3acfd8fedc2b39902bb6ed8"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/chat-models.js",
+    "bytes": 21547,
+    "sha256": "3f1b8a79355570cf209552cd6babd57439bd6303c63263ab095625b16bddb14b"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/money-marketplace.js",
+    "bytes": 8054,
+    "sha256": "d7f88219d11d1d8e315ece31b83dd65315a00c2eef628f9a9cd8d8b5e6ed6e5c"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/generation-limits.js",
+    "bytes": 2958,
+    "sha256": "3b9154b9c01f55824c93252c1009e2abaac50c3c3ea1123566fc36309fa221d4"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/catalog.js",
+    "bytes": 9379,
+    "sha256": "958c2b56a6f32d4217cf4e2ddcdeb5e7aa1aa2b98f19a258ee5fcc0a01cab52d"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/stripe.js",
+    "bytes": 10790,
+    "sha256": "c08089d2b0f7d89952c34c4711ee061f2060197bc66ad9b7c7f978d9b505c7b9"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/stripe-mock.js",
+    "bytes": 28448,
+    "sha256": "79ad77a79f8d5255999e27c9ac75afaed12e326956851ad3d4910990106819af"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/plan-value.js",
+    "bytes": 13926,
+    "sha256": "9b107f8c2592f0f7e40728277cd468627e5b4b6aff774603d933a3085cf93f8c"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/plan-sale-credits.js",
+    "bytes": 4708,
+    "sha256": "d915f8e400029b159f9d2eb6180aec6fc8c0390c5e06afb460714ce6cc0b5ed5"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/stripe-mode.js",
+    "bytes": 3382,
+    "sha256": "ec7d65943ce09cbbdc25d543d551b2c699d92dfc6e395d6c3464fa0df0f2fe8c"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/money-schema-contract.js",
+    "bytes": 3186,
+    "sha256": "d4cc58c424312072f541e6946cb491814a4131ca719df6602a74c849faca6d07"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/money-stripe.js",
+    "bytes": 38634,
+    "sha256": "d87a1a6776db4279038267830186534c81c53af66c0b69e08fd4ceaeea2e3c5b"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/marketplace-gate.js",
+    "bytes": 949,
+    "sha256": "c0a55f9dce29d8586c3b4ed939e7d4033255a5f85eee2ee7e40ffe2c581e46dd"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/plan-sale-terms.js",
+    "bytes": 3823,
+    "sha256": "6adde4b91aadb940eb2e3dd476e3d4c087adeaa46f95c6068c9bd9601a1c8040"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/plan-value-policy.js",
+    "bytes": 2060,
+    "sha256": "6cf6a5ae36cdca1ab7b716489f16506dc690238e94e24e6c29d203ea0a4ffea5"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/helpers.js",
+    "bytes": 27175,
+    "sha256": "0cf890f713e512e0a518807369462ef7a64a5ab2b980fc1c65cab194bbe81f77"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/plan-sales.js",
+    "bytes": 7983,
+    "sha256": "c4c24a047e5916062ab16a1e6a68e544c26cb8f3ace3839b8862c5ec201a3243"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/plan-sale-catalog.js",
+    "bytes": 2720,
+    "sha256": "dbb4104aba664d48a044e2c721ad6f20ea7b72f925b19b17b7bc016c09e12a63"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/recovery.js",
+    "bytes": 12942,
+    "sha256": "c63a59c39c4123b829357a0cdb70e0d3367a7396f4d9b93aec337b6707bbc8da"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/errors.js",
+    "bytes": 937,
+    "sha256": "f7139f702cd8c38f6400fb634cd9fca5942117f4e262ddc5cc33033cd2e1e049"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/generation-origin.js",
+    "bytes": 411,
+    "sha256": "4cf7e7658bb7365c39d192fa4ff026fb2e1230babfc3f0094a6a1579030083f2"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/ledger.js",
+    "bytes": 8448,
+    "sha256": "2c69c108a073b49ad278da22fbbc0f07d748139ef90099586e0f9e750a0b196b"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-billing/creator-rewards.js",
+    "bytes": 3960,
+    "sha256": "b8a7d9ecabccc45e44c6a401e2728b792bed6c1e4ecc108a57781317d94f8bcb"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/db/node-billing-schema.js",
+    "bytes": 18145,
+    "sha256": "6ae18c4d35162dc9b5ad318b9ec37534cbf0109f433e84a231077e580db582cf"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/db/node-studio-schema.js",
+    "bytes": 16210,
+    "sha256": "c84dd4c7ed89597e9a222ab58a2899ecf666abbe19d50e0f72124365ac382ba7"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/db/oauth-plugin-schema.js",
+    "bytes": 7432,
+    "sha256": "41fd08a819ae6f3c9c6e36bb7bbf45f84344b66bd48594996a31330316e46485"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/db/index.js",
+    "bytes": 350,
+    "sha256": "94edf79369716d0d1498dc9e7c393615ba36719cd7930d25362024eb663d0049"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/db/schema.js",
+    "bytes": 18294,
+    "sha256": "09e887927027869214778ce0316506ddf6f2520ea01d4fbff5268dbc3d7b5637"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/execution.js",
+    "bytes": 265211,
+    "sha256": "a59914c7dfd4af96189f782c031d3e9f2b61f25375aed407f4d91cda63953ec8"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/sfx-input.js",
+    "bytes": 694,
+    "sha256": "2ea616686f99b455b00adf8f3003fdeb1193a675c05fe8057970a0f5a6355121"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/image-quote-parameters.js",
+    "bytes": 1344,
+    "sha256": "785a7829654cfbca4fab512e28195544b3d36938e2c0c46e61929cd82994467b"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/result-action-admission.js",
+    "bytes": 2675,
+    "sha256": "0b948887886194ce0ee634808efb864ba23c36525558bdb4b3a32ff13b666754"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/catalog.js",
+    "bytes": 38364,
+    "sha256": "98d2f146e10c88bfee357c5b48fe1a93395a9e977efbe817839460292e7ebcab"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/asset-reference-guard.js",
+    "bytes": 1645,
+    "sha256": "b624312e18e78e13beaf0213544a12746931af716a5f3a3424faf9a3598f876f"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capability-transport-runtime.js",
+    "bytes": 5599,
+    "sha256": "29f7fa9684ff9a6374e772923fad368c0823aca6fd08054240b287e2594acb91"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capability-results.js",
+    "bytes": 12794,
+    "sha256": "d41de7bc618eca2469caaa4b46555c9cfd4641efb82f47b8b4eebb0a7931664a"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/onboarding-state.js",
+    "bytes": 1530,
+    "sha256": "35bdcddf75121ac46825c734a599541efbe850edd837464e6b22ad66c3e61812"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/free-provider-action.js",
+    "bytes": 3358,
+    "sha256": "548a54b1dc3cd47e4889bbeeb2a84470d55877b4d15114102177ae13d1f5fd7e"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/graph.js",
+    "bytes": 13351,
+    "sha256": "d08194af27f4f8425b6d1e1390873b00ca21e0b3652901cf08780ae08652ad4b"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/subscription-access.js",
+    "bytes": 2605,
+    "sha256": "ba737f28bf43aaa2452a1b53f93ef66d8d54f540734af0eaee0f921251d4eccc"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/media-normalization.js",
+    "bytes": 1784,
+    "sha256": "f3d34dabb4e51f3fe19b24b2370dc6236786e3a322cc1b4e18c815855c8a727c"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/asset-provenance.js",
+    "bytes": 3614,
+    "sha256": "6b00fa4520afeec42123ee077dd45e1d01e652099905f0d00564f9cbd6ad69cb"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/named-output.js",
+    "bytes": 1009,
+    "sha256": "548dec0082d49aa89c3b8591591751cb66b4bf64f0410368608ca3d4ba8682fd"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capability-inputs.js",
+    "bytes": 4901,
+    "sha256": "1b7d34f7526b5b0e59b40bc102f9269c9dad4e823d0e67cd73e07ed2ff34c307"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capability-envelope.js",
+    "bytes": 1934,
+    "sha256": "cec69b8093fd71b20b1a8f09a9b035c14ea07ac482ef786bf22256c429b72441"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/media-formats.js",
+    "bytes": 11338,
+    "sha256": "b02909feba166285947a552eaa77ba462edee967fdf599274e185dde9c91c19b"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/media-metadata.js",
+    "bytes": 17411,
+    "sha256": "51927f06ac0b81fb447b1b270dc8af1f8978ca327e29a9d1d9a78a2740c4ed0d"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/llm-tool-results.js",
+    "bytes": 8022,
+    "sha256": "f500d4036cd107831f5cd49986c8c3f3d16e2366001e96e8849d8a0aedfd52af"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/marketplace-publications.js",
+    "bytes": 2357,
+    "sha256": "9029231982c17e689abf3751c22b025fb69a0c41563ec024adcbc7e559b6706e"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/files-gates.js",
+    "bytes": 415,
+    "sha256": "44ce4f0fcb43bd2d11e1bfffcffdb6dca010b75018ce9a8c1fb733fbf3ec1d6d"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/result-actions.js",
+    "bytes": 3634,
+    "sha256": "2cc05e551156893d788cc9979631358514b69db64a9256f1877dea864e90f0ff"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/types.js",
+    "bytes": 297,
+    "sha256": "3802336ca7cd7b020f171e19fc548cd836601e5fbbab5e37694bb9e9eab0a77c"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/quote-hash.js",
+    "bytes": 2997,
+    "sha256": "2d205d7bd78ed4a0ffd0e45b18571c24a390ea85f5ac0948ba98b4179e1376d3"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/compose-file.js",
+    "bytes": 2219,
+    "sha256": "9f6a9e8c9897959a6ddefdc9e84115f9278ef29cc6d11f71ef929a66026fce75"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/grok-source-contract.js",
+    "bytes": 3709,
+    "sha256": "8c0962732633fc9ef5c86d064d9d9ba27d9f07721f74f1a0a01fd7d5145b2e88"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capability-finalization-fence.js",
+    "bytes": 3910,
+    "sha256": "ba85db4d773976fe0e783776eea123cf92e3603a19207a99a21e13c73f34d722"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/output-currency.js",
+    "bytes": 818,
+    "sha256": "c537c057962cdd479ac220007e756bf5b7ccca4542f8143e5dee1988370fe58a"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/compose-supervisor-client.js",
+    "bytes": 9840,
+    "sha256": "fad4d8f66b926ab327620106b455085be9f38ea06ad40c5248525bbe6488575b"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capability-evaluator.js",
+    "bytes": 25378,
+    "sha256": "10b1e283eb3354d57edac39237114291db771cafbb0876203dfa35b4be1a7b16"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/storage.js",
+    "bytes": 5235,
+    "sha256": "08f5151794fd0f1380f51b3b3f36661059e112f65da7ba4e2b0ed042823bb219"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capability-asset-view.js",
+    "bytes": 2714,
+    "sha256": "180b9648aeb91454ec4f9155af9db9d45f47295db0bc1363a7ee06c29627e214"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/reference-mentions.js",
+    "bytes": 5748,
+    "sha256": "5bf27b2c31da5193d1da4b8886e116cb4ae9a13939639fdb65909b2407854c83"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/operations.js",
+    "bytes": 16942,
+    "sha256": "feba893e74c10c3d9effbdc00642d6afc5ab47f7f8f26f356e6503b026f206f1"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capabilities.js",
+    "bytes": 20040,
+    "sha256": "61ce47a1398a465fb519c4acf1d90f94addaa33b7fbf0c31be60a02b2d22189e"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/documented-input-limits.js",
+    "bytes": 23308,
+    "sha256": "0252c03b16aa5affe3aa6b1ff9137b03d03d0b8764f1ed307eb49341cf09a7bc"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/compose.js",
+    "bytes": 20393,
+    "sha256": "4b140e38581bbf7962b7c91b529d23c215466dd7fd05608f94f0232bac7c6f35"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/graph-asset-references.js",
+    "bytes": 6496,
+    "sha256": "3d8d1ebd619e0f635b5373c3d23def42bc2edc5a0680d0819930e1a9d48778d9"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/value-storage-eviction.js",
+    "bytes": 13162,
+    "sha256": "ffd2104bf53289cd79bab41b45fb5ca4e8a163bf8a1125a5ca7c9c756545334e"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/llm-execution-policy.js",
+    "bytes": 1077,
+    "sha256": "31a1b5895d65ec2cc1ccdda3b436c99fa77f15e6b00046b90c1ead17da881b83"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/audited-model-contracts.js",
+    "bytes": 3164939,
+    "sha256": "09b63a77ef681803ea75abfa6c4ec9846f7982907098c474cd251aedb1cac04d"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/declarative-operation-contracts.js",
+    "bytes": 34676,
+    "sha256": "dd1d2baa86cfffb5e8a085f04874def45f25d23a63ac87da0fa77c995367b413"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/execution-test-export.js",
+    "bytes": 265279,
+    "sha256": "a6fcbd2bf329f5d872dd57c65f672ae67504e53c647f98e110f9152348cdc865"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/admin-state.js",
+    "bytes": 4157,
+    "sha256": "419325aa9ca3c65fce9d54134de4f49b2b95c6ad15b7663cce4c75d712e701b6"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/registered-result.js",
+    "bytes": 687,
+    "sha256": "4623e7dd566c45b0f1d92480e2691b35dacc9528f09a021ed75495a22de9dba6"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/media-admission.js",
+    "bytes": 1613,
+    "sha256": "14b2df4f0ba122efdc5d0b68c9427440be6b279f71877bbd9ec83e6b4775289d"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/access.js",
+    "bytes": 9364,
+    "sha256": "fad901c02a0a5410d3fc9ebc47c79364291653a24fcb317fdacec7b339dfa2ac"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/compose-workspace.js",
+    "bytes": 4140,
+    "sha256": "295f38ba598b3e55581f6aeea1d3de584439a5a3305cc982bde4f09208c09f78"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/compose-supervisor-protocol.js",
+    "bytes": 6530,
+    "sha256": "00fdfdf260ec7269161db87fb470f6fe8d8d9ab3a0879e213fb992c3047bc1d6"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/owned-work.js",
+    "bytes": 2912,
+    "sha256": "a2a9f01cfd5de110b51af1faafde99603b23cea79cde462c947737f26cec38e3"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/capability-binding.js",
+    "bytes": 3451,
+    "sha256": "171efa9c071621173cc2888eb77db10b66e5e962e282e14cd8a89f41ae8a8414"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/compose-ownership.js",
+    "bytes": 5381,
+    "sha256": "983d33d680b52fbdec75d17d7aea55d36543627fc3203cb8b184b499296c2f26"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/kie.js",
+    "bytes": 32416,
+    "sha256": "d4b7ac299c7abcd571b312417404bc2c30c814639fcc0c5ea6a55305bc9b6d9f"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/registry.js",
+    "bytes": 971,
+    "sha256": "18fcd8a6cf657f5c83f30cc4edc7331b5b82efe9bcd7258f6520b548c4efc5c8"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/mock-capability-transport.js",
+    "bytes": 10098,
+    "sha256": "fb9fed2d1590a2ec9399f89452921d292a4cda4b5de8ec95f1a2db3b91a2357f"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/kie-gemini-native.js",
+    "bytes": 7766,
+    "sha256": "f96065c8121c4f7c151f86f40b54b137ae902581e999ef61ba4fe71a15ac7a3f"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/provider.js",
+    "bytes": 2479,
+    "sha256": "c16b79cfa2617513a21cb2203b3e524b8689d1e53167f4e04bcb32920d82d931"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/kie-llm-sse.js",
+    "bytes": 18318,
+    "sha256": "e09639442b9f3a5f78dbec7bbf5ba201f2c4471842f9e25b43accfeaa0b99ce0"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/mock-output-fixtures.js",
+    "bytes": 239271,
+    "sha256": "1232b7246fccda3afd3a7dca2db7d974f76edff486f31f80516f91142bc60cc8"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/capability-http.js",
+    "bytes": 2167,
+    "sha256": "e9f83bd41c5a8945c1900e10f2c5090b29417f2c7f7a979236255f58ed99c07c"
+  },
+  {
+    "path": "old-exact-closure/worker/dist/node-studio/providers/mock.js",
+    "bytes": 17061,
+    "sha256": "ad328aae2675ec79243a4a899b9c8e2b37fdb70d8765ed5d712ccd5b74a8f6b6"
+  },
+  {
+    "path": "old-exact-closure/api/package.json",
+    "bytes": 18,
+    "sha256": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae"
+  },
+  {
+    "path": "old-exact-closure/api/dist/admin-secrets.js",
+    "bytes": 3991,
+    "sha256": "2c2c62f97f5104ba9a06f68e38d2b6070422ab78b159fbe37c42c25d439fa1b2"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-change-service.js",
+    "bytes": 10853,
+    "sha256": "72b679dbfb9862e030172bda87501416a51fdd9d41b28810cfbdb079686c8ea8"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/money-marketplace.js",
+    "bytes": 4793,
+    "sha256": "5abf537c8e821c87a9d0e9e765061c086379597bea07f7a4fd018461ef16526e"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/webhook-test-export.js",
+    "bytes": 35029,
+    "sha256": "55256841114a0040903efc1ce71e5536aece0369c1bafd38f631e0293acc4046"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/catalog.js",
+    "bytes": 2678,
+    "sha256": "4cbe13c4c3a43198051ae7207ea47ea6afa3a895adf9eacf20a97a64c90e3ddb"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/stripe.js",
+    "bytes": 13579,
+    "sha256": "40273c1f3ef5dcc9b9b3518889e0f5131bcdfc897a3c473bd156a71c96c369b2"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/stripe-mock.js",
+    "bytes": 28448,
+    "sha256": "79ad77a79f8d5255999e27c9ac75afaed12e326956851ad3d4910990106819af"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-sale-credits.js",
+    "bytes": 5669,
+    "sha256": "216850f1b8e78578398a8783389e501a834a9358cb76d127515d7ea5fa35851f"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-change-requests.js",
+    "bytes": 15159,
+    "sha256": "ab863046378e370ca08033ef9ed3d8b0ac67a8014b774a33d55c4a5ce4bf71e4"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/stripe-mode.js",
+    "bytes": 3382,
+    "sha256": "ec7d65943ce09cbbdc25d543d551b2c699d92dfc6e395d6c3464fa0df0f2fe8c"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/money-schema-contract.js",
+    "bytes": 3186,
+    "sha256": "d4cc58c424312072f541e6946cb491814a4131ca719df6602a74c849faca6d07"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/webhook.js",
+    "bytes": 34979,
+    "sha256": "8d766ee58daf9e71db5ea8cc6f638b0cf20e5085e7dc85f924a7f466feed97c2"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-current-binding.js",
+    "bytes": 18789,
+    "sha256": "fa2be2617afc8df56e9400b5b3285210757506534d6152bcca94834d8b67da13"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-sale-webhook.js",
+    "bytes": 13119,
+    "sha256": "944a6a55a14c1c17bb81983115ec9592cafdacabc741b005cbe872417680788c"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-change-provider.js",
+    "bytes": 10065,
+    "sha256": "6d302b36232b8224b43c1270f5625b1f6d2789a5a4a22e803a0a83aa5a6d77a8"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/money-stripe.js",
+    "bytes": 15053,
+    "sha256": "9e697fca579b12ed759280cb785c7384dbbd2c46fb439091dacba8a55d01d287"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-change-webhook.js",
+    "bytes": 2869,
+    "sha256": "e310d9e7e5fceb08b35fa23dec0e7d2913dfc92659b4293bc97b5a8d8edcb1f5"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-sale-terms.js",
+    "bytes": 4731,
+    "sha256": "db25112837b3808ea51b65c54e74a705ddfd9d7a40f1c00f20803d5e75863a7b"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-value-policy.js",
+    "bytes": 2060,
+    "sha256": "6cf6a5ae36cdca1ab7b716489f16506dc690238e94e24e6c29d203ea0a4ffea5"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-sales.js",
+    "bytes": 7983,
+    "sha256": "c4c24a047e5916062ab16a1e6a68e544c26cb8f3ace3839b8862c5ec201a3243"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-change-app.js",
+    "bytes": 3855,
+    "sha256": "c2e989adec8fdd17cc0e0b50694525fdacc5c65ab172ba4af12b3d1865e4722c"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/errors.js",
+    "bytes": 937,
+    "sha256": "f7139f702cd8c38f6400fb634cd9fca5942117f4e262ddc5cc33033cd2e1e049"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/connect-country.js",
+    "bytes": 509,
+    "sha256": "ab044479f698a0b7ad5d9e41c18f57a0f8ff66ed45894381a591e9ddac41d069"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-change-policy.js",
+    "bytes": 8842,
+    "sha256": "192843ce11e73a3ced140f6be9004899b4d050aace67755877d8b3aa4a3d04c0"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/plan-sale-totals.js",
+    "bytes": 3560,
+    "sha256": "93afd43039ea21fc6d6fb5cae78307202e1a99194b2123c390794a50d9d442af"
+  },
+  {
+    "path": "old-exact-closure/api/dist/node-billing/ledger.js",
+    "bytes": 8448,
+    "sha256": "2c69c108a073b49ad278da22fbbc0f07d748139ef90099586e0f9e750a0b196b"
+  },
+  {
+    "path": "old-exact-closure/api/dist/db/node-billing-schema.js",
+    "bytes": 19464,
+    "sha256": "0b0c80bac54b7c8d5c737dbe6a006077e2a329a60792b673b49c70c061b3c7b8"
+  },
+  {
+    "path": "old-exact-closure/api/dist/db/index.js",
+    "bytes": 350,
+    "sha256": "94edf79369716d0d1498dc9e7c393615ba36719cd7930d25362024eb663d0049"
+  },
+  {
+    "path": "old-exact-closure/api/dist/db/schema.js",
+    "bytes": 18294,
+    "sha256": "09e887927027869214778ce0316506ddf6f2520ea01d4fbff5268dbc3d7b5637"
+  }
+]

@@ -1,0 +1,181 @@
+[
+  {
+    "test": "actual billing+publication and uncertain-start existing pending_usage quarantine",
+    "result": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 10,
+      "lanes": {
+        "llm": {
+          "attempted": 1,
+          "completed": 1,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "uncertain": {
+          "attempted": 1,
+          "completed": 1,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 1
+        },
+        "invoice": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        }
+      },
+      "blocked": false
+    }
+  },
+  {
+    "test": "second pass no duplicate publication",
+    "result": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 10,
+      "lanes": {
+        "llm": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "uncertain": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 1
+        },
+        "invoice": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        }
+      },
+      "blocked": false
+    }
+  },
+  {
+    "test": "unknown completed outcome quarantined without false completion or endless activation refusal",
+    "result": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 10,
+      "lanes": {
+        "llm": {
+          "attempted": 1,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 1
+        },
+        "uncertain": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "invoice": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        }
+      },
+      "blocked": false
+    }
+  },
+  {
+    "test": "finalization failure surfaced not mislabeled integrity conflict",
+    "result": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 10,
+      "lanes": {
+        "llm": {
+          "attempted": 1,
+          "completed": 0,
+          "failed": 1,
+          "integrityConflicts": 0,
+          "remainingEligible": 1,
+          "unknownRetained": 0
+        },
+        "uncertain": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "invoice": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        }
+      },
+      "blocked": true
+    }
+  },
+  {
+    "test": "hard cap ten leaves one unresolved and blocks",
+    "result": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 10,
+      "lanes": {
+        "llm": {
+          "attempted": 10,
+          "completed": 10,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 1,
+          "unknownRetained": 0
+        },
+        "uncertain": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "invoice": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        }
+      },
+      "blocked": true
+    }
+  },
+  {
+    "test": "no fetch/provider access",
+    "providerCalls": 0
+  }
+]

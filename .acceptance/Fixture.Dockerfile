@@ -1,0 +1,3 @@
+ARG CANDIDATE
+FROM ${CANDIDATE}
+COPY fixture /fixture

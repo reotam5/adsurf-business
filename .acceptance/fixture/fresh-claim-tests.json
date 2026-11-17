@@ -1,0 +1,112 @@
+[
+  {
+    "test": "fresh owned claim blocks with no forceclaim, expired claim recovers, unassociated fresh claim retained visible",
+    "fresh": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 10,
+      "lanes": {
+        "llm": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "uncertain": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "invoice": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 1,
+          "unknownRetained": 0
+        }
+      },
+      "blocked": true
+    },
+    "freshReads": 1,
+    "result": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 10,
+      "lanes": {
+        "llm": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "uncertain": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "invoice": {
+          "attempted": 1,
+          "completed": 1,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        }
+      },
+      "blocked": false
+    },
+    "unassociated": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 10,
+      "lanes": {
+        "llm": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "uncertain": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "invoice": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 1
+        }
+      },
+      "blocked": false
+    },
+    "reads": 5,
+    "before": {
+      "n": 1,
+      "amount": 100
+    },
+    "after": {
+      "n": 1,
+      "amount": 100
+    },
+    "providerCalls": 0
+  }
+]

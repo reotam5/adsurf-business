@@ -1,0 +1,47 @@
+[
+  {
+    "test": "recursive invoice replay global cap2 processes exactly two events, nine remain, canonical grant still one, fetch0",
+    "result": {
+      "type": "adsurf_recovery_v1",
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cap": 2,
+      "lanes": {
+        "llm": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "uncertain": {
+          "attempted": 0,
+          "completed": 0,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 0,
+          "unknownRetained": 0
+        },
+        "invoice": {
+          "attempted": 2,
+          "completed": 2,
+          "failed": 0,
+          "integrityConflicts": 0,
+          "remainingEligible": 9,
+          "unknownRetained": 0
+        }
+      },
+      "blocked": true
+    },
+    "reads": 8,
+    "before": {
+      "n": 1,
+      "amount": 100
+    },
+    "after": {
+      "n": 1,
+      "amount": 100
+    },
+    "providerCalls": 0
+  }
+]

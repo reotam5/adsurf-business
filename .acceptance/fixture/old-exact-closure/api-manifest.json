@@ -1,0 +1,151 @@
+{
+  "container": "adsurf-current-api-1",
+  "seeds": [
+    "dist/node-billing/plan-sale-webhook.js",
+    "dist/node-billing/webhook.js"
+  ],
+  "files": [
+    {
+      "path": "dist/node-billing/plan-sale-webhook.js",
+      "sha256": "944a6a55a14c1c17bb81983115ec9592cafdacabc741b005cbe872417680788c",
+      "bytes": 13119
+    },
+    {
+      "path": "dist/node-billing/webhook.js",
+      "sha256": "8d766ee58daf9e71db5ea8cc6f638b0cf20e5085e7dc85f924a7f466feed97c2",
+      "bytes": 34979
+    },
+    {
+      "path": "dist/node-billing/plan-sale-totals.js",
+      "sha256": "93afd43039ea21fc6d6fb5cae78307202e1a99194b2123c390794a50d9d442af",
+      "bytes": 3560
+    },
+    {
+      "path": "dist/db/index.js",
+      "sha256": "94edf79369716d0d1498dc9e7c393615ba36719cd7930d25362024eb663d0049",
+      "bytes": 350
+    },
+    {
+      "path": "dist/node-billing/errors.js",
+      "sha256": "f7139f702cd8c38f6400fb634cd9fca5942117f4e262ddc5cc33033cd2e1e049",
+      "bytes": 937
+    },
+    {
+      "path": "dist/node-billing/plan-sales.js",
+      "sha256": "c4c24a047e5916062ab16a1e6a68e544c26cb8f3ace3839b8862c5ec201a3243",
+      "bytes": 7983
+    },
+    {
+      "path": "dist/node-billing/plan-sale-credits.js",
+      "sha256": "216850f1b8e78578398a8783389e501a834a9358cb76d127515d7ea5fa35851f",
+      "bytes": 5669
+    },
+    {
+      "path": "dist/node-billing/plan-sale-terms.js",
+      "sha256": "db25112837b3808ea51b65c54e74a705ddfd9d7a40f1c00f20803d5e75863a7b",
+      "bytes": 4731
+    },
+    {
+      "path": "dist/node-billing/stripe.js",
+      "sha256": "40273c1f3ef5dcc9b9b3518889e0f5131bcdfc897a3c473bd156a71c96c369b2",
+      "bytes": 13579
+    },
+    {
+      "path": "dist/node-billing/plan-current-binding.js",
+      "sha256": "fa2be2617afc8df56e9400b5b3285210757506534d6152bcca94834d8b67da13",
+      "bytes": 18789
+    },
+    {
+      "path": "dist/node-billing/plan-change-webhook.js",
+      "sha256": "e310d9e7e5fceb08b35fa23dec0e7d2913dfc92659b4293bc97b5a8d8edcb1f5",
+      "bytes": 2869
+    },
+    {
+      "path": "dist/db/schema.js",
+      "sha256": "09e887927027869214778ce0316506ddf6f2520ea01d4fbff5268dbc3d7b5637",
+      "bytes": 18294
+    },
+    {
+      "path": "dist/db/node-billing-schema.js",
+      "sha256": "0b0c80bac54b7c8d5c737dbe6a006077e2a329a60792b673b49c70c061b3c7b8",
+      "bytes": 19464
+    },
+    {
+      "path": "dist/node-billing/catalog.js",
+      "sha256": "4cbe13c4c3a43198051ae7207ea47ea6afa3a895adf9eacf20a97a64c90e3ddb",
+      "bytes": 2678
+    },
+    {
+      "path": "dist/node-billing/plan-value-policy.js",
+      "sha256": "6cf6a5ae36cdca1ab7b716489f16506dc690238e94e24e6c29d203ea0a4ffea5",
+      "bytes": 2060
+    },
+    {
+      "path": "dist/node-billing/ledger.js",
+      "sha256": "2c69c108a073b49ad278da22fbbc0f07d748139ef90099586e0f9e750a0b196b",
+      "bytes": 8448
+    },
+    {
+      "path": "dist/node-billing/money-stripe.js",
+      "sha256": "9e697fca579b12ed759280cb785c7384dbbd2c46fb439091dacba8a55d01d287",
+      "bytes": 15053
+    },
+    {
+      "path": "dist/node-billing/connect-country.js",
+      "sha256": "ab044479f698a0b7ad5d9e41c18f57a0f8ff66ed45894381a591e9ddac41d069",
+      "bytes": 509
+    },
+    {
+      "path": "dist/admin-secrets.js",
+      "sha256": "2c2c62f97f5104ba9a06f68e38d2b6070422ab78b159fbe37c42c25d439fa1b2",
+      "bytes": 3991
+    },
+    {
+      "path": "dist/node-billing/stripe-mode.js",
+      "sha256": "ec7d65943ce09cbbdc25d543d551b2c699d92dfc6e395d6c3464fa0df0f2fe8c",
+      "bytes": 3382
+    },
+    {
+      "path": "dist/node-billing/stripe-mock.js",
+      "sha256": "79ad77a79f8d5255999e27c9ac75afaed12e326956851ad3d4910990106819af",
+      "bytes": 28448
+    },
+    {
+      "path": "dist/node-billing/plan-change-app.js",
+      "sha256": "c2e989adec8fdd17cc0e0b50694525fdacc5c65ab172ba4af12b3d1865e4722c",
+      "bytes": 3855
+    },
+    {
+      "path": "dist/node-billing/plan-change-requests.js",
+      "sha256": "ab863046378e370ca08033ef9ed3d8b0ac67a8014b774a33d55c4a5ce4bf71e4",
+      "bytes": 15159
+    },
+    {
+      "path": "dist/node-billing/plan-change-provider.js",
+      "sha256": "6d302b36232b8224b43c1270f5625b1f6d2789a5a4a22e803a0a83aa5a6d77a8",
+      "bytes": 10065
+    },
+    {
+      "path": "dist/node-billing/plan-change-service.js",
+      "sha256": "72b679dbfb9862e030172bda87501416a51fdd9d41b28810cfbdb079686c8ea8",
+      "bytes": 10853
+    },
+    {
+      "path": "dist/node-billing/money-marketplace.js",
+      "sha256": "5abf537c8e821c87a9d0e9e765061c086379597bea07f7a4fd018461ef16526e",
+      "bytes": 4793
+    },
+    {
+      "path": "dist/node-billing/money-schema-contract.js",
+      "sha256": "d4cc58c424312072f541e6946cb491814a4131ca719df6602a74c849faca6d07",
+      "bytes": 3186
+    },
+    {
+      "path": "dist/node-billing/plan-change-policy.js",
+      "sha256": "192843ce11e73a3ced140f6be9004899b4d050aace67755877d8b3aa4a3d04c0",
+      "bytes": 8842
+    }
+  ],
+  "totalBytes": 265645,
+  "scope": "code-only relative JS dependency closure, no env/json/records/logpayloads/credentials"
+}

@@ -1,3 +1,4 @@
+import {assertAccountNotDeleting} from './account-deletion-fence.js';
 // Versioned CURRENT plan binding for post-change renewals and monthly credit issuance.
 // The ORIGINAL purchase binding (studio_plan_sale_subscriptions) and every original
 // purchase record stay immutable forever: this table only ADDS versions. The effective
@@ -25,9 +26,20 @@ export type CurrentBinding={version:number;planKey:string;saleId:string;interval
 // One process-level schema probe. The plan-change tables are ADDITIVE: when they are absent
 // (older schema chain, e.g. the readiness harness), no versions or requests can possibly
 // exist, so callers take the original code path byte-for-byte. to_regclass never errors.
+// Columns the plan-change flow writes/reads that are added by ALTERs AFTER the base
+// CREATE TABLE (billing schema): table existence alone false-passed a schema missing
+// verified_period_end (written by recordVerifiedUpgrade, read by binding fulfillment).
+// Missing ANY required column = not ready: fail closed BEFORE any paid provider work.
+// IN-list via sql.join of per-value params: passing a JS array to ANY() renders a list, not a SQL array (PG error 42809).
+const PLAN_CHANGE_REQUEST_COLUMNS=['provider_quote','provider_idempotency_key','provider_sent_at','provider_expires_at','hold_reason','schedule_create_key','schedule_create_sent_at','schedule_update_key','schedule_update_sent_at','schedule_payload','verified_period_end'];
 let schemaProbe:Promise<boolean>|null=null;
 export function planChangeSchemaReady(db:any):Promise<boolean>{
- if(!schemaProbe)schemaProbe=(async()=>{try{const r=await db.execute(sql`SELECT to_regclass('studio_plan_current_bindings') AS b, to_regclass('studio_plan_change_requests') AS r`);return !!(r[0]?.b&&r[0]?.r)}catch{return false}})();
+ if(!schemaProbe)schemaProbe=(async()=>{try{
+  const r=await db.execute(sql`SELECT to_regclass('studio_plan_current_bindings') AS b, to_regclass('studio_plan_change_requests') AS r`);
+  if(!(r[0]?.b&&r[0]?.r))return false;
+  const c=await db.execute(sql`SELECT count(DISTINCT column_name)::int AS n FROM information_schema.columns WHERE table_name='studio_plan_change_requests' AND column_name IN (${sql.join(PLAN_CHANGE_REQUEST_COLUMNS.map(x=>sql`${x}`),sql`, `)})`);
+  return Number(c[0]?.n)===PLAN_CHANGE_REQUEST_COLUMNS.length;
+ }catch{return false}})();
  return schemaProbe;
 }
 
@@ -105,6 +117,7 @@ async function topupForUpgrade(tx:any,r:any,snap:any,userId:string,version:numbe
 export async function transitionCurrentBinding(tx:any,input:{requestId:string;userId:string;providerInvoiceId:string;now?:number}):Promise<CurrentBinding|{held:true;requestId:string}>{
  // Lock order: USER first (fulfillment/grant discipline), then the request row.
  await tx.execute(sql`SELECT id FROM "user" WHERE id=${input.userId} FOR NO KEY UPDATE`);
+ await assertAccountNotDeleting(tx,input.userId);
  const r=(await tx.execute(sql`SELECT * FROM studio_plan_change_requests WHERE id=${input.requestId}::uuid AND user_id=${input.userId} FOR UPDATE`))[0];
  if(!r)fail('plan_change_request_missing');
  const snap=r.change_snapshot as any,cur=await currentBinding(tx,String(r.subscription_id),input.userId);
