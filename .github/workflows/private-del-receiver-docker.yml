@@ -40,6 +40,9 @@ jobs:
         run: |
           set -euo pipefail
           env -i PATH="$PATH" LANG=C LC_ALL=C GITHUB_SHA="$GITHUB_SHA" RUNNER_TEMP="$RUNNER_TEMP" timeout --signal=TERM --kill-after=30 480 "$RUNNER_TEMP/qualification/bin/python" .acceptance/docker_acceptance.py
+      - name: Always clean nonce-owned disposable runtime resources
+        if: always()
+        run: python3 .acceptance/cleanup_owned.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

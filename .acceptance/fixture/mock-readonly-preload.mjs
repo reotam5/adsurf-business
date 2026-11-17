@@ -6,10 +6,13 @@ const fixture=JSON.parse(fs.readFileSync(process.env.DEL_MOCK_FIXTURE_FILE??'/tm
 globalThis.fetch=async()=>{denied++;throw Error('synthetic external fetch forbidden')};
 const {getLocalMockStripe}=await import(pathToFileURL(path.join(process.env.CANDIDATE_API_ROOT??process.cwd(),'dist/node-billing/stripe-mock.js')));
 const client=getLocalMockStripe();
-for(const [key,value] of Object.entries(client)){
- if(key==='subscriptions')continue;
- if(value&&typeof value==='object')for(const method of Object.keys(value))value[method]=async()=>{denied++;throw Error('synthetic provider method forbidden')};
-}
-for(const method of Object.keys(client.subscriptions))client.subscriptions[method]=async()=>{denied++;throw Error('synthetic provider mutation forbidden')};
-client.subscriptions.retrieve=async id=>{if(id!==fixture.sub){denied++;throw Error('synthetic subscription mismatch')}reads++;return structuredClone(fixture.subscription)};
+const {protectMethods}=await import('/fixture/recursive-deny.mjs');
+const deny=()=>{denied++;throw Error('synthetic provider method forbidden')};
+protectMethods(client,keys=>keys.join('.')==='subscriptions.retrieve'?async id=>{if(id!==fixture.sub)return deny();reads++;return structuredClone(fixture.subscription)}:null,deny);
+// Fresh outer wrappers share the protected sessions object. This selftest is
+// bounded and must deny before it can reach the mock mutation implementation.
+let blocked=false;
+try{await getLocalMockStripe().checkout.sessions.create({});}catch{blocked=true;}
+if(!blocked||denied!==1)throw Error('nested provider deny selftest failed');
+denied=0;
 process.on('exit',()=>fs.writeFileSync(process.env.DEL_PROVIDER_RECEIPT_FILE??'/tmp/del-provider-receipt.json',JSON.stringify({subscriptionReads:reads,forbiddenCalls:denied})));
