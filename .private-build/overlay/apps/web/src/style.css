@@ -1184,3 +1184,6 @@ html[data-theme="dark"] .vid-player :is(button,a,input[type=range]):focus-visibl
 }
 .acct-modal-veil .acct-dialog-actions > button { min-height: 44px; }
 .acct-modal-veil .acct-dialog-input { max-width: 100%; box-sizing: border-box; }
+
+/* Held deletion status only: separate copy from the existing card border. */
+.shell .card.acct-delete.acct-delete-held { padding: 12px; }

@@ -256,6 +256,13 @@ export function AccountPage() {
   // blocked IndexedDB delete surfaces a retry instead of navigating away
   // with saved sounds still on this browser.
   const [deleteScheduledAt, setDeleteScheduledAt] = useState<string | null>(null);
+  const backgroundHeld = backgroundFacts?.deletion?.state === 'pending_period_end'
+    && !!backgroundFacts.deletion.effectiveAt
+    && new Date(backgroundFacts.deletion.effectiveAt) <= new Date()
+    && backgroundFacts.deletion.verificationDelayed === true;
+  const backgroundHasRequest = backgroundHeld || !!deleteScheduledAt
+    || (backgroundFacts?.deletion?.state === 'pending_period_end' && !!backgroundFacts.deletion.effectiveAt)
+    || backgroundFacts?.deletion?.state === 'scheduling';
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [retryBusy, setRetryBusy] = useState(false);
   const [retryFailed, setRetryFailed] = useState(false);
@@ -899,12 +906,12 @@ export function AccountPage() {
       {/* DEL: destructive entry last on the page (DSN v2 spec section 4). */}
       <section className="acct-section">
         <h2 ref={deleteHeadingFocus} tabIndex={-1} className="acct-h2 acct-delete-focus-fallback">{t("del.delete.title")}</h2>
-        <div className="card acct-delete">
+        <div className={backgroundHeld ? "card acct-delete acct-delete-held" : "card acct-delete"}>
           {backgroundFactsErr ? <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p> : !backgroundFacts ? <p className="acct-dialog-state">{t("del.delete.checking")}</p> : backgroundFacts.actionMode==='blocked' ? <p ref={deleteStatusFocus} tabIndex={-1} role="status" className="acct-dialog-state acct-delete-status">{t("del.delete.verificationRequired")}</p> : <>
-          <p className="acct-payout-desc">{t(backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.desc" : backgroundFacts?.actionMode==='local_period_end' ? "del.delete.descLocal" : "del.delete.descNone",{periodEnd:plan?.activeUntil?formatPlanDate(plan.activeUntil):""})}</p>
-          {backgroundFacts?.deletion?.paymentCleanupStarted && <p className="acct-dialog-state">{t("del.delete.paymentCleanupIncomplete")}</p>}
-          {backgroundFacts?.deletion?.verificationDelayed && <p className="acct-dialog-state">{t("del.delete.verificationDelayed")}</p>}
-          {backgroundFacts?.deletion?.state==='pending_period_end' && backgroundFacts.deletion.effectiveAt && new Date(backgroundFacts.deletion.effectiveAt) <= new Date() && backgroundFacts.deletion.verificationDelayed ? (
+          {!backgroundHasRequest && <p className="acct-payout-desc">{t(backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.desc" : backgroundFacts?.actionMode==='local_period_end' ? "del.delete.descLocal" : "del.delete.descNone",{periodEnd:plan?.activeUntil?formatPlanDate(plan.activeUntil):""})}</p>}
+          {backgroundFacts?.deletion?.paymentCleanupStarted && <p className="acct-dialog-state">{t(backgroundHeld ? "del.delete.paymentCleanupHeld" : "del.delete.paymentCleanupIncomplete")}</p>}
+          {backgroundFacts?.deletion?.verificationDelayed && !backgroundHeld && <p className="acct-dialog-state">{t("del.delete.verificationDelayed")}</p>}
+          {backgroundHeld ? (
             <p className="acct-dialog-state">{t(backgroundFacts.deletion.holdCode === 'delete_earnings_unresolved' ? "del.delete.heldEarnings" : (backgroundFacts.deletion.holdCode === 'delete_content_verification_required' || backgroundFacts.deletion.holdCode === 'delete_shared_client_verification_required') ? "del.delete.heldReview" : "del.delete.held")}</p>
           ) : deleteScheduledAt || (backgroundFacts?.deletion?.state==='pending_period_end' && backgroundFacts.deletion.effectiveAt) ? (
             <>

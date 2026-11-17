@@ -24,7 +24,7 @@ with tarfile.open(P/'del-inputs.tgz')as a:
 R=X/'accepted-del-inputs';expected={x['path']:x for x in M['files']};assert len(expected)==3017
 assert {str(p.relative_to(R))for p in R.rglob('*')if p.is_file()}==set(expected)
 for rel,x in expected.items():assert(R/rel).stat().st_size==x['bytes']and h(R/rel)==x['sha256']
-overlay=['apps/web/src/pages/account.tsx','apps/web/src/editor/veil-dialog.tsx','apps/web/src/style.css']
+overlay=['apps/web/src/pages/account.tsx','apps/web/src/editor/veil-dialog.tsx','apps/web/src/style.css','apps/web/src/i18n.ts']
 for rel in overlay:shutil.copyfile(P/'overlay'/rel,R/rel)
 from custody import layout,vector,compare
 spec=layout(json.loads((R/'package-lock.json').read_text()))
