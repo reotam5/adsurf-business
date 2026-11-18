@@ -11,7 +11,10 @@ def stop():
         try:os.killpg(child.pid,signal.SIGTERM)
         except ProcessLookupError:pass
         try:child.wait(timeout=5)
-        except subprocess.TimeoutExpired:os.killpg(child.pid,signal.SIGKILL);child.wait()
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid,signal.SIGKILL);remaining=deadline-time.monotonic()
+            if remaining>0:child.wait(timeout=min(1,remaining))
+            if child.poll()is None:report['ownedCliReaping']='UNVERIFIED_AFTER_BOUNDED_KILL'
 def interrupted(sig,frame):raise InterruptedError('host wrapper cancellation')
 signal.signal(signal.SIGTERM,interrupted);signal.signal(signal.SIGINT,interrupted)
 try:
@@ -25,7 +28,8 @@ try:
 except BaseException as e:report['status']='PACKAGING_WRAPPER_FAILED';report['failure']={'name':type(e).__name__,'message':str(e)}
 finally:
     signal.signal(signal.SIGTERM,signal.SIG_IGN);signal.signal(signal.SIGINT,signal.SIG_IGN)
-    stop()
+    try:stop()
+    except BaseException as e:report['ownedCliReaping']='UNVERIFIED_'+type(e).__name__
     try:
         x=subprocess.run(['/usr/bin/python3','-B',str(P/'cleanup-paused-only.py')],timeout=50,env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C','RUNNER_TEMP':str(T),'GITHUB_SHA':os.environ['GITHUB_SHA']});report['fallbackExit']=x.returncode;assert x.returncode==0
     except BaseException as e:report['status']='PACKAGING_WRAPPER_CLEANUP_BLOCKED';report['cleanupFailure']=str(e)

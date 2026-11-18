@@ -24,7 +24,25 @@ try:
         assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
         source_root=pathlib.Path(os.environ['RUNNER_TEMP'])/owner['sourceDirName'];assert not source_root.is_symlink()
         if source_root.exists():
-            st=source_root.lstat();assert {'device':st.st_dev,'inode':st.st_ino,'uid':st.st_uid,'mode':st.st_mode&0o777}==owner['tempIdentity'];shutil.rmtree(source_root)
+            st=source_root.lstat();assert {'device':st.st_dev,'inode':st.st_ino,'uid':st.st_uid,'mode':st.st_mode&0o777}==owner['tempIdentity']
+            stage=owner.get('durableStage')
+            if stage and (source_root/stage['name']).exists():
+                import runpy
+                P=pathlib.Path(__file__).resolve().parent;intentpath=O/'stage-cleanup-owner.json'
+                if intentpath.exists():
+                    # Recovery only. Never repeat the helper or issue a new cleanup acquisition.
+                    intent=json.loads(intentpath.read_text());cn=intent['nonce'];assert re.fullmatch('[0-9a-f]{16}',cn)and intent['name']=='ved-stage-cleanup-'+cn and intent['stage']==stage and intent['image']==expected_image
+                    import hashlib
+                    assert hashlib.sha256((P/'stage-cleanup-helper.cjs').read_bytes()).hexdigest()==intent['helperSHA256']
+                    clabel='instinct.ved-stage-cleanup='+cn
+                    for cid in read(['docker','ps','-aq','--no-trunc','--filter','label='+clabel]).decode().split():
+                        z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']=='/'+intent['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-stage-cleanup')==cn;run(['docker','rm','--force','--volumes',cid])
+                    assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+clabel]).decode().strip();report['exactCleanupNonceAbsent']=True
+                    root=source_root/stage['name'];controls=runpy.run_path(str(P/'durable-stage.py'));assert controls['ident'](root.lstat())==stage['identity']and not root.is_symlink();assert next(root.iterdir(),None)is None,'residual nonempty stage; no helper retry allowed';root.rmdir();prior=json.loads((O/'stage-cleanup-receipt.json').read_text())if (O/'stage-cleanup-receipt.json').exists()else{};report['normalCleanupHelperExit0']=prior.get('normalHelperExit0')is True;assert report['normalCleanupHelperExit0'],'resources absent/empty but original helper exit0 unverified'
+                else:
+                    cleanup_end=min(deadline,owner.get('cleanupDeadlineMonotonic',deadline));assert time.monotonic()<cleanup_end,'no original cleanup time left for helper acquisition'
+                    report['stageCleanup']=runpy.run_path(str(P/'stage-cleanup-host.py'))['clean'](source_root,O,P,owner,cleanup_end)
+            assert not stage or not (source_root/stage['name']).exists();shutil.rmtree(source_root)
         report['disposableSourceAbsent']=not source_root.exists();report['status']='EXACT_NONCE_FALLBACK_CLEAN'
 except BaseException as error:report['status']='BLOCKED_CLEANUP';report['error']={'name':type(error).__name__,'message':str(error)}
 finally:(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2))

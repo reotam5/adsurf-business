@@ -1,0 +1,479 @@
+{
+  "scope": "EXACT_SIX_PINNED_TEXT_PERMUTATIONS_ONLY_NO_GENERAL_TYPESCRIPT_EQUIVALENCE",
+  "files": [
+    {
+      "path": "components/ui/button.d.ts",
+      "strict": {
+        "path": "components/ui/button.d.ts",
+        "bytes": 748,
+        "sha256": "744b28e646c4c8e1d2eeb4f5672c74ff45f8bc160add8f60b61a6c9eabb053c1"
+      },
+      "normal": {
+        "path": "components/ui/button.d.ts",
+        "bytes": 748,
+        "sha256": "ad57bfe64dd6c3fd97b28d3a4bbad75bc8bfc7101e21bc963661d205fca1bde0"
+      },
+      "changedLines": [
+        {
+          "line": 4,
+          "strictLine": "    variant?: \"link\" | \"default\" | \"background\" | \"outline\" | \"text\" | \"destructive\" | \"destructive-foreground\" | \"caution\" | \"secondary\" | \"ghost\" | null | undefined;",
+          "normalLine": "    variant?: \"link\" | \"text\" | \"background\" | \"default\" | \"outline\" | \"destructive\" | \"destructive-foreground\" | \"caution\" | \"secondary\" | \"ghost\" | null | undefined;",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"link\"",
+                "\"default\"",
+                "\"background\"",
+                "\"outline\"",
+                "\"text\"",
+                "\"destructive\"",
+                "\"destructive-foreground\"",
+                "\"caution\"",
+                "\"secondary\"",
+                "\"ghost\"",
+                "null",
+                "undefined"
+              ],
+              "normalMembers": [
+                "\"link\"",
+                "\"text\"",
+                "\"background\"",
+                "\"default\"",
+                "\"outline\"",
+                "\"destructive\"",
+                "\"destructive-foreground\"",
+                "\"caution\"",
+                "\"secondary\"",
+                "\"ghost\"",
+                "null",
+                "undefined"
+              ]
+            }
+          ]
+        },
+        {
+          "line": 5,
+          "strictLine": "    size?: \"default\" | \"text\" | \"icon\" | \"sm\" | \"lg\" | null | undefined;",
+          "normalLine": "    size?: \"text\" | \"icon\" | \"default\" | \"sm\" | \"lg\" | null | undefined;",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"default\"",
+                "\"text\"",
+                "\"icon\"",
+                "\"sm\"",
+                "\"lg\"",
+                "null",
+                "undefined"
+              ],
+              "normalMembers": [
+                "\"text\"",
+                "\"icon\"",
+                "\"default\"",
+                "\"sm\"",
+                "\"lg\"",
+                "null",
+                "undefined"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "components/ui/resizable.d.ts",
+      "strict": {
+        "path": "components/ui/resizable.d.ts",
+        "bytes": 2519,
+        "sha256": "43ee0fa2f0de32025bbb72e22883b4b5489482644b480e72a1f21b81f1a0c645"
+      },
+      "normal": {
+        "path": "components/ui/resizable.d.ts",
+        "bytes": 2519,
+        "sha256": "d1b26384889e16777bd4cb35d015d05ac1b9bb2eaae935d2df399cf3a8fba60b"
+      },
+      "changedLines": [
+        {
+          "line": 3,
+          "strictLine": "declare const ResizablePanel: import(\"react\").ForwardRefExoticComponent<Omit<import(\"react\").HTMLAttributes<HTMLElement | HTMLCanvasElement | HTMLImageElement | HTMLVideoElement | HTMLAnchorElement | HTMLScriptElement | HTMLEmbedElement | HTMLFormElement | HTMLHeadElement | HTMLAreaElement | HTMLObjectElement | HTMLLinkElement | HTMLMapElement | HTMLInputElement | HTMLBaseElement | HTMLDataElement | HTMLTimeElement | HTMLProgressElement | HTMLTrackElement | HTMLSourceElement | HTMLButtonElement | HTMLAudioElement | HTMLQuoteElement | HTMLBodyElement | HTMLBRElement | HTMLTableCaptionElement | HTMLTableColElement | HTMLDataListElement | HTMLModElement | HTMLDetailsElement | HTMLDialogElement | HTMLDivElement | HTMLDListElement | HTMLFieldSetElement | HTMLHeadingElement | HTMLHRElement | HTMLHtmlElement | HTMLIFrameElement | HTMLLabelElement | HTMLLegendElement | HTMLLIElement | HTMLMenuElement | HTMLMetaElement | HTMLMeterElement | HTMLOListElement | HTMLOptGroupElement | HTMLOptionElement | HTMLOutputElement | HTMLParagraphElement | HTMLPictureElement | HTMLPreElement | HTMLSelectElement | HTMLSlotElement | HTMLSpanElement | HTMLStyleElement | HTMLTableElement | HTMLTableSectionElement | HTMLTableCellElement | HTMLTemplateElement | HTMLTextAreaElement | HTMLTitleElement | HTMLTableRowElement | HTMLUListElement>, \"id\" | \"onResize\"> & {",
+          "normalLine": "declare const ResizablePanel: import(\"react\").ForwardRefExoticComponent<Omit<import(\"react\").HTMLAttributes<HTMLAnchorElement | HTMLElement | HTMLInputElement | HTMLTextAreaElement | HTMLCanvasElement | HTMLImageElement | HTMLVideoElement | HTMLDivElement | HTMLButtonElement | HTMLObjectElement | HTMLParagraphElement | HTMLQuoteElement | HTMLAreaElement | HTMLAudioElement | HTMLBaseElement | HTMLBodyElement | HTMLBRElement | HTMLTableColElement | HTMLDataElement | HTMLDataListElement | HTMLModElement | HTMLDetailsElement | HTMLDialogElement | HTMLDListElement | HTMLEmbedElement | HTMLFieldSetElement | HTMLFormElement | HTMLHeadingElement | HTMLHeadElement | HTMLHRElement | HTMLHtmlElement | HTMLIFrameElement | HTMLLabelElement | HTMLLegendElement | HTMLLIElement | HTMLLinkElement | HTMLMapElement | HTMLMetaElement | HTMLMeterElement | HTMLOListElement | HTMLOptGroupElement | HTMLOptionElement | HTMLOutputElement | HTMLPreElement | HTMLProgressElement | HTMLScriptElement | HTMLSelectElement | HTMLSlotElement | HTMLSourceElement | HTMLSpanElement | HTMLStyleElement | HTMLTableElement | HTMLTableSectionElement | HTMLTableCellElement | HTMLTemplateElement | HTMLTimeElement | HTMLTitleElement | HTMLTableRowElement | HTMLTrackElement | HTMLUListElement | HTMLTableCaptionElement | HTMLMenuElement | HTMLPictureElement>, \"id\" | \"onResize\"> & {",
+          "unions": [
+            {
+              "strictMembers": [
+                "HTMLElement",
+                "HTMLCanvasElement",
+                "HTMLImageElement",
+                "HTMLVideoElement",
+                "HTMLAnchorElement",
+                "HTMLScriptElement",
+                "HTMLEmbedElement",
+                "HTMLFormElement",
+                "HTMLHeadElement",
+                "HTMLAreaElement",
+                "HTMLObjectElement",
+                "HTMLLinkElement",
+                "HTMLMapElement",
+                "HTMLInputElement",
+                "HTMLBaseElement",
+                "HTMLDataElement",
+                "HTMLTimeElement",
+                "HTMLProgressElement",
+                "HTMLTrackElement",
+                "HTMLSourceElement",
+                "HTMLButtonElement",
+                "HTMLAudioElement",
+                "HTMLQuoteElement",
+                "HTMLBodyElement",
+                "HTMLBRElement",
+                "HTMLTableCaptionElement",
+                "HTMLTableColElement",
+                "HTMLDataListElement",
+                "HTMLModElement",
+                "HTMLDetailsElement",
+                "HTMLDialogElement",
+                "HTMLDivElement",
+                "HTMLDListElement",
+                "HTMLFieldSetElement",
+                "HTMLHeadingElement",
+                "HTMLHRElement",
+                "HTMLHtmlElement",
+                "HTMLIFrameElement",
+                "HTMLLabelElement",
+                "HTMLLegendElement",
+                "HTMLLIElement",
+                "HTMLMenuElement",
+                "HTMLMetaElement",
+                "HTMLMeterElement",
+                "HTMLOListElement",
+                "HTMLOptGroupElement",
+                "HTMLOptionElement",
+                "HTMLOutputElement",
+                "HTMLParagraphElement",
+                "HTMLPictureElement",
+                "HTMLPreElement",
+                "HTMLSelectElement",
+                "HTMLSlotElement",
+                "HTMLSpanElement",
+                "HTMLStyleElement",
+                "HTMLTableElement",
+                "HTMLTableSectionElement",
+                "HTMLTableCellElement",
+                "HTMLTemplateElement",
+                "HTMLTextAreaElement",
+                "HTMLTitleElement",
+                "HTMLTableRowElement",
+                "HTMLUListElement"
+              ],
+              "normalMembers": [
+                "HTMLAnchorElement",
+                "HTMLElement",
+                "HTMLInputElement",
+                "HTMLTextAreaElement",
+                "HTMLCanvasElement",
+                "HTMLImageElement",
+                "HTMLVideoElement",
+                "HTMLDivElement",
+                "HTMLButtonElement",
+                "HTMLObjectElement",
+                "HTMLParagraphElement",
+                "HTMLQuoteElement",
+                "HTMLAreaElement",
+                "HTMLAudioElement",
+                "HTMLBaseElement",
+                "HTMLBodyElement",
+                "HTMLBRElement",
+                "HTMLTableColElement",
+                "HTMLDataElement",
+                "HTMLDataListElement",
+                "HTMLModElement",
+                "HTMLDetailsElement",
+                "HTMLDialogElement",
+                "HTMLDListElement",
+                "HTMLEmbedElement",
+                "HTMLFieldSetElement",
+                "HTMLFormElement",
+                "HTMLHeadingElement",
+                "HTMLHeadElement",
+                "HTMLHRElement",
+                "HTMLHtmlElement",
+                "HTMLIFrameElement",
+                "HTMLLabelElement",
+                "HTMLLegendElement",
+                "HTMLLIElement",
+                "HTMLLinkElement",
+                "HTMLMapElement",
+                "HTMLMetaElement",
+                "HTMLMeterElement",
+                "HTMLOListElement",
+                "HTMLOptGroupElement",
+                "HTMLOptionElement",
+                "HTMLOutputElement",
+                "HTMLPreElement",
+                "HTMLProgressElement",
+                "HTMLScriptElement",
+                "HTMLSelectElement",
+                "HTMLSlotElement",
+                "HTMLSourceElement",
+                "HTMLSpanElement",
+                "HTMLStyleElement",
+                "HTMLTableElement",
+                "HTMLTableSectionElement",
+                "HTMLTableCellElement",
+                "HTMLTemplateElement",
+                "HTMLTimeElement",
+                "HTMLTitleElement",
+                "HTMLTableRowElement",
+                "HTMLTrackElement",
+                "HTMLUListElement",
+                "HTMLTableCaptionElement",
+                "HTMLMenuElement",
+                "HTMLPictureElement"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "components/ui/sheet.d.ts",
+      "strict": {
+        "path": "components/ui/sheet.d.ts",
+        "bytes": 2108,
+        "sha256": "405d9f4fbed633b84382d42544f357f2307e0f80b93ea828f32db3f91e3ffea4"
+      },
+      "normal": {
+        "path": "components/ui/sheet.d.ts",
+        "bytes": 2108,
+        "sha256": "0e271274cd8a5eca478fbb5f191b644e4394447ddeff6faa93d95959fd66da2d"
+      },
+      "changedLines": [
+        {
+          "line": 10,
+          "strictLine": "    side?: \"left\" | \"top\" | \"bottom\" | \"right\" | null | undefined;",
+          "normalLine": "    side?: \"left\" | \"right\" | \"top\" | \"bottom\" | null | undefined;",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"left\"",
+                "\"top\"",
+                "\"bottom\"",
+                "\"right\"",
+                "null",
+                "undefined"
+              ],
+              "normalMembers": [
+                "\"left\"",
+                "\"right\"",
+                "\"top\"",
+                "\"bottom\"",
+                "null",
+                "undefined"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "params/registry.d.ts",
+      "strict": {
+        "path": "params/registry.d.ts",
+        "bytes": 1941,
+        "sha256": "0b717e9ebefe4acf15dc7668a01742cdd905bf4929b3d8bea38b33e96d83d4a7"
+      },
+      "normal": {
+        "path": "params/registry.d.ts",
+        "bytes": 1941,
+        "sha256": "f2598043690e444d755412f560e90be21a7275d367bb233902ee414ff3000647"
+      },
+      "changedLines": [
+        {
+          "line": 25,
+          "strictLine": "export declare const elementParamRegistry: DefinitionRegistry<\"audio\" | \"video\" | \"image\" | \"text\" | \"graphic\" | \"effect\" | \"sticker\", readonly ElementParamDefinition<string>[]>;",
+          "normalLine": "export declare const elementParamRegistry: DefinitionRegistry<\"audio\" | \"video\" | \"text\" | \"graphic\" | \"effect\" | \"image\" | \"sticker\", readonly ElementParamDefinition<string>[]>;",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"audio\"",
+                "\"video\"",
+                "\"image\"",
+                "\"text\"",
+                "\"graphic\"",
+                "\"effect\"",
+                "\"sticker\""
+              ],
+              "normalMembers": [
+                "\"audio\"",
+                "\"video\"",
+                "\"text\"",
+                "\"graphic\"",
+                "\"effect\"",
+                "\"image\"",
+                "\"sticker\""
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "platform/editor-catalog.d.ts",
+      "strict": {
+        "path": "platform/editor-catalog.d.ts",
+        "bytes": 6291,
+        "sha256": "e6bc35d26c05d463b5b86f1bcfc8e95e641aba26bd8ee5999a5fb25b6bbcb876"
+      },
+      "normal": {
+        "path": "platform/editor-catalog.d.ts",
+        "bytes": 6291,
+        "sha256": "cd8abca51061f7c2b8ff69f35d37cfa41b0b80385bb6243896e05ddd7a6f27c1"
+      },
+      "changedLines": [
+        {
+          "line": 36,
+          "strictLine": "            type: \"number\" | \"boolean\" | \"color\" | \"font\" | \"select\" | \"text\";",
+          "normalLine": "            type: \"number\" | \"boolean\" | \"select\" | \"color\" | \"text\" | \"font\";",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"number\"",
+                "\"boolean\"",
+                "\"color\"",
+                "\"font\"",
+                "\"select\"",
+                "\"text\""
+              ],
+              "normalMembers": [
+                "\"number\"",
+                "\"boolean\"",
+                "\"select\"",
+                "\"color\"",
+                "\"text\"",
+                "\"font\""
+              ]
+            }
+          ]
+        },
+        {
+          "line": 76,
+          "strictLine": "            type: \"number\" | \"boolean\" | \"color\" | \"font\" | \"select\" | \"text\";",
+          "normalLine": "            type: \"number\" | \"boolean\" | \"select\" | \"color\" | \"text\" | \"font\";",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"number\"",
+                "\"boolean\"",
+                "\"color\"",
+                "\"font\"",
+                "\"select\"",
+                "\"text\""
+              ],
+              "normalMembers": [
+                "\"number\"",
+                "\"boolean\"",
+                "\"select\"",
+                "\"color\"",
+                "\"text\"",
+                "\"font\""
+              ]
+            }
+          ]
+        },
+        {
+          "line": 115,
+          "strictLine": "            type: \"number\" | \"boolean\" | \"color\" | \"font\" | \"select\" | \"text\";",
+          "normalLine": "            type: \"number\" | \"boolean\" | \"select\" | \"color\" | \"text\" | \"font\";",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"number\"",
+                "\"boolean\"",
+                "\"color\"",
+                "\"font\"",
+                "\"select\"",
+                "\"text\""
+              ],
+              "normalMembers": [
+                "\"number\"",
+                "\"boolean\"",
+                "\"select\"",
+                "\"color\"",
+                "\"text\"",
+                "\"font\""
+              ]
+            }
+          ]
+        },
+        {
+          "line": 154,
+          "strictLine": "            type: \"number\" | \"boolean\" | \"color\" | \"font\" | \"select\" | \"text\";",
+          "normalLine": "            type: \"number\" | \"boolean\" | \"select\" | \"color\" | \"text\" | \"font\";",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"number\"",
+                "\"boolean\"",
+                "\"color\"",
+                "\"font\"",
+                "\"select\"",
+                "\"text\""
+              ],
+              "normalMembers": [
+                "\"number\"",
+                "\"boolean\"",
+                "\"select\"",
+                "\"color\"",
+                "\"text\"",
+                "\"font\""
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "timeline/hooks/use-timeline-drag-drop.d.ts",
+      "strict": {
+        "path": "timeline/hooks/use-timeline-drag-drop.d.ts",
+        "bytes": 863,
+        "sha256": "0f846041ea0e37ff3bd51af06134092774f3acb9d877ceb41a3eac13216abf9f"
+      },
+      "normal": {
+        "path": "timeline/hooks/use-timeline-drag-drop.d.ts",
+        "bytes": 863,
+        "sha256": "60e8164bbe74fd7c023147ad3c7d3d43d3902832190309b39e45a6cea9369cce"
+      },
+      "changedLines": [
+        {
+          "line": 11,
+          "strictLine": "    dragElementType: \"audio\" | \"video\" | \"image\" | \"text\" | \"graphic\" | \"effect\" | \"sticker\" | null;",
+          "normalLine": "    dragElementType: \"audio\" | \"video\" | \"text\" | \"graphic\" | \"effect\" | \"image\" | \"sticker\" | null;",
+          "unions": [
+            {
+              "strictMembers": [
+                "\"audio\"",
+                "\"video\"",
+                "\"image\"",
+                "\"text\"",
+                "\"graphic\"",
+                "\"effect\"",
+                "\"sticker\"",
+                "null"
+              ],
+              "normalMembers": [
+                "\"audio\"",
+                "\"video\"",
+                "\"text\"",
+                "\"graphic\"",
+                "\"effect\"",
+                "\"image\"",
+                "\"sticker\"",
+                "null"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

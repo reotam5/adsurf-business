@@ -1,0 +1,28 @@
+{
+  "inspectedLocalHead": "afd3b6440c6c5937bda21dd996887fe492d5c942",
+  "localWorkingTree": "CLEAN_AT_INSPECTION",
+  "status": "PROPOSED_NOT_INSTALLED_NOT_PUSHED_REVALIDATE_LIVE_BEFORE_PUSH",
+  "activeWorkflowFiles": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "proposedSHA256": "20043466776b3c92aa47c1c83a043b82ab38be937dfd7144da6e23dfec29a9a9",
+      "change": "UNCHANGED",
+      "triggerScope": "pull_request main"
+    },
+    {
+      "path": ".github/workflows/private-ved-asr-build.yml",
+      "proposedSHA256": "cbcb6387f21c661f7fb9706c2fbf75506f4e39eca8e81fe9f529629778482d2e",
+      "change": "REPLACE_IN_PLACE_WITH_SYNTHETIC_ONLY",
+      "triggerScope": "push bot/private-ved-asr-build-20261117 synthetic-only"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "proposedSHA256": "6829537167a3ea4be59813c8971d62588f0b1d92ea2a362fb5f48a2ae99fa419",
+      "change": "UNCHANGED",
+      "triggerScope": "push main"
+    }
+  ],
+  "additionalActiveWorkflowFiles": [],
+  "sourceDestination": ".ved-build/packaging-measurement",
+  "packagedWorkflowFiles": "data only, not under .github/workflows"
+}

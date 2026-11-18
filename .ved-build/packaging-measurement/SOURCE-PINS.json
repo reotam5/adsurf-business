@@ -6,9 +6,33 @@
     "mode": 420
   },
   {
+    "path": "MECHANISM-CHECK-PROPOSAL.md",
+    "bytes": 2955,
+    "sha256": "306ff3373e9e91a2154e5ad2d046fb04eeaa503c2aacef16806ef059cb33520d",
+    "mode": 420
+  },
+  {
+    "path": "MECHANISM-SOURCE-REVIEW.md",
+    "bytes": 9326,
+    "sha256": "eb13b5a05c4f7559388a2b19ca9184a56125cd24f28a0319f5cd9fea74d01492",
+    "mode": 420
+  },
+  {
     "path": "REVIEW.md",
     "bytes": 7997,
     "sha256": "d203b5433ca7726c81824802d91b095877b68ffdd0a9cbb8d780c834c1b8ecea",
+    "mode": 420
+  },
+  {
+    "path": "V5-CONSOLIDATED-CORRECTION.md",
+    "bytes": 6960,
+    "sha256": "14afc48b1c934fc65ae5893020f2e1dc9a3cf9e66c9f11937e3f96e2177a0599",
+    "mode": 420
+  },
+  {
+    "path": "V5-INTEGRATION-REVIEW.md",
+    "bytes": 8251,
+    "sha256": "ccfbd7e0ece03d458dea8f4f39801fbd734bb0e034fadb41ab790cefe07aaaad",
     "mode": 420
   },
   {
@@ -31,14 +55,32 @@
   },
   {
     "path": "cleanup-paused-only.py",
-    "bytes": 3438,
-    "sha256": "e883a7c3f8a51da3eabdeea1cf23b6060370a58115dc078c9b3ab333fe0aa4a5",
+    "bytes": 5777,
+    "sha256": "01ebceae39a838d6b8671864111e130aa395878ebe56411fbbc99d7aecf1407d",
     "mode": 420
   },
   {
     "path": "cleanup-paused-only.py.diff",
     "bytes": 1791,
     "sha256": "4753c389c7eb5446f8237b7d1fddff132f67bb507db818c4cb95b8ba2ba5b35f",
+    "mode": 420
+  },
+  {
+    "path": "consolidated-to-mechanism.diff",
+    "bytes": 58168,
+    "sha256": "9b0b52b8a31916c1addd036039b32e4b6a699c12182b9eeb98e1472dd66322d7",
+    "mode": 420
+  },
+  {
+    "path": "control-only-tests.json",
+    "bytes": 1401,
+    "sha256": "d40fde82e54d7aba0e7fa0fff29dd087a341b63443903a1d80df8ce516b0a195",
+    "mode": 420
+  },
+  {
+    "path": "control-only-tests.py",
+    "bytes": 3445,
+    "sha256": "679010dd12eb97d63947eb6a5e4a3a9918d93f2e4f8d7da138f71495f6b40df0",
     "mode": 420
   },
   {
@@ -54,6 +96,30 @@
     "mode": 420
   },
   {
+    "path": "custody-gate.py",
+    "bytes": 524,
+    "sha256": "277f4f855cc344c7f9d322efb6bfd8dc2b00335d951075e43c174012c712c4a9",
+    "mode": 420
+  },
+  {
+    "path": "dual-core-identity.cjs",
+    "bytes": 2782,
+    "sha256": "a79133cfd11ae0dc03de7bc966788519ca4c0a6399dd5f0d682a6ee093d50636",
+    "mode": 420
+  },
+  {
+    "path": "durable-stage.py",
+    "bytes": 5735,
+    "sha256": "c39ba47497cb11557d8684d29e4d823e7c6c474b2685b07990aa8cdf3c87767e",
+    "mode": 420
+  },
+  {
+    "path": "finite-six-union-permutations.json",
+    "bytes": 18515,
+    "sha256": "3d60323d98b48802457bce15daff853b4c8d6d403e1bff033f58d6648c9d4302",
+    "mode": 420
+  },
+  {
     "path": "generated-preparation-delta.json",
     "bytes": 12609,
     "sha256": "758b5a244c9cb6c03892c6cb2628211a26abafd60b674e33d3af4959b1322dec",
@@ -61,26 +127,128 @@
   },
   {
     "path": "host-terminal-source.py",
-    "bytes": 11238,
-    "sha256": "da3e1dbec27df16cfe3cb20af156feec5ecdfd2c53459a29a3b9615b151e3f4b",
+    "bytes": 6306,
+    "sha256": "eb5697523829eaa3f4dae6f92b8c0c864bbe46a59b1cea76a151e8dae2f54802",
     "mode": 420
   },
   {
     "path": "host-wrapper.py",
-    "bytes": 2515,
-    "sha256": "ab1a8562693d6b3f4a2ca7afcf5a7d08747f4eb56978d83257092cb4658c2f3f",
+    "bytes": 2799,
+    "sha256": "47bfc7b46fbb9dec3826bf53fb6473645eef38d4ee9572bd58309ad3d93eb80a",
+    "mode": 420
+  },
+  {
+    "path": "initial-to-consolidated-v5.diff",
+    "bytes": 58245,
+    "sha256": "a7c90e0721482d0bbae9d9a1fe188644fb48910e5f9a27b1acd586f02fd83f8d",
     "mode": 420
   },
   {
     "path": "limits.json",
-    "bytes": 778,
-    "sha256": "86dbfc880681c1220f3c9b2e18725e3828b8546c701d6b986e4f4dba0491a245",
+    "bytes": 2824,
+    "sha256": "16cd3b2511913758237fd5f69ea7c6cf7002e9089f86c9a52b00199932c71dd2",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-activation-workflow-set.json",
+    "bytes": 1124,
+    "sha256": "a3d99529d44e2ab93bd68791a07aab81b64b9fc49cb99c94c29af07203524255",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-activation-workflow.diff",
+    "bytes": 2939,
+    "sha256": "08e37107b8d090f42621cb7750f43181042564b19913ba4f442dd9e939382dc0",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-budget.py",
+    "bytes": 359,
+    "sha256": "fcd0c5637d049872e1adcd129cbeed622997c1226e9262e7698f1bd68fd272d4",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-deadline-correction.diff",
+    "bytes": 18472,
+    "sha256": "43c321288ddae15d4a1c3905f007ea85482a226c928616a382f5bbd1673321b6",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-fixture.py",
+    "bytes": 19030,
+    "sha256": "a60517c75a73f4efb06706fd2641a7bb03ea07ed1f95c110623417c6a04e946f",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-policy.cjs",
+    "bytes": 527,
+    "sha256": "b76bda7801a93f7e8280392210383cbd64053b64fd4547ee1d9b27773a64f181",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-tree.cjs",
+    "bytes": 1798,
+    "sha256": "623ad336597ca72a02c9fb9c4203e064393525ad4d19ca46062877587f4896b8",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-watchdog-entry.py",
+    "bytes": 1233,
+    "sha256": "5ccfff01b06900fad917363e787e9c071ca48551c8cc5c32064278adbb60f24d",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-workflow.yml",
+    "bytes": 1311,
+    "sha256": "cbcb6387f21c661f7fb9706c2fbf75506f4e39eca8e81fe9f529629778482d2e",
     "mode": 420
   },
   {
     "path": "normal-package.cjs",
-    "bytes": 11375,
-    "sha256": "61ea59b642541a2822f40761f98f3ac7f2f4b21a1bcfaf208e5a7246024eae85",
+    "bytes": 12651,
+    "sha256": "eecec136ae7a0e07fb7320b88c0c4a68428815d8a51a2dcf42fee2f3ebf5c29a",
+    "mode": 420
+  },
+  {
+    "path": "normal-six/components/ui/button.d.ts",
+    "bytes": 748,
+    "sha256": "ad57bfe64dd6c3fd97b28d3a4bbad75bc8bfc7101e21bc963661d205fca1bde0",
+    "mode": 420
+  },
+  {
+    "path": "normal-six/components/ui/resizable.d.ts",
+    "bytes": 2519,
+    "sha256": "d1b26384889e16777bd4cb35d015d05ac1b9bb2eaae935d2df399cf3a8fba60b",
+    "mode": 420
+  },
+  {
+    "path": "normal-six/components/ui/sheet.d.ts",
+    "bytes": 2108,
+    "sha256": "0e271274cd8a5eca478fbb5f191b644e4394447ddeff6faa93d95959fd66da2d",
+    "mode": 420
+  },
+  {
+    "path": "normal-six/params/registry.d.ts",
+    "bytes": 1941,
+    "sha256": "f2598043690e444d755412f560e90be21a7275d367bb233902ee414ff3000647",
+    "mode": 420
+  },
+  {
+    "path": "normal-six/platform/editor-catalog.d.ts",
+    "bytes": 6291,
+    "sha256": "cd8abca51061f7c2b8ff69f35d37cfa41b0b80385bb6243896e05ddd7a6f27c1",
+    "mode": 420
+  },
+  {
+    "path": "normal-six/timeline/hooks/use-timeline-drag-drop.d.ts",
+    "bytes": 863,
+    "sha256": "60e8164bbe74fd7c023147ad3c7d3d43d3902832190309b39e45a6cea9369cce",
+    "mode": 420
+  },
+  {
+    "path": "normal-v4-reference.json",
+    "bytes": 221200,
+    "sha256": "907ca42e3c5235c8d8f929ba786e4c935f8cb6a492453be6f1e0c6a6aaded451",
     "mode": 420
   },
   {
@@ -91,8 +259,8 @@
   },
   {
     "path": "outer-packaging.py",
-    "bytes": 30237,
-    "sha256": "c3a2f69a3e24b8a4c53d5933c52d5fe83c99f21c800c11f566860431cbd6416d",
+    "bytes": 41165,
+    "sha256": "78a3c16d050e7cbef5cc2282f6078ad6e0df6a764a5284fcbd1b3ce6060dbaee",
     "mode": 420
   },
   {
@@ -103,8 +271,8 @@
   },
   {
     "path": "packaging-entry.cjs",
-    "bytes": 13101,
-    "sha256": "bc799f4d9bcc090c0870443137d708d5f640f4dac817c4288cb7a4d511371768",
+    "bytes": 13898,
+    "sha256": "3cf145cefd7c9f14cee674f04256650e74e79c489bd6177b0a9e762819bad739",
     "mode": 420
   },
   {
@@ -117,6 +285,66 @@
     "path": "source-only-tests.json",
     "bytes": 745,
     "sha256": "5d127e5890372ebaf01e522d0b452768571a2d06a850fa2e10fae99c5044e16a",
+    "mode": 420
+  },
+  {
+    "path": "stage-cleanup-helper.cjs",
+    "bytes": 5826,
+    "sha256": "5f2bb93c0fa6969fdfca2891d844d1f2f7ebdbcc7e6f0437237d4a0883e5d300",
+    "mode": 420
+  },
+  {
+    "path": "stage-cleanup-host.py",
+    "bytes": 10444,
+    "sha256": "6f43953113bd7e9f841c8725cd6fded723f6dd3491e51dba2f67860890b4cbaa",
+    "mode": 420
+  },
+  {
+    "path": "stage-watchdog.py",
+    "bytes": 6782,
+    "sha256": "559948cb536028a8cc1aadacbf223e8629513711cf2f59c6c5811b5c62a9b26e",
+    "mode": 420
+  },
+  {
+    "path": "strict-six/components/ui/button.d.ts",
+    "bytes": 748,
+    "sha256": "744b28e646c4c8e1d2eeb4f5672c74ff45f8bc160add8f60b61a6c9eabb053c1",
+    "mode": 420
+  },
+  {
+    "path": "strict-six/components/ui/resizable.d.ts",
+    "bytes": 2519,
+    "sha256": "43ee0fa2f0de32025bbb72e22883b4b5489482644b480e72a1f21b81f1a0c645",
+    "mode": 420
+  },
+  {
+    "path": "strict-six/components/ui/sheet.d.ts",
+    "bytes": 2108,
+    "sha256": "405d9f4fbed633b84382d42544f357f2307e0f80b93ea828f32db3f91e3ffea4",
+    "mode": 420
+  },
+  {
+    "path": "strict-six/params/registry.d.ts",
+    "bytes": 1941,
+    "sha256": "0b717e9ebefe4acf15dc7668a01742cdd905bf4929b3d8bea38b33e96d83d4a7",
+    "mode": 420
+  },
+  {
+    "path": "strict-six/platform/editor-catalog.d.ts",
+    "bytes": 6291,
+    "sha256": "e6bc35d26c05d463b5b86f1bcfc8e95e641aba26bd8ee5999a5fb25b6bbcb876",
+    "mode": 420
+  },
+  {
+    "path": "strict-six/timeline/hooks/use-timeline-drag-drop.d.ts",
+    "bytes": 863,
+    "sha256": "0f846041ea0e37ff3bd51af06134092774f3acb9d877ceb41a3eac13216abf9f",
+    "mode": 420
+  },
+  {
+    "path": "strict-v9-reference.json",
+    "bytes": 221234,
+    "sha256": "882536dec80ca2e8dbd3db242e46f77e95609462ed5ea05494e1a44ecbd7b9d7",
     "mode": 420
   },
   {
@@ -135,6 +363,12 @@
     "path": "url-graph.py",
     "bytes": 3834,
     "sha256": "c06da2c8bdff261b2601c10818e04db503137d8d1cf3478f30f2c47a129b59fc",
+    "mode": 420
+  },
+  {
+    "path": "v4-to-v5.diff",
+    "bytes": 656432,
+    "sha256": "39760f6d355612c62a00a8eeb8ca8ef296478c285733e8883ecc739d8d388af5",
     "mode": 420
   },
   {

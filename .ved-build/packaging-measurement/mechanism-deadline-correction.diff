@@ -1,0 +1,212 @@
+--- reviewed/MECHANISM-SOURCE-REVIEW.md
++++ deadline-corrected/MECHANISM-SOURCE-REVIEW.md
+@@ -1,3 +1,5 @@
++Narrow correction: mechanism-budget.py and fixture now separate450s work deadline from original600s total, reserving150s for teardown. New cases require100s remaining work. Normal CLI/waits/helper phases use work deadline; finally uses original total, allows at most one not-yet-attempted45s helper ending by total-minus15s, with15s for bounded export. Every export loop/copy checks total budget. Tiny shared-policy simulated work expiry rejects work/admission but shows150s teardown and one45s helper remain. No overall extension or helper retry. Proposed workflow activation diff/set are attached in this packet, based on clean local HEAD afd3b6440c6c5937bda21dd996887fe492d5c942. They replace exactly private-ved-asr-build.yml; ci.yml/release.yml are unchanged. Revalidate current remote/worktree before any separately admitted push. Parent-error remains synthetic ordering with real watchdog plus source review of production finally, not execution of production finally.
++
+ # Finite mechanism fixture, source-review handoff
+ 
+ Not executed or admitted. No push or diagnostic run. This packet proposes only a small synthetic diagnostic before any new normal packaging attempt. Historical v3/v4 failures and exact dual/six reference comparison are unchanged.
+--- reviewed/control-only-tests.json
++++ deadline-corrected/control-only-tests.json
+@@ -11,6 +11,7 @@
+     "AST host-terminal-source.py",
+     "AST host-wrapper.py",
+     "AST outer-packaging.py",
++    "AST mechanism-budget.py",
+     "AST mechanism-fixture.py",
+     "AST mechanism-watchdog-entry.py",
+     "0757 UID1000 nonmatching group rwx",
+@@ -25,9 +26,12 @@
+     "failure-finally writer absence before watchdog stop request",
+     "redundant main-loop stage walker removed",
+     "helper top and work share50000 ceiling",
+-    "fixture has no large residual tree modes"
++    "fixture has no large residual tree modes",
++    "simulated work exhaustion rejects new work",
++    "simulated exhaustion preserves one45s cleanup budget",
++    "simulated exhaustion rejects new case"
+   ],
+   "uid1000PositiveCrossUIDBehavior": "NOT_EXECUTED_LOCAL_UID1001",
+   "helperProcFdMechanism": "SOURCE_AND_PARSE_ONLY_NOT_YET_MEASURED",
+-  "checksPassed": 25
++  "checksPassed": 29
+ }--- reviewed/control-only-tests.py
++++ deadline-corrected/control-only-tests.py
+@@ -25,4 +25,10 @@
+  except AssertionError:ok('synthetic oversize cap latches',True)
+  else:raise AssertionError('oversize accepted')
+ outer=(P/'outer-packaging.py').read_text();tail=outer[outer.index('finally:\n    # Repeated'):];ok('failure-finally writer absence before watchdog stop request',tail.index("report['exactNonceContainersAbsent']=True")<tail.index("(O/'stage-watchdog-stop').write_text"));ok('redundant main-loop stage walker removed',"report['lastLiveWholeStage']"not in outer);ok('helper top and work share50000 ceiling',"plan.top.length<=50000"in(P/'stage-cleanup-helper.cjs').read_text());ok('fixture has no large residual tree modes',"mode==='count'"not in(P/'mechanism-tree.cjs').read_text()and"mode==='depth'"not in(P/'mechanism-tree.cjs').read_text())
++budget=runpy.run_path(str(P/'mechanism-budget.py'))
++try:budget['budget_left'](450,450,600,False,5)
++except AssertionError:ok('simulated work exhaustion rejects new work',True)
++else:raise AssertionError('expired work admitted')
++ok('simulated exhaustion preserves one45s cleanup budget',budget['budget_left'](450,450,600,True,45)==45)
++ok('simulated exhaustion rejects new case',not budget['case_admissible'](450,450))
+ result={'scope':'CONTROL_ONLY_NO_PRODUCT_DOCKER_BUILD_COMPILER_RUNTIME','checks':checks,'uid1000PositiveCrossUIDBehavior':'NOT_EXECUTED_LOCAL_UID1001','helperProcFdMechanism':'SOURCE_AND_PARSE_ONLY_NOT_YET_MEASURED','checksPassed':len(checks)};(P/'control-only-tests.json').write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
+--- reviewed/limits.json
++++ deadline-corrected/limits.json
+@@ -80,6 +80,11 @@
+     "largestLogicalSparseBytes": 268435457,
+     "largestLeafFixture": 1001,
+     "intentionalResidualTreeTests": false,
+-    "sourceReview": "MECHANISM-SOURCE-REVIEW.md"
++    "sourceReview": "MECHANISM-SOURCE-REVIEW.md",
++    "workSeconds": 450,
++    "reservedTeardownSeconds": 150,
++    "caseAdmissionMinimumRemainingWorkSeconds": 100,
++    "finalExportReserveSeconds": 15,
++    "helperRetry": false
+   }
+ }--- reviewed/mechanism-activation-workflow-set.json
++++ deadline-corrected/mechanism-activation-workflow-set.json
+@@ -0,0 +1,28 @@
++{
++  "inspectedLocalHead": "afd3b6440c6c5937bda21dd996887fe492d5c942",
++  "localWorkingTree": "CLEAN_AT_INSPECTION",
++  "status": "PROPOSED_NOT_INSTALLED_NOT_PUSHED_REVALIDATE_LIVE_BEFORE_PUSH",
++  "activeWorkflowFiles": [
++    {
++      "path": ".github/workflows/ci.yml",
++      "proposedSHA256": "20043466776b3c92aa47c1c83a043b82ab38be937dfd7144da6e23dfec29a9a9",
++      "change": "UNCHANGED",
++      "triggerScope": "pull_request main"
++    },
++    {
++      "path": ".github/workflows/private-ved-asr-build.yml",
++      "proposedSHA256": "cbcb6387f21c661f7fb9706c2fbf75506f4e39eca8e81fe9f529629778482d2e",
++      "change": "REPLACE_IN_PLACE_WITH_SYNTHETIC_ONLY",
++      "triggerScope": "push bot/private-ved-asr-build-20261117 synthetic-only"
++    },
++    {
++      "path": ".github/workflows/release.yml",
++      "proposedSHA256": "6829537167a3ea4be59813c8971d62588f0b1d92ea2a362fb5f48a2ae99fa419",
++      "change": "UNCHANGED",
++      "triggerScope": "push main"
++    }
++  ],
++  "additionalActiveWorkflowFiles": [],
++  "sourceDestination": ".ved-build/packaging-measurement",
++  "packagedWorkflowFiles": "data only, not under .github/workflows"
++}--- reviewed/mechanism-budget.py
++++ deadline-corrected/mechanism-budget.py
+@@ -0,0 +1,8 @@
++# Pure deadline policy shared by synthetic launcher and tiny control inputs.
++def budget_left(now,work_end,total_end,teardown=False,seconds=5):
++    limit=total_end if teardown else work_end
++    left=limit-now
++    assert left>0,'finite fixture work/teardown deadline'
++    return min(seconds,left)
++def case_admissible(now,work_end):
++    return work_end-now>=100
+--- reviewed/mechanism-fixture.py
++++ deadline-corrected/mechanism-fixture.py
+@@ -9,7 +9,7 @@
+     p=P/r['path'];assert p.is_file()and not p.is_symlink()and p.stat().st_mode&511==r['mode']and p.stat().st_size==r['bytes']and hashlib.sha256(p.read_bytes()).hexdigest()==r['sha256']
+ IMAGE='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
+ RUNNER=pathlib.Path(os.environ['RUNNER_TEMP']);BASE=RUNNER/('ved-mechanism-'+secrets.token_hex(8));BASE.mkdir(mode=0o700)
+-end=time.monotonic()+600;report={'hostIdentity':{'uid':os.geteuid(),'gid':os.getegid(),'supplementaryGroups':os.getgroups()},'status':'RUNNING_SYNTHETIC_ONLY','deadline':end,'cases':[],'resources':[],'noRetry':True,'boundaryControls':'exact production helper predicate on bounded numeric fixtures, no deliberate residual trees','unsupportedNegatives':['foreign UID/device/nested mount replacements without extra capabilities']};ledger=BASE/'fixture-owner.json';current=None;watcher=None;old_temp=os.environ['RUNNER_TEMP'];controls=runpy.run_path(str(P/'durable-stage.py'));launched=0
++started=time.monotonic();end=started+600;work_end=started+450;teardown=False;budget=runpy.run_path(str(P/'mechanism-budget.py'));report={'hostIdentity':{'uid':os.geteuid(),'gid':os.getegid(),'supplementaryGroups':os.getgroups()},'status':'RUNNING_SYNTHETIC_ONLY','deadline':end,'workDeadline':work_end,'reservedTeardownSeconds':150,'cases':[],'resources':[],'noRetry':True,'boundaryControls':'exact production helper predicate on bounded numeric fixtures, no deliberate residual trees','unsupportedNegatives':['foreign UID/device/nested mount replacements without extra capabilities']};ledger=BASE/'fixture-owner.json';current=None;watcher=None;old_temp=os.environ['RUNNER_TEMP'];controls=runpy.run_path(str(P/'durable-stage.py'));launched=0
+ 
+ def cancelled(signum,frame):raise InterruptedError('synthetic fixture cancellation '+str(signum))
+ signal.signal(signal.SIGTERM,cancelled);signal.signal(signal.SIGINT,cancelled)
+@@ -17,7 +17,7 @@
+     with ledger.open('w')as f:f.write(json.dumps(report,indent=2));f.flush();os.fsync(f.fileno())
+     fd=os.open(BASE,os.O_DIRECTORY);os.fsync(fd);os.close(fd)
+ def remaining(seconds=5):
+-    left=end-time.monotonic();assert left>0,'finite600s fixture deadline';return min(seconds,left)
++    return budget['budget_left'](time.monotonic(),work_end,end,teardown,seconds)
+ def cli(args,key,accept=(0,),seconds=5):
+     global launched
+     assert all(isinstance(a,str)for a in args);out=BASE/(key+'.stdout');err=BASE/(key+'.stderr');x=None;began=time.monotonic();limit=began+remaining(seconds)
+@@ -32,7 +32,7 @@
+     finally:
+         if x is not None and x.poll()is None:
+             os.killpg(x.pid,signal.SIGKILL)
+-            try:x.wait(timeout=remaining(.25))
++            try:x.wait(timeout=budget['budget_left'](time.monotonic(),end,end,True,.25))
+             except subprocess.TimeoutExpired:row['unreapedPID']=x.pid
+         for p in [out,err]:
+             if p.exists()and p.stat().st_size>65536:
+@@ -46,6 +46,7 @@
+     assert not cli(['docker','ps','-aq','--no-trunc','--filter','label=instinct.ved-candidate-compiler='+resource['nonce']],key+'-absence').strip();resource['absent']=True;save()
+ def create(case,mode,group=False,entry=None,argv=None):
+     global launched
++    assert not teardown and budget['case_admissible'](time.monotonic(),work_end),'no resource admission without100s work budget'
+     assert launched<12;launched+=1;nonce=case['owner']['nonce'];name=case['owner']['name']+'-compiler';root=case['root'];resource={'name':name,'nonce':nonce,'case':case['mode'],'intentBeforeCreate':True};report['resources'].append(resource);save()
+     args=['docker','create','--pull','never','--platform','linux/amd64','--name',name,'--label','instinct.ved-candidate-compiler='+nonce,'--network','none','--read-only','--user','1000:1000','--cap-drop','ALL','--security-opt','no-new-privileges=true','--memory','128m','--memory-swap','128m','--cpus','0.25','--pids-limit','32','--log-driver','none','--mount','type=bind,src='+str(root)+',dst=/stage,bind-propagation=rprivate','--mount','type=bind,src='+str(case['T'])+',dst=/private,readonly','--entrypoint','node']
+     if group:args+=['--group-add','1001']
+@@ -56,14 +57,15 @@
+     assert {(m['Source'],m['Destination'],m['RW'],m['Propagation'])for m in z['Mounts']}=={(str(root),'/stage',True,'rprivate'),(str(case['T']),'/private',False,'rprivate')};resource['settingsVerified']=True;save();return resource,z
+ 
+ def newcase(mode):
++    assert budget['case_admissible'](time.monotonic(),work_end),'case admission requires100s remaining work'
+     C=BASE/mode;C.mkdir(mode=0o700);os.environ['RUNNER_TEMP']=str(C);O=C/'ved-candidate-compiler-evidence';O.mkdir();T=C/('ved-candidate-compiler-input-'+secrets.token_hex(8));T.mkdir(mode=0o700);root=T/'stage';root.mkdir();root.chmod(0o757);nonce=secrets.token_hex(8)
+     owner={'nonce':nonce,'name':'ved-candidate-compiler-'+nonce,'image':IMAGE,'sourceDirName':T.name,'tempIdentityWithGid':controls['ident'](T.lstat()),'tempIdentity':{k:v for k,v in controls['ident'](T.lstat()).items()if k!='gid'},'durableStage':{'name':'stage','identity':controls['ident'](root.lstat()),'links':{}},'storageRoots':{'stage':str(root),'evidence':str(O),'dockerData':report['dockerRootDir']}}
+     (O/'owner.json').write_text(json.dumps(owner));case={'mode':mode,'status':'STARTED','O':O,'T':T,'root':root,'owner':owner};report['cases'].append({'mode':mode,'root':str(root),'owner':owner,'status':'STARTED'});save();return case
+ 
+ def finish(case,successful=False,expect_failure=False):
+-    case['cleanupAttempted']=True;owner=case['owner'];O=case['O'];root=case['root'];deadline=min(end,time.monotonic()+45);owner['cleanupDeadlineMonotonic']=deadline
++    case['cleanupAttempted']=True;owner=case['owner'];O=case['O'];root=case['root'];deadline=min(end-15 if teardown else work_end,time.monotonic()+45);owner['cleanupDeadlineMonotonic']=deadline
+     if successful:
+-        m=controls['measure'](root,owner['durableStage']['identity'],{},min(end,time.monotonic()+5));(O/'container-output').mkdir();(O/'container-output/host-postabsence-complete-stage.json').write_text(json.dumps(m));owner['frozenCustodyEarned']=True;owner['postAbsenceStageVectorSHA256']=m['vectorSHA256']
++        m=controls['measure'](root,owner['durableStage']['identity'],{},min(work_end,time.monotonic()+5));(O/'container-output').mkdir();(O/'container-output/host-postabsence-complete-stage.json').write_text(json.dumps(m));owner['frozenCustodyEarned']=True;owner['postAbsenceStageVectorSHA256']=m['vectorSHA256']
+     (O/'owner.json').write_text(json.dumps(owner))
+     try:
+         result=runpy.run_path(str(P/'stage-cleanup-host.py'))['clean'](case['T'],O,P,owner,deadline);assert not expect_failure;case['status']='NORMAL0_CLEAN';case['cleanup']=result
+@@ -74,6 +76,12 @@
+ 
+ save()
+ try:
++    # Numeric work-expiry control exercises the exact shared policy without waiting or resources.
++    try:budget['budget_left'](450,450,600,False,5)
++    except AssertionError:pass
++    else:raise AssertionError('expired work budget admitted')
++    assert not budget['case_admissible'](450,450)and budget['budget_left'](450,450,600,True,45)==45
++    report['simulatedWorkExpiry']={'workRejected':True,'newCaseRejected':True,'teardownSecondsAvailable':150,'oneHelper45sStillAvailable':True};save()
+     cli(['docker','pull','--platform','linux/amd64',IMAGE],'image-pull-pinned',seconds=60)
+     image=json.loads(cli(['docker','image','inspect',IMAGE],'image-preflight'))[0];assert image['Os']=='linux'and image['Architecture']=='amd64'
+     docker_root=pathlib.Path(cli(['docker','info','--format','{{.DockerRootDir}}'],'docker-root').strip());assert docker_root.is_absolute();report['dockerRootDir']=str(docker_root);report['filesystems']={}
+@@ -82,16 +90,16 @@
+     for mode in ['ordinary','failed','group','reserve','scan','late','parent-error','expired','helper-group','policy']:
+         current=newcase(mode);O=current['O'];root=current['root'];owner=current['owner']
+         if mode in ['reserve','scan','late','parent-error']:
+-            resource,z=create(current,'writer');current['resource']=resource;gate={'Id':z['Id'],'Name':z['Name'],'ImageReference':z['Config']['Image'],'nonce':owner['nonce']};(O/'stage-watchdog-identity.json').write_text(json.dumps(gate));watch_end=min(end,time.monotonic()+20)
++            resource,z=create(current,'writer');current['resource']=resource;gate={'Id':z['Id'],'Name':z['Name'],'ImageReference':z['Config']['Image'],'nonce':owner['nonce']};(O/'stage-watchdog-identity.json').write_text(json.dumps(gate));watch_end=min(work_end,time.monotonic()+20)
+             with (O/'watch.stdout').open('xb')as a,(O/'watch.stderr').open('xb')as b:
+                 watcher=subprocess.Popen(['/usr/bin/python3','-B',str(P/'mechanism-watchdog-entry.py'),mode,str(O),resource['id'],str(watch_end)],env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C','RUNNER_TEMP':os.environ['RUNNER_TEMP']},stdout=a,stderr=b)
+-            ready=time.monotonic()+2
++            ready=min(work_end,time.monotonic()+2)
+             while True:
+                 try:sample=json.loads((O/'stage-watchdog.json').read_text())
+                 except (FileNotFoundError,json.JSONDecodeError):sample={}
+                 if sample.get('samples',0)>=1:break
+                 assert time.monotonic()<ready and watcher.poll()is None;time.sleep(.025)
+-            cli(['docker','start',resource['id']],mode+'-start');ready=time.monotonic()+2
++            cli(['docker','start',resource['id']],mode+'-start');ready=min(work_end,time.monotonic()+2)
+             while not(root/'writer-ready').exists():assert time.monotonic()<ready and watcher.poll()is None;time.sleep(.025)
+             if mode=='parent-error':
+                 try:raise RuntimeError('synthetic unrelated parent exception')
+@@ -127,6 +135,7 @@
+     report['status']='SYNTHETIC_MECHANISMS_RECORDED_NORMAL0_CLEANUP_REQUIRED'
+ except BaseException as e:report['status']='FAILED_NOT_PACKAGING_ADMISSION';report['failure']={'name':type(e).__name__,'message':str(e)}
+ finally:
++    teardown=True;report['teardownBegan']=time.monotonic();report['teardownRemainingSeconds']=max(0,end-time.monotonic());save()
+     signal.signal(signal.SIGTERM,signal.SIG_IGN);signal.signal(signal.SIGINT,signal.SIG_IGN)
+     # Keep independent monitoring through exact writer absence. Never retry a cleanup helper.
+     if current and current.get('resource')and not current['resource'].get('absent'):
+@@ -156,12 +165,12 @@
+         evidence=BASE/c['mode']/'ved-candidate-compiler-evidence'
+         if evidence.exists():
+             for folder,dirs,files in os.walk(evidence,followlinks=False):
+-                dirs[:]=[d for d in dirs if not(pathlib.Path(folder)/d).is_symlink()]
++                remaining();dirs[:]=[d for d in dirs if not(pathlib.Path(folder)/d).is_symlink()]
+                 assert len(dirs)<=100 and len(candidates)+len(files)<=4096
+                 candidates.extend(pathlib.Path(folder)/f for f in files)
+     for src in candidates:
+-        st=src.lstat();assert stat.S_ISREG(st.st_mode)and st.st_uid==1001 and st.st_nlink==1 and st.st_size<=8*1024**2;total+=st.st_size;assert total<=64*1024**2
+-        relative=src.relative_to(BASE);dest=transport/relative;dest.parent.mkdir(parents=True,exist_ok=True);data=src.read_bytes();dest.write_bytes(data);pins.append({'path':str(relative),'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
++        remaining();st=src.lstat();assert stat.S_ISREG(st.st_mode)and st.st_uid==1001 and st.st_nlink==1 and st.st_size<=8*1024**2;total+=st.st_size;assert total<=64*1024**2
++        relative=src.relative_to(BASE);dest=transport/relative;dest.parent.mkdir(parents=True,exist_ok=True);data=src.read_bytes();remaining();dest.write_bytes(data);remaining();pins.append({'path':str(relative),'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
+     (transport/'TRANSPORT-PINS.json').write_text(json.dumps(pins,indent=2))
+ print(json.dumps({'status':report['status'],'receipt':str(ledger),'residualCases':[c['mode']for c in report['cases']if c.get('residualPath')]}))
+ # Any unexpected residual is failure, never clean completion or a retry permission.
