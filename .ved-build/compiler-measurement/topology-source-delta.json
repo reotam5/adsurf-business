@@ -1,0 +1,56 @@
+{
+  "sourceOnly": true,
+  "priorSourceCONTROL_SHA256": "57837833bbf24e9a85b1e7d92766f4ea78686ff372cad1583f7f379943507c08",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "9033bfee8f6b2fab9437982402272d9e5c7ba5ab0006832d3ee9c0d92c48914b",
+      "afterSHA256": "3bd45dd0991388df1bb310c15506fb795fd775ab945314de04773171a6e03f44"
+    },
+    {
+      "path": "compiler/semantic-entry.cjs",
+      "beforeSHA256": "5ec717dfb53883294bdbfaa18ace9d18af3d653725bea364791d851f9b562f0a",
+      "afterSHA256": "3e21ccb6dbabe0189c525e9bf93257784e2a5422d71bce8dcc494e1daf6bfbbe"
+    },
+    {
+      "path": "install-and-inventory.cjs",
+      "beforeSHA256": "222d673d879dcec1887d45c02eaa18e6b6000fd5c8f7d8f751a990606ce1018a",
+      "afterSHA256": "64e7567ed33cb1cb0f492fe2fb01a0b9d33343ddcc8672bc1e9b188f4e522724"
+    },
+    {
+      "path": "repair-source-custody.json",
+      "beforeSHA256": "b5d4804a1ba02febcb2b8ff4b29e40e70fcabe704ccfe4fc7a74041e449c1e87",
+      "afterSHA256": "fa13c53eb7dd3489066e56af1c2e1fda410667de6566be9b29155ac458f3ebfe"
+    },
+    {
+      "path": "repair/allowed-native-link-groups.json",
+      "beforeSHA256": null,
+      "afterSHA256": "7f2870576f44ee26683ec639ec5892f038ef17067dc541e3db46b82a1da409fa"
+    },
+    {
+      "path": "repair/apply-overlays.cjs",
+      "beforeSHA256": "35f49d7ae5df54da3c1af8d53f4f5d97f4be908e33313303af1aad93f7fb6bf8",
+      "afterSHA256": "de99aa980ce19fe85a80e5254cf86fae8be938a1973c52767d1b16cf4b261c84"
+    },
+    {
+      "path": "repair/topology.cjs",
+      "beforeSHA256": null,
+      "afterSHA256": "fa0314ee2059457ee1034117ac7a39ad221db125862eb3653e6e5649d4503a3c"
+    },
+    {
+      "path": "semantic-v1-REVIEW-historical.md",
+      "beforeSHA256": null,
+      "afterSHA256": "9033bfee8f6b2fab9437982402272d9e5c7ba5ab0006832d3ee9c0d92c48914b"
+    },
+    {
+      "path": "semantic-v1-source-only-checks-historical.json",
+      "beforeSHA256": null,
+      "afterSHA256": "3f89e66fade068b082664f522c106ee35096e3abb961c257c995933a259fb5d5"
+    },
+    {
+      "path": "source-only-checks.json",
+      "beforeSHA256": "3f89e66fade068b082664f522c106ee35096e3abb961c257c995933a259fb5d5",
+      "afterSHA256": "4776dbaed10c640fa9c7702b2d8e7122b230dc96d364485bb2fe81b78c1daee0"
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "format": "SOURCE_GROUNDED_ALLOWED_TWO_PATH_NATIVE_ALIASES_V1",
+  "groups": [
+    {
+      "paths": [
+        "node_modules/@esbuild-kit/core-utils/node_modules/@esbuild/linux-x64/bin/esbuild",
+        "node_modules/@esbuild-kit/core-utils/node_modules/esbuild/bin/esbuild"
+      ],
+      "bytes": 9347072,
+      "sha256": "82afa0d18098bef823ba5b5c89bb5cfbea1a25f0721416d29a9dd7ba73fd237d",
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "nlink": 2,
+      "hookPath": "node_modules/@esbuild-kit/core-utils/node_modules/esbuild/install.js",
+      "hookSHA256": "18f7ff75bb18580d3c63fcecee46b6d8c3872f01a46a86c2cddb87303378d281",
+      "hookSourceEvidence": "hook-source/node_modules__@esbuild-kit__core-utils__node_modules__esbuild/install.js",
+      "actualTopologyPreviouslyMeasured": false
+    },
+    {
+      "paths": [
+        "node_modules/@workflow/builders/node_modules/@esbuild/linux-x64/bin/esbuild",
+        "node_modules/@workflow/builders/node_modules/esbuild/bin/esbuild"
+      ],
+      "bytes": 11427952,
+      "sha256": "e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100",
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "nlink": 2,
+      "hookPath": "node_modules/@workflow/builders/node_modules/esbuild/install.js",
+      "hookSHA256": "612294e278914443bdcf81cb17f54afec34dbdd2ebd999a6ee187912320cc315",
+      "hookSourceEvidence": "hook-source/node_modules__vite__node_modules__esbuild/install.js",
+      "actualTopologyPreviouslyMeasured": false
+    },
+    {
+      "paths": [
+        "node_modules/@workflow/cli/node_modules/@esbuild/linux-x64/bin/esbuild",
+        "node_modules/@workflow/cli/node_modules/esbuild/bin/esbuild"
+      ],
+      "bytes": 11427952,
+      "sha256": "e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100",
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "nlink": 2,
+      "hookPath": "node_modules/@workflow/cli/node_modules/esbuild/install.js",
+      "hookSHA256": "612294e278914443bdcf81cb17f54afec34dbdd2ebd999a6ee187912320cc315",
+      "hookSourceEvidence": "hook-source/node_modules__vite__node_modules__esbuild/install.js",
+      "actualTopologyPreviouslyMeasured": false
+    },
+    {
+      "paths": [
+        "node_modules/@workflow/nest/node_modules/@esbuild/linux-x64/bin/esbuild",
+        "node_modules/@workflow/nest/node_modules/esbuild/bin/esbuild"
+      ],
+      "bytes": 11427952,
+      "sha256": "e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100",
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "nlink": 2,
+      "hookPath": "node_modules/@workflow/nest/node_modules/esbuild/install.js",
+      "hookSHA256": "612294e278914443bdcf81cb17f54afec34dbdd2ebd999a6ee187912320cc315",
+      "hookSourceEvidence": "hook-source/node_modules__vite__node_modules__esbuild/install.js",
+      "actualTopologyPreviouslyMeasured": false
+    },
+    {
+      "paths": [
+        "node_modules/tsx/node_modules/@esbuild/linux-x64/bin/esbuild",
+        "node_modules/tsx/node_modules/esbuild/bin/esbuild"
+      ],
+      "bytes": 11427952,
+      "sha256": "e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100",
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "nlink": 2,
+      "hookPath": "node_modules/tsx/node_modules/esbuild/install.js",
+      "hookSHA256": "612294e278914443bdcf81cb17f54afec34dbdd2ebd999a6ee187912320cc315",
+      "hookSourceEvidence": "hook-source/node_modules__vite__node_modules__esbuild/install.js",
+      "actualTopologyPreviouslyMeasured": false
+    },
+    {
+      "paths": [
+        "node_modules/vite/node_modules/@esbuild/linux-x64/bin/esbuild",
+        "node_modules/vite/node_modules/esbuild/bin/esbuild"
+      ],
+      "bytes": 11427952,
+      "sha256": "e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100",
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "nlink": 2,
+      "hookPath": "node_modules/vite/node_modules/esbuild/install.js",
+      "hookSHA256": "612294e278914443bdcf81cb17f54afec34dbdd2ebd999a6ee187912320cc315",
+      "hookSourceEvidence": "hook-source/node_modules__vite__node_modules__esbuild/install.js",
+      "actualTopologyPreviouslyMeasured": false
+    },
+    {
+      "paths": [
+        "node_modules/@esbuild/linux-x64/bin/esbuild",
+        "node_modules/esbuild/bin/esbuild"
+      ],
+      "bytes": 10358936,
+      "sha256": "bab29b2ca7a9e89b67cf720b77b2d743f9f31f5cf0d5bd74ee8c8de30ced7014",
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "nlink": 2,
+      "hookPath": "node_modules/esbuild/install.js",
+      "hookSHA256": "10f6fa3644d8d23d066ff67b0ae449074e75884503546a9fedb667f1dcb9ade2",
+      "hookSourceEvidence": "hook-source/node_modules__esbuild/install.js",
+      "actualTopologyPreviouslyMeasured": false
+    }
+  ],
+  "actualTopologyPreviouslyMeasured": false,
+  "singleLinkAlsoAllowed": true,
+  "allOtherMultiLinkRegularFilesRejected": true,
+  "purpose": "preparation only, records actual topology before any overlay write; no claim failed attempt had these aliases"
+}
