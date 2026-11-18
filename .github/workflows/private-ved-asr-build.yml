@@ -18,16 +18,16 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Verify exact diagnostic source
-        run: cd .ved-build/ved-crossuid-source-v3 && sha256sum --check CONTROL-SHA256SUMS
+        run: cd .ved-build/ved-crossuid-source-v4 && sha256sum --check CONTROL-SHA256SUMS
       - name: Bounded pinned base acquisition then isolated synthetic UID capability
         run: |
           set -euo pipefail
-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=5 190 /usr/bin/python3 -B .ved-build/ved-crossuid-source-v3/diagnostic.py
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=5 190 /usr/bin/python3 -B .ved-build/ved-crossuid-source-v4/diagnostic.py
       - name: Actual V5 exact-owner fallback
         if: always()
         run: |
           set -euo pipefail
-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/ved-crossuid-source-v3/controls/cleanup-only.py
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/ved-crossuid-source-v4/controls/cleanup-only.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
