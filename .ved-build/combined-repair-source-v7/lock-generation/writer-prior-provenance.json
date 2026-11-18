@@ -1,0 +1,10 @@
+{
+  "version": "11.18.0",
+  "source": "https://registry.npmjs.org/npm/-/npm-11.18.0.tgz",
+  "integrity": "sha512-T67M4L5wNm0cZ7EBLErcEkY1SmzEW/WJ+SADBzsFUY1UdAPfFHXFQtZ6SEXiK0+vzXysCvAsepbMaBTwnrAD+w==",
+  "engine": {
+    "node": "^20.17.0 || >=22.9.0"
+  },
+  "sha512Verified": true,
+  "reason": "npm cli merged PR9673 release11.18.0 forwards overrides across workspace links"
+}

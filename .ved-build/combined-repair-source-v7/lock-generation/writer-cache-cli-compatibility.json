@@ -1,0 +1,101 @@
+{
+  "scope": "AUTHENTIC_ORIGINAL_SOURCE_STATIC_COMPATIBILITY_NOT_EXECUTED",
+  "writer": "npm11.18.0",
+  "runtimeNpmUnchanged": "10.9.9",
+  "node": "v22.23.5",
+  "writerEngine": {
+    "node": "^20.17.0 || >=22.9.0"
+  },
+  "cacheMaterializer": "authentic writer-bundled cacache20.0.4, not runtime npm10 cacache",
+  "cacheFormat": {
+    "content": "2",
+    "index": "5"
+  },
+  "keyShape": "make-fetch-happen:request-cache: + normalized URL",
+  "metadataShape": [
+    "url",
+    "time",
+    "reqHeaders",
+    "resHeaders",
+    "options"
+  ],
+  "statusDefault": 200,
+  "fullMetadataAccept": "application/json",
+  "ordinaryCommand": [
+    "/usr/local/bin/node",
+    "/case/writer-npm/bin/npm-cli.js",
+    "install",
+    "--package-lock-only",
+    "--offline",
+    "--full-metadata",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "--no-progress",
+    "--fetch-retries=0",
+    "--registry=https://registry.npmjs.org/",
+    "--cache=/case/cache",
+    "--userconfig=/case/input/lock-generation/config/user.npmrc",
+    "--globalconfig=/case/input/lock-generation/config/global.npmrc"
+  ],
+  "sourceEvidence": [
+    {
+      "path": "package.json",
+      "sha256": "8d658bbfdb83b154e8d0389770f34ef50e34847b51b504fe55d91d283ce0ba32",
+      "bytes": 6597
+    },
+    {
+      "path": "bin/npm-cli.js",
+      "sha256": "8e5f6f3429f8cdbe693cdc29904e9d5a7b127a494bd15c804bd54c7403bfcbe7",
+      "bytes": 54
+    },
+    {
+      "path": "lib/commands/install.js",
+      "sha256": "c71eba41689a74dc71c1f9110d06f8ce91afa4109b5fb34c2783634d4d9ef1fd",
+      "bytes": 5764
+    },
+    {
+      "path": "node_modules/cacache/package.json",
+      "sha256": "9065ec2ec01da8b31cb872e6c4ccb80cb8791313fc80d292620e9b217b5b2d11",
+      "bytes": 1965
+    },
+    {
+      "path": "node_modules/make-fetch-happen/package.json",
+      "sha256": "8c60f3dc6aa9d98a286228766dfc00373ef41dc0919cd94cb3a3947601b7a93f",
+      "bytes": 1800
+    },
+    {
+      "path": "node_modules/make-fetch-happen/lib/cache/key.js",
+      "sha256": "ae7da8b3fbc282391fc70df8a625de765062f955fc85587e575479cbe9c33adb",
+      "bytes": 430
+    },
+    {
+      "path": "node_modules/make-fetch-happen/lib/cache/entry.js",
+      "sha256": "c448d1d1601ad2ec99c2963fc4dd093a57d884ff4ea089bb08a05496d01015c7",
+      "bytes": 16421
+    },
+    {
+      "path": "node_modules/pacote/lib/registry.js",
+      "sha256": "306ffe4b4176c78c1118f09ee594616e843b7d708780dba930a82965a56c3d31",
+      "bytes": 14658
+    },
+    {
+      "path": "node_modules/@npmcli/arborist/lib/shrinkwrap.js",
+      "sha256": "5c803fa4fff641bb6afb94bc8a8b38204ce27a17348baff8c195cd8e2738072b",
+      "bytes": 40362
+    },
+    {
+      "path": "node_modules/@npmcli/arborist/lib/calc-dep-flags.js",
+      "sha256": "ee52204dfdf97fdb510e041fab275e29b459ec47beb625eb52637691d50e06b8",
+      "bytes": 4003
+    }
+  ],
+  "remainingRuntimeProof": [
+    "actual writer-bundled native cache creation/index/SRI",
+    "actual ordinary offline fullMetadata cache hit with all24 full bodies",
+    "actual resolver closure and complete graph delta",
+    "preservation of existing libc and faithful reachability flags",
+    "runtime npm10 frozen install/platform effects"
+  ],
+  "noModuleExecution": true
+}

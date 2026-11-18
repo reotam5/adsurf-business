@@ -1,0 +1,222 @@
+{
+  "status": "ORIGINAL_ARCHIVE_AUTHENTICATED_CANONICAL_SOURCE_ONLY_RETAINED_TREE_NOT_AUTHENTICATED",
+  "version": "11.18.0",
+  "source": "https://registry.npmjs.org/npm/-/npm-11.18.0.tgz",
+  "integrity": "sha512-T67M4L5wNm0cZ7EBLErcEkY1SmzEW/WJ+SADBzsFUY1UdAPfFHXFQtZ6SEXiK0+vzXysCvAsepbMaBTwnrAD+w==",
+  "archiveSHA256": "73f6155215ebabf4ed96dca1f567c2372cc713c33af2e5b9b62fde4e92373e2e",
+  "archiveBytes": 2997746,
+  "originalPriorProvenanceSHA256": "d64827c8130b9300119df3b677b49f4e980bb21c846a0291c524fdfa18ae6556",
+  "safeArchiveRegularOnly": true,
+  "files": 1943,
+  "fileBytes": 12199255,
+  "retainedMismatches": [
+    {
+      "path": "node_modules/cssesc/bin/cssesc",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/gyp",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/node-gyp-bin/node-gyp",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/@npmcli/run-script/lib/node-gyp-bin/node-gyp",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/npm",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/npx",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/gyp.bat",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/node-gyp-bin/node-gyp.cmd",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/@npmcli/run-script/lib/node-gyp-bin/node-gyp.cmd",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/npm.cmd",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/npx.cmd",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/@npmcli/arborist/bin/index.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/@npmcli/installed-package-contents/bin/index.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/pacote/bin/index.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/bin/node-gyp.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/nopt/bin/nopt.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/npm-cli.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/npm-prefix.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "bin/npx-cli.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/qrcode-terminal/bin/qrcode-terminal.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/semver/bin/semver.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/which/bin/which.js",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/__init__.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/common_test.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/easy_xml_test.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/flock_tool.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/gyp_main.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/input_test.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/mac_tool.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/generator/msvs_test.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/MSVSSettings_test.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/test_gyp.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "node_modules/node-gyp/gyp/pylib/gyp/win_tool.py",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    },
+    {
+      "path": "lib/utils/completion.sh",
+      "kind": "mode",
+      "archiveMode": 493,
+      "retainedMode": 420
+    }
+  ],
+  "retainedExtraFiles": [],
+  "retainedTreeUntouched": true,
+  "noFurtherGET": true,
+  "noExecution": true
+}

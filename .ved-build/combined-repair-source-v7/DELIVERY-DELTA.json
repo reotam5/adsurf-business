@@ -1,0 +1,91 @@
+{
+  "baseSourceArchiveSHA256": "5bc8697fa5c218d4088d3c3a2fc7a4e2040be6a4979cebbcd3a2d49acbdf5013",
+  "scope": "writer-only npm11.18 authentic original source and own native cache; runtime10/product/24plan unchanged",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "d5cf3157a0e5fdb344388763511522b3be57a454db7b6f80acd73f36933945b3",
+      "afterSHA256": "e4e463250e9b32dabd28436ea0488bebe50fb2ecdd53221413b614877d884206"
+    },
+    {
+      "path": "current-source-binding.json",
+      "beforeSHA256": "f48997147f4529e91478cdd5f285df667d236ec17ceba3d100da27104dba3a74",
+      "afterSHA256": "ecaea6e6b15cf8d369cd3342e1a4b418c0e7c0de73af8a9d04a144b0c3d1f68f"
+    },
+    {
+      "path": "lock-generation/REVIEW.md",
+      "beforeSHA256": "d5cf3157a0e5fdb344388763511522b3be57a454db7b6f80acd73f36933945b3",
+      "afterSHA256": "e4e463250e9b32dabd28436ea0488bebe50fb2ecdd53221413b614877d884206"
+    },
+    {
+      "path": "lock-generation/generate-lock.cjs",
+      "beforeSHA256": "4b777131e661db8f9738dc3b6b31af58404e4a167335edfdcf7a7edf3081fd7d",
+      "afterSHA256": "780bc70561142c57761070568bb9d18ae356f59a4b94257a5524d85bce1092ca"
+    },
+    {
+      "path": "lock-generation/materialize-native-cache.cjs",
+      "beforeSHA256": "4731bf596c25d847da0a46298c2f3fe62830f2025ee2fc09c64ef0baa38a63a4",
+      "afterSHA256": "e29713f1a47cee8b61cbab11241432cc91cc1371659a9e3b499da1e2f87d1ace"
+    },
+    {
+      "path": "lock-generation/outer.py",
+      "beforeSHA256": "92d4dc5e956ef4ab7ee15992f4d9d39d9db845bcaf671bc08511c1ee6ef81c13",
+      "afterSHA256": "6933352b475fc8351f0526551280bc6c1722db83aea029b505f295830059ae70"
+    },
+    {
+      "path": "lock-generation/workflow-source.yml",
+      "beforeSHA256": "d20f88b067d4d3f2f9b33639c6b15359c2293a76f744ac14ad51612590b8ae64",
+      "afterSHA256": "69b10ac90c8484a74cff4bc7f954c3bfee20d9d87107b7cf79810b3d105673f5"
+    },
+    {
+      "path": "lock-generation/writer-cache-cli-compatibility.json",
+      "beforeSHA256": null,
+      "afterSHA256": "3837573c29ceae2f82cffc3011f9cd9512a26fab52dfbba1efd1a3fa1d7ed497"
+    },
+    {
+      "path": "lock-generation/writer-canonical-collector.py",
+      "beforeSHA256": null,
+      "afterSHA256": "404197749e3f44be392c696d38e96a27e55677c9789c799708b045d60e8b51d3"
+    },
+    {
+      "path": "lock-generation/writer-input-pins.json",
+      "beforeSHA256": null,
+      "afterSHA256": "96d2e759f7fab18e5aaa98c3c2976b65dd6f1f01e1b38502c60319d2b7947fa9"
+    },
+    {
+      "path": "lock-generation/writer-npm11-original.tgz",
+      "beforeSHA256": null,
+      "afterSHA256": "73f6155215ebabf4ed96dca1f567c2372cc713c33af2e5b9b62fde4e92373e2e"
+    },
+    {
+      "path": "lock-generation/writer-original-inventory.json",
+      "beforeSHA256": null,
+      "afterSHA256": "341c0ee902411c28803e3743f1ff155ab071f7e435b3b00abf325d35bbf693ba"
+    },
+    {
+      "path": "lock-generation/writer-prior-provenance.json",
+      "beforeSHA256": null,
+      "afterSHA256": "d64827c8130b9300119df3b677b49f4e980bb21c846a0291c524fdfa18ae6556"
+    },
+    {
+      "path": "lock-generation/writer-reauth-collector.py",
+      "beforeSHA256": null,
+      "afterSHA256": "9fb333a67af6b6f63c402224df8be09a4ac8e0b29d00967bbac222851f1cd744"
+    },
+    {
+      "path": "lock-generation/writer-source-provenance.json",
+      "beforeSHA256": null,
+      "afterSHA256": "06daaa90b142f56f84b2a1ca1d0db768c3ffbf174bc39d53ffbad0f82aabeb9b"
+    },
+    {
+      "path": "source-only-checks.py",
+      "beforeSHA256": "ed45f81996bf542a03b309d62ef1104cca0fdd0a312fbd3f0c8b702621a07eb2",
+      "afterSHA256": "5fe96ea4e938f27a2828a226bd22e52a5cf239843e88dd445fe08f2d3d447d2f"
+    },
+    {
+      "path": "source-static-checks.json",
+      "beforeSHA256": "3507c5bbcf0ed84b8ab17a621712f0fb7f7ab17fb513768f79612e8c84dc3aa4",
+      "afterSHA256": "6398c242f597adb4e49322017458c229f1f84c732abe3c9225ada19662f604d2"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "sourceWorker": "/downloads/ved-coherent-source-review/source/packages/opencut-core/src/services/transcription/worker.ts",
+  "sourceWorkerSHA256": "ccfea0a95ded2d870fbe1610db0314f7bdf851a9a26548ebec081ad44aad97db",
+  "factoryExtraction": "Exact await pipeline expression/options/callback; worker double cast removed, return added; no runtime execution.",
+  "transcriptionExtraction": "Exact rawResult call/narrowing/segment block, cancellation early-return removed from compile-only wrapper.",
+  "execution": "NOT_RUN",
+  "currentProductRebind": "REQUIRED"
+}
