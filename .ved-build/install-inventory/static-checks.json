@@ -1,0 +1,55 @@
+{
+  "scope": "source parsing and file comparison only; Node syntax separately checked, no prefetch/install execution",
+  "checks": [
+    {
+      "name": "outer.py AST",
+      "pass": true
+    },
+    {
+      "name": "prefetch.py AST",
+      "pass": true
+    },
+    {
+      "name": "cleanup-only.py AST",
+      "pass": true
+    },
+    {
+      "name": "pins.json unchanged",
+      "pass": true
+    },
+    {
+      "name": "runtime-npm10-source.tgz unchanged",
+      "pass": true
+    },
+    {
+      "name": "stage/package.json unchanged",
+      "pass": true
+    },
+    {
+      "name": "stage/package-lock.json unchanged",
+      "pass": true
+    },
+    {
+      "name": "prior-installed-input-pins.json unchanged",
+      "pass": true
+    },
+    {
+      "name": "package-selection-reference.json unchanged",
+      "pass": true
+    },
+    {
+      "name": "cleanup-only.py unchanged",
+      "pass": true
+    },
+    {
+      "name": "exact complete unique lock tarball plan",
+      "pass": true,
+      "count": 1240
+    },
+    {
+      "name": "registry source pins exact",
+      "pass": true,
+      "files": 160
+    }
+  ]
+}
