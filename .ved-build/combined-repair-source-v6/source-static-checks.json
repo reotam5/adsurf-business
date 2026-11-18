@@ -1,0 +1,31 @@
+{
+  "scope": "SOURCE_ONLY_SYNTHETIC_FILES_AND_SYNTAX_NOT_RUNNER_OR_CROSS_UID_EXECUTION",
+  "checksPassed": 20,
+  "checks": [
+    "AST outer.py",
+    "AST review-graph.py",
+    "AST preserve-evidence.py",
+    "AST cleanup-only.py",
+    "AST prefetch-packuments.py",
+    "AST pin-evidence.py",
+    "two passes retained",
+    "first pass rows not lost",
+    "directory audits both passes",
+    "third preservation pass denied",
+    "emptydir observed not transportrequired",
+    "transport exact regular paths",
+    "transport hashes",
+    "transport impliedparents exact",
+    "hostowned733 allows uid1000 child creation and host deletion",
+    "no change materialize-native-cache.cjs",
+    "no change input-pins.json",
+    "exact one finite addition",
+    "v6launcherbinding",
+    "no broad repairs"
+  ],
+  "limits": [
+    "no container/npm/metadata capture/CI/push executed",
+    "crossUID cleanup remains unexecuted source review, permission arithmetic only",
+    "current original historical cleanup remains failed"
+  ]
+}

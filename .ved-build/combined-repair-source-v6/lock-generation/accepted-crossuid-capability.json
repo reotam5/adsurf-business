@@ -1,0 +1,46 @@
+{
+  "status": "SYNTHETIC_CROSS_UID_CAPABILITY_PASS_ONLY",
+  "checksPassed": 169,
+  "artifactSHA256": "f01c3df6f62f2142679b5a4d418b016c990f422419dd10547f27256ed4b15616",
+  "artifactBytes": 40055,
+  "regularFiles": 59,
+  "regularBytes": 137373,
+  "actualHostIdentity": {
+    "uid": 1001,
+    "euid": 1001,
+    "gid": 1001,
+    "egid": 1001,
+    "groups": [
+      4,
+      100,
+      113,
+      999,
+      1001
+    ]
+  },
+  "exactOrderedInspectTerminalFinallyIDs": [
+    "35b5a81c3ef126c427e60258757e871e899d34ed19e511c9c7ea4a472d4cb7bf",
+    "60b95cbff5f0ba14b5c03f6c3a0063d0a1a20b879912b5fdb48f0063c2274deb",
+    "6734d9af001edb4bbc07fb8e5a53018caab315b1ed2e9ebeff6a0002290ba3a1"
+  ],
+  "nonce": "7a703ad60658eb86",
+  "allThreeExit0OOMfalse": true,
+  "positiveTempAbsent": true,
+  "foreign755RejectedAndOwnerWriterCleaned": true,
+  "bothMissingDebugWindowsRestored": true,
+  "fourDiagnosticFallbackReceiptsAndFinalWorkflowFallbackClean": true,
+  "originalModesTransportClaim": false,
+  "historicalFailedTempAbsence": "UNVERIFIED_NOT_REPAIRED",
+  "generationAdmission": false,
+  "scope": "accepted synthetic capability supports fixed precreated directory cleanup and specified restoration windows only",
+  "notQualified": [
+    "populated fallback preservation",
+    "cumulative two-pass actual crossUID custody",
+    "large native cache preservation",
+    "arbitrary cancellation",
+    "historical failed temp deletion",
+    "generation retry admission"
+  ],
+  "run": "https://github.com/reotam5/adsurf-business/actions/runs/44278420399",
+  "artifact": "https://github.com/reotam5/adsurf-business/actions/runs/44278420399/artifacts/14416060864"
+}

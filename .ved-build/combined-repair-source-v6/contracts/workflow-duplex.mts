@@ -1,0 +1,15 @@
+type Assert<T extends true> = T;
+type Equal<A,B> = (<T>()=>T extends A?1:2) extends (<T>()=>T extends B?1:2) ? true : false;
+type IsAny<T> = 0 extends (1&T) ? true : false;
+type Not<T extends boolean> = T extends true ? false : true;
+import type {getDeserializeStream,getWorkflowRevivers} from '@workflow/core/serialization';
+import type {SerializableSpecial} from '../../node_modules/@workflow/core/dist/serialization/types.js';
+type RequestShape=Parameters<NonNullable<Parameters<typeof getDeserializeStream>[0]['Request']>>[0];
+type WorkflowRequest=Parameters<NonNullable<ReturnType<typeof getWorkflowRevivers>['Request']>>[0];
+type Duplex=RequestShape['duplex'];
+type ActualExact=Assert<Equal<Duplex,'half'|undefined>>;
+type SharedExact=Assert<Equal<SerializableSpecial['Request']['duplex'],Duplex>>;
+type WorkflowExact=Assert<Equal<WorkflowRequest['duplex'],Duplex>>;
+type DuplexNonAny=Assert<Not<IsAny<Duplex>>>;
+const half:Duplex='half';const absent:Duplex=undefined;
+void half;void absent;

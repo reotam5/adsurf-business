@@ -1,0 +1,57 @@
+{
+  "baseSourceArchiveSHA256": "03bb064b3f4fbbd79a86f184e8e0d775e2561f96d0137cf1bb31029241236b96",
+  "currentExecutionHead": "ab579d22b98e11dd17777a097b459b3cf7799392",
+  "scope": "one finite metadata addition and accepted cleanup transport correction binding, source only",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "e5d5a7c400687e01c1995abac5b11aad6a6c1697f8d5ff8edca32750411630ac",
+      "afterSHA256": "d5cf3157a0e5fdb344388763511522b3be57a454db7b6f80acd73f36933945b3"
+    },
+    {
+      "path": "current-source-binding.json",
+      "beforeSHA256": null,
+      "afterSHA256": "f48997147f4529e91478cdd5f285df667d236ec17ceba3d100da27104dba3a74"
+    },
+    {
+      "path": "lock-generation/REVIEW.md",
+      "beforeSHA256": "e5d5a7c400687e01c1995abac5b11aad6a6c1697f8d5ff8edca32750411630ac",
+      "afterSHA256": "d5cf3157a0e5fdb344388763511522b3be57a454db7b6f80acd73f36933945b3"
+    },
+    {
+      "path": "lock-generation/accepted-crossuid-capability.json",
+      "beforeSHA256": null,
+      "afterSHA256": "7d04257f9e0511b6210e8afa6b705f6b0a22fbab6ae56635c92c1e458407bb4c"
+    },
+    {
+      "path": "lock-generation/metadata-delta-provenance.json",
+      "beforeSHA256": "2ab73ec4e8218b71c8885c51bf5c2171bc84205ac9a8c16adbc190e289e4dda7",
+      "afterSHA256": "f04b23b8b333e963280aebaca5bb0f3181b6ab353a932701c939cd1dc2356ea9"
+    },
+    {
+      "path": "lock-generation/outer.py",
+      "beforeSHA256": "a3d5b18bcd1f6d6fb363e1a348d80b80cb66ab817e21413f402116f233ff3bbb",
+      "afterSHA256": "92d4dc5e956ef4ab7ee15992f4d9d39d9db845bcaf671bc08511c1ee6ef81c13"
+    },
+    {
+      "path": "lock-generation/packument-plan.json",
+      "beforeSHA256": "503f96a9f96269baea38922909f85a43c49ead297fb471e7598d590e4c762149",
+      "afterSHA256": "41e18565ae10bfd1beba20cfa8d42ec916631bfac2bb25277dcd4f11bd6ec5c3"
+    },
+    {
+      "path": "lock-generation/workflow-source.yml",
+      "beforeSHA256": "97c8dfd2993754f500b8e990e69a249b00c2ce40c96abb096641ee23d189ecaa",
+      "afterSHA256": "d20f88b067d4d3f2f9b33639c6b15359c2293a76f744ac14ad51612590b8ae64"
+    },
+    {
+      "path": "source-only-checks.py",
+      "beforeSHA256": "86f37f2e3ca6aa6a05c3c240741858955184fd006361d27abff11bd7bf0e6e6d",
+      "afterSHA256": "ed45f81996bf542a03b309d62ef1104cca0fdd0a312fbd3f0c8b702621a07eb2"
+    },
+    {
+      "path": "source-static-checks.json",
+      "beforeSHA256": "2cfc1c88f716f41c81edcc27bba1b83c72b74dd616b519373ae58858799a78ed",
+      "afterSHA256": "3507c5bbcf0ed84b8ab17a621712f0fb7f7ab17fb513768f79612e8c84dc3aa4"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+type Assert<T extends true> = T;
+type Equal<A,B> = (<T>()=>T extends A?1:2) extends (<T>()=>T extends B?1:2) ? true : false;
+type IsAny<T> = 0 extends (1&T) ? true : false;
+type Not<T extends boolean> = T extends true ? false : true;
+import {PgRole} from 'drizzle-orm/pg-core/roles';
+import {GelRole} from 'drizzle-orm/gel-core/roles';
+import {singlestoreEnum} from 'drizzle-orm/singlestore-core/columns/enum';
+declare const pg:PgRole;declare const gel:GelRole;
+type PgFlag=Assert<Equal<typeof pg.createDb,boolean|undefined>>;
+type GelFlag=Assert<Equal<typeof gel.inherit,boolean|undefined>>;
+const enumeration=singlestoreEnum('kind',['a','b']);
+type Throws=Assert<Equal<ReturnType<typeof enumeration.generatedAlwaysAs>,never>>;

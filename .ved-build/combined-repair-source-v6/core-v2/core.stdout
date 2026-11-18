@@ -1,0 +1,6 @@
+../product/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts(52,5): error TS2416: Property 'batch_decode' in type 'MgpstrProcessor' is not assignable to the same property in base type 'Processor'.
+  Type '([char_logits, bpe_logits, wp_logits]: [Tensor, Tensor, Tensor]) => { generated_text: string[]; scores: number[]; char_preds: string[]; bpe_preds: string[]; wp_preds: string[]; }' is not assignable to type '(batch: number[][] | Tensor, decode_args?: any) => string[]'.
+    Types of parameters '__0' and 'batch' are incompatible.
+      Type 'number[][] | Tensor' is not assignable to type '[Tensor, Tensor, Tensor]'.
+        Type 'number[][]' is not assignable to type '[Tensor, Tensor, Tensor]'.
+          Target requires 3 element(s) but source may have fewer.
