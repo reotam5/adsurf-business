@@ -30,6 +30,12 @@
     "mode": 420
   },
   {
+    "path": "MOUNT-CHECK-PROPOSAL.md",
+    "bytes": 2928,
+    "sha256": "56a1da0300e4ed792c6467c2284c79f465c3a3c699038318d2c9b29152f7ae35",
+    "mode": 420
+  },
+  {
     "path": "NEXT-PACKAGING-PROPOSAL.md",
     "bytes": 5449,
     "sha256": "24c9fa7fc4566d6fd3210f1c6a3908ac44dc23a4fb34408765c823ad98283758",
@@ -264,6 +270,30 @@
     "mode": 420
   },
   {
+    "path": "mount-check-source.diff",
+    "bytes": 4699,
+    "sha256": "88d3e5fbf1716f71d8117b0d60ebc858dd20841c1c1254f5b7f4a18af4cc38cb",
+    "mode": 420
+  },
+  {
+    "path": "mount-record-regression.json",
+    "bytes": 948,
+    "sha256": "1d8280ff08f8b7627f6cc035ddd5609be571767f8290805b071998ec34c39188",
+    "mode": 420
+  },
+  {
+    "path": "mount-record-regression.py",
+    "bytes": 4170,
+    "sha256": "547a767e36f38f865d71d08fe0deb0bfdf5bf774b1c2263aa9e318f6f43742d0",
+    "mode": 420
+  },
+  {
+    "path": "mount-records.py",
+    "bytes": 867,
+    "sha256": "f688b851c81029fd7f41297046885fd1cabf9ac6d650bdf32036ff63b0a08881",
+    "mode": 420
+  },
+  {
     "path": "next-packaging-source.diff",
     "bytes": 1570,
     "sha256": "65d353f6b0b00841d680ad5a06e567337eee44be818ad53e32ad514b216b4084",
@@ -325,8 +355,8 @@
   },
   {
     "path": "outer-packaging.py",
-    "bytes": 41326,
-    "sha256": "23f62e0edd45074e4a0f7d3e9ad0c058c2938dfe3f02dc249c80b8b7957bcd65",
+    "bytes": 41777,
+    "sha256": "0ca6a0a9e927c2af83536bf7bd22e07f596ad639bcc4f3d734c5401d5cd7efa7",
     "mode": 420
   },
   {

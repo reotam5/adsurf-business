@@ -34,12 +34,17 @@ stage_controls=runpy.run_path(str(P/'durable-stage.py'))
 def stage_identity_check():
     assert stage_controls['ident'](T.lstat())==owner['tempIdentityWithGid']and not T.is_symlink()
     assert stage_controls['ident'](durable_stage.lstat())==owner['durableStage']['identity']and not durable_stage.is_symlink()
+mount_inspection_sequence=0
+def retain_compiler_inspection(filename,inspection):
+    with (O/filename).open('x')as f:f.write(json.dumps(inspection,indent=2));f.flush();os.fsync(f.fileno())
 def stage_mounts_check(cid):
+    global mount_inspection_sequence
     stage_identity_check();z=json.loads(subprocess.check_output(['docker','inspect',cid],timeout=min(3,max(.01,deadline-time.monotonic()))))[0]
+    mount_inspection_sequence+=1;retain_compiler_inspection('compiler-inspect-check-'+str(mount_inspection_sequence).zfill(2)+'.json',z)
     assert z['Id']==cid and z['Name']=='/'+name+'-compiler'and z['Image']==cs['Image']and z['Config']['Image']==image and z['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce
     for field in ['Memory','MemorySwap','NanoCpus','PidsLimit','NetworkMode','ReadonlyRootfs','Privileged','CapDrop','SecurityOpt','Tmpfs','Ulimits','LogConfig','PortBindings','PidMode','IpcMode','GroupAdd']:assert z['HostConfig'].get(field)==cs['HostConfig'].get(field),'frozen config drift '+field
     for field in ['User','Env','Entrypoint','Cmd']:assert z['Config'][field]==cs['Config'][field],'frozen process config drift '+field
-    assert z['Mounts']==cs['Mounts'],'complete frozen mount set drift'
+    runpy.run_path(str(P/'mount-records.py'))['require_exact_mounts'](cs['Mounts'],z['Mounts'])
     binds=[m for m in z['Mounts']if m['Type']=='bind'];m=next(m for m in binds if m['Destination']=='/work/compiler-product');assert m['Source']==str(durable_stage)and m['RW']and m['Propagation']=='rprivate';assert not any(m['Destination'].startswith('/work/compiler-product/')for m in z['Mounts'])
     ids=subprocess.check_output(['docker','ps','-aq','--no-trunc'],timeout=min(3,max(.01,deadline-time.monotonic()))).decode().split();assert len(ids)<=50
     for other in ids:
@@ -209,7 +214,7 @@ try:
     # Reuse security/resource/tmpfs/environment literals exactly, replacing phase binds and entrypoint command only.
     begin=args2.index('--mount');end=args2.index('--workdir');args2[begin:end]=['--mount','type=bind,src='+str(Q)+',dst=/case/input,readonly','--mount','type=bind,src='+str(snapshot)+',dst=/work/product,readonly','--mount','type=bind,src='+str(product_source)+',dst=/case/product-source,readonly','--mount','type=bind,src='+str(E)+',dst=/case/output','--mount','type=bind,src='+str(P)+',dst=/case/packaging,readonly','--mount','type=bind,src='+str(npm)+',dst=/case/npm,readonly','--mount','type=bind,src='+str(durable_stage)+',dst=/work/compiler-product,bind-propagation=rprivate','--mount','type=bind,src='+str(binding)+',dst=/case/stage-binding.json,readonly']
     args2[-2:]=['--max-old-space-size=3072','/case/packaging/packaging-entry.cjs']
-    created=command(args2,'compiler-container-create',10);owned=created.read_text().strip();cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];ch=cs['HostConfig'];assert cs['Name']=='/'+name+'-compiler'and cs['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and cs['Image']==inspect['Id']
+    created=command(args2,'compiler-container-create',10);owned=created.read_text().strip();cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];retain_compiler_inspection('compiler-inspect-initial.json',cs);ch=cs['HostConfig'];assert cs['Name']=='/'+name+'-compiler'and cs['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and cs['Image']==inspect['Id']
     for key in ['Memory','MemorySwap','NanoCpus','PidsLimit','NetworkMode','ReadonlyRootfs','Privileged','CapDrop','SecurityOpt','Tmpfs','Ulimits','LogConfig','PortBindings','PidMode','IpcMode']:assert ch[key]==h[key],key
     assert cs['Config']['User']=='1000:1000'and dict(x.split('=',1)for x in cs['Config']['Env'])==dict(x.split('=',1)for x in state['Config']['Env'])and cs['Config']['Entrypoint']==['node']and cs['Config']['Cmd']==['--max-old-space-size=3072','/case/packaging/packaging-entry.cjs']
     assert {(m['Destination'],m['Source'],m['RW'])for m in cs['Mounts']if m['Type']=='bind'}=={('/case/input',str(Q),False),('/work/product',str(snapshot),False),('/case/product-source',str(product_source),False),('/case/output',str(E),True),('/case/packaging',str(P),False),('/case/npm',str(npm),False),('/work/compiler-product',str(durable_stage),True),('/case/stage-binding.json',str(binding),False)}
