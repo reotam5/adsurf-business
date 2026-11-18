@@ -1,0 +1,20 @@
+--- a/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts
++++ b/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts
+@@ -1,4 +1,16 @@
+-export class MgpstrProcessor extends Processor {
++// Declaration-only projection of the actual specialized runtime surface.
++// Omit removes only the incompatible token decoder. Restore the inherited callable
++// signature explicitly; mapped types alone do not preserve call/construct signatures.
++type MgpstrProcessorInstanceBase = Omit<Processor, "batch_decode"> & {
++    (...args: Parameters<Processor>): ReturnType<Processor>;
++};
++declare const MgpstrProcessor_base: Omit<typeof Processor, "prototype" | "from_pretrained"> & {
++    new (...args: ConstructorParameters<typeof Processor>): MgpstrProcessorInstanceBase;
++    readonly prototype: MgpstrProcessorInstanceBase;
++};
++export class MgpstrProcessor extends MgpstrProcessor_base {
++    // Runtime override calls super with this constructor, then replaces components.
++    static from_pretrained(...args: Parameters<typeof Processor.from_pretrained>): Promise<MgpstrProcessor>;
+     static tokenizer_class: typeof AutoTokenizer;
+     static image_processor_class: typeof AutoImageProcessor;
+     /**

@@ -1,0 +1,135 @@
+[
+  {
+    "path": "node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
+    "beforeBytes": 3428,
+    "beforeSHA256": "d31bc9cfe55be4fb8b54f6769d9497b752f8bcd7d2d187bc7a9de04ea307dc54",
+    "afterBytes": 4254,
+    "afterSHA256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+  },
+  {
+    "path": "node_modules/@workflow/core/dist/serialization/types.d.ts",
+    "beforeBytes": 9404,
+    "beforeSHA256": "652b43a9689ca5576265fae80e1aca6c01358afbf49d6c95c10cc84cbf553e53",
+    "afterBytes": 9405,
+    "afterSHA256": "16bda60b0b85f13ffb24da24a3711496ee70e994a5e41117b9b1032dc57683cd"
+  },
+  {
+    "path": "node_modules/@workflow/core/dist/serialization.d.ts",
+    "beforeBytes": 32830,
+    "beforeSHA256": "5014b8545cd0927db4b4e3173b9b268bf29ea22a06bc04c4ac10f3c7b1c2e6e5",
+    "afterBytes": 32831,
+    "afterSHA256": "bb7cabc92d71e29893666989a3dee61f5cdd323d54c4f5a30e957105297fbecc"
+  },
+  {
+    "path": "node_modules/drizzle-orm/gel-core/query-builders/query.d.ts",
+    "beforeBytes": 2574,
+    "beforeSHA256": "acaf0a60eb243938f7742df08bf5d52482fbea033fd27141ee3a6d878bbb0d3d",
+    "afterBytes": 2620,
+    "afterSHA256": "780001fc4ec78cf4cc0ab0c939830977e5069d3b4f8735ffce566db2cb82deeb"
+  },
+  {
+    "path": "node_modules/drizzle-orm/gel-core/roles.d.ts",
+    "beforeBytes": 435,
+    "beforeSHA256": "a12c86c4a691608d19a75320946c80bbce38bb62c091dda32572aee7158edd38",
+    "afterBytes": 587,
+    "afterSHA256": "e5d8408f05da8a309c12c091b1377ffe95b012f4ff3bf7e90e0bd2b6760cc343"
+  },
+  {
+    "path": "node_modules/drizzle-orm/mysql-core/query-builders/delete.d.ts",
+    "beforeBytes": 4689,
+    "beforeSHA256": "a64e28f2333ea0324632cf81fd73dc0f7090525547a76308cb1dfe5dab96596a",
+    "afterBytes": 4735,
+    "afterSHA256": "212dca3bb339b53b591cee2bfc1e4f46d0304609310f89bdd45076dad0cf8170"
+  },
+  {
+    "path": "node_modules/drizzle-orm/mysql-core/query-builders/select.d.ts",
+    "beforeBytes": 33138,
+    "beforeSHA256": "91830d20b424859e5582a141efe9a799dc520b5cce17d61b579fb053c9a6cd85",
+    "afterBytes": 33184,
+    "afterSHA256": "95b7ca26f3bdc780109512812fbb4ae051cb2014b878dd3a0cf1d65bd05bb4c9"
+  },
+  {
+    "path": "node_modules/drizzle-orm/mysql-core/query-builders/select.types.d.ts",
+    "beforeBytes": 14447,
+    "beforeSHA256": "2e2421a3eec7afefa5a1344a6852d6fee6304678e2d4ee5380b7805f0ac8b58a",
+    "afterBytes": 14437,
+    "afterSHA256": "7b3379fa5a3051c54ca062b9042507b49f7835583b70daad2da43d46e50fe974"
+  },
+  {
+    "path": "node_modules/drizzle-orm/pg-core/query-builders/query.d.ts",
+    "beforeBytes": 2582,
+    "beforeSHA256": "b58dda762d6bd8608d50e1a9cc4b4a1663a9d4aa50a9476d592a6ecdc6194af4",
+    "afterBytes": 2628,
+    "afterSHA256": "f17e6f5d2001eb76185bbb084dfa46984bc7c0dfe6679926b00bf78b21d37d7a"
+  },
+  {
+    "path": "node_modules/drizzle-orm/pg-core/roles.d.ts",
+    "beforeBytes": 428,
+    "beforeSHA256": "e3588e9db86c6eaa572c313a23bf10f7f2f8370e62972996ac79b99da065acaa",
+    "afterBytes": 577,
+    "afterSHA256": "44143825715ed51add7b0a1fd0a5576eada33eef043dd319aee8b40b50b9dbf9"
+  },
+  {
+    "path": "node_modules/drizzle-orm/postgres-js/session.d.ts",
+    "beforeBytes": 3725,
+    "beforeSHA256": "93b20228d68c7f7ac1583e9c59d839d1bb16a8fda1292d4a469129631c1833bb",
+    "afterBytes": 3811,
+    "afterSHA256": "96c6407fdc6061c2c1aeb1e5125f8f52058b513ae11833bb6b72cd7b12dacab3"
+  },
+  {
+    "path": "node_modules/drizzle-orm/singlestore-core/columns/common.d.ts",
+    "beforeBytes": 3170,
+    "beforeSHA256": "a2e6a99c0fb4257e9301d592da0834a2cb321b9b1e0a81498424036109295f8b",
+    "afterBytes": 3399,
+    "afterSHA256": "86c7960f469406787be6a4f46fe65eb61f306a0d39d990f45c267fce8cbd628d"
+  },
+  {
+    "path": "node_modules/drizzle-orm/singlestore-core/columns/enum.d.ts",
+    "beforeBytes": 1814,
+    "beforeSHA256": "b26e3175cf5cee8367964e73647d215d1bf38be594ac5362a096c611c0e2eea8",
+    "afterBytes": 1797,
+    "afterSHA256": "127f315a285d56bf75e7bd515b17d5c5402ecb64ec749f47186a41e37d7bf1c9"
+  },
+  {
+    "path": "node_modules/drizzle-orm/singlestore-core/query-builders/delete.d.ts",
+    "beforeBytes": 4971,
+    "beforeSHA256": "e0b5f197fb47b39a4689ad356b8488e335bbf399b283492c0ffae0cfda88837b",
+    "afterBytes": 5017,
+    "afterSHA256": "d65d1036cd97830bb2e36831304cf244bd69f4970a96fe244a4fc1322bd4452d"
+  },
+  {
+    "path": "node_modules/drizzle-orm/singlestore-core/query-builders/select.d.ts",
+    "beforeBytes": 28391,
+    "beforeSHA256": "914d11655546eba92ac24d73e6efdb350738bcf4a9a161a2b96e904bad4de809",
+    "afterBytes": 28437,
+    "afterSHA256": "cdba0b7f47597db26f149de1273e9508ff0ec67f6d80448cf9e450ffb0aee0b9"
+  },
+  {
+    "path": "node_modules/drizzle-orm/singlestore-core/query-builders/select.types.d.ts",
+    "beforeBytes": 14093,
+    "beforeSHA256": "06d66a6723085295f3f0ecd254a674478c4dba80e7b01c23a9693a586682252f",
+    "afterBytes": 14083,
+    "afterSHA256": "f41da29858dbeb4f6a8ea8dbdcf1110ac47c61212cd505468473cd8587167f90"
+  },
+  {
+    "path": "node_modules/drizzle-orm/sqlite-core/query-builders/query.d.ts",
+    "beforeBytes": 3487,
+    "beforeSHA256": "6d3496cac1c65b8a645ecbb3e45ec678dd4d39ce360eecbcb6806a33e3d9a7ae",
+    "afterBytes": 3533,
+    "afterSHA256": "53b3fc6d32a7a18e4d91a202eb5a28f7ed6f5afef328d88b23f7f72ced8bf590"
+  },
+  {
+    "path": "node_modules/drizzle-orm/sqlite-core/query-builders/select.d.ts",
+    "beforeBytes": 24468,
+    "beforeSHA256": "ae89fb16575dc616df3ff907c6338d94cfa731881ecef82155b21ab4134b3826",
+    "afterBytes": 24514,
+    "afterSHA256": "267e55e40bcac131502e66a0351a42e068aa8351c4c3ae2dd692fa06104bca3e"
+  },
+  {
+    "path": "node_modules/drizzle-orm/sqlite-core/query-builders/select.types.d.ts",
+    "beforeBytes": 13770,
+    "beforeSHA256": "a886a5af337cce28fe3e956fd0ed921345933163f5b14f739266ba9400b92484",
+    "afterBytes": 13760,
+    "afterSHA256": "f4bf034cc967d64a54b6f0cb54b98bb9801522a07337a91b45de8f476b83f11e"
+  }
+]

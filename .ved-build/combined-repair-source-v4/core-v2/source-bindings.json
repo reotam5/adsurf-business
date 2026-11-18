@@ -1,0 +1,102 @@
+{
+  "status": "EXPLORATORY_SOURCE_ONLY_NOT_TYPECHECKED_NOT_ADOPTED",
+  "acceptedTerminalArchiveSHA256": "cc2d29e3b8b169d656183033a0de721d8fee3e73061232e42f74f2041b9fc1dd",
+  "sourceFiles": [
+    {
+      "path": "node_modules/@huggingface/transformers/package.json",
+      "bytes": 2694,
+      "sha256": "00c02ca357bf03c801f33c9a431c0169b99c1de1e14f2134cabc902cce53d4f3",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
+      "bytes": 3428,
+      "sha256": "d31bc9cfe55be4fb8b54f6769d9497b752f8bcd7d2d187bc7a9de04ea307dc54",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/types/base/processing_utils.d.ts",
+      "bytes": 4617,
+      "sha256": "a64dd1490998add17348ed6b6de3c1e3a0d69032a76d51c599285de59910bb17",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/types/utils/generic.d.ts",
+      "bytes": 339,
+      "sha256": "38490b43683d38908125aef9b4b5cc9726346fcd11adeee184dfcec89fb4649c",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/types/models/auto/processing_auto.d.ts",
+      "bytes": 1616,
+      "sha256": "24063958a88dbb15db013812422af04d74bd01391c6640007d82cbf9b3255168",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/types/models/processors.d.ts",
+      "bytes": 1250,
+      "sha256": "29b5a7bf193d504f8fbbb62850947dbb3f075d5517cc30b0657db6d00c498351",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/types/transformers.d.ts",
+      "bytes": 1322,
+      "sha256": "acb2d29faa136f2bc0d560d47cb502e58aa19d0af453c4c9135a0c13c3b8e453",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/types/pipelines.d.ts",
+      "bytes": 116189,
+      "sha256": "1fb3ec9ce25721f4961e8cbe3c154499161912b7f8bdfe6c805c6145c47a7cb1",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/src/models/mgp_str/processing_mgp_str.js",
+      "bytes": 6574,
+      "sha256": "d59e07ec276fd9cc2b5fb66d31e243a93502a4787a74e4da45cf76bae57c80b5",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/src/base/processing_utils.js",
+      "bytes": 6519,
+      "sha256": "5da8a8dd0c7a5688cdf15f2aedc48ed2c3b3dac595ee0f701cdfd20e857868f9",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/src/utils/generic.js",
+      "bytes": 1150,
+      "sha256": "3e2bf14553f9c098e1f42dd995b29a59ff29240573be837fc4af88ebca6b9d80",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/src/models/auto/processing_auto.js",
+      "bytes": 3735,
+      "sha256": "03fb82e196e9c9ada48584da3f1d71973d4e682161ed9c1a05402b93e0b1c5de",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/src/models/processors.js",
+      "bytes": 1210,
+      "sha256": "43ab59bccaeda754625562b524f884fb5c81859b0312c47d5428cd3d70f2af9b",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/src/transformers.js",
+      "bytes": 1712,
+      "sha256": "f05b60d0a972579ce3d88d38fb6f615de5963083ba9ae4e2b521ef287f660eb3",
+      "matchesAcceptedInventory": true
+    },
+    {
+      "path": "node_modules/@huggingface/transformers/src/pipelines.js",
+      "bytes": 148777,
+      "sha256": "a2eafd5b463bb22b0caef6cb197f7cedb0289d9fc32ce1f1e817c8ddbe456ca5",
+      "matchesAcceptedInventory": true
+    }
+  ],
+  "proposalSHA256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e",
+  "runtimeChanges": 0,
+  "declarationTargets": 1,
+  "revision": 2,
+  "scope": "DQA-supported finite local candidate/Whisper contract testing preparation; no execution or adoption",
+  "workerFixtureSHA256": "a08338765037ad7dcce087ae9beda9f98d118a2a60e2b426c1197a3e38abafea"
+}

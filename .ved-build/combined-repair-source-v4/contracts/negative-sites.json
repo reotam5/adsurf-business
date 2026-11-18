@@ -1,0 +1,390 @@
+{
+  "scope": "Unexecuted intended sites/codes, not observed diagnostic baseline. Each site must produce1intended diagnostic, all other diagnostics rejected.",
+  "sites": [
+    {
+      "path": "negative/scoped-no-root-transaction.mts",
+      "line": 7,
+      "intendedCodes": [
+        2684
+      ],
+      "semanticReason": "receiver requires PostgresJsSession<Sql>, not TransactionSql",
+      "requiredDiagnostics": 1,
+      "messagePattern": "this.*context|Sql|PostgresJsSession"
+    },
+    {
+      "path": "negative/scoped-no-begin.mts",
+      "line": 7,
+      "intendedCodes": [
+        2339
+      ],
+      "semanticReason": "TransactionSql does not gain root begin",
+      "requiredDiagnostics": 1,
+      "messagePattern": "begin.*does not exist"
+    },
+    {
+      "path": "negative/root-no-savepoint.mts",
+      "line": 7,
+      "intendedCodes": [
+        2339
+      ],
+      "semanticReason": "rootSql does not gain transaction savepoint",
+      "requiredDiagnostics": 1,
+      "messagePattern": "savepoint.*does not exist"
+    },
+    {
+      "path": "negative/prepared-no-scalar.mts",
+      "line": 8,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "prepared client must be genuine query client",
+      "requiredDiagnostics": 1,
+      "messagePattern": "number|Sql|TransactionSql"
+    },
+    {
+      "path": "negative/mysql-where-twice.mts",
+      "line": 8,
+      "intendedCodes": [
+        2339
+      ],
+      "semanticReason": "consumed where omitted; no broad state erasure",
+      "requiredDiagnostics": 1,
+      "messagePattern": "where.*does not exist"
+    },
+    {
+      "path": "negative/mysql-invalid-inferred-result.mts",
+      "line": 8,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "inferred numeric selected field cannot become string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "id|number|string"
+    },
+    {
+      "path": "negative/singlestore-where-twice.mts",
+      "line": 8,
+      "intendedCodes": [
+        2339
+      ],
+      "semanticReason": "consumed where omitted; no broad state erasure",
+      "requiredDiagnostics": 1,
+      "messagePattern": "where.*does not exist"
+    },
+    {
+      "path": "negative/singlestore-invalid-inferred-result.mts",
+      "line": 8,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "inferred numeric selected field cannot become string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "id|number|string"
+    },
+    {
+      "path": "negative/sqlite-where-twice.mts",
+      "line": 8,
+      "intendedCodes": [
+        2339
+      ],
+      "semanticReason": "consumed where omitted; no broad state erasure",
+      "requiredDiagnostics": 1,
+      "messagePattern": "where.*does not exist"
+    },
+    {
+      "path": "negative/sqlite-invalid-inferred-result.mts",
+      "line": 8,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "inferred numeric selected field cannot become string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "id|number|string"
+    },
+    {
+      "path": "negative/fabric-invalid-raf-callback.mts",
+      "line": 3,
+      "intendedCodes": [
+        2345
+      ],
+      "semanticReason": "known requestAnimationFrame callback time is numeric",
+      "requiredDiagnostics": 1,
+      "messagePattern": "string|number|FrameRequestCallback"
+    },
+    {
+      "path": "negative/fabric-invalid-cancel-handle.mts",
+      "line": 3,
+      "intendedCodes": [
+        2345
+      ],
+      "semanticReason": "known cancelAnimationFrame handle numeric",
+      "requiredDiagnostics": 1,
+      "messagePattern": "string.*number"
+    },
+    {
+      "path": "negative/fabric-invalid-known-document.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "known document property retains Document not anyindex",
+      "requiredDiagnostics": 1,
+      "messagePattern": "Document.*number"
+    },
+    {
+      "path": "negative/fabric-no-newer-console-api.mts",
+      "line": 2,
+      "intendedCodes": [
+        2339
+      ],
+      "semanticReason": "jsdom26 uses sendTo; no newer invented method",
+      "requiredDiagnostics": 1,
+      "messagePattern": "forwardTo.*does not exist"
+    },
+    {
+      "path": "negative/sqlite-no-function-binding.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "authentic SQLite bindings reject functions",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQLQueryBindings|function|=>"
+    },
+    {
+      "path": "negative/sqlite-no-Bun-global.mts",
+      "line": 2,
+      "intendedCodes": [
+        2304
+      ],
+      "semanticReason": "sqlite subpath does not introduce broad Bun namespace",
+      "requiredDiagnostics": 1,
+      "messagePattern": "Cannot find name.*Bun"
+    },
+    {
+      "path": "negative/json-schema-invalid-type.mts",
+      "line": 2,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "authentic schema validates supported primitive type literals",
+      "requiredDiagnostics": 1,
+      "messagePattern": "not-a-json-schema-type|JSONSchema7TypeName"
+    },
+    {
+      "path": "negative/workflow-no-full-duplex.mts",
+      "line": 5,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "only half or absent actual value",
+      "requiredDiagnostics": 1,
+      "messagePattern": "full.*half"
+    },
+    {
+      "path": "negative/workflow-no-missing-key.mts",
+      "line": 7,
+      "intendedCodes": [
+        2741
+      ],
+      "semanticReason": "required serialized duplex key is preserved",
+      "requiredDiagnostics": 1,
+      "messagePattern": "duplex.*missing"
+    },
+    {
+      "path": "negative/workflow-no-global-augmentation.mts",
+      "line": 2,
+      "intendedCodes": [
+        2339
+      ],
+      "semanticReason": "DOM-only config must not augment Request",
+      "requiredDiagnostics": 1,
+      "messagePattern": "duplex.*does not exist"
+    },
+    {
+      "path": "negative/role-no-string.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "actual optional role flag is not a string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "boolean|string|undefined"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 7,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "requiredDiagnostics": 1,
+      "messagePattern": "MgpstrProcessor|Processor"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 8,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "requiredDiagnostics": 1,
+      "messagePattern": "MgpstrProcessor|Processor"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 9,
+      "intendedCodes": [
+        2740,
+        2322
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "requiredDiagnostics": 1,
+      "messagePattern": "generated_text|string\\[\\]"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 10,
+      "intendedCodes": [
+        2345
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "requiredDiagnostics": 1,
+      "messagePattern": "Tensor|number\\[\\]|batch_decode"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 11,
+      "intendedCodes": [
+        2345
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "requiredDiagnostics": 1,
+      "messagePattern": "Tensor|number\\[\\]|batch_decode"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 12,
+      "intendedCodes": [
+        2345
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "requiredDiagnostics": 1,
+      "messagePattern": "Tensor|number\\[\\]|batch_decode"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 13,
+      "intendedCodes": [
+        2345
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "requiredDiagnostics": 1,
+      "messagePattern": "Tensor|number\\[\\]|batch_decode"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 14,
+      "intendedCodes": [
+        2554
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "requiredDiagnostics": 1,
+      "messagePattern": "Expected.*argument"
+    },
+    {
+      "path": "core/negative-contracts.mts",
+      "line": 15,
+      "intendedCodes": [
+        2322,
+        2345,
+        2740
+      ],
+      "semanticReason": "original corev2 negative site retained byteforbyte",
+      "messagePattern": "Tensor|number\\[\\]|batch_decode",
+      "minimumDiagnostics": 1,
+      "maximumDiagnostics": 3,
+      "cardinalityCaveat": "Unmeasured contextual array diagnostic may attach once to argument or to each Tensor element; distinct columns only. No other sites accepted."
+    },
+    {
+      "path": "negative/getsql-0-wrong-return.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "getSQL class0 returns real SQL, not any or string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQL.*string"
+    },
+    {
+      "path": "negative/getsql-1-wrong-return.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "getSQL class1 returns real SQL, not any or string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQL.*string"
+    },
+    {
+      "path": "negative/getsql-2-wrong-return.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "getSQL class2 returns real SQL, not any or string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQL.*string"
+    },
+    {
+      "path": "negative/getsql-3-wrong-return.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "getSQL class3 returns real SQL, not any or string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQL.*string"
+    },
+    {
+      "path": "negative/getsql-4-wrong-return.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "getSQL class4 returns real SQL, not any or string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQL.*string"
+    },
+    {
+      "path": "negative/getsql-5-wrong-return.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "getSQL class5 returns real SQL, not any or string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQL.*string"
+    },
+    {
+      "path": "negative/getsql-6-wrong-return.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "getSQL class6 returns real SQL, not any or string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQL.*string"
+    },
+    {
+      "path": "negative/getsql-7-wrong-return.mts",
+      "line": 3,
+      "intendedCodes": [
+        2322
+      ],
+      "semanticReason": "getSQL class7 returns real SQL, not any or string",
+      "requiredDiagnostics": 1,
+      "messagePattern": "SQL.*string"
+    }
+  ]
+}

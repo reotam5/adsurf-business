@@ -1,0 +1,9 @@
+{
+  "scope": "SOURCE_ONLY_AST_NODECHECK_HASHBINDING_NO_NEWEXECUTION",
+  "finiteNames": 23,
+  "addedName": "is-property",
+  "prior22unchanged": true,
+  "historicalEvidenceNotUpgraded": true,
+  "actualLockGenerated": false,
+  "checkoutModified": false
+}

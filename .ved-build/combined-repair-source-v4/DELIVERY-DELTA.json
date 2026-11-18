@@ -1,0 +1,60 @@
+{
+  "baseArchiveSHA256": "b365ce1990b00d01cb4571e10750e10f117d9d2b53d11b2984fe87f36f1e571b",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "2e911deb6efb2edb56f4ca8ba40ab3611cfca3a03c6e32d0459a06e23e082412",
+      "afterSHA256": "2056c614a1046d6afe4c4b86f1f11533c65da29a96bcccb72dc2b4acde2f0a76"
+    },
+    {
+      "path": "lock-generation/REVIEW.md",
+      "beforeSHA256": "5add0b0bab270a86ad3ee3c00c9a64a0fa2939519e323ab63a037f6f5a6de9d8",
+      "afterSHA256": "761406da87f3de6cb868fc1cd373ae593f1be18d5ff867b9eadfd51eec860417"
+    },
+    {
+      "path": "lock-generation/cleanup-only.py",
+      "beforeSHA256": "749cd60dc80fa210db92fd117604c34ca6cc8cc3c97d683b605b111c8d5b295e",
+      "afterSHA256": "b2a153e0c30fe5aad5fbad696ed6fe9b0b721f129bb9c25a3727a37cf97b4c96"
+    },
+    {
+      "path": "lock-generation/generate-lock.cjs",
+      "beforeSHA256": "758cbec546a93de556764f7f7e7f9a6b1d44b12dcfecaac17569ed3cae3a236e",
+      "afterSHA256": "780719821825ef320c6ff75a8e841c36e0c4e333477792ce4208e679a96d6884"
+    },
+    {
+      "path": "lock-generation/metadata-delta-provenance.json",
+      "beforeSHA256": null,
+      "afterSHA256": "2ab73ec4e8218b71c8885c51bf5c2171bc84205ac9a8c16adbc190e289e4dda7"
+    },
+    {
+      "path": "lock-generation/outer.py",
+      "beforeSHA256": "6f6376b9ca2856716a46a394769530ec8f96119742a4d786ff41195f00299077",
+      "afterSHA256": "ed34c5f7a313e59c437a6d25e518c6b3e0dd89e0a7cefaa2dade5bd6e3db33f7"
+    },
+    {
+      "path": "lock-generation/packument-plan.json",
+      "beforeSHA256": "98ce687a1e9022e67c607134da3f96b8b2fa4f2b01d0090855ce7d8b7fac9fc5",
+      "afterSHA256": "503f96a9f96269baea38922909f85a43c49ead297fb471e7598d590e4c762149"
+    },
+    {
+      "path": "lock-generation/pin-evidence.py",
+      "beforeSHA256": null,
+      "afterSHA256": "60f92c0508f6f6580935fea24e14bf9ce9221a982313267695fb1813e69a8b42"
+    },
+    {
+      "path": "lock-generation/preserve-evidence.py",
+      "beforeSHA256": "dc0bec1e74a0c3546c4aa367b99dc1a4b2bb7ac72fdce776af353df4e6076643",
+      "afterSHA256": "6a28f172eccd32ad6a7eab47d3dfe2cef7870e58bb4a6bf5fb66101025bf5e6b"
+    },
+    {
+      "path": "lock-generation/workflow-source.yml",
+      "beforeSHA256": "d6dc7282b21b6f463ab6b7195915278f39fdb67157471adfe7a4cdbc13155234",
+      "afterSHA256": "641c08dfb917e78f83ef5c990ff255304786cf2181945bf5357b765647f2a911"
+    },
+    {
+      "path": "source-static-checks.json",
+      "beforeSHA256": "a8d4d0f6ae35658a32c723bf73487696f49135ed774664817124e733500a666e",
+      "afterSHA256": "5f82a50e790909c1ef4eaaf5d57b3bfcf7b97fc8e4a06a46f8c97d3741f1ca03"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "priorRun": "https://github.com/reotam5/adsurf-business/actions/runs/44270148305",
+  "priorArtifact": "https://github.com/reotam5/adsurf-business/actions/runs/44270148305/artifacts/14412371335",
+  "priorArtifactSHA256": "1b131be2734840934db6272abeabe2d570ce1b0d2f9bb2fd25f1ecb0e0465454",
+  "exactMissEvidence": {
+    "path": "retained-terminal-evidence/generated/npm.stderr",
+    "sha256": "3c49a88e02cbc49c7f037704a4d51ae786ac90eff6e85e9c52a185dcc9eef969"
+  },
+  "leadPackument": {
+    "path": "retained-captured/010.json",
+    "sha256": "62d6713fa806bc6d52d64e40bc31e96d751131a1f6061a666f2219c35788f317",
+    "name": "generate-function",
+    "versionExample": "2.3.1",
+    "dependencyRange": "^1.0.2"
+  },
+  "addedNames": [
+    "is-property"
+  ],
+  "newFiniteCount": 23,
+  "noFetchOccurred": true,
+  "notClaims": [
+    "selectededge",
+    "recursiveclosure",
+    "generationadmission",
+    "priorOOMfalse",
+    "priorfailureworkingtreeabsence"
+  ]
+}
