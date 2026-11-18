@@ -1,0 +1,20 @@
+{
+  "upstream_commit": "6fdb1559",
+  "upstream_wasm_version": "0.2.10",
+  "fork_version": "0.2.10-ved.1",
+  "rustc": "1.100.0",
+  "wasm_bindgen_cli": "0.2.116",
+  "source_bundle_sha256": "0638a74b9b0ce2ad73172067b94eeca4d63d4fe566dc76572a36f7b214f81362",
+  "patch_scope": "effects crate pipeline and stylize.wgsl only",
+  "qualification": [
+    "cargo check effects wasm32",
+    "cargo release opencut-wasm wasm32",
+    "Naga 29.0.1 static WGSL compile 13 entrypoints"
+  ],
+  "not_verified": [
+    "GPU initialization",
+    "render appearance",
+    "media/codec export behavior"
+  ],
+  "wasm_sha256": "dd5f4cf566ec990230ad09bedae386cbee1d7a791efd73f2bfa8d12df1d6bea1"
+}

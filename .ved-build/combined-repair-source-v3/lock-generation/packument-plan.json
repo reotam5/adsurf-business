@@ -1,0 +1,142 @@
+{
+  "format": "FINITE_FULL_PACKUMENT_PREFETCH_V1",
+  "requestCountCap": 64,
+  "individualBytesCap": 16777216,
+  "totalBytesCap": 134217728,
+  "wallSeconds": 180,
+  "requestSeconds": 20,
+  "rows": [
+    {
+      "ordinal": "000",
+      "name": "@petamoriken/float16",
+      "url": "https://registry.npmjs.org/@petamoriken%2ffloat16",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "001",
+      "name": "@types/jsdom",
+      "url": "https://registry.npmjs.org/@types%2fjsdom",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "002",
+      "name": "@types/json-schema",
+      "url": "https://registry.npmjs.org/@types%2fjson-schema",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "003",
+      "name": "@types/node",
+      "url": "https://registry.npmjs.org/@types%2fnode",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "004",
+      "name": "@types/tough-cookie",
+      "url": "https://registry.npmjs.org/@types%2ftough-cookie",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "005",
+      "name": "aws-ssl-profiles",
+      "url": "https://registry.npmjs.org/aws-ssl-profiles",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "006",
+      "name": "bun-types",
+      "url": "https://registry.npmjs.org/bun-types",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "007",
+      "name": "debug",
+      "url": "https://registry.npmjs.org/debug",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "008",
+      "name": "env-paths",
+      "url": "https://registry.npmjs.org/env-paths",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "009",
+      "name": "gel",
+      "url": "https://registry.npmjs.org/gel",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "010",
+      "name": "generate-function",
+      "url": "https://registry.npmjs.org/generate-function",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "011",
+      "name": "iconv-lite",
+      "url": "https://registry.npmjs.org/iconv-lite",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "012",
+      "name": "long",
+      "url": "https://registry.npmjs.org/long",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "013",
+      "name": "lru.min",
+      "url": "https://registry.npmjs.org/lru.min",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "014",
+      "name": "mysql2",
+      "url": "https://registry.npmjs.org/mysql2",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "015",
+      "name": "named-placeholders",
+      "url": "https://registry.npmjs.org/named-placeholders",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "016",
+      "name": "parse5",
+      "url": "https://registry.npmjs.org/parse5",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "017",
+      "name": "semver",
+      "url": "https://registry.npmjs.org/semver",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "018",
+      "name": "shell-quote",
+      "url": "https://registry.npmjs.org/shell-quote",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "019",
+      "name": "sql-escaper",
+      "url": "https://registry.npmjs.org/sql-escaper",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "020",
+      "name": "undici-types",
+      "url": "https://registry.npmjs.org/undici-types",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    },
+    {
+      "ordinal": "021",
+      "name": "which",
+      "url": "https://registry.npmjs.org/which",
+      "reason": "proposed peer or dependency/peer named by already authenticated exact peer manifests, not selected transitive version"
+    }
+  ]
+}

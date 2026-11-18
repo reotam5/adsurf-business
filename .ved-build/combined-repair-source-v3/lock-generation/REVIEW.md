@@ -1,0 +1,41 @@
+# Ordinary lock generation delivery source v2
+
+SOURCE ONLY. No metadata fetch, npm module, container, lock generation, install or compiler has run. All source is proposed for independent review; no current execution admission is asserted. Data format labels are not authority.
+
+## Inputs and resolver semantics
+
+Exact15credential-free consumer manifests/oldlock, only5exactrootdevpeers proposed; unmodified1632file npm10.9.9source and exactNodev22.23.5 immutablebase. No semantic manifest picker, Arborist mutation, preload, package export shim, narrowed fakepackument or npmloader hook. The ordinary CLI later runs install --package-lock-only --offline --full-metadata --ignore-scripts --no-audit --no-fund with emptyexplicituser/globalconfig. No root/dependency lifecycle or executable package runs. Cache materialization loads only pinnednpm'scacache transportformatter, not npm/Arborist/pacote selectors.
+
+## Finite metadata capture and custody
+
+packument-plan.json has22explicitnames, derived only from5proposedpeer names and dependency/optional/peer names in previouslyauthenticatedexactpeermanifests. It does not pretend recursiveclosure. Each name is a single registry.npmjs.org fullpackument request with application/json. Rawentirebody retains allversions, dist-tags, time and metadata. No versionfiltering, tagchanges, tarballs, model/providercalls or registryresponse-directednewrequests.
+
+prefetch-packuments.py is hostdata-onlyPython with publicIPv4DNSvalidation, pinnedconnectIP, ordinaryverifiedTLS hostname,443only, redirects/non200rejected, identityresponseencoding, JSONname/versions/tagsvalidation,16MiBperbody/128MiBtotal,20sperrequest/180stotal,64hardrequestcap but exact22plan. UnknownVary and wildcardVary rejected. On anyfailure stop, no retries/partialcacheused. Actualresponseheaders/requestheaders/IP/capturetime/bodylength/SHA256 and exactplanhash are recorded. HTTPS is transportauthentication, not signedmaintainerauthorship; npmregistry is the expected source. Required content-type must occur once. Optional content-length/content-encoding/vary/cache-control/date/etag/expires/last-modified/location allow zero or one occurrence, rejecting duplicates; absent optionalheaders do not fail. Existingstatus/type/encoding/Vary/redirectchecks remain.
+
+materialize-native-cache.cjs runs in its own networknonecontainer using pinnedcacache.put, exactmake-fetch-happen key and nativeentrymetadata shape read from pinnednpm10source. Inputs are entirecapturedbytes and matchingreceipt/plan hashes; no forgedversiondata. RawHTTPheadersarefiltered only to the nativecacheallowlist, not packageJSON. Acceptapplication/json aligns with full-metadata ordinarypacote; scoped escaping matches npm-package-arg lower-case%2f. No explicitaccept-encoding header is saved, matching nativeRequestheaders before transportaddsitswireencoding. options.compress=true matches ordinarynativeRequest. These source-based bindings are NOT measuredcachecompatibility. A cachemiss stops; never patch cachepolicy/selector to force acceptance.
+
+The nativecache fullpath/byte/hash vector binds everyregularsinglelinkfile and is copied into a boundedprivatecache by generationinner. Rawfullpackuments and nativecachebytes are retained in finalownedoutput for independentreview/replay. A SHA256 records capturecustody, not a pre-known upstreamintegritypromise for mutablemetadata.
+
+## Owned isolated delivery
+
+outer.py supplies durablefsyncedowner record before anyDockeracquisition, exactnonce names/label, source/tempidentity and currentGITHUB_SHA. FullSOURCE-PINS and npm sourcehashes verified beforestages; no hostcredentials/npmconfig inherited. Data-prefetch is the sole registryacquisition; Docker may pull only the reviewedimmutablebase if absent. No hostnpm, hook or service mutation.
+
+Two separate sequentialcontainers: transportcacheformatter removed and verifiedabsent BEFORE ordinarylockwriter. Bothlinux/amd64 node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a,uid/gid1000,networknone,readonlyroot,cap-dropALL,no-new-privileges,2CPU/4GiB/128pids, boundedtmpfs, nohostsocket/credentials and only exactreadonlysource/npm/data plusownedoutput mounts. Inspect image/identity/cmd/environment/resource/security/mountshape beforestart. Eachordinarynpmcommand180s/8MiB, outer480s and512MiBownedoutputcap; wholeworkflow12min with540soutertimeout and60sfallbacktimeout. Cleanup subprocesses share one45sremainingbudget, including interruptedactiveprocesswait, Dockerlist/inspect/stop/remove. Filesystempreservation/deletion check the deadline between boundedentries but individual filesystemcalls are not preemptible; therefore45s is a cooperativebudget, not a claim of strictwholecleanupcompletion. Workflowtimeout provides the separatehardprocessbound.5GiBavailablememory/2GiBfreediskgates are priorchecks, not measuredusageguarantees. Solewriter/nootherphase is maintained perownedtask resources. No priorinstaller reused.
+
+Failure/cancellation destroys exactownedcontainer/temp, including partiallygeneratedcopy. Acknowledgementinterruption is recovered by exactnonce listing, not broadDocker cleanup. cleanup-only.py supplies always-stepfallback with exactnonce/image/commit/name/tempinode gates and45sdeadline. No prune, unrelatedstop, daemonrestart or permission/policy change. Workflow-source.yml is an uninstalledmanualdispatchtemplate, not an activeworkflow or approval.
+
+## Inner and graph checks
+
+generate-lock.cjs checks Node/npm/source/consumerinputs, validates cacheformat AND registry/fullMetadata/noTarballs with executable assertions, runs ordinarynpmCLI offline, forbids node_modules and anynon-locksource/pathsetchange, requiresroot5exactversions and v3lock, and exports candidateonly. No retry, onlinefallback, seedwidening or installcontinuation. review-graph.py reports everylocknode and completefieldbeforeafter plus top-levelfields. Dev/devOptional/optional/peer/runtime/native/OS/CPU/lifecycle/dependencies/resolved/integrity changes remain visible, not summarizedaway by versionequality.
+
+## Remaining gates and uncertainty
+
+- [ ] Source independentreview of exactcachetransportformat, outercleanup and workflowdelivery, including requestencoding/cachekey fidelity. Syntaxchecks are not executionproof.
+- [ ] Freshsource/commit/availableCIbudget/accountstatus/authority rebind before anyfuturefinitegeneration. No presentpermission and no generatedlock.
+- [ ]22names may miss deepertransitives, peer or oldlockmetadata; fullpackument may exceed16MiB. Suchconditions return exactcapturedfailure/URL with no automaticgrowth. Review a new finiteplan before anotherattempt. No claimof firstattemptsuccess.
+- [ ] Even faithfulfullmetadata permitsordinarynpmto choose newertransitives within existingranges. Fullgeneratedgraph must be independentlyreviewed before install; reportisnotapproval. gel/mysql2 newgraph is realruntime-dependencygrowth despite devrootplacement.
+- [ ] Laterfreshnormalinstall, peer/physicalresolution,newexactfullinstallvector, readonlysnapshot/overlay/contract/compileradapter and separatefiniteadmission remain untouched. Thissource does not silentlymodify priorrunner.
+
+## Failure evidence before deletion, v3 correction
+
+Outercommand stdout/stderr already land directly in permanentownedO before asserting returncodes. A failed ordinarynpmlock phase stops immediately and nevercontinues. Normal/fallbackcleanup first terminates all exactownedwriters, then preserve-evidence.py retains fixedinner npm.stdout/npm.stderr/lockreceipt/candidatelock, metadatacapturereceipt and cachepins/cachefailure receipt before destructive Tcleanup. Fixedfile64MiBtotalbudget and perfilelimits reject unboundedgrowth; oversizedfilesretain boundedprefixwith explicitoriginalsize/truncationflag, never silentlyclaimcompleteness. Cachephase commanddiagnostics and inspect/cmdcustody remain in O. Fullnativecache and rawcapturedpackuments are retained by same-filesystemrenames only after safeentry/count/bytebounds. Preservationfailure blocks Tdeletion so fallbackcanrecover rather than silentlydestroyingevidence. Partialsourcecopy is neverreused for continuation. A retainedcandidate on failure is unaccepteddiagnosticdata, not installinput.

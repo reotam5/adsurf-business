@@ -1,0 +1,31 @@
+'use strict';
+// SOURCE ONLY. No executor is admitted. Requires a separately reviewed native npm cache input.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),cp=require('node:child_process');
+const Q='/case/input/lock-generation',W='/work/product',O='/case/output',H=b=>crypto.createHash('sha256').update(b).digest('hex');
+const pins=JSON.parse(fs.readFileSync(Q+'/input-pins.json'));
+function tree(root){const out=[];function walk(d){for(const name of fs.readdirSync(d).sort()){const f=path.join(d,name),st=fs.lstatSync(f);assert(!st.isSymbolicLink()&&(st.isDirectory()||st.isFile()));if(st.isDirectory())walk(f);else{assert(st.nlink===1);const b=fs.readFileSync(f);out.push({path:path.relative(root,f),bytes:b.length,sha256:H(b)});}}}walk(root);return out;}
+function copy(root,dest,rows){for(const r of rows){assert(!path.isAbsolute(r.path)&&!r.path.split('/').some(x=>!x||x==='..'||x==='.'));const b=fs.readFileSync(root+'/'+r.path);assert(b.length===r.bytes&&H(b)===r.sha256);const f=dest+'/'+r.path;fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,b,{flag:'wx',mode:0o644});}}
+const report={status:'NOT_STARTED',phase:'ORDINARY_NPM10_OFFLINE_LOCK_ONLY_NOT_INSTALL_OR_ADOPTION',commands:[]};
+try{
+ assert(process.getuid()===1000&&process.getgid()===1000&&JSON.stringify(process.getgroups())==='[1000]');
+ assert.equal(process.version,pins.nodeVersion);
+ assert(!process.env.NODE_OPTIONS&&!process.env.NODE_PATH);assert.equal(process.execArgv.join(' '),'--max-old-space-size=1024');
+ const sort=rows=>rows.slice().sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+ const actualStage=tree(Q+'/stage');assert.deepEqual(sort(actualStage),sort(pins.stage));
+ fs.mkdirSync(W,{recursive:false});copy(Q+'/stage',W,pins.stage);
+ const npmTree=tree('/case/npm');assert.deepEqual(sort(npmTree.map(r=>({path:r.path,sha256:r.sha256}))),sort(pins.npmSource));assert.equal(JSON.parse(fs.readFileSync('/case/npm/package.json')).version,pins.npmVersion); // no loader/preload/guard mutation
+ const seed=JSON.parse(fs.readFileSync('/case/native-cache/cache-pins.json'));
+ assert.equal(seed.format,'NATIVE_NPM10_PACKUMENT_CACHE_V1'); // Format label is not execution authority.
+ assert.equal(seed.registry,'https://registry.npmjs.org/');assert(seed.fullMetadata===true&&seed.noTarballs===true);
+ assert(seed.files.length>0&&seed.files.length<=20000&&seed.files.reduce((n,r)=>n+r.bytes,0)<=256*1024**2);
+ const cacheRows=tree('/case/native-cache/files');assert.deepEqual(sort(cacheRows),sort(seed.files));fs.mkdirSync('/case/cache',{recursive:true});copy('/case/native-cache/files','/case/cache',seed.files);
+ const before=tree(W),manifest=JSON.parse(fs.readFileSync(W+'/package.json'));assert(!fs.existsSync(W+'/node_modules'));
+ const argv=['/case/npm/bin/npm-cli.js','install','--package-lock-only','--offline','--full-metadata','--ignore-scripts','--no-audit','--no-fund','--no-progress','--fetch-retries=0','--registry=https://registry.npmjs.org/','--cache=/case/cache','--userconfig='+Q+'/config/user.npmrc','--globalconfig='+Q+'/config/global.npmrc'];
+ const began=Date.now(),x=cp.spawnSync(process.execPath,argv,{cwd:W,timeout:180000,maxBuffer:8*1024**2,killSignal:'SIGKILL',encoding:'utf8',env:{PATH:'/usr/local/bin:/usr/bin:/bin',HOME:'/home/validator',TMPDIR:'/tmp',LANG:'C',LC_ALL:'C',TZ:'UTC',NODE_OPTIONS:'--max-old-space-size=1024'}});
+ fs.writeFileSync(O+'/npm.stdout',x.stdout??'');fs.writeFileSync(O+'/npm.stderr',x.stderr??'');report.commands.push({argv:[process.execPath,...argv],exit:x.status,signal:x.signal,error:x.error?.message,wallMilliseconds:Date.now()-began});
+ assert(!x.error&&!x.signal&&x.status===0,'cache miss or other npm failure: STOP, no retry, no network fallback, no automatic seed expansion');
+ assert(!fs.existsSync(W+'/node_modules'),'lockonly unexpectedly installed node_modules');const after=tree(W);assert.deepEqual(before.map(x=>x.path),after.map(x=>x.path));
+ for(const r of before)if(r.path!=='package-lock.json')assert.deepEqual(after.find(x=>x.path===r.path),r);
+ const lock=JSON.parse(fs.readFileSync(W+'/package-lock.json'));assert.equal(lock.lockfileVersion,3);for(const[k,v]of Object.entries(pins.candidateDirectPeers)){assert.equal(manifest.devDependencies[k],v);assert.equal(lock.packages[''].devDependencies[k],v);assert.equal(lock.packages['node_modules/'+k]?.version,v);}
+ fs.copyFileSync(W+'/package-lock.json',O+'/candidate-package-lock.json',fs.constants.COPYFILE_EXCL);report.before=before;report.after=after;report.seedManifestSHA256=H(fs.readFileSync('/case/native-cache/cache-pins.json'));report.status='GENERATED_CANDIDATE_LOCK_REQUIRES_FULL_GRAPH_REVIEW_NO_INSTALL_ADMISSION';
+}catch(e){report.status='STOPPED_NO_LOCK_OR_INSTALL_ADOPTION';report.failure={name:e.name,message:e.message};process.exitCode=1;}finally{fs.writeFileSync(O+'/lock-generation-receipt.json',JSON.stringify(report,null,2));}

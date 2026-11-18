@@ -1,0 +1,20 @@
+{
+  "scope": "SOURCE_STATIC_ONLY_NO_EXECUTION_ADMISSION",
+  "negativeSitesUnchanged": 38,
+  "overlayContentsUnchanged": 19,
+  "finiteMetadataNames": 22,
+  "DQAExecutableAssertionsVerifiedStatically": true,
+  "DQAActualDirectoryIdentityVectorSourcePresent": true,
+  "pythonASTParsedFiles": 5,
+  "nodeCheckFiles": 4,
+  "lockGenerated": false,
+  "metadataFetched": false,
+  "cacheMaterialized": false,
+  "outerExecuted": false,
+  "actualBunReadsets": false,
+  "runtimeJSInvarianceMeasured": false,
+  "headerRequiredOptionalGateSourceCorrected": true,
+  "failurePreservationBeforeDeletionSourcePresent": true,
+  "sharedCleanupSubprocessBudgetSourcePresent": true,
+  "cleanup45SecondsIsCooperativeNotWholeProcessHardBound": true
+}

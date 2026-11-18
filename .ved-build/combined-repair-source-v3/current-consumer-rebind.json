@@ -1,0 +1,52 @@
+{
+  "currentCommit": "800c7ae945c2870a670f1e8942b655432a98ce1b",
+  "productVectorSHA256": "622c87dc23b7106acc0ce4f5ab40312407fc67e39854de78ed5e510d78473255",
+  "checkedCurrentFiles": [
+    {
+      "path": "packages/opencut-core/src/services/transcription/worker.ts",
+      "bytes": 4585,
+      "sha256": "ccfea0a95ded2d870fbe1610db0314f7bdf851a9a26548ebec081ad44aad97db"
+    },
+    {
+      "path": "packages/opencut-core/src/transcription/types.ts",
+      "bytes": 957,
+      "sha256": "24f67cda4e61daeb7a1de13fe9b8b8d0b66e28b6a8fb11636ddcf3aa637dbe6b"
+    },
+    {
+      "path": "packages/opencut-core/src/transcription/audio.ts",
+      "bytes": 146,
+      "sha256": "4237de185a5ed36a887ce223cf086d4745eb1a354d4b7b57354a75f55522fa56"
+    },
+    {
+      "path": "apps/api/tsconfig.json",
+      "bytes": 365,
+      "sha256": "beb8ba60b12d57e0b730b492b3455274637d124c868123d8328846e2ce4371cf"
+    },
+    {
+      "path": "apps/web/tsconfig.json",
+      "bytes": 514,
+      "sha256": "a7f4b186b3fd2430e0cd31c063d976e125232ddc2abdf948eec8ed763086ff93"
+    },
+    {
+      "path": "packages/opencut-core/tsconfig.json",
+      "bytes": 516,
+      "sha256": "94eeccbbe7cd8e04fce6c353ddd94820b9501d3227fa4ceb104d807a343cb01b"
+    },
+    {
+      "path": "package.json",
+      "bytes": 1318,
+      "sha256": "d5312e59155b496d6869653a2e0d39590219b7f0c6cb0e8125f747b9b15ec958"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 745403,
+      "sha256": "140442ba7371cee14e081de0560b4b2d602d48c7fa0567686b8c5ddb6f88097c"
+    }
+  ],
+  "corePacketSHA256": "a31c08b4a9b4b33170045b2f07a5a1597f2019a2572b8a07342ed08d473cc8dd",
+  "allCoreSourceBindingsMatchAcceptedRuntime": true,
+  "workerOriginalsMatchCurrentConsumer": true,
+  "sourceNotApplied": true,
+  "fullCurrentProductVectorFilesReverified": 1780,
+  "checkoutCleanReverified": true
+}

@@ -1,0 +1,50 @@
+{
+  "baseArchiveSHA256": "b0a1e6969e8fdeabf3b448beb4468d97815df55812ecf2bc702e7b979be9d5c1",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "2258936a218e4a87b496ad2a5e8e480a30ac161664225a64b2b91fa7e441cc2f",
+      "afterSHA256": "2e911deb6efb2edb56f4ca8ba40ab3611cfca3a03c6e32d0459a06e23e082412"
+    },
+    {
+      "path": "lock-generation/REVIEW.md",
+      "beforeSHA256": "ee2784fe128bc7821d818a0f3df0ea42c79032e95c46bb30e62411f5a1da3069",
+      "afterSHA256": "5add0b0bab270a86ad3ee3c00c9a64a0fa2939519e323ab63a037f6f5a6de9d8"
+    },
+    {
+      "path": "lock-generation/cleanup-only.py",
+      "beforeSHA256": "ed00bf667788682045b6e5079603d435c170be5eff51dfae1536062d0b9cb468",
+      "afterSHA256": "749cd60dc80fa210db92fd117604c34ca6cc8cc3c97d683b605b111c8d5b295e"
+    },
+    {
+      "path": "lock-generation/materialize-native-cache.cjs",
+      "beforeSHA256": "17fb7b65e0365d55f3727f038422a5e9017c429c9bbe62696f39c25651be25cc",
+      "afterSHA256": "4731bf596c25d847da0a46298c2f3fe62830f2025ee2fc09c64ef0baa38a63a4"
+    },
+    {
+      "path": "lock-generation/outer.py",
+      "beforeSHA256": "031b8b4946d90602ca8e09bc58ea4beaa99815e5f847d0aa4f60b9ad1017050f",
+      "afterSHA256": "6f6376b9ca2856716a46a394769530ec8f96119742a4d786ff41195f00299077"
+    },
+    {
+      "path": "lock-generation/prefetch-packuments.py",
+      "beforeSHA256": "67530567a767c9d7dfc63a33ad0a348db9d6839aa353f54042332fbe11489554",
+      "afterSHA256": "f920532f98a4d45e3b085599e5e5e84da8f5db5479bb613e6b2a246648ebf290"
+    },
+    {
+      "path": "lock-generation/preserve-evidence.py",
+      "beforeSHA256": null,
+      "afterSHA256": "dc0bec1e74a0c3546c4aa367b99dc1a4b2bb7ac72fdce776af353df4e6076643"
+    },
+    {
+      "path": "lock-generation/workflow-source.yml",
+      "beforeSHA256": "77ad393678adb7418fc33e6a0531ed0becd16a3db419bad852f675312b9332fc",
+      "afterSHA256": "d6dc7282b21b6f463ab6b7195915278f39fdb67157471adfe7a4cdbc13155234"
+    },
+    {
+      "path": "source-static-checks.json",
+      "beforeSHA256": "18383930e72475f1e86b651aca245b7371986423ae794220924f54fb47322a6a",
+      "afterSHA256": "a8d4d0f6ae35658a32c723bf73487696f49135ed774664817124e733500a666e"
+    }
+  ]
+}

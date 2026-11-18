@@ -1,38 +1,38 @@
-name: Private VED candidate offline install and compiler measurement
+name: Private VED bounded peer lock generation only
 on:
   push:
     branches: [bot/private-ved-asr-build-20261117]
 permissions:
   contents: read
 concurrency:
-  group: private-ved-asr-build-20261117
+  group: private-ved-peer-lock-generation
   cancel-in-progress: false
 jobs:
-  measurement:
+  lock-only:
     if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-ved-asr-build-20261117'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify exact two-phase compiler controls
-        run: cd .ved-build/compiler-measurement && sha256sum --check CONTROL-SHA256SUMS
-      - name: Bounded offline install, exact snapshot, then compiler diagnostics only
+      - name: Verify exact source controls
+        run: cd .ved-build/combined-repair-source-v3 && sha256sum --check CONTROL-SHA256SUMS
+      - name: Finite metadata data capture then isolated native cache and offline ordinary lock only
         run: |
           set -euo pipefail
-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 1020 /usr/bin/python3 -B .ved-build/compiler-measurement/outer.py
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 540 /usr/bin/python3 -B .ved-build/combined-repair-source-v3/lock-generation/outer.py
       - name: Always clean both exact owned phase nonces
         if: always()
         run: |
           set -euo pipefail
-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/compiler-measurement/cleanup-only.py
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/combined-repair-source-v3/lock-generation/cleanup-only.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: private-ved-compiler-measurement-${{ github.sha }}
-          path: ${{ runner.temp }}/ved-candidate-compiler-evidence
+          name: private-ved-peer-lock-generation-${{ github.sha }}
+          path: ${{ runner.temp }}/ved-peer-lock-evidence
           if-no-files-found: error
           retention-days: 1
           compression-level: 6
