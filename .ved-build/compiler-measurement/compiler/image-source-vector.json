@@ -1461,8 +1461,8 @@
   },
   {
     "path": "apps/api/src/types/bun-sqlite.d.ts",
-    "bytes": 115,
-    "sha256": "3efd3be9c7b88150e767a067f0f8b1cb1ed634ffd1de160f358a91dc67a4a7dc"
+    "bytes": 120,
+    "sha256": "518fa4945296628747fbe9aa5b4b3298dd7d3ddce43360184cfcb9f68f72ad64"
   },
   {
     "path": "apps/api/src/ved-render-worker-flock.sh",
@@ -4431,8 +4431,8 @@
   },
   {
     "path": "apps/web/src/types/bun-sqlite.d.ts",
-    "bytes": 115,
-    "sha256": "3efd3be9c7b88150e767a067f0f8b1cb1ed634ffd1de160f358a91dc67a4a7dc"
+    "bytes": 120,
+    "sha256": "518fa4945296628747fbe9aa5b4b3298dd7d3ddce43360184cfcb9f68f72ad64"
   },
   {
     "path": "apps/web/src/usd-admin-candidate.tsx",

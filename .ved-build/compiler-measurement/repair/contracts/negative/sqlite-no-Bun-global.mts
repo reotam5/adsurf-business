@@ -1,2 +1,2 @@
-/// <reference types="bun-types/sqlite" />
+/// <reference types="bun-types/sqlite.d.ts" />
 void Bun;

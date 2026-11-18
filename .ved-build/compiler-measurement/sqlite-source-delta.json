@@ -1,0 +1,91 @@
+{
+  "sourceOnly": true,
+  "priorSourceCONTROL_SHA256": "29148c099d09930744664a958d0d31ae0f7511fc6640b3d6c6f8824299fa1b5e",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "3bd45dd0991388df1bb310c15506fb795fd775ab945314de04773171a6e03f44",
+      "afterSHA256": "98c6957ad30baf2d2e287c1bb7e9002e34e5d642247fdcb4b0c6d99f2a289694"
+    },
+    {
+      "path": "compiler/image-source-vector.json",
+      "beforeSHA256": "2f62f7994f2bbb53568f8a137bb2d4de82a27d7321735662f7450d19443f9a76",
+      "afterSHA256": "08533faac001f859c056af519ccdd9667b46092bf626284933e2cf4924ababe3"
+    },
+    {
+      "path": "compiler/qualify.cjs",
+      "beforeSHA256": "27fe32038b937ceb79c56a4149c9c1a1177953aecb3a71c98565fa4b0ff2e2b1",
+      "afterSHA256": "085eda8aaf0144bd9e6d3dd83a8805fd2476c132647f5394f071131e3071bfca"
+    },
+    {
+      "path": "compiler/semantic-entry.cjs",
+      "beforeSHA256": "3e21ccb6dbabe0189c525e9bf93257784e2a5422d71bce8dcc494e1daf6bfbbe",
+      "afterSHA256": "96a4a10699d6277ebc65538c0a61ae764c47cf2cefe949f3ea0268793f03a1a7"
+    },
+    {
+      "path": "outer.py",
+      "beforeSHA256": "560c3b4e9ed4282a6d07c2a60298dce0dcc89520d0c6b1d7d856a4db84404c9e",
+      "afterSHA256": "1871196eeeb06df63286d21b9d4ec66da12dcc6a59b6b9d2c9c45e48a72f7f7c"
+    },
+    {
+      "path": "repair-source-custody.json",
+      "beforeSHA256": "fa13c53eb7dd3489066e56af1c2e1fda410667de6566be9b29155ac458f3ebfe",
+      "afterSHA256": "a47301cb059d1f5789507ead4c436743d11dfad868b05c75157f4b5480e4c4f1"
+    },
+    {
+      "path": "repair/contracts/auth-sqlite.mts",
+      "beforeSHA256": "8d85bbcca11a22de532ac503101bf0151990c07558bce7fd5a350ad8fd075a99",
+      "afterSHA256": "f92bbf48c8e48b4543a44cd340c373b2167a2a4db6d976f5114fc80e2396513c"
+    },
+    {
+      "path": "repair/contracts/negative/sqlite-no-Bun-global.mts",
+      "beforeSHA256": "0c940e5465fdf9c329a0be983c3323876adbd8126ba52116ca6066e84c52dd28",
+      "afterSHA256": "fd07cbddde50ca91deee5b2800bc7dbe3966162375abc11b8074d1844ecd9541"
+    },
+    {
+      "path": "repair/contracts/negative/sqlite-no-function-binding.mts",
+      "beforeSHA256": "d9d00a384c22057b5e71f13a246c03ae1dcd5db16ef0f742392f24cd5b62e439",
+      "afterSHA256": "29f369c91c633b58ddfeee90cc51b6d5dca4cea00a5c715e9e3d89d5ef706bcb"
+    },
+    {
+      "path": "repair/proposed-product-delta/apps/api/src/types/bun-sqlite.d.ts",
+      "beforeSHA256": "3efd3be9c7b88150e767a067f0f8b1cb1ed634ffd1de160f358a91dc67a4a7dc",
+      "afterSHA256": "518fa4945296628747fbe9aa5b4b3298dd7d3ddce43360184cfcb9f68f72ad64"
+    },
+    {
+      "path": "repair/proposed-product-delta/apps/web/src/types/bun-sqlite.d.ts",
+      "beforeSHA256": "3efd3be9c7b88150e767a067f0f8b1cb1ed634ffd1de160f358a91dc67a4a7dc",
+      "afterSHA256": "518fa4945296628747fbe9aa5b4b3298dd7d3ddce43360184cfcb9f68f72ad64"
+    },
+    {
+      "path": "repair/validate-contract-evidence.cjs",
+      "beforeSHA256": "1b61cf6073be77de63a4ff4b52d3e3c7b3cc5f9e8e1b499433afb4e77a11279d",
+      "afterSHA256": "6a7c65e289cde4e47dc17193aa930b1dbf0fdf6b7d2907b3f383e646e369bb47"
+    },
+    {
+      "path": "resolver-evidence/root-resolver-source-excerpts.txt",
+      "beforeSHA256": null,
+      "afterSHA256": "a22d14b8af05b89b8bb25f72cbe41f05dfae8f69d096ea9be42b548b0e8757a7"
+    },
+    {
+      "path": "resolver-evidence/source-evidence.json",
+      "beforeSHA256": null,
+      "afterSHA256": "8811d5011f61125c5a3e49572e7223e3500b766b6a43f303072422e36f1644e5"
+    },
+    {
+      "path": "source-only-checks.json",
+      "beforeSHA256": "4776dbaed10c640fa9c7702b2d8e7122b230dc96d364485bb2fe81b78c1daee0",
+      "afterSHA256": "299bfaf9265c863448d83edd77e23e48e456191725706231d9b413affa371464"
+    },
+    {
+      "path": "topology-v2-REVIEW-historical.md",
+      "beforeSHA256": null,
+      "afterSHA256": "3bd45dd0991388df1bb310c15506fb795fd775ab945314de04773171a6e03f44"
+    },
+    {
+      "path": "topology-v2-source-only-checks-historical.json",
+      "beforeSHA256": null,
+      "afterSHA256": "4776dbaed10c640fa9c7702b2d8e7122b230dc96d364485bb2fe81b78c1daee0"
+    }
+  ]
+}

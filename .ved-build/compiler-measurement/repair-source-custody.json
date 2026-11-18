@@ -24,8 +24,8 @@
     },
     {
       "path": "contracts/auth-sqlite.mts",
-      "bytes": 550,
-      "sha256": "8d85bbcca11a22de532ac503101bf0151990c07558bce7fd5a350ad8fd075a99"
+      "bytes": 555,
+      "sha256": "f92bbf48c8e48b4543a44cd340c373b2167a2a4db6d976f5114fc80e2396513c"
     },
     {
       "path": "contracts/core/Source-only-auto-residual.mts",
@@ -179,13 +179,13 @@
     },
     {
       "path": "contracts/negative/sqlite-no-Bun-global.mts",
-      "bytes": 53,
-      "sha256": "0c940e5465fdf9c329a0be983c3323876adbd8126ba52116ca6066e84c52dd28"
+      "bytes": 58,
+      "sha256": "fd07cbddde50ca91deee5b2800bc7dbe3966162375abc11b8074d1844ecd9541"
     },
     {
       "path": "contracts/negative/sqlite-no-function-binding.mts",
-      "bytes": 129,
-      "sha256": "d9d00a384c22057b5e71f13a246c03ae1dcd5db16ef0f742392f24cd5b62e439"
+      "bytes": 134,
+      "sha256": "29f369c91c633b58ddfeee90cc51b6d5dca4cea00a5c715e9e3d89d5ef706bcb"
     },
     {
       "path": "contracts/negative/sqlite-where-twice.mts",
@@ -594,13 +594,13 @@
     },
     {
       "path": "proposed-product-delta/apps/api/src/types/bun-sqlite.d.ts",
-      "bytes": 115,
-      "sha256": "3efd3be9c7b88150e767a067f0f8b1cb1ed634ffd1de160f358a91dc67a4a7dc"
+      "bytes": 120,
+      "sha256": "518fa4945296628747fbe9aa5b4b3298dd7d3ddce43360184cfcb9f68f72ad64"
     },
     {
       "path": "proposed-product-delta/apps/web/src/types/bun-sqlite.d.ts",
-      "bytes": 115,
-      "sha256": "3efd3be9c7b88150e767a067f0f8b1cb1ed634ffd1de160f358a91dc67a4a7dc"
+      "bytes": 120,
+      "sha256": "518fa4945296628747fbe9aa5b4b3298dd7d3ddce43360184cfcb9f68f72ad64"
     },
     {
       "path": "proposed-product-delta/package.json",
@@ -624,13 +624,14 @@
     },
     {
       "path": "validate-contract-evidence.cjs",
-      "bytes": 2973,
-      "sha256": "1b61cf6073be77de63a4ff4b52d3e3c7b3cc5f9e8e1b499433afb4e77a11279d"
+      "bytes": 3227,
+      "sha256": "6a7c65e289cde4e47dc17193aa930b1dbf0fdf6b7d2907b3f383e646e369bb47"
     }
   ],
   "applicationExecuted": false,
   "contractsExecuted": false,
   "compilerExecuted": false,
   "topologyPreparationOnly": true,
-  "priorRepairSourceCustodySHA256": "b5d4804a1ba02febcb2b8ff4b29e40e70fcabe704ccfe4fc7a74041e449c1e87"
+  "priorRepairSourceCustodySHA256": "fa13c53eb7dd3489066e56af1c2e1fda410667de6566be9b29155ac458f3ebfe",
+  "sqliteReferenceSourcePreparationOnly": true
 }

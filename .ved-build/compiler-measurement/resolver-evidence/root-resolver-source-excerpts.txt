@@ -1,0 +1,327 @@
+lines 39985-40027
+  }
+  const failedLookupLocations = [];
+  const affectingLocations = [];
+  let features = getNodeResolutionFeatures(options);
+  if (resolutionMode !== void 0) {
+    features |= 30 /* AllFeatures */;
+  }
+  const moduleResolution = getEmitModuleResolutionKind(options);
+  if (resolutionMode === 99 /* ESNext */ && (3 /* Node16 */ <= moduleResolution && moduleResolution <= 99 /* NodeNext */)) {
+    features |= 32 /* EsmMode */;
+  }
+  const conditions = features & 8 /* Exports */ ? getConditions(options, resolutionMode) : [];
+  const diagnostics = [];
+  const moduleResolutionState = {
+    compilerOptions: options,
+    host,
+    traceEnabled,
+    failedLookupLocations,
+    affectingLocations,
+    packageJsonInfoCache: cache,
+    features,
+    conditions,
+    requestContainingDirectory: containingDirectory,
+    reportDiagnostic: (diag2) => void diagnostics.push(diag2),
+    isConfigLookup: false,
+    candidateIsFromPackageJsonField: false,
+    resolvedPackageDirectory: false
+  };
+  let resolved = primaryLookup();
+  let primary = true;
+  if (!resolved) {
+    resolved = secondaryLookup();
+    primary = false;
+  }
+  let resolvedTypeReferenceDirective;
+  if (resolved) {
+    const { fileName, packageId } = resolved;
+    let resolvedFileName = fileName, originalPath;
+    if (!options.preserveSymlinks) ({ resolvedFileName, originalPath } = getOriginalAndResolvedFileName(fileName, host, traceEnabled));
+    resolvedTypeReferenceDirective = {
+      primary,
+      resolvedFileName,
+      originalPath,
+
+lines 40061-40138
+  function primaryLookup() {
+    if (typeRoots && typeRoots.length) {
+      if (traceEnabled) {
+        trace(host, Diagnostics.Resolving_with_primary_search_path_0, typeRoots.join(", "));
+      }
+      return firstDefined(typeRoots, (typeRoot) => {
+        const candidate = getCandidateFromTypeRoot(typeRoot, typeReferenceDirectiveName, moduleResolutionState);
+        const directoryExists = directoryProbablyExists(typeRoot, host);
+        if (!directoryExists && traceEnabled) {
+          trace(host, Diagnostics.Directory_0_does_not_exist_skipping_all_lookups_in_it, typeRoot);
+        }
+        if (options.typeRoots) {
+          const resolvedFromFile = loadModuleFromFile(4 /* Declaration */, candidate, !directoryExists, moduleResolutionState);
+          if (resolvedFromFile) {
+            const packageDirectory = parseNodeModuleFromPath(resolvedFromFile.path);
+            const packageInfo = packageDirectory ? getPackageJsonInfo(
+              packageDirectory,
+              /*onlyRecordFailures*/
+              false,
+              moduleResolutionState
+            ) : void 0;
+            return resolvedTypeScriptOnly(withPackageId(packageInfo, resolvedFromFile, moduleResolutionState));
+          }
+        }
+        return resolvedTypeScriptOnly(
+          loadNodeModuleFromDirectory(4 /* Declaration */, candidate, !directoryExists, moduleResolutionState)
+        );
+      });
+    } else {
+      if (traceEnabled) {
+        trace(host, Diagnostics.Root_directory_cannot_be_determined_skipping_primary_search_paths);
+      }
+    }
+  }
+  function secondaryLookup() {
+    const initialLocationForSecondaryLookup = containingFile && getDirectoryPath(containingFile);
+    if (initialLocationForSecondaryLookup !== void 0) {
+      let result2;
+      if (!options.typeRoots || !endsWith(containingFile, inferredTypesContainingFile)) {
+        if (traceEnabled) {
+          trace(host, Diagnostics.Looking_up_in_node_modules_folder_initial_location_0, initialLocationForSecondaryLookup);
+        }
+        if (!isExternalModuleNameRelative(typeReferenceDirectiveName)) {
+          const searchResult = loadModuleFromNearestNodeModulesDirectory(
+            4 /* Declaration */,
+            typeReferenceDirectiveName,
+            initialLocationForSecondaryLookup,
+            moduleResolutionState,
+            /*cache*/
+            void 0,
+            /*redirectedReference*/
+            void 0
+          );
+          result2 = searchResult && searchResult.value;
+        } else {
+          const { path: candidate } = normalizePathForCJSResolution(initialLocationForSecondaryLookup, typeReferenceDirectiveName);
+          result2 = nodeLoadModuleByRelativeName(
+            4 /* Declaration */,
+            candidate,
+            /*onlyRecordFailures*/
+            false,
+            moduleResolutionState,
+            /*considerPackageJson*/
+            true
+          );
+        }
+      } else if (traceEnabled) {
+        trace(host, Diagnostics.Resolving_type_reference_directive_for_program_that_specifies_custom_typeRoots_skipping_lookup_in_node_modules_folder);
+      }
+      return resolvedTypeScriptOnly(result2);
+    } else {
+      if (traceEnabled) {
+        trace(host, Diagnostics.Containing_file_is_not_specified_and_root_directory_cannot_be_determined_skipping_lookup_in_node_modules_folder);
+      }
+    }
+  }
+}
+function getNodeResolutionFeatures(options) {
+
+lines 41044-41124
+function loadModuleFromFile(extensions, candidate, onlyRecordFailures, state) {
+  const resolvedByReplacingExtension = loadModuleFromFileNoImplicitExtensions(extensions, candidate, onlyRecordFailures, state);
+  if (resolvedByReplacingExtension) {
+    return resolvedByReplacingExtension;
+  }
+  if (!(state.features & 32 /* EsmMode */)) {
+    const resolvedByAddingExtension = tryAddingExtensions(candidate, extensions, "", onlyRecordFailures, state);
+    if (resolvedByAddingExtension) {
+      return resolvedByAddingExtension;
+    }
+  }
+}
+function loadModuleFromFileNoImplicitExtensions(extensions, candidate, onlyRecordFailures, state) {
+  const filename = getBaseFileName(candidate);
+  if (!filename.includes(".")) {
+    return void 0;
+  }
+  let extensionless = removeFileExtension(candidate);
+  if (extensionless === candidate) {
+    extensionless = candidate.substring(0, candidate.lastIndexOf("."));
+  }
+  const extension = candidate.substring(extensionless.length);
+  if (state.traceEnabled) {
+    trace(state.host, Diagnostics.File_name_0_has_a_1_extension_stripping_it, candidate, extension);
+  }
+  return tryAddingExtensions(extensionless, extensions, extension, onlyRecordFailures, state);
+}
+function loadFileNameFromPackageJsonField(extensions, candidate, packageJsonValue, onlyRecordFailures, state) {
+  if (extensions & 1 /* TypeScript */ && fileExtensionIsOneOf(candidate, supportedTSImplementationExtensions) || extensions & 4 /* Declaration */ && fileExtensionIsOneOf(candidate, supportedDeclarationExtensions)) {
+    const result = tryFile(candidate, onlyRecordFailures, state);
+    const ext = tryExtractTSExtension(candidate);
+    return result !== void 0 ? { path: candidate, ext, resolvedUsingTsExtension: packageJsonValue ? !endsWith(packageJsonValue, ext) : void 0 } : void 0;
+  }
+  if (state.isConfigLookup && extensions === 8 /* Json */ && fileExtensionIs(candidate, ".json" /* Json */)) {
+    const result = tryFile(candidate, onlyRecordFailures, state);
+    return result !== void 0 ? { path: candidate, ext: ".json" /* Json */, resolvedUsingTsExtension: void 0 } : void 0;
+  }
+  return loadModuleFromFileNoImplicitExtensions(extensions, candidate, onlyRecordFailures, state);
+}
+function tryAddingExtensions(candidate, extensions, originalExtension, onlyRecordFailures, state) {
+  if (!onlyRecordFailures) {
+    const directory = getDirectoryPath(candidate);
+    if (directory) {
+      onlyRecordFailures = !directoryProbablyExists(directory, state.host);
+    }
+  }
+  switch (originalExtension) {
+    case ".mjs" /* Mjs */:
+    case ".mts" /* Mts */:
+    case ".d.mts" /* Dmts */:
+      return extensions & 1 /* TypeScript */ && tryExtension(".mts" /* Mts */, originalExtension === ".mts" /* Mts */ || originalExtension === ".d.mts" /* Dmts */) || extensions & 4 /* Declaration */ && tryExtension(".d.mts" /* Dmts */, originalExtension === ".mts" /* Mts */ || originalExtension === ".d.mts" /* Dmts */) || extensions & 2 /* JavaScript */ && tryExtension(".mjs" /* Mjs */) || void 0;
+    case ".cjs" /* Cjs */:
+    case ".cts" /* Cts */:
+    case ".d.cts" /* Dcts */:
+      return extensions & 1 /* TypeScript */ && tryExtension(".cts" /* Cts */, originalExtension === ".cts" /* Cts */ || originalExtension === ".d.cts" /* Dcts */) || extensions & 4 /* Declaration */ && tryExtension(".d.cts" /* Dcts */, originalExtension === ".cts" /* Cts */ || originalExtension === ".d.cts" /* Dcts */) || extensions & 2 /* JavaScript */ && tryExtension(".cjs" /* Cjs */) || void 0;
+    case ".json" /* Json */:
+      return extensions & 4 /* Declaration */ && tryExtension(".d.json.ts") || extensions & 8 /* Json */ && tryExtension(".json" /* Json */) || void 0;
+    case ".tsx" /* Tsx */:
+    case ".jsx" /* Jsx */:
+      return extensions & 1 /* TypeScript */ && (tryExtension(".tsx" /* Tsx */, originalExtension === ".tsx" /* Tsx */) || tryExtension(".ts" /* Ts */, originalExtension === ".tsx" /* Tsx */)) || extensions & 4 /* Declaration */ && tryExtension(".d.ts" /* Dts */, originalExtension === ".tsx" /* Tsx */) || extensions & 2 /* JavaScript */ && (tryExtension(".jsx" /* Jsx */) || tryExtension(".js" /* Js */)) || void 0;
+    case ".ts" /* Ts */:
+    case ".d.ts" /* Dts */:
+    case ".js" /* Js */:
+    case "":
+      return extensions & 1 /* TypeScript */ && (tryExtension(".ts" /* Ts */, originalExtension === ".ts" /* Ts */ || originalExtension === ".d.ts" /* Dts */) || tryExtension(".tsx" /* Tsx */, originalExtension === ".ts" /* Ts */ || originalExtension === ".d.ts" /* Dts */)) || extensions & 4 /* Declaration */ && tryExtension(".d.ts" /* Dts */, originalExtension === ".ts" /* Ts */ || originalExtension === ".d.ts" /* Dts */) || extensions & 2 /* JavaScript */ && (tryExtension(".js" /* Js */) || tryExtension(".jsx" /* Jsx */)) || state.isConfigLookup && tryExtension(".json" /* Json */) || void 0;
+    default:
+      return extensions & 4 /* Declaration */ && !isDeclarationFileName(candidate + originalExtension) && tryExtension(`.d${originalExtension}.ts`) || void 0;
+  }
+  function tryExtension(ext, resolvedUsingTsExtension) {
+    const path = tryFile(candidate + ext, onlyRecordFailures, state);
+    return path === void 0 ? void 0 : { path, ext, resolvedUsingTsExtension: !state.candidateIsFromPackageJsonField && resolvedUsingTsExtension };
+  }
+}
+function tryFile(fileName, onlyRecordFailures, state) {
+  var _a;
+  if (!((_a = state.compilerOptions.moduleSuffixes) == null ? void 0 : _a.length)) {
+    return tryFileLookup(fileName, onlyRecordFailures, state);
+  }
+  const ext = tryGetExtensionFromPath2(fileName) ?? "";
+  const fileNameNoExtension = ext ? removeExtension(fileName, ext) : fileName;
+  return forEach(state.compilerOptions.moduleSuffixes, (suffix) => tryFileLookup(fileNameNoExtension + suffix + ext, onlyRecordFailures, state));
+
+lines 41867-41935
+function loadModuleFromSpecificNodeModulesDirectory(extensions, moduleName, nodeModulesDirectory, nodeModulesDirectoryExists, state, cache, redirectedReference) {
+  var _a, _b;
+  const candidate = normalizePath(combinePaths(nodeModulesDirectory, moduleName));
+  const { packageName, rest } = parsePackageName(moduleName);
+  const packageDirectory = combinePaths(nodeModulesDirectory, packageName);
+  let rootPackageInfo;
+  let packageInfo = getPackageJsonInfo(candidate, !nodeModulesDirectoryExists, state);
+  if (rest !== "" && packageInfo && (!(state.features & 8 /* Exports */) || !hasProperty(((_a = rootPackageInfo = getPackageJsonInfo(packageDirectory, !nodeModulesDirectoryExists, state)) == null ? void 0 : _a.contents.packageJsonContent) ?? emptyArray, "exports"))) {
+    const fromFile = loadModuleFromFile(extensions, candidate, !nodeModulesDirectoryExists, state);
+    if (fromFile) {
+      return noPackageId(fromFile);
+    }
+    const fromDirectory = loadNodeModuleFromDirectoryWorker(
+      extensions,
+      candidate,
+      !nodeModulesDirectoryExists,
+      state,
+      packageInfo
+    );
+    return withPackageId(packageInfo, fromDirectory, state);
+  }
+  const loader = (extensions2, candidate2, onlyRecordFailures, state2) => {
+    let pathAndExtension = (rest || !(state2.features & 32 /* EsmMode */)) && loadModuleFromFile(extensions2, candidate2, onlyRecordFailures, state2) || loadNodeModuleFromDirectoryWorker(
+      extensions2,
+      candidate2,
+      onlyRecordFailures,
+      state2,
+      packageInfo
+    );
+    if (!pathAndExtension && !rest && packageInfo && (packageInfo.contents.packageJsonContent.exports === void 0 || packageInfo.contents.packageJsonContent.exports === null) && state2.features & 32 /* EsmMode */) {
+      pathAndExtension = loadModuleFromFile(extensions2, combinePaths(candidate2, "index.js"), onlyRecordFailures, state2);
+    }
+    return withPackageId(packageInfo, pathAndExtension, state2);
+  };
+  if (rest !== "") {
+    packageInfo = rootPackageInfo ?? getPackageJsonInfo(packageDirectory, !nodeModulesDirectoryExists, state);
+  }
+  if (packageInfo) {
+    state.resolvedPackageDirectory = true;
+  }
+  if (packageInfo && packageInfo.contents.packageJsonContent.exports && state.features & 8 /* Exports */) {
+    return (_b = loadModuleFromExports(packageInfo, extensions, combinePaths(".", rest), state, cache, redirectedReference)) == null ? void 0 : _b.value;
+  }
+  const versionPaths = rest !== "" && packageInfo ? getVersionPathsOfPackageJsonInfo(packageInfo, state) : void 0;
+  if (versionPaths) {
+    if (state.traceEnabled) {
+      trace(state.host, Diagnostics.package_json_has_a_typesVersions_entry_0_that_matches_compiler_version_1_looking_for_a_pattern_to_match_module_name_2, versionPaths.version, version, rest);
+    }
+    const packageDirectoryExists = nodeModulesDirectoryExists && directoryProbablyExists(packageDirectory, state.host);
+    const pathPatterns = tryParsePatterns(versionPaths.paths);
+    const fromPaths = tryLoadModuleUsingPaths(extensions, rest, packageDirectory, versionPaths.paths, pathPatterns, loader, !packageDirectoryExists, state);
+    if (fromPaths) {
+      return fromPaths.value;
+    }
+  }
+  return loader(extensions, candidate, !nodeModulesDirectoryExists, state);
+}
+function tryLoadModuleUsingPaths(extensions, moduleName, baseDirectory, paths, pathPatterns, loader, onlyRecordFailures, state) {
+  const matchedPattern = matchPatternOrExact(pathPatterns, moduleName);
+  if (matchedPattern) {
+    const matchedStar = isString(matchedPattern) ? void 0 : matchedText(matchedPattern, moduleName);
+    const matchedPatternText = isString(matchedPattern) ? matchedPattern : patternText(matchedPattern);
+    if (state.traceEnabled) {
+      trace(state.host, Diagnostics.Module_name_0_matched_pattern_1, moduleName, matchedPatternText);
+    }
+    const resolved = forEach(paths[matchedPatternText], (subst) => {
+      const path = matchedStar ? replaceFirstStar(subst, matchedStar) : subst;
+      const candidate = normalizePath(combinePaths(baseDirectory, path));
+      if (state.traceEnabled) {
+
+lines 121708-121710
+function getModeForFileReference(ref, containingFileMode) {
+  return (isString(ref) ? containingFileMode : ref.resolutionMode) || containingFileMode;
+}
+
+lines 121815-121833
+}
+var typeReferenceResolutionNameAndModeGetter = {
+  getName: getTypeReferenceResolutionName,
+  getMode: (entry, file, compilerOptions) => getModeForFileReference(entry, file && getDefaultResolutionModeForFileWorker(file, compilerOptions))
+};
+function createTypeReferenceResolutionLoader(containingFile, redirectedReference, options, host, cache) {
+  return {
+    nameAndMode: typeReferenceResolutionNameAndModeGetter,
+    resolve: (typeRef, resoluionMode) => resolveTypeReferenceDirective(
+      typeRef,
+      containingFile,
+      options,
+      host,
+      redirectedReference,
+      cache,
+      resoluionMode
+    )
+  };
+}
+
+lines 121954-121968
+function getImpliedNodeFormatForFileWorker(fileName, packageJsonInfoCache, host, options) {
+  const moduleResolution = getEmitModuleResolutionKind(options);
+  const shouldLookupFromPackageJson = 3 /* Node16 */ <= moduleResolution && moduleResolution <= 99 /* NodeNext */ || pathContainsNodeModules(fileName);
+  return fileExtensionIsOneOf(fileName, [".d.mts" /* Dmts */, ".mts" /* Mts */, ".mjs" /* Mjs */]) ? 99 /* ESNext */ : fileExtensionIsOneOf(fileName, [".d.cts" /* Dcts */, ".cts" /* Cts */, ".cjs" /* Cjs */]) ? 1 /* CommonJS */ : shouldLookupFromPackageJson && fileExtensionIsOneOf(fileName, [".d.ts" /* Dts */, ".ts" /* Ts */, ".tsx" /* Tsx */, ".js" /* Js */, ".jsx" /* Jsx */]) ? lookupFromPackageJson() : void 0;
+  function lookupFromPackageJson() {
+    const state = getTemporaryModuleResolutionState(packageJsonInfoCache, host, options);
+    const packageJsonLocations = [];
+    state.failedLookupLocations = packageJsonLocations;
+    state.affectingLocations = packageJsonLocations;
+    const packageJsonScope = getPackageScopeForPath(getDirectoryPath(fileName), state);
+    const impliedNodeFormat = (packageJsonScope == null ? void 0 : packageJsonScope.contents.packageJsonContent.type) === "module" ? 99 /* ESNext */ : 1 /* CommonJS */;
+    return { impliedNodeFormat, packageJsonLocations, packageJsonScope };
+  }
+}
+var plainJSErrors = /* @__PURE__ */ new Set([
+
+lines 124885-124888
+function getDefaultResolutionModeForFileWorker(sourceFile, options) {
+  return importSyntaxAffectsModuleResolution(options) ? getImpliedNodeFormatForEmitWorker(sourceFile, options) : void 0;
+}
+function updateHostForUseSourceOfProjectReferenceRedirect(host) {

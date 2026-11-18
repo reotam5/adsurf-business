@@ -55,7 +55,7 @@ def identity(p):
 def verify_snapshot(root,rows,links):
     actual_files=set();actual_links=set()
     for p in root.rglob('*'):
-        relative=str(p.relative_to(root));st=p.lstat()
+        assert time.monotonic()<deadline;relative=str(p.relative_to(root));st=p.lstat()
         if p.is_symlink():actual_links.add(relative)
         elif p.is_file():actual_files.add(relative);assert st.st_nlink==1
         else:assert p.is_dir()and st.st_uid==os.geteuid()and st.st_mode&0o777==0o755
@@ -154,8 +154,15 @@ try:
     assert cs['Config']['User']=='1000:1000'and dict(x.split('=',1)for x in cs['Config']['Env'])==dict(x.split('=',1)for x in state['Config']['Env'])and cs['Config']['Entrypoint']==['node']and cs['Config']['Cmd']==['--max-old-space-size=3072','/case/input/compiler/semantic-entry.cjs']
     assert {(m['Destination'],m['Source'],m['RW'])for m in cs['Mounts']if m['Type']=='bind'}=={('/case/input',str(Q),False),('/work/product',str(snapshot),False),('/case/product-source',str(product_source),False),('/case/output',str(E),True)}
     assert identity(snapshot)==snapshot_id;report['compilerInspect']=cs;save();command(['docker','start','--attach',owned],'compiler-measurement',540,require_success=False)
-    cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['compilerTerminalInspect']=cs;report['compilerTerminal']=cs['State'];save();assert cs['Id']==owned and report['commands'][-1]['exit']==0 and report['commands'][-1]['guard']is None and not cs['State']['Running']and not cs['State']['OOMKilled']and cs['State']['ExitCode']==0
-    verify_snapshot(snapshot,source_rows,accepted['symlinks']);assert identity(snapshot)==snapshot_id;report['snapshotVerifiedAfterCompiler']=True
+    cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['compilerTerminalInspect']=cs;report['compilerTerminal']=cs['State'];save()
+    if cs['Id']==owned and not cs['State']['Running']:
+        try:
+            verify_snapshot(snapshot,source_rows,accepted['symlinks']);assert identity(snapshot)==snapshot_id
+            report['snapshotTerminalEvidence']={'status':'FULL_FILES_HASHES_MODES_UID_SINGLELINK_CONTAINED_SYMLINKS_EQUAL','regularFiles':len(source_rows),'symlinks':len(accepted['symlinks']),'expectedManifestSHA256':H((Q/'compiler/snapshot-regular-files.json').read_bytes()),'compilerExit':cs['State']['ExitCode'],'withinOriginalDeadline':time.monotonic()<deadline}
+        except BaseException as snapshot_error:report['snapshotTerminalEvidence']={'status':'FULL_SNAPSHOT_EQUALITY_UNVERIFIED','failure':{'name':type(snapshot_error).__name__,'message':str(snapshot_error)}}
+        save()
+    assert cs['Id']==owned and report['commands'][-1]['exit']==0 and report['commands'][-1]['guard']is None and not cs['State']['Running']and not cs['State']['OOMKilled']and cs['State']['ExitCode']==0
+    assert report['snapshotTerminalEvidence']['status']=='FULL_FILES_HASHES_MODES_UID_SINGLELINK_CONTAINED_SYMLINKS_EQUAL';report['snapshotVerifiedAfterCompiler']=True
     compiler=json.loads((E/'compiler/qualification.json').read_text());assert compiler['status']in ['CLEAN_STRICT_LANES_CAPTURED_PENDING_REVIEW','MEASURED_COMPILER_OUTPUTS_REVIEW_REQUIRED'];report['compilerStatus']=compiler['status'];report['status']='COMPILER_MEASUREMENT_PENDING_INDEPENDENT_REVIEW'
 except BaseException as error:
     report['status']='BLOCKED_NOT_COMPILER_OR_ADOPTION_ADMISSION';report['failure']={'name':type(error).__name__,'message':str(error)}

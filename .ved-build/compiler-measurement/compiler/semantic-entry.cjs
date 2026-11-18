@@ -45,4 +45,8 @@ job('negative-core',[...coreFiles,'.qualification/mgpstr/negative-contracts.mts'
 // Source review only: shared total deadline remains510s, product compiler starts only if every contract passed.
 require('./qualify.cjs');report.postCompilerInput=custody();report.postCompilerSnapshot=rawSnapshot();assert.equal(report.snapshotBefore,report.postCompilerSnapshot);
 }catch(e){report.status='SEMANTIC_QUALIFICATION_FAILED';report.failure={name:e.name,message:e.message,stack:e.stack};process.exitCode=1;const failed=O+'/qualification.json';if(!fs.existsSync(failed))fs.writeFileSync(failed,JSON.stringify({status:'COMPILER_MEASUREMENT_FAILED',failure:report.failure,projects:[]},null,2));}
-finally{try{containmentEvidence('terminal');}catch(e){report.containmentFailure=e.message;report.status='SEMANTIC_QUALIFICATION_FAILED';process.exitCode=1;}report.finishedUnixMilliseconds=Date.now();save();}
+finally{
+ // Evidence-only failure closeout uses the existing deadline, not a new allowance.
+ // Preserve the original contract/compiler failure even if equality capture also fails.
+ if(report.snapshotBefore){try{report.snapshotFinally=rawSnapshot();assert.equal(report.snapshotFinally,report.snapshotBefore);report.snapshotFinallyEvidence={status:'FULL_READONLY_SNAPSHOT_EQUAL',regularFiles:snapshot.length,expectedManifestSHA256:H(fs.readFileSync(Q+'/compiler/snapshot-regular-files.json')),vectorSHA256:report.snapshotFinally,withinOriginalDeadline:Date.now()<deadline};}catch(e){report.snapshotFinallyEvidence={status:'FULL_SNAPSHOT_EQUALITY_UNVERIFIED',failure:{name:e.name,message:e.message},withinOriginalDeadline:Date.now()<deadline};report.status='SEMANTIC_QUALIFICATION_FAILED';process.exitCode=1;}save();}
+ try{containmentEvidence('terminal');}catch(e){report.containmentFailure=e.message;report.status='SEMANTIC_QUALIFICATION_FAILED';process.exitCode=1;}report.finishedUnixMilliseconds=Date.now();save();}

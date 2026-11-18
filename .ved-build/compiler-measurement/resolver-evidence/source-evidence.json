@@ -1,0 +1,60 @@
+{
+  "status": "SOURCE_MECHANISM_NOT_MEASURED_TRACE",
+  "compilerEvidence": [
+    {
+      "path": "node_modules/typescript/lib/_tsc.js",
+      "sha256": "e8f349eabd48486bdb2bf9dc1a00c89d58297270c54b745838879e2859194419",
+      "bytes": 6213092,
+      "lineSpansReviewed": [
+        [
+          39985,
+          40027
+        ],
+        [
+          40061,
+          40138
+        ],
+        [
+          41044,
+          41124
+        ],
+        [
+          41867,
+          41935
+        ],
+        [
+          121708,
+          121710
+        ],
+        [
+          121815,
+          121833
+        ],
+        [
+          121954,
+          121968
+        ],
+        [
+          124885,
+          124888
+        ]
+      ],
+      "mode": "read compiler source only, not executed"
+    },
+    {
+      "path": "apps/web/node_modules/typescript/lib/_tsc.js",
+      "sha256": "1f62c69e832fbbbd05a6dac950f152937f594a4d0b88087be5406ace348efcb5",
+      "bytes": 6172356,
+      "lineSpansReviewed": [],
+      "mode": "read compiler source only, not executed"
+    }
+  ],
+  "actualRunURL": "https://github.com/reotam5/adsurf-business/actions/runs/44297284336",
+  "actualArtifactSHA256": "a62f07da97b230e8bc0dcc8a26d094a5447af82f533b5dcaf8d07dca4e41fe65",
+  "actualTypeCheck": "first positive-node exit2,3 prerequisite diagnostics,1094pinnedreads,no bun-types read",
+  "mechanism": "NodeNext .mts=>ESNext type-reference mode=>EsmMode; extensionless candidate skips implicit extension addition; explicit .d.ts takes replacement-extension branch and reaches same pinned sqlite.d.ts. Package has no exports field and no matching sqlite typesVersions pattern. Bundler does not set the Node16/NodeNext ESM gate, and explicit extension also reaches the same file.",
+  "qualificationStillNeeded": true,
+  "noTraceExecuted": true,
+  "proposedReference": "bun-types/sqlite.d.ts",
+  "forbidden": "broad bun-types index or global import, suppression, compiler/config relaxations, prerequisite diagnostics counted as expected negative"
+}
