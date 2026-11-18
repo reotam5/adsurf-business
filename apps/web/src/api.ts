@@ -59,6 +59,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     if(code==='plan_binding_unverified')message=i18n.t('支払い状況を確認できないため、新しいプランの購入はできません。しばらくしてからお試しください。');
     if(code==='plan_checkout_in_progress')message=i18n.t('プランの購入処理を確認中です。しばらく待ってから再度お試しください。');
     if(code==='checkout_state_conflict')message=i18n.t('購入状態の競合を検出しました。しばらく待ってから再度お試しください。');
+    if(code==='transcription_results_pending')message=i18n.t(message);
     // Translate actual server identity errors only, never predict model admission.
     if(code==='invalid_capability_inputs'&&Array.isArray(json?.error?.issues)) {
       const identity=json.error.issues.find((issue:any)=>issue?.code==='document_identity_unverified'||issue?.code==='midi_identity_unverified');
@@ -561,7 +562,7 @@ export type AccountDeletionFacts = {
   actionMode:'paid_period_end'|'local_period_end'|'verify_no_plan'|'blocked';
   deletion?:{requestId:string;state:string;effectiveAt:string|null;verificationDelayed:boolean;paymentCleanupStarted:boolean;withdrawEligible:boolean;schedulingStalled:boolean;renewalStopped:boolean;holdCode:string|null};
   plan: { planKey: string | null; activeUntil: string | null; cancelAtPeriodEnd: boolean };
-  blockers: { planChangeInFlight: boolean; payoutInFlight: boolean; runsInFlight: boolean; renderJobsInFlight: boolean; fontAcquisitionInFlight: boolean };
+  blockers: { planChangeInFlight: boolean; payoutInFlight: boolean; runsInFlight: boolean; renderJobsInFlight: boolean; transcriptionJobsInFlight: boolean; fontAcquisitionInFlight: boolean };
   earnings: {
     payableUsdMicros: number | null;
     minimumUsdMicros: number | null;

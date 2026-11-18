@@ -271,6 +271,7 @@ export function TimelineElement({
 			: renderElement.startTime;
 	const displayedStartTime = elementStartTime;
 	const displayedDuration = renderElement.duration;
+    const {t}=useTranslation();
 	const elementWidth = timelineTimeToPixels({
 		time: displayedDuration,
 		zoomLevel,
@@ -394,6 +395,17 @@ export function TimelineElement({
 									: undefined,
 						}}
 					>
+                        {element.type === "audio" && elementWidth < 24 && (
+                            <button type="button"
+                                className="absolute top-0 z-[2] flex items-center justify-center rounded border border-foreground/30 bg-background/90 text-[9px] leading-none"
+                                style={{left:`${elementWidth/2-12}px`,width:24,height:14}}
+                                title={t("短い音声クリップを選択・ドラッグ。表示幅は実際の長さです。")}
+                                aria-label={t("短い音声クリップを選択: {{name}}",{name:element.name})}
+                                aria-pressed={isCurrentElementSelected}
+                                onClick={(event)=>onElementClick({event,element})}
+                                onMouseDown={(event)=>onElementMouseDown({event,element})}
+                            >↔</button>
+                        )}
 						<ElementInner
 							element={element}
 							displayElement={renderElement}

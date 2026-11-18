@@ -137,6 +137,7 @@ async function handleTranscribe({
 		const rawResult = await transcriber(audio, {
 			chunk_length_s: DEFAULT_CHUNK_LENGTH_SECONDS,
 			stride_length_s: DEFAULT_STRIDE_SECONDS,
+            task: "transcribe", // Original-language text, never silent translation.
 			language: language === "auto" ? undefined : language,
 			return_timestamps: true,
 		});

@@ -100,12 +100,7 @@ export function MediaView() {
 						onProgress: (progress: { progress: number }) =>
 							setProgress(progress.progress),
 					});
-					for (const asset of processedAssets) {
-						await editor.media.addMediaAsset({
-							projectId: activeProject.metadata.id,
-							asset,
-						});
-					}
+                    await editor.media.importMediaAssets({projectId:activeProject.metadata.id,assets:processedAssets});
 					return {
 						uploadedCount: processedAssets.length,
 						assetNames: processedAssets.map((asset) => asset.name),

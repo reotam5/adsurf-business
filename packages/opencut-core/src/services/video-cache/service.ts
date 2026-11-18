@@ -22,33 +22,57 @@ export class VideoCache {
 	private initPromises = new Map<string, Promise<void>>();
 	private frameChain = new Map<string, Promise<unknown>>();
 	private seekGenerations = new Map<string, number>();
+	private lifecycleTokens = new Map<string, object>();
+	private pendingInputs = new Map<string, { token: object; input: Input }>();
+	private disposedInputs = new WeakSet<Input>();
+
+	private disposeInput(input: Input): void {
+		if (!this.disposedInputs.has(input)) { this.disposedInputs.add(input); input.dispose(); }
+	}
+
+	private allKeys(): Set<string> {
+		return new Set([...this.sinks.keys(), ...this.initPromises.keys(), ...this.frameChain.keys(),
+			...this.seekGenerations.keys(), ...this.lifecycleTokens.keys(), ...this.pendingInputs.keys()]);
+	}
+
+	retainConsumers(consumers: Array<{ mediaId: string; consumerId?: string }>): void {
+		const active = new Set(consumers.map(({ mediaId, consumerId }) => JSON.stringify([mediaId, consumerId ?? null])));
+		for (const key of this.allKeys()) if (!active.has(key)) this.clearSink(key);
+	}
 
 	async getFrameAt({
 		mediaId,
+		consumerId,
 		file,
 		time,
 	}: {
 		mediaId: string;
+		consumerId?: string;
 		file: File;
 		time: number;
 	}): Promise<WrappedCanvas | null> {
-		await this.ensureSink({ mediaId, file });
+		// Independent timeline consumers must not cancel each other's seeks.
+		const cacheKey = JSON.stringify([mediaId, consumerId ?? null]);
+		// Order seeks at request time, not after shared initialization settles.
+		const generation = (this.seekGenerations.get(cacheKey) ?? 0) + 1;
+		this.seekGenerations.set(cacheKey, generation);
+		const token = await this.ensureSink({ mediaId: cacheKey, file });
+		if (this.lifecycleTokens.get(cacheKey) !== token) return null;
 
-		const sinkData = this.sinks.get(mediaId);
+		const sinkData = this.sinks.get(cacheKey);
 		if (!sinkData) return null;
 
-		const generation = (this.seekGenerations.get(mediaId) ?? 0) + 1;
-		this.seekGenerations.set(mediaId, generation);
-
-		const previous = this.frameChain.get(mediaId) ?? Promise.resolve();
-		const current = previous.then(() => {
-			if (this.seekGenerations.get(mediaId) !== generation) {
+		const previous = this.frameChain.get(cacheKey) ?? Promise.resolve();
+		const current = previous.then(async () => {
+			if (this.lifecycleTokens.get(cacheKey) !== token) return null;
+			if (this.seekGenerations.get(cacheKey) !== generation) {
 				return sinkData.currentFrame ?? null;
 			}
-			return this.resolveFrame({ sinkData, time });
+			const frame = await this.resolveFrame({ sinkData, time });
+			return this.lifecycleTokens.get(cacheKey) === token ? frame : null;
 		});
 		this.frameChain.set(
-			mediaId,
+			cacheKey,
 			current.catch(() => {}),
 		);
 		return current;
@@ -232,82 +256,72 @@ export class VideoCache {
 			sinkData.iterator = null;
 		}
 	}
-	private async ensureSink({
-		mediaId,
-		file,
-	}: {
-		mediaId: string;
-		file: File;
-	}): Promise<void> {
-		if (this.sinks.has(mediaId)) return;
-
-		if (this.initPromises.has(mediaId)) {
+	private async ensureSink({ mediaId, file }: { mediaId: string; file: File }): Promise<object> {
+		let token = this.lifecycleTokens.get(mediaId);
+		if (token && this.sinks.has(mediaId)) return token;
+		if (token && this.initPromises.has(mediaId)) {
 			await this.initPromises.get(mediaId);
-			return;
+			return token;
 		}
-
-		const initPromise = this.initializeSink({ mediaId, file });
+		token = {};
+		this.lifecycleTokens.set(mediaId, token);
+		const initPromise = this.initializeSink({ mediaId, file, token });
 		this.initPromises.set(mediaId, initPromise);
-
 		try {
 			await initPromise;
+			return token;
+		} catch (error) {
+			if (this.lifecycleTokens.get(mediaId) === token) this.clearSink(mediaId);
+			throw error;
 		} finally {
-			this.initPromises.delete(mediaId);
+			if (this.initPromises.get(mediaId) === initPromise) this.initPromises.delete(mediaId);
 		}
 	}
-	private async initializeSink({
-		mediaId,
-		file,
-	}: {
-		mediaId: string;
-		file: File;
-	}): Promise<void> {
-		const input = new Input({
-			source: new BlobSource(file),
-			formats: ALL_FORMATS,
-		});
 
+	private async initializeSink({ mediaId, file, token }: { mediaId: string; file: File; token: object }): Promise<void> {
+		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+		this.pendingInputs.set(mediaId, { token, input });
+		let installed = false;
 		try {
 			const videoTrack = await input.getPrimaryVideoTrack();
-			if (!videoTrack) {
-				throw new Error("No video track found");
-			}
-
+			if (this.lifecycleTokens.get(mediaId) !== token) return;
+			if (!videoTrack) throw new Error("No video track found");
 			const canDecode = await videoTrack.canDecode();
-			if (!canDecode) {
-				throw new Error("Video codec not supported for decoding");
-			}
-
-			const sink = new CanvasSink(videoTrack, {
-				poolSize: 3,
-				fit: "contain",
-			});
-
-			this.sinks.set(mediaId, {
-				input,
-				sink,
-				iterator: null,
-				currentFrame: null,
-				nextFrame: null,
-				lastTime: -1,
-				prefetching: false,
-				prefetchPromise: null,
-			});
+			if (this.lifecycleTokens.get(mediaId) !== token) return;
+			if (!canDecode) throw new Error("Video codec not supported for decoding");
+			const sink = new CanvasSink(videoTrack, { poolSize: 3, fit: "contain" });
+			this.sinks.set(mediaId, { input, sink, iterator: null, currentFrame: null, nextFrame: null,
+				lastTime: -1, prefetching: false, prefetchPromise: null });
+			installed = true;
 		} catch (error) {
-			input.dispose();
+			if (this.lifecycleTokens.get(mediaId) !== token) return;
 			console.error(`Failed to initialize video sink for ${mediaId}:`, error);
 			throw error;
+		} finally {
+			if (this.pendingInputs.get(mediaId)?.token === token) this.pendingInputs.delete(mediaId);
+			if (!installed) this.disposeInput(input);
 		}
 	}
 
 	clearVideo({ mediaId }: { mediaId: string }): void {
+		const keys = this.allKeys();
+		for (const key of keys) {
+			if (JSON.parse(key)[0] === mediaId) this.clearSink(key);
+		}
+	}
+
+	private clearSink(mediaId: string): void {
+		this.lifecycleTokens.delete(mediaId);
+		const pending = this.pendingInputs.get(mediaId);
+		this.pendingInputs.delete(mediaId);
+		if (pending) this.disposeInput(pending.input);
 		const sinkData = this.sinks.get(mediaId);
 		if (sinkData) {
 			if (sinkData.iterator) {
-				void sinkData.iterator.return();
+				void sinkData.iterator.return().catch(() => {});
 			}
 
-			sinkData.input.dispose();
+			this.disposeInput(sinkData.input);
 			this.sinks.delete(mediaId);
 		}
 
@@ -317,14 +331,15 @@ export class VideoCache {
 	}
 
 	clearAll(): void {
-		for (const [mediaId] of this.sinks) {
-			this.clearVideo({ mediaId });
+		for (const mediaId of this.allKeys()) {
+			this.clearSink(mediaId);
 		}
 	}
 
 	getStats() {
 		return {
 			totalSinks: this.sinks.size,
+			pendingInitializations: this.initPromises.size,
 			activeSinks: Array.from(this.sinks.values()).filter((s) => s.iterator)
 				.length,
 			cachedFrames: Array.from(this.sinks.values()).filter(

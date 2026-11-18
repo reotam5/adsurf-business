@@ -1,3 +1,6 @@
+import {useTranslation} from "react-i18next";
+import {getVedTranscriptionHost,subscribeVedTranscriptionHost} from "../../platform/transcription-host.js";
+import {ServerTranscription} from "./server-transcription.js";
 import { Button } from "../../components/ui/button.js";
 import { PanelView } from "../../components/editor/panels/assets/views/base-panel.js";
 import {
@@ -7,7 +10,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "../../components/ui/select.js";
-import { useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { extractTimelineAudio } from "../../media/mediabunny.js";
 import { useEditor } from "../../editor/use-editor.js";
 import { TRANSCRIPTION_DIAGNOSTICS_SCOPE } from "../../transcription/diagnostics.js";
@@ -83,13 +86,42 @@ function processingReducer(
 }
 /* eslint-enable opencut/prefer-object-params */
 
-export function Captions() {
+export function Captions(){
+ const host=useSyncExternalStore(subscribeVedTranscriptionHost,getVedTranscriptionHost,()=>null);
+ if(host)return <HostedCaptions host={host}/>;
+ return <BrowserCaptions/>;
+}
+function HostedCaptions({host}:{host:import("../../platform/transcription-host.js").VedTranscriptionHost}){
+ const {t}=useTranslation();const editor=useEditor();const input=useRef<HTMLInputElement>(null);const [error,setError]=useState<string|null>(null);const [warnings,setWarnings]=useState<string[]>([]);
+ const mounted=useRef(true);useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ const importFile=async(file:File)=>{const projectId=editor.project.getActiveOrNull()?.metadata.id;const sceneId=editor.scenes.getActiveSceneOrNull()?.id;
+  try{const text=await file.text();if(!mounted.current)return;if(editor.project.getActiveOrNull()?.metadata.id!==projectId || editor.scenes.getActiveSceneOrNull()?.id!==sceneId)throw new Error(t('プロジェクトまたはシーンが変わりました。目的のシーンで字幕ファイルを読み込み直してください。'));
+   const parsed=parseSubtitleFile({fileName:file.name,input:text});if(!parsed.captions.length)throw new Error(t('有効な字幕が見つかりませんでした'));
+   if(!insertCaptionChunksAsTextTrack({editor,captions:parsed.captions}))throw new Error(t('字幕を追加できませんでした'));
+   setError(null);setWarnings([...(parsed.skippedCueCount?[t("字幕を{{count}}件読み込み、不正な字幕を{{skipped}}件スキップしました。",{count:parsed.captions.length,skipped:parsed.skippedCueCount})]:[]),...parsed.warnings]);
+  }catch(e){if(mounted.current){setError(e instanceof Error?e.message:t('字幕の読み込みに失敗しました'));setWarnings([]);}}};
+ return <><ServerTranscription host={host} importButton={<Button variant="outline" onClick={()=>input.current?.click()}>{t("読み込む")}</Button>}/><input ref={input} type="file" accept=".srt,.ass" className="hidden" onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void importFile(file);}}/>{error&&<p role="alert">{error}</p>}{warnings.map((warning,index)=><p key={index}>{warning}</p>)}</>;
+}
+function BrowserCaptions() {
 	const [selectedLanguage, setSelectedLanguage] =
 		useState<TranscriptionLanguage>("auto");
 	const [processing, dispatch] = useReducer(processingReducer, IDLE_STATE);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const editor = useEditor();
+ const requestGeneration=useRef(0);
+ const activeRequest=useRef<{generation:number;projectId:string;sceneId:string}|null>(null);
+ const scopeKey=useEditor(e=>`${e.project.getActiveOrNull()?.metadata.id ?? ""}/${e.scenes.getActiveSceneOrNull()?.id ?? ""}`);
+ useEffect(()=>{
+  const request=activeRequest.current;
+  if(!request || request.generation!==requestGeneration.current)return;
+  const current=`${request.projectId}/${request.sceneId}`;
+  if(current===scopeKey)return;
+  requestGeneration.current++;activeRequest.current=null;transcriptionService.cancel();
+  dispatch({type:"succeed",warnings:[]});
+ },[scopeKey]);
+ useEffect(()=>()=>{requestGeneration.current++;transcriptionService.cancel();},[]);
+ const cancelTranscription=()=>{requestGeneration.current++;transcriptionService.cancel();dispatch({type:"fail",error:"Transcription cancelled"});};
 
 	const isProcessing = processing.status === "processing";
 
@@ -118,6 +150,11 @@ export function Captions() {
 	};
 
 	const handleGenerateTranscript = async () => {
+        const generation=++requestGeneration.current;
+        const projectId=editor.project.getActive().metadata.id;
+        const sceneId=editor.scenes.getActiveScene().id;
+        activeRequest.current={generation,projectId,sceneId};
+        const live=()=>generation===requestGeneration.current && editor.project.getActiveOrNull()?.metadata.id===projectId && editor.scenes.getActiveSceneOrNull()?.id===sceneId;
 		dispatch({ type: "start", step: "Extracting audio..." });
 		try {
 			const audioBlob = await extractTimelineAudio({
@@ -126,18 +163,21 @@ export function Captions() {
 				totalDuration: editor.timeline.getTotalDuration(),
 			});
 
+            if(!live())return;
 			dispatch({ type: "update_step", step: "Preparing audio..." });
 			const { samples } = await decodeAudioToFloat32({
 				audioBlob,
 				sampleRate: DEFAULT_TRANSCRIPTION_SAMPLE_RATE,
 			});
 
+            if(!live())return;
 			const result = await transcriptionService.transcribe({
 				audioData: samples,
 				language: selectedLanguage === "auto" ? undefined : selectedLanguage,
-				onProgress: handleProgress,
+				onProgress:progress=>{if(live())handleProgress(progress);},
 			});
 
+            if(!live())return;
 			dispatch({ type: "update_step", step: "Generating captions..." });
 			const captionChunks = buildCaptionChunks({ segments: result.segments });
 
@@ -147,7 +187,10 @@ export function Captions() {
 			}
 
 			dispatch({ type: "succeed", warnings: [] });
+            activeRequest.current=null;
 		} catch (error) {
+            if(!live())return;
+            activeRequest.current=null;
 			console.error("Transcription failed:", error);
 			dispatch({
 				type: "fail",
@@ -318,6 +361,7 @@ export function Captions() {
 						{isProcessing && <Spinner className="mr-1" />}
 						{isProcessing ? processing.step : "Generate transcript"}
 					</Button>
+                    {isProcessing && <Button type="button" variant="outline" onClick={cancelTranscription}>Cancel transcription</Button>}
 					{error && (
 						<div className="bg-destructive/10 border-destructive/20 rounded-md border p-3">
 							<p className="text-destructive text-sm">{error}</p>

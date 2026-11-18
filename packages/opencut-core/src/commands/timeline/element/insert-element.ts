@@ -1,3 +1,4 @@
+import type { TProjectSettings } from "../../../project/types.js";
 import { Command, type CommandResult } from "../../base-command.js";
 import { EditorCore } from "../../../core/index.js";
 import type {
@@ -32,6 +33,8 @@ export interface InsertElementParams {
 export class InsertElementCommand extends Command {
 	private elementId: string;
 	private savedState: SceneTracks | null = null;
+	private savedSettings: TProjectSettings | null = null;
+	private appliedSettings: TProjectSettings | null = null;
 	private targetTrackId: string | null = null;
 
 	constructor({ element, placement }: InsertElementParams) {
@@ -47,6 +50,9 @@ export class InsertElementCommand extends Command {
 	execute(): CommandResult | undefined {
 		const editor = EditorCore.getInstance();
 		this.savedState = editor.scenes.getActiveScene().tracks;
+		const projectBefore = editor.project.getActiveForPersistence();
+		this.savedSettings = projectBefore ? structuredClone(projectBefore.settings) : null;
+		this.appliedSettings = null;
 
 		if (!this.validateElementBasics({ element: this.element })) {
 			return;
@@ -110,6 +116,7 @@ export class InsertElementCommand extends Command {
 			}
 		}
 
+		this.appliedSettings = structuredClone(editor.project.getActiveForPersistence().settings);
 		editor.timeline.updateTracks(updatedTracks);
 
 		return {
@@ -128,9 +135,24 @@ export class InsertElementCommand extends Command {
 		if (this.savedState) {
 			const editor = EditorCore.getInstance();
 			editor.timeline.updateTracks(this.savedState);
+			const project = editor.project.getActive();
+			if (project && this.savedSettings && this.appliedSettings) {
+				// Restore only keys this insertion actually changed, and only if
+				// they still have its applied value. A later system normalization
+				// or legacy direct setting write must not be erased by this undo.
+				const settings = {...project.settings};
+				for (const key of Object.keys(this.savedSettings) as Array<keyof TProjectSettings>) {
+					if (JSON.stringify(this.savedSettings[key]) === JSON.stringify(this.appliedSettings[key])) continue;
+					if (JSON.stringify(settings[key]) !== JSON.stringify(this.appliedSettings[key])) continue;
+					Object.assign(settings, {[key]: structuredClone(this.savedSettings[key])});
+				}
+				editor.project.setActiveProject({project: {...project, settings}});
+				editor.save.markDirty();
+			}
 		}
 	}
 
+	getMediaId():string|undefined {return "mediaId" in this.element ? String(this.element.mediaId) : undefined;}
 	getElementId(): string {
 		return this.elementId;
 	}

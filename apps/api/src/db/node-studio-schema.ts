@@ -432,4 +432,94 @@ export const studioVedRenderCapabilities = pgTable("studio_ved_render_capabiliti
   matrix: jsonb("matrix").notNull(), // {encoders:{...}, ctxFilter:boolean, webgl:boolean}
 });
 
+// VED account-scoped sound favorites (issue #5 parity scope, provisional
+// migration 0008): one row per (owner, catalog sound). sound_id is the pinned
+// STARTER_CATALOG numericId; catalog metadata (name/creator/license/URLs) is
+// derived server-side at read time, never stored from client payloads - same
+// trust rule as ved-sound-provenance.ts. Separate from document history; no
+// workflow binding (account-level), no asset bytes (bookmark into the verified
+// catalog, so no storage-entitlement charge). Owner deletion cascades.
+export const studioSoundFavorites = pgTable("studio_sound_favorites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  soundId: integer("sound_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("studio_sound_favorites_owner_sound").on(t.ownerId, t.soundId),
+  index("studio_sound_favorites_owner").on(t.ownerId),
+]);
+
 export type StudioVideoEditProject = typeof studioVideoEditProjects.$inferSelect;
+
+// VED logical history (issue #5 contract, migration 0007): additive DEDICATED
+// relational tables, never a JSON log inside the project document. One state
+// row per project carries nextSeq/cursorSeq/retainedFromSeq; action rows carry
+// monotonic seq (never reused), parentSeq, unique actionId, request digest,
+// kind/group, bounded reversible typed fragments, semantic hashes and the
+// settled result identity. Hold rows bind verified asset/font content IDs to a
+// retained action so save-time cleanup can never tombstone bytes an undo/redo
+// still needs; eviction and redo truncation release only their own holds in
+// the same transaction (composite FK cascade in migration SQL).
+export const studioVedHistoryStates = pgTable("studio_ved_history_states", {
+  projectId: uuid("project_id").primaryKey().references(() => studioVideoEditProjects.id, { onDelete: "cascade" }),
+  ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  workflowId: uuid("workflow_id").notNull().references(() => studioWorkflows.id, { onDelete: "cascade" }),
+  nodeId: text("node_id").notNull(),
+  nextSeq: bigint("next_seq", { mode: "number" }).notNull().default(1),
+  cursorSeq: bigint("cursor_seq", { mode: "number" }).notNull().default(0), // 0 = baseline before the oldest retained action
+  retainedFromSeq: bigint("retained_from_seq", { mode: "number" }).notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("studio_ved_history_states_wf_node").on(t.workflowId, t.nodeId),
+  index("studio_ved_history_states_owner").on(t.ownerId),
+]);
+
+export const studioVedHistoryActions = pgTable("studio_ved_history_actions", {
+  projectId: uuid("project_id").notNull().references(() => studioVideoEditProjects.id, { onDelete: "cascade" }),
+  seq: bigint("seq", { mode: "number" }).notNull(),
+  parentSeq: bigint("parent_seq", { mode: "number" }).notNull(),
+  actionId: uuid("action_id").notNull(),
+  requestDigest: text("request_digest").notNull(),
+  kind: text("kind").notNull(),
+  actionGroup: text("action_group").notNull(),
+  label: text("label").notNull(),
+  beforeFragments: jsonb("before_fragments").notNull(),
+  afterFragments: jsonb("after_fragments").notNull(),
+  beforeHash: text("before_hash").notNull(),
+  afterHash: text("after_hash").notNull(),
+  resultVersion: integer("result_version").notNull(),
+  resultEditRevision: text("result_edit_revision").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.projectId, t.seq] }),
+  uniqueIndex("studio_ved_history_actions_action_id").on(t.projectId, t.actionId),
+  index("studio_ved_history_actions_parent").on(t.projectId, t.parentSeq),
+]);
+
+export const studioVedHistoryHolds = pgTable("studio_ved_history_holds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull(),
+  seq: bigint("seq", { mode: "number" }).notNull(),
+  kind: text("kind").notNull(), // asset | font
+  refId: uuid("ref_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("studio_ved_history_holds_unique").on(t.projectId, t.seq, t.kind, t.refId),
+  index("studio_ved_history_holds_ref").on(t.kind, t.refId),
+]);
+
+export type StudioVedHistoryState = typeof studioVedHistoryStates.$inferSelect;
+export type StudioVedHistoryAction = typeof studioVedHistoryActions.$inferSelect;
+export type StudioVedHistoryHold = typeof studioVedHistoryHolds.$inferSelect;
+
+// Dedicated immutable-revision ASR jobs; terminal success retains pins until
+// explicit apply/discard. No renderer-state overloading or model URL input.
+export const studioVedTranscriptionJobs=pgTable("studio_ved_transcription_jobs",{
+ id:uuid("id").primaryKey().defaultRandom(),userId:text("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
+ workflowId:uuid("workflow_id").notNull().references(()=>studioWorkflows.id,{onDelete:"cascade"}),nodeId:text("node_id").notNull(),projectId:uuid("project_id").notNull().references(()=>studioVideoEditProjects.id,{onDelete:"cascade"}),
+ requestId:uuid("request_id").notNull(),inputVersion:integer("input_version").notNull(),inputEditRevision:text("input_edit_revision").notNull(),sceneId:text("scene_id").notNull(),language:text("language").notNull(),runtimeQualificationId:text("runtime_qualification_id").notNull(),inputSnapshot:jsonb("input_snapshot").notNull(),
+ status:text("status").notNull().default("queued"),result:jsonb("result"),resultDisposition:text("result_disposition").notNull().default("pending"),claimToken:uuid("claim_token"),leaseExpiresAt:timestamp("lease_expires_at",{withTimezone:true}),
+ errorCode:text("error_code"),errorMessage:text("error_message"),createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),startedAt:timestamp("started_at",{withTimezone:true}),finishedAt:timestamp("finished_at",{withTimezone:true}),
+},t=>[index("studio_ved_transcription_owner").on(t.userId,t.createdAt)]);
+export const studioVedTranscriptionPins=pgTable("studio_ved_transcription_pins",{jobId:uuid("job_id").notNull().references(()=>studioVedTranscriptionJobs.id,{onDelete:"cascade"}),kind:text("kind").notNull(),refId:uuid("ref_id").notNull()},t=>[primaryKey({columns:[t.jobId,t.kind,t.refId]}),index("studio_ved_transcription_pins_ref").on(t.kind,t.refId)]);

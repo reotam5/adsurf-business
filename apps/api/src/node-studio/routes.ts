@@ -1,3 +1,4 @@
+import {assertVedIncrementalSchemaReady} from "./ved-schema-readiness.js";
 import{GenerationLimitError}from'../node-billing/generation-limits.js';
 import {imageModelDef} from "../image-models.js";
 import {planValueEnabled,quoteImageAllowance} from "../node-billing/plan-value.js";
@@ -24,6 +25,7 @@ import { registerAssetDeleteRoutes } from "./asset-delete-routes.js";
 import { registerAssetMediaRoutes } from "./asset-media-route.js";
 import { registerAssetRasterRoutes } from "./asset-raster-route.js";
 import { registerVideoEditRoutes } from "./video-edit-routes.js"; // VED (HIS v10 point 9)
+import { registerVedSoundFavoritesRoutes } from "./ved-sound-favorites-routes.js"; // VED sound favorites (issue #5 parity)
 import { uploadAcquisition, workflowCopyAcquisition } from "./asset-provenance.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -54,6 +56,9 @@ import { convertMediaBytes, type ContainedMediaConverter } from "./media-convert
 import { NORMALIZATION_TARGETS } from "./media-normalization.js";
 import { extForMime, svgPrefilterIssue, uploadMaxBytes, documentProbeHint, documentMagicOk, canonicalMime, uploadKindOf, documentUploadMimes, uploadPolicyProjection } from "./media-formats.js";
 import { reserveUpload, type UploadReservation } from "./upload-budget.js";
+import { requireStudioPrincipal } from "./app/context.js";
+import { requireSurvey } from "./onboarding-state.js";
+import { requireAppSubscription } from "./subscription-access.js";
 import { inspectAssetBytes, previewUrlFor } from "./media-admission.js";
 export type NodeStudioDeps = { billing?: BillingService; mediaProbe?: ContainedMediaProbe; mediaConverter?: ContainedMediaConverter;
   // Cash checkout capability for sale DTOs (node-billing owns the policy/env facts; the
@@ -170,7 +175,11 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   const appDeps = { ...deps, billing }; // StudioAppDeps view for the unified application functions
   registerVideoEditRoutes(app, appDeps, handleError); // VED (HIS v10 point 9): entity + render lifecycle routes
   registerVedFontRoutes(app, appDeps, handleError); // VED (HIS arch B): owned declared-font acquisition/bytes/refs
-  startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
+  registerVedSoundFavoritesRoutes(app, handleError); // VED (issue #5 parity): account-scoped sound favorite/unfavorite/list/clear
+  app.addHook("onReady",async()=>{
+    await assertVedIncrementalSchemaReady(db);
+    startStudioRunner({ billing, mediaProbe: deps.mediaProbe });
+  });
 
   // Catalog: server-authoritative models/node types. Public metadata only.
   // Same application function the MCP get_catalog tool calls (app/workflows.ts)
@@ -560,7 +569,20 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
     let reservation: UploadReservation | null = null;
     let uploadCleanup: (() => void) | null = null;
     try {
-      const user = await requireUser(req);
+      // The entrypoint verifies Bearer with the same MCP verifier and attaches
+      // its principal. Never fall back to an ambient cookie for a Bearer request.
+      const bearerRequested = /^Bearer\s+/i.test(String(req.headers.authorization ?? "").trim());
+      let user: SessionUser;
+      if (bearerRequested) {
+        if (!req.mcpBearerUser?.id) throw new StudioError(401, "unauthorized", "ログインが必要です。");
+        user = await requireStudioPrincipal(req.mcpBearerUser.id);
+        // The entrypoint's cookie preHandler is skipped for a verified Bearer.
+        // Preserve its survey/subscription gates before reading upload bytes.
+        await requireSurvey(user.id);
+        await requireAppSubscription(billing, user.id);
+      } else {
+        user = await requireUser(req);
+      }
       await requireNotSuspended(user.id);
       // Uploaded/copied media follow generated media retention (owner Nov 5):
       // free/credit-only 30 days, active subscription within its storage quota.

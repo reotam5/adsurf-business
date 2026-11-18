@@ -249,7 +249,7 @@ export function AccountPage() {
   const delPeriodEndMode = deleteFacts?.actionMode==='paid_period_end' || deleteFacts?.actionMode==='local_period_end';
   const dialogRenewalCanceled = deleteFacts?.actionMode === 'paid_period_end' && deleteFacts.plan.cancelAtPeriodEnd === true;
   const delPurgeOnlyBlocked = !!deleteFacts && (deleteFacts.blockers.payoutInFlight || deleteFacts.blockers.runsInFlight
-    || deleteFacts.blockers.renderJobsInFlight || deleteFacts.blockers.fontAcquisitionInFlight);
+    || deleteFacts.blockers.renderJobsInFlight || deleteFacts.blockers.transcriptionJobsInFlight || deleteFacts.blockers.fontAcquisitionInFlight);
   const [deleteTyped, setDeleteTyped] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFail, setDeleteFail] = useState("");
@@ -1083,6 +1083,8 @@ export function AccountPage() {
                   <p className="acct-dialog-state">{t("del.blocked.runs")}</p>
                 ) : !delPeriodEndMode && deleteFacts.blockers.renderJobsInFlight ? (
                   <p className="acct-dialog-state">{t("del.blocked.renderJobs")}</p>
+                ) : !delPeriodEndMode && deleteFacts.blockers.transcriptionJobsInFlight ? (
+                  <p className="acct-dialog-state">{t("del.blocked.transcription")}</p>
                 ) : !delPeriodEndMode && deleteFacts.blockers.fontAcquisitionInFlight ? (
                   <p className="acct-dialog-state">{t("del.blocked.fontAcquire")}</p>
                 ) : (

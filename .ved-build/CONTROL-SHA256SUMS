@@ -1,0 +1,4 @@
+53173d387d9c78a1d808cecd2596f5b5276b6e1b2ede37b964e21912a250bfa2  run.py
+b6bef037d513bfda5c5a9836c5c173032066329694cf27fde5b14649c1c75585  source-vector.json
+ff947225877b8b8a9949fcb90b99653da16fd8405cc1c0c789c9c5a7807db2d2  Dockerfile.qualified
+bd3eae279d97cb4552bce9750cee5243526b539b73c5439dee84ea57ea054857  ../.github/workflows/private-ved-asr-build.yml

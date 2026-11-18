@@ -1,0 +1,17 @@
+// Transpiles the actual adapter body. Only qualified-registry and concrete
+// stage dependencies are synthetic. No source-test constructor in production.
+import assert from "node:assert/strict";import {readFileSync} from "node:fs";import ts from "typescript";
+const source=readFileSync("apps/api/src/node-studio/ved-transcription-engine.ts","utf8");
+const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/^import[\s\S]*?;\n/gm,"").replace(/export function/g,"function");
+const create=new Function("qualifiedVedTranscriptionRequest",compiled+";return createQualifiedTranscriptionEngine;")((image:any,language:string)=>({expectedManifestSha256:"synthetic",language}));
+const image={qualificationId:"synthetic",modelIdentity:"synthetic",maxRunSeconds:1,maxResultBytes:1024};const input={jobId:"oldjob",claimToken:"oldtoken",snapshot:{},language:"ja",task:"transcribe"};
+let events:string[]=[];let closeFails=false;let proof=true;
+const composition={start:async()=>{events.push("compose");return {artifact:Promise.resolve({bytes:100,sha256:"synthetic"})};},closeClaim:async()=>{events.push("compose-close");if(closeFails)throw Error("synthetic close failure");},confirmStopped:async()=>{events.push("compose-proof");return proof;}};
+const supervisor={matchesQualifiedImage:()=>true,create:async()=>{events.push("create");},start:async()=>{events.push("start");},readResult:async()=>{events.push("read");return {text:"synthetic"};},stop:async()=>{events.push("asr-stop");},confirmStopped:async()=>{events.push("asr-proof");return proof;}};
+const staging={cleanupClaim:async()=>{events.push("staging-cleanup");assert.ok(events.includes("asr-proof"));assert.ok(events.includes("compose-proof"));return proof;},closeClaim:async()=>{events.push("staging-close");},confirmStopped:async()=>{events.push("staging-proof");return proof;},stage:async()=>{events.push("stage");}};
+let engine=create(image,supervisor,composition,staging);let run=await engine.start(input);assert.deepEqual(events,[]);assert.deepEqual(await run.result,{text:"synthetic"});assert.ok(events.indexOf("compose-proof")<events.indexOf("stage"));await run.stop();await run.stopped;assert.ok(events.includes("asr-proof"));assert.ok(events.includes("staging-proof"));
+events=[];run=await engine.start(input);await run.stop();await assert.rejects(()=>run.result,/closed/);await run.stopped;assert.ok(!events.includes("compose"));assert.ok(!events.includes("create"));
+events=[];closeFails=true;run=await engine.start(input);await assert.rejects(()=>run.stop(),/cleanup failed/);assert.ok(events.includes("asr-stop"));let stopped=false;void run.stopped.then(()=>{stopped=true;});await Promise.resolve();assert.equal(stopped,false);await assert.rejects(()=>run.result,/closed/);closeFails=false;await run.stop();await run.stopped;
+events=[];proof=false;assert.equal(await engine.confirmStopped(input.jobId,input.claimToken),false);assert.ok(!events.includes("staging-cleanup"));proof=true;assert.equal(await engine.confirmStopped(input.jobId,input.claimToken),true);
+assert.throws(()=>create(image,{...supervisor,matchesQualifiedImage:()=>false},composition,staging),/differs/);
+console.log("TRANSCRIPTION_ENGINE_ACTUAL_SOURCE_SYNTHETIC_PASS: handle before work, proof before staging, immediate cancel no later start, both stages cleanup on one failure, stopped waits proof, cleanup retry, supervisor mismatch; fake registry/stages, no runtime acceptance");

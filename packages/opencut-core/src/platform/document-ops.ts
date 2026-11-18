@@ -1,3 +1,4 @@
+import {buildGraphicParams} from "./graphic-element.js";
 // document-ops.ts - THE canonical op reducer for the 48-op vocabulary.
 //
 // Architecture (owner-directed, 2026-11-15 3:32): ONE canonical document
@@ -28,17 +29,24 @@
 // throw unsupported_op explicitly (never a silent no-op); they are queued
 // build items in SCOPE-LEDGER.md. Anything not implemented is REJECTED, so
 // an MCP edit can never half-apply.
+import { buildDefaultMaskInstance, masksRegistry, registerDefaultMasks } from "../masks/index.js";
+import type { MaskType } from "../masks/types.js";
+import { validateMaskParamPatch } from "./mask-params.js";
 import { TICKS_PER_SECOND } from "./time-core.js";
 import type { TimelineTrack, VideoTrack, OverlayTrack, SceneTracks } from "../timeline/types.js";
 import {
 	transitionsRegistry,
 	findTransitionPredecessor,
+	TRANSITION_PREDECESSOR_ERROR_CODE,
+	transitionPredecessorMessage,
+	transitionPredecessorType,
 	registerDefaultTransitions,
 } from "../transitions/index.js";
 import { filtersRegistry } from "../filters/registry.js";
 import { registerDefaultFilters } from "../filters/definitions/index.js";
 import { buildDefaultParamValues } from "../params/registry.js";
-import { effectsRegistry, registerDefaultEffects } from "../effects/index.js";
+import { effectsRegistry } from "../effects/registry.js";
+import { registerDefaultEffects } from "../effects/definitions/index.js";
 import { resolveAnimationTarget } from "../timeline/animation-targets.js";
 import { isVisualElement } from "../timeline/element-utils.js";
 import {
@@ -88,7 +96,7 @@ const newId = (): string =>
 
 export class DocumentOpError extends Error {
 	constructor(
-		public readonly code: "invalid_request" | "not_found" | "unsupported_op",
+		public readonly code: "invalid_request" | "not_found" | "unsupported_op" | "transition_predecessor_invalid",
 		message: string,
 	) {
 		super(message);
@@ -120,7 +128,7 @@ const IMPLEMENTED = new Set([
 	// keyframes (pure-core tranche: same animation helpers the commands call)
 	"keyframe.upsert", "keyframe.remove", "keyframe.retime", "keyframe.update_curve",
 	"keyframe.upsert_effect_param", "keyframe.remove_effect_param",
-	"mask.remove", "mask.toggle_inverted", "mask.insert_freeform_point", "mask.delete_freeform_points",
+	"mask.add", "mask.update_params", "mask.remove", "mask.toggle_inverted", "mask.insert_freeform_point", "mask.delete_freeform_points",
 	"clip.toggle_source_audio_separation", "subtitle.import",
 	"timeline.paste", "timeline.paste_keyframes",
 ]);
@@ -223,13 +231,21 @@ function applyOne(doc: Doc, op: Op): Doc {
 			const element = op.element as Record<string, unknown>;
 			if (!element || typeof element !== "object") bad("element が不正です。");
 			const track = findTrack(scene, trackId);
-			const id = typeof element.id === "string" && element.id ? element.id : newId();
+			let graphicParams: ParamValues | undefined;
+   if (element.type === "graphic") {
+    if (track.type !== "graphic") bad("Graphic elements require a graphic track");
+    const definitionId = str(element.definitionId, "definitionId");
+    try { graphicParams = buildGraphicParams(definitionId,element.params); }
+    catch(error) { bad(error instanceof Error ? error.message : "Invalid graphic definition"); }
+   } else if (element.definitionId !== undefined) bad("definitionId is only valid for graphic elements");
+   const id = typeof element.id === "string" && element.id ? element.id : newId();
 			if (allTracks(scene).some((t) => (t.elements as any[]).some((e) => e.id === id))) bad("要素IDが重複しています。");
 			const nextEl = {
 				trimStart: 0, trimEnd: 0, params: {}, ...element, id,
 				duration: num(element.duration, "element.duration"),
 				startTime: num(element.startTime, "element.startTime"),
 			};
+			if (graphicParams) nextEl.params = graphicParams;
 			// Normalize after the spread: explicit undefined/absent trims are 0.
 			if (typeof nextEl.trimStart !== "number" || !Number.isFinite(nextEl.trimStart) || nextEl.trimStart < 0) nextEl.trimStart = 0;
 			if (typeof nextEl.trimEnd !== "number" || !Number.isFinite(nextEl.trimEnd) || nextEl.trimEnd < 0) nextEl.trimEnd = 0;
@@ -331,7 +347,7 @@ function applyOne(doc: Doc, op: Op): Doc {
 			if (element.type !== "video" && element.type !== "image") bad("トランジションは映像/画像要素にのみ適用できます。");
 			// Handle-less model: exact adjacency required (predecessor end == start).
 			const predecessor = findTransitionPredecessor({ elements: track.elements as any[], elementId: element.id });
-			if (!predecessor) bad("トランジションにはこのクリップの開始で正確に終わる先行クリップが必要です。");
+			if (!predecessor) throw new DocumentOpError(TRANSITION_PREDECESSOR_ERROR_CODE,transitionPredecessorMessage(transitionPredecessorType(track.elements as any[],element.id)));
 			const duration = num(op.duration, "duration");
 			if (duration <= 0 || duration > element.duration) bad("トランジションの長さはクリップ内に収める必要があります。");
 			const definition = transitionsRegistry.get(type);
@@ -344,6 +360,7 @@ function applyOne(doc: Doc, op: Op): Doc {
 		case "transition.update": {
 			const { track, element } = findElement(scene, str(op.trackId, "trackId"), str(op.elementId, "elementId"));
 			if (!element.transitionIn) notFound("トランジションが見つかりません。");
+			if (!findTransitionPredecessor({elements:track.elements as any[],elementId:element.id})) throw new DocumentOpError(TRANSITION_PREDECESSOR_ERROR_CODE,transitionPredecessorMessage(transitionPredecessorType(track.elements as any[],element.id)));
 			const patch = (op.patch ?? {}) as Record<string, unknown>;
 			const allowed = new Set(["type", "duration", "params"]);
 			for (const k of Object.keys(patch)) if (!allowed.has(k)) bad(`patch フィールド ${k} は許可されていません。`);
@@ -621,11 +638,13 @@ function applyOne(doc: Doc, op: Op): Doc {
 				const audioTracks = (sc.tracks as { audio?: Array<{ elements?: unknown[] }> }).audio ?? [];
 				for (const t of [sc.tracks.main, ...sc.tracks.overlay, ...audioTracks]) {
 					for (const el of (t?.elements as any[]) ?? []) {
-						if (el?.mediaId === id || el?.params?.mediaId === id) bad("このメディアを参照する要素があります。");
+						if ((el?.mediaId === id || el?.params?.mediaId === id) && op.cascade !== true) bad("このメディアを参照する要素があります。");
 					}
 				}
 			}
-			return { ...doc, mediaAssets: list.filter((e) => e?.id !== id) } as Doc;
+			const removeRefs = (track: TimelineTrack) => ({...track, elements: (track.elements as any[]).filter((el) => el?.mediaId !== id && el?.params?.mediaId !== id)}) as TimelineTrack;
+			const scenes = op.cascade === true ? (doc.scenes ?? []).map((sc) => ({...sc, tracks: {...sc.tracks, main: removeRefs(sc.tracks.main) as VideoTrack, overlay: sc.tracks.overlay.map((track) => removeRefs(track) as OverlayTrack), audio: (sc.tracks.audio ?? []).map((track) => removeRefs(track) as typeof track)}})) : doc.scenes;
+			return { ...doc, scenes, mediaAssets: list.filter((e) => e?.id !== id) } as Doc;
 		}
 		// --- subtitle cue (typed alias over the clip.update patch shape) ---
 		case "subtitle.update_cue": {
@@ -750,12 +769,45 @@ function applyOne(doc: Doc, op: Op): Doc {
 			return withScene(doc, withTrack(scene, { ...track, elements: elements as never }));
 		}
 		// --- masks (mirror commands/timeline/element/masks/*) ---
+		case "mask.add": {
+			const { track, element } = findElement(scene, str(op.trackId, "trackId"), str(op.elementId, "elementId"));
+			if (!isMaskableElement(element)) bad("マスクは動画・画像・グラフィック要素にのみ設定できます。");
+			if ((element.masks ?? []).length) bad("既存のマスクを削除してから追加してください。");
+			registerDefaultMasks();
+			const maskType = str(op.maskType, "maskType") as MaskType;
+			if (!masksRegistry.has(maskType)) bad("マスクの種類が不正です。");
+			const size = op.elementSize as { width?: unknown; height?: unknown } | undefined;
+			const width = num(size?.width, "elementSize.width"), height = num(size?.height, "elementSize.height");
+			if (width <= 0 || height <= 0) bad("マスクには実際の要素サイズが必要です。");
+			const mask = buildDefaultMaskInstance({maskType, elementSize: {width, height}});
+			if (op.maskId !== undefined) mask.id = str(op.maskId, "maskId");
+			let patch;
+			try { patch = op.params === undefined ? {} : validateMaskParamPatch(maskType, op.params); }
+			catch (error) { bad(error instanceof Error ? error.message : "マスクの設定が不正です。"); }
+			const nextMask = {...mask, params: {...mask.params, ...patch}};
+			const elements = track.elements.map((e) => e.id === element.id ? {...e, masks: [nextMask]} : e);
+			return withScene(doc, withTrack(scene, {...track, elements: elements as never}));
+		}
+		case "mask.update_params": {
+			const { track, element } = findElement(scene, str(op.trackId, "trackId"), str(op.elementId, "elementId"));
+			if (!isMaskableElement(element)) bad("マスクを設定できない要素です。");
+			const maskId = str(op.maskId, "maskId");
+			const target = (element.masks ?? []).find((mask) => mask.id === maskId);
+			if (!target) notFound("マスクが見つかりません。");
+			let patch;
+			try { patch = validateMaskParamPatch(target.type, op.patch, target.params); }
+			catch (error) { bad(error instanceof Error ? error.message : "マスクの設定が不正です。"); }
+			if (!Object.keys(patch).length) bad("更新するマスク設定がありません。");
+			const masks = (element.masks ?? []).map((mask) => mask.id === maskId ? {...mask, params: {...mask.params, ...patch}} : mask);
+			const elements = track.elements.map((e) => e.id === element.id ? {...e, masks} : e);
+			return withScene(doc, withTrack(scene, {...track, elements: elements as never}));
+		}
 		case "mask.remove": {
 			const trackId = str(op.trackId, "trackId");
 			const elementId = str(op.elementId, "elementId");
 			const maskId = str(op.maskId, "maskId");
 			const { track, element } = findElement(scene, trackId, elementId);
-			if (!isMaskableElement(element)) bad("マスクは映像・画像・テキスト・ステッカー要素にのみ設定できます。");
+			if (!isMaskableElement(element)) bad("マスクは動画・画像・グラフィック要素にのみ設定できます。");
 			const masks = (element.masks ?? []) as any[];
 			if (!masks.some((m) => m?.id === maskId)) notFound("マスクが見つかりません。");
 			const elements = (track.elements as any[]).map((e) => (e.id === elementId ? { ...e, masks: masks.filter((m) => m?.id !== maskId) } : e));
@@ -766,7 +818,7 @@ function applyOne(doc: Doc, op: Op): Doc {
 			const elementId = str(op.elementId, "elementId");
 			const maskId = str(op.maskId, "maskId");
 			const { track, element } = findElement(scene, trackId, elementId);
-			if (!isMaskableElement(element)) bad("マスクは映像・画像・テキスト・ステッカー要素にのみ設定できます。");
+			if (!isMaskableElement(element)) bad("マスクは動画・画像・グラフィック要素にのみ設定できます。");
 			const masks = (element.masks ?? []) as any[];
 			if (!masks.some((m) => m?.id === maskId)) notFound("マスクが見つかりません。");
 			const toggled = masks.map((m) => (m?.id !== maskId ? m : { ...m, params: { ...(m.params ?? {}), inverted: !(m.params?.inverted ?? false) } }));
@@ -784,7 +836,7 @@ function applyOne(doc: Doc, op: Op): Doc {
 			const b = op.bounds as Record<string, unknown>;
 			const bounds = { cx: num(b?.cx, "bounds.cx"), cy: num(b?.cy, "bounds.cy"), width: num(b?.width, "bounds.width"), height: num(b?.height, "bounds.height"), rotation: num(b?.rotation, "bounds.rotation") } as ElementBounds;
 			const { track, element } = findElement(scene, trackId, elementId);
-			if (!isMaskableElement(element)) bad("マスクは映像・画像・テキスト・ステッカー要素にのみ設定できます。");
+			if (!isMaskableElement(element)) bad("マスクは動画・画像・グラフィック要素にのみ設定できます。");
 			const masks = (element.masks ?? []) as any[];
 			const target = masks.find((m) => m?.id === maskId);
 			if (!target) notFound("マスクが見つかりません。");
@@ -802,7 +854,7 @@ function applyOne(doc: Doc, op: Op): Doc {
 			const pointIds = (Array.isArray(op.pointIds) ? op.pointIds : []).map((p) => str(p, "pointIds"));
 			if (!pointIds.length) bad("pointIds が不正です。");
 			const { track, element } = findElement(scene, trackId, elementId);
-			if (!isMaskableElement(element)) bad("マスクは映像・画像・テキスト・ステッカー要素にのみ設定できます。");
+			if (!isMaskableElement(element)) bad("マスクは動画・画像・グラフィック要素にのみ設定できます。");
 			const masks = (element.masks ?? []) as any[];
 			const target = masks.find((m) => m?.id === maskId);
 			if (!target) notFound("マスクが見つかりません。");

@@ -2,10 +2,9 @@ import type { EditorCore } from "../index.js";
 import { toast } from "sonner";
 import type { MediaAsset } from "../../media/types.js";
 import { storageService } from "../../services/storage/service.js";
-import { generateUUID } from "../../utils/id.js";
 import { videoCache } from "../../services/video-cache/service.js";
 import { waveformCache } from "../../services/waveform-cache/service.js";
-import { BatchCommand, RemoveMediaAssetCommand } from "../../commands/index.js";
+import { AddMediaAssetCommand, BatchCommand, RemoveMediaAssetCommand } from "../../commands/index.js";
 
 export class MediaManager {
 	private assets: MediaAsset[] = [];
@@ -21,54 +20,42 @@ export class MediaManager {
 		projectId: string;
 		asset: Omit<MediaAsset, "id">;
 	}): Promise<MediaAsset | null> {
-		// Capture THIS operation's session gate at ENTRY (HIS v16 group 7):
-		// reading the mutable property after the await would consult a NEW
-		// session's live gate and let a stale operation ratchet into it.
-		const gate = this.sessionGate;
-		const newAsset: MediaAsset = {
-			...asset,
-			id: generateUUID(),
-		};
+        const gate=this.sessionGate;
+        if(gate && !gate())throw new Error("Media session unavailable");
+        const command=new AddMediaAssetCommand({projectId,asset});
+        this.editor.command.execute({command});
+        try {await command.settled();} catch(error){await this.editor.command.settleAction().catch(()=>{});throw error;}
+        await this.editor.command.settleAction();
+        if(gate && !gate())return null;
+        return this.assets.find(entry=>entry.id===command.getAssetId()) ?? null;
+    }
 
-		this.assets = [...this.assets, newAsset];
-		this.notify();
-
-		try {
-			await storageService.saveMediaAsset({ projectId, mediaAsset: newAsset });
-			// Session gate (HIS v15: asset-membership alone is not a
-			// generation gate - a disposed session's membership can still be
-			// true while a NEW session already owns the editor). The owning
-			// session installs a liveness check; a stale session's in-flight
-			// save rolls its asset back and never ratchets FPS.
-			if (gate && !gate()) {
-				this.assets = this.assets.filter((existing) => existing.id !== newAsset.id);
-				this.notify();
-				return null;
-			}
-			// Membership gate (HIS v13 area 3): if the asset was rolled back
-			// while the save was in flight, the ratchet must not mutate a
-			// project this import no longer belongs to.
-			if (!this.assets.some((existing) => existing.id === newAsset.id)) {
-				return null;
-			}
-			this.editor.project.ratchetFpsForImportedMedia({
-				importedAssets: [newAsset],
-			});
-			return newAsset;
-		} catch (error) {
-			console.error("Failed to save media asset:", error);
-			this.assets = this.assets.filter((asset) => asset.id !== newAsset.id);
-			this.notify();
-
-			if (storageService.isQuotaExceededError({ error })) {
-				toast.error("Not enough browser storage", {
-					description: error instanceof Error ? error.message : undefined,
-				});
-			}
-
-			return null;
-		}
-	}
+    /** One picker/drop gesture, all concrete Add/Insert commands composed
+     * synchronously before the host's one media-settle history capture. */
+    async importMediaAssets({projectId,assets,onAsset}:{projectId:string;assets:Array<Omit<MediaAsset,"id">>;onAsset?:(asset:MediaAsset)=>void}):Promise<MediaAsset[]> {
+        const gate=this.sessionGate;
+        if(gate && !gate())throw new Error("Media session unavailable");
+        const commands:AddMediaAssetCommand[]=[];
+        const created:MediaAsset[]=[];
+        this.editor.command.executeGroup({label:assets.length===1 ? "Import media" : `Import ${assets.length} media files`,run:()=>{
+            for(const asset of assets){
+                const command=new AddMediaAssetCommand({projectId,asset});
+                this.editor.command.execute({command});commands.push(command);
+                const entry=this.assets.find(item=>item.id===command.getAssetId());
+                if(!entry)throw new Error("Imported media was not registered");
+                created.push(entry);onAsset?.(entry);
+            }
+        }});
+        // Await every attempt, including failures, before reporting the group.
+        // The actual Add command owns per-attempt rollback; host drain retains
+        // failures until verified rollback/dismissal, never an upload success.
+        const outcomes=await Promise.allSettled(commands.map(command=>command.settled()));
+        const failed=outcomes.find((outcome):outcome is PromiseRejectedResult=>outcome.status==="rejected");
+        if(failed){await this.editor.command.settleAction().catch(()=>{});throw failed.reason;}
+        await this.editor.command.settleAction();
+        if(gate && !gate())return [];
+        return created.filter(asset=>this.assets.some(item=>item.id===asset.id));
+    }
 
 	// VED media bridge: server-backed assets are persisted in the VED
 	// document's mediaAssets map (via the entity adapter), NOT in
@@ -186,6 +173,14 @@ export class MediaManager {
 	 *  apply only while THAT session is still the live owner. Cleared on
 	 *  session teardown. */
 	private sessionGate: (() => boolean) | null = null;
+	// Lifetime ownership stays true during an owned close drain.
+	private sessionOwnershipGate: (() => boolean) | null = null;
+	setSessionOwnershipGate({ gate }: { gate: (() => boolean) | null }): void {
+		this.sessionOwnershipGate = gate;
+	}
+	captureSessionOwnership(): (() => boolean) | null {
+		return this.sessionOwnershipGate;
+	}
 	setSessionGate({ gate }: { gate: (() => boolean) | null }): void {
 		this.sessionGate = gate;
 	}

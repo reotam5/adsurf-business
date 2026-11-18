@@ -157,7 +157,7 @@ export function EditableTimecode({
 			className={cn(
 				// House monochrome treatment (DSN visual pass): foreground, not the
 				// blue primary accent.
-				"text-foreground cursor-pointer font-mono text-xs tabular-nums",
+				"bg-background text-foreground cursor-pointer font-mono text-xs tabular-nums",
 				"hover:bg-muted/50 -mx-1 px-1 hover:rounded",
 				disabled && "cursor-default hover:bg-transparent",
 				className,

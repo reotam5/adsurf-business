@@ -73,6 +73,14 @@ volumes:
     driver_opts:
       type: none
       o: bind
-      # Must be an exclusive, mounted 8GiB disk filesystem. The worker
-      # verifies capacity/type and refuses the unbounded host root/tmpfs.
-      device: ${VED_RENDER_SPOOL_HOST_DIR:?provision an exclusive 8GiB disk filesystem first}
+      # Owner-controlled disk directory; no filesystem-total size ceiling.
+      # Worker requires 8GiB currently available before claim and monitors a
+      # 2GiB active reserve. Payload/output byte caps remain enforced.
+      # This reserve guard is NOT a hard physical quota. A dedicated quota
+      # may be added by operators where required; tmpfs is refused.
+      # Unknown and crash-leftover entries are preserved, never prefix-deleted.
+      # On headroom starvation, stop worker and verify each attempt
+      # against durable job/lease state before owner-qualified manual cleanup.
+      # Marker mismatch requires explicit ownership verification/recovery;
+      # no automatic adoption or deletion. Marker uses uid/inode, not volatile dev id.
+      device: ${VED_RENDER_SPOOL_HOST_DIR:?set an owned disk spool directory with at least 8GiB available}

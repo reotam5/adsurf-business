@@ -13,6 +13,7 @@ export type FrameDescriptor = {
 export type FrameItemDescriptor =
 	| {
 			type: "layer";
+			dissolve?: { pairId: string; role: "outgoing" | "incoming"; progress: number };
 			textureId: string;
 			transform: QuadTransformDescriptor;
 			opacity: number;

@@ -11,6 +11,7 @@ export interface TranscriptionSegment {
 export interface TranscriptionResult {
 	text: string;
 	segments: TranscriptionSegment[];
+	// Requested decoding language ("auto" remains auto), not a detected-language claim.
 	language: string;
 }
 

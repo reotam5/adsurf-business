@@ -1,3 +1,4 @@
+import {Command} from "../../commands/base-command.js";
 import type { EditorCore } from "../index.js";
 // VED host chrome localization: default scene name through the shared
 // i18next default instance (JA key, EN value in apps/web i18n.ts).
@@ -42,6 +43,23 @@ export interface MigrationState {
 
 export class ProjectManager {
 	private active: TProject | null = null;
+ private settingsPreview: {settings:TProjectSettings;updatedAt:Date} | null = null;
+ previewSettings({settings}:{settings:Partial<TProjectSettings>}):void {
+  if(!this.active)return;
+  this.settingsPreview ??= {settings:structuredClone(this.active.settings),updatedAt:new Date(this.active.metadata.updatedAt)};
+  this.active={...this.active,settings:{...this.active.settings,...settings}};
+  this.notify();
+ }
+ cancelSettingsPreview():void {
+  if(!this.settingsPreview || !this.active)return;
+  this.active={...this.active,settings:this.settingsPreview.settings,metadata:{...this.active.metadata,updatedAt:this.settingsPreview.updatedAt}};
+  this.settingsPreview=null;this.notify();
+ }
+ commitSettingsPreview({settings}:{settings:Partial<TProjectSettings>}):Promise<void> {
+  this.cancelSettingsPreview();
+  return this.updateSettings({settings});
+ }
+
 	private loadGeneration = 0;
 	private savedProjects: TProjectMetadata[] = [];
 	private isLoading = true;
@@ -151,8 +169,10 @@ export class ProjectManager {
 		// BEFORE clearing global scenes/media - the clear itself is a mutation
 		// the newer session never asked for.
 		if (generation !== this.loadGeneration) return;
-		this.editor.media.clearAllAssets();
-		this.editor.scenes.clearScenes();
+		// Keep the current scene and media readable while restore awaits storage/fonts.
+		// Mounted subscribers require an active scene; initializeScenes below
+		// atomically replaces it once the next project is ready. Publishing a
+		// transient empty scene set makes undo/redo crash the host error boundary.
 
 		try {
 			const result = await storageService.loadProject({ id });
@@ -162,23 +182,6 @@ export class ProjectManager {
 			}
 
 			const project = result.project;
-
-			this.active = project;
-			this.notify();
-
-			if (project.scenes && project.scenes.length > 0) {
-				this.editor.scenes.initializeScenes({
-					scenes: project.scenes,
-					currentSceneId: project.currentSceneId,
-				});
-			}
-
-			if (generation !== this.loadGeneration) return;
-			// The media manager mutates its asset list internally; gate the
-			// application on this generation (HIS v7 blocker 5), not just the
-			// code after it.
-			await this.editor.media.loadProjectMedia({ projectId: id, shouldApply: () => generation === this.loadGeneration });
-			if (generation !== this.loadGeneration) return;
 
 			await loadFonts({
 				families: [
@@ -190,7 +193,28 @@ export class ProjectManager {
 				],
 			});
 
-			if (generation !== this.loadGeneration) return; // after loadFonts, BEFORE any thumbnail work/save
+			if (generation !== this.loadGeneration) return;
+			// Storage/layout/font rejection keeps the old scene AND its object
+			// URLs readable. Only a ready replacement may clear old media.
+			this.editor.media.clearAllAssets();
+			this.active = project;
+            this.settingsPreview = null;
+
+			if (project.scenes && project.scenes.length > 0) {
+				this.editor.scenes.initializeScenes({
+					scenes: project.scenes,
+					currentSceneId: project.currentSceneId,
+				});
+			}
+			this.notify();
+
+			if (generation !== this.loadGeneration) return;
+			// The media manager mutates its asset list internally; gate the
+			// application on this generation (HIS v7 blocker 5), not just the
+			// code after it.
+			await this.editor.media.loadProjectMedia({ projectId: id, shouldApply: () => generation === this.loadGeneration });
+			if (generation !== this.loadGeneration) return;
+
 			if (!project.metadata.thumbnail) {
 				try {
 					const didUpdateThumbnail = await this.updateThumbnailFromTimeline({ generation });
@@ -234,7 +258,7 @@ export class ProjectManager {
 		try {
 			const scenes = this.editor.scenes.getScenes();
 			const updatedProject = {
-				...this.active,
+				...this.getActiveForPersistence(),
 				scenes,
 				metadata: {
 					...this.active.metadata,
@@ -244,7 +268,9 @@ export class ProjectManager {
 			};
 
 			await storageService.saveProject({ project: updatedProject });
-			this.active = updatedProject;
+            // Persist committed settings without erasing the visible preview.
+            const previewSettings=this.settingsPreview ? this.active?.settings : null;
+			this.active = previewSettings ? {...updatedProject,settings:previewSettings} : updatedProject;
 			this.updateMetadata(updatedProject);
 		} catch (error) {
 			// RETHROW (HIS v5 review point 2): silently logging a failed save
@@ -368,6 +394,17 @@ export class ProjectManager {
 		id: string;
 		name: string;
 	}): Promise<void> {
+        if(this.active?.metadata.id===id){
+            const editor=this.editor;
+            const before=this.active.metadata.name;
+            editor.command.execute({command:new (class extends Command {
+                execute(){const project=editor.project.getActive();editor.project.setActiveProject({project:{...project,metadata:{...project.metadata,name,updatedAt:new Date()}}});editor.save.markDirty();return undefined;}
+                undo(){const project=editor.project.getActive();editor.project.setActiveProject({project:{...project,metadata:{...project.metadata,name:before,updatedAt:new Date()}}});editor.save.markDirty();}
+            })()});
+            await editor.command.settleAction();
+            await editor.command.flushAction();
+            return;
+        }
 		try {
 			const result = await storageService.loadProject({ id });
 			if (!result) {
@@ -555,7 +592,7 @@ export class ProjectManager {
 		if (!this.active) return null;
 
 		const nextFps = getRaisedProjectFpsForImportedMedia({
-			currentFps: this.active.settings.fps,
+			currentFps: this.getActiveForPersistence().settings.fps,
 			importedAssets,
 		});
 		if (nextFps === null) return null;
@@ -636,6 +673,13 @@ export class ProjectManager {
 		this.invalidProjectIds.clear();
 		this.notify();
 	}
+
+ /** A persistence snapshot never includes uncommitted visual settings preview.
+  * Shared logical capture and autosave must use the same committed context. */
+ getActiveForPersistence(): TProject {
+  const active = this.getActive();
+  return this.settingsPreview ? {...active, settings:structuredClone(this.settingsPreview.settings)} : active;
+ }
 
 	getActive(): TProject {
 		if (!this.active) {

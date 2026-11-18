@@ -65,12 +65,17 @@ export function PropertyParamField({
 				) : undefined
 			}
 		>
+			<div className="w-full min-w-0">
 			<ParamInput
 				param={param}
 				value={value}
 				onPreview={onPreview}
 				onCommit={onCommit}
 			/>
+			{param.key === "volume" && param.type === "number" && (
+				<p className="mt-1 text-xs leading-snug text-muted-foreground">{t("0 dBは元の音量です。負の値で小さく、正の値で大きくなります。無音にするにはミュートを使ってください。")}</p>
+			)}
+			</div>
 		</SectionField>
 	);
 }

@@ -1,0 +1,100 @@
+{
+  "document": {
+    "metadata": {
+      "id": "probe1",
+      "name": "Synthetic AV",
+      "duration": 240000,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    "scenes": [
+      {
+        "id": "scene1",
+        "name": "Synthetic",
+        "isMain": true,
+        "tracks": {
+          "main": {
+            "id": "main",
+            "name": "Main Track",
+            "type": "video",
+            "elements": [
+              {
+                "id": "clip1",
+                "type": "video",
+                "mediaId": "media1",
+                "name": "Synthetic AV",
+                "startTime": 0,
+                "duration": 240000,
+                "trimStart": 0,
+                "trimEnd": 0,
+                "sourceDuration": 240000,
+                "params": {
+                  "transform.positionX": 0,
+                  "transform.positionY": 0,
+                  "transform.scaleX": 1,
+                  "transform.scaleY": 1,
+                  "transform.rotate": 0,
+                  "opacity": 1,
+                  "blendMode": "normal",
+                  "volume": 0
+                },
+                "isSourceAudioEnabled": true,
+                "hidden": false
+              }
+            ],
+            "muted": false,
+            "hidden": false
+          },
+          "overlay": [],
+          "audio": []
+        },
+        "bookmarks": [],
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z"
+      }
+    ],
+    "currentSceneId": "scene1",
+    "settings": {
+      "fps": {
+        "numerator": 24,
+        "denominator": 1
+      },
+      "canvasSize": {
+        "width": 320,
+        "height": 180
+      },
+      "canvasSizeMode": "preset",
+      "lastCustomCanvasSize": null,
+      "originalCanvasSize": null,
+      "background": {
+        "type": "color",
+        "color": "#000000"
+      }
+    },
+    "version": 31,
+    "mediaAssets": [
+      {
+        "id": "media1",
+        "assetId": "synthetic1",
+        "kind": "video",
+        "name": "Synthetic AV",
+        "hasAudio": true,
+        "sourceDuration": 240000
+      }
+    ]
+  },
+  "assets": [
+    {
+      "assetId": "synthetic1",
+      "url": "http://127.0.0.1:35465/media/synthetic",
+      "name": "synthetic-av.mp4",
+      "mimeType": "video/mp4",
+      "metadata": {
+        "duration": 2,
+        "width": 320,
+        "height": 180
+      }
+    }
+  ],
+  "outputUrl": "http://127.0.0.1:35465/output"
+}
