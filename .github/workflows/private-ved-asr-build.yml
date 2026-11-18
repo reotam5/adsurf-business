@@ -1,8 +1,7 @@
-name: Private VED mixed-v2 ASR production build
+name: Private VED exact same-base inventory only
 on:
   push:
     branches: [bot/private-ved-asr-build-20261117]
-    tags-ignore: ['**']
 permissions:
   contents: read
 concurrency:
@@ -18,17 +17,17 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify exact controls
-        run: cd .ved-build && sha256sum --check CONTROL-SHA256SUMS
-      - name: One bounded production web build
+      - name: Verify exact inventory controls
+        run: cd .ved-build/inventory && sha256sum --check CONTROL-SHA256SUMS
+      - name: Same-base installed input inventory, no project compiler
         run: |
           set -euo pipefail
-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=30 1050 /usr/bin/python3 -B .ved-build/run.py
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=30 1090 /usr/bin/python3 -B .ved-build/inventory/outer.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: private-ved-asr-build-${{ github.sha }}
-          path: ${{ runner.temp }}/ved-asr-build-evidence
+          name: private-ved-inventory-${{ github.sha }}
+          path: ${{ runner.temp }}/ved-inventory-evidence
           if-no-files-found: error
           retention-days: 1
           compression-level: 6
