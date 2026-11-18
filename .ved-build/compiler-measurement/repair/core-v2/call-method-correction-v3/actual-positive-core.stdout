@@ -1,0 +1,1 @@
+../product/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts(71,5): error TS2425: Class 'MgpstrProcessorInstanceBase' defines instance member property '_call', but extended class 'MgpstrProcessor' defines it as instance member function.

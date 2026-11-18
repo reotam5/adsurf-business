@@ -7,7 +7,7 @@
   "hiddenLockSHA256": "dc4892d5a3cbc55e8377f0c8ed2b024baace2a9c4f42efb2f3e208af727441f4",
   "rawInstalledFiles": 78592,
   "snapshotFiles": 78607,
-  "snapshotBytes": 1284786557,
+  "snapshotBytes": 1284786569,
   "symlinks": 83,
   "overlays": 19,
   "negativeSites": 38,
@@ -16,5 +16,6 @@
     "3 selected differences were against pre-WebCodecs reference, actual installv4 differs only old hidden lock",
     "native old hashes/modes and oldlinks equal per parent DQA independent comparison",
     "canvas and notifier attempted network and failed offline; no zero attempts claim"
-  ]
+  ],
+  "coreCallMethodCorrectionSourceOnly": true
 }

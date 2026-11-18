@@ -1,11 +1,11 @@
---- a/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts
-+++ b/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts
+--- original/processing_mgp_str.d.ts
++++ proposed/processing_mgp_str.d.ts
 @@ -1,4 +1,16 @@
 -export class MgpstrProcessor extends Processor {
 +// Declaration-only projection of the actual specialized runtime surface.
-+// Omit removes only the incompatible token decoder. Restore the inherited callable
++// Omit removes the incompatible decoder and the own _call override. Restore callable
 +// signature explicitly; mapped types alone do not preserve call/construct signatures.
-+type MgpstrProcessorInstanceBase = Omit<Processor, "batch_decode"> & {
++type MgpstrProcessorInstanceBase = Omit<Processor, "batch_decode" | "_call"> & {
 +    (...args: Parameters<Processor>): ReturnType<Processor>;
 +};
 +declare const MgpstrProcessor_base: Omit<typeof Processor, "prototype" | "from_pretrained"> & {

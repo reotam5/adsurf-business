@@ -1,0 +1,18 @@
+{
+  "status": "SOURCE_ONLY_UNRUN_NOT_ADOPTED",
+  "actualTerminalArchiveSHA256": "0496f8c18e124a82e9109dcca4a9f0f373da69841f2c5beb7e26a88668570f2a",
+  "target": "node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
+  "observedAfterVector": {
+    "path": "node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
+    "kind": "regular",
+    "bytes": 4254,
+    "mode": 420,
+    "uid": 1000,
+    "gid": 1000,
+    "sha256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+  },
+  "proposedSHA256": "2f77104cd3db4dd30ffeda3131f316b7b68b5913e307262ef9c4c5969c7b6733",
+  "runtimeChanges": 0,
+  "catalogueChanges": 0,
+  "contractChanges": 0
+}

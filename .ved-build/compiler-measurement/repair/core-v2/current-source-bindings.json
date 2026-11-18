@@ -1,0 +1,11 @@
+{
+  "sourceOnly": true,
+  "target": "node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
+  "currentAfterSHA256": "2f77104cd3db4dd30ffeda3131f316b7b68b5913e307262ef9c4c5969c7b6733",
+  "currentAfterBytes": 4266,
+  "actualPriorRunURL": "https://github.com/reotam5/adsurf-business/actions/runs/44300551973",
+  "actualPriorArtifactSHA256": "0496f8c18e124a82e9109dcca4a9f0f373da69841f2c5beb7e26a88668570f2a",
+  "correctionArchiveSHA256": "ede5fbf73587a06f691538296d386a164f3f6293621bad1f25c6f1abf64926f0",
+  "originalDeclarationAndRuntimeUnchanged": true,
+  "fixturesAndCatalogueUnchanged": true
+}

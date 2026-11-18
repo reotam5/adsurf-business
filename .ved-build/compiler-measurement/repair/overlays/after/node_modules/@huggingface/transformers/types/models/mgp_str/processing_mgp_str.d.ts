@@ -1,7 +1,7 @@
 // Declaration-only projection of the actual specialized runtime surface.
-// Omit removes only the incompatible token decoder. Restore the inherited callable
+// Omit removes the incompatible decoder and the own _call override. Restore callable
 // signature explicitly; mapped types alone do not preserve call/construct signatures.
-type MgpstrProcessorInstanceBase = Omit<Processor, "batch_decode"> & {
+type MgpstrProcessorInstanceBase = Omit<Processor, "batch_decode" | "_call"> & {
     (...args: Parameters<Processor>): ReturnType<Processor>;
 };
 declare const MgpstrProcessor_base: Omit<typeof Processor, "prototype" | "from_pretrained"> & {

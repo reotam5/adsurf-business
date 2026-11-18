@@ -253,6 +253,41 @@
       "sha256": "df83dfd0cd3aa63c5a472d058b8a1eaa724a4da6a78d2fa99119d9ff28cbf382"
     },
     {
+      "path": "core-v2/call-method-correction-v3/REVIEW.md",
+      "bytes": 2956,
+      "sha256": "beaa83aa8cfab13d8ac740ab0744674405e2b2cac41982f73c38b34ca10f2436"
+    },
+    {
+      "path": "core-v2/call-method-correction-v3/actual-positive-core.stdout",
+      "bytes": 271,
+      "sha256": "ed2462411210ff4b94408ae5a128d1ea5a5cc4d4899a68882397b2d413229501"
+    },
+    {
+      "path": "core-v2/call-method-correction-v3/bindings.json",
+      "bytes": 713,
+      "sha256": "7682f1aa13fa79d70fe959d0fb34801d5c8e13a4b88f968686a1e2c1f1e2bd43"
+    },
+    {
+      "path": "core-v2/call-method-correction-v3/correction.diff",
+      "bytes": 848,
+      "sha256": "abc5cb7003ded50f4d35ec80038304b41a5af09c1374b1e873b95c1bcb02822e"
+    },
+    {
+      "path": "core-v2/call-method-correction-v3/pins.json",
+      "bytes": 873,
+      "sha256": "92d7c48816c94d14605cbb7367488b893735d4cbabef6ad8a5c9e09c25050762"
+    },
+    {
+      "path": "core-v2/call-method-correction-v3/processing_mgp_str.after.d.ts",
+      "bytes": 4266,
+      "sha256": "2f77104cd3db4dd30ffeda3131f316b7b68b5913e307262ef9c4c5969c7b6733"
+    },
+    {
+      "path": "core-v2/call-method-correction-v3/processing_mgp_str.before.d.ts",
+      "bytes": 4254,
+      "sha256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+    },
+    {
       "path": "core-v2/contracts.mts",
       "bytes": 3619,
       "sha256": "9d1e510f911b50a20c0659bc6281162be6e3b48214c203d240eb2aae68d65602"
@@ -261,6 +296,26 @@
       "path": "core-v2/core.stdout",
       "bytes": 801,
       "sha256": "6301d4d770b6a3e6c1bae6ddc9fc8f56f4a6918f434dfecb7036cc7efc1e1637"
+    },
+    {
+      "path": "core-v2/current-source-bindings.json",
+      "bytes": 626,
+      "sha256": "633eb232376251e8bf7f0c0039d649c2fa0dc52b72668dbee9b15a0ec189f16f"
+    },
+    {
+      "path": "core-v2/historical-v2-packet-pins.json",
+      "bytes": 4305,
+      "sha256": "a9eefa1b4c7e66dea9544246ae587f931390d2c01e9c4948a634206d7d19f214"
+    },
+    {
+      "path": "core-v2/historical-v2-proposal.diff",
+      "bytes": 1257,
+      "sha256": "2ff208f665a50f881ecfcda108f19bc91b6507bab77c40a14938efe3c6c1f57a"
+    },
+    {
+      "path": "core-v2/historical-v2-source-bindings.json",
+      "bytes": 4173,
+      "sha256": "d130bc9b2da54a5fcf680da6790274bde0c412ad580769fa0a732e7b2af535bb"
     },
     {
       "path": "core-v2/negative-contracts.mts",
@@ -343,24 +398,14 @@
       "sha256": "38490b43683d38908125aef9b4b5cc9726346fcd11adeee184dfcec89fb4649c"
     },
     {
-      "path": "core-v2/packet-pins.json",
-      "bytes": 4305,
-      "sha256": "a9eefa1b4c7e66dea9544246ae587f931390d2c01e9c4948a634206d7d19f214"
-    },
-    {
       "path": "core-v2/processing_mgp_str.after.d.ts",
-      "bytes": 4254,
-      "sha256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+      "bytes": 4266,
+      "sha256": "2f77104cd3db4dd30ffeda3131f316b7b68b5913e307262ef9c4c5969c7b6733"
     },
     {
       "path": "core-v2/proposal.diff",
-      "bytes": 1257,
-      "sha256": "2ff208f665a50f881ecfcda108f19bc91b6507bab77c40a14938efe3c6c1f57a"
-    },
-    {
-      "path": "core-v2/source-bindings.json",
-      "bytes": 4173,
-      "sha256": "d130bc9b2da54a5fcf680da6790274bde0c412ad580769fa0a732e7b2af535bb"
+      "bytes": 1163,
+      "sha256": "8c900cb3501a3eabe543aee36244bc878ceeaad1da68763391fd6c4bcc8e3ef7"
     },
     {
       "path": "core-v2/worker-linkage-provenance.json",
@@ -400,12 +445,12 @@
     {
       "path": "overlay-manifest.json",
       "bytes": 5885,
-      "sha256": "4eb0f5c483197c90e8b965601b00b01ee594d6029098fa2f4da8e9750e12a943"
+      "sha256": "f3f244ff89d0a4074d0ca3107289cf5e943539d72cbba61498314e58e644639f"
     },
     {
       "path": "overlays/after/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
-      "bytes": 4254,
-      "sha256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+      "bytes": 4266,
+      "sha256": "2f77104cd3db4dd30ffeda3131f316b7b68b5913e307262ef9c4c5969c7b6733"
     },
     {
       "path": "overlays/after/node_modules/@workflow/core/dist/serialization/types.d.ts",
@@ -632,6 +677,7 @@
   "contractsExecuted": false,
   "compilerExecuted": false,
   "topologyPreparationOnly": true,
-  "priorRepairSourceCustodySHA256": "fa13c53eb7dd3489066e56af1c2e1fda410667de6566be9b29155ac458f3ebfe",
-  "sqliteReferenceSourcePreparationOnly": true
+  "priorRepairSourceCustodySHA256": "a47301cb059d1f5789507ead4c436743d11dfad868b05c75157f4b5480e4c4f1",
+  "sqliteReferenceSourcePreparationOnly": true,
+  "currentCallMethodCorrectionSourceOnly": true
 }

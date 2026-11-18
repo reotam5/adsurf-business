@@ -3,8 +3,8 @@
     "path": "node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
     "beforeBytes": 3428,
     "beforeSHA256": "d31bc9cfe55be4fb8b54f6769d9497b752f8bcd7d2d187bc7a9de04ea307dc54",
-    "afterBytes": 4254,
-    "afterSHA256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+    "afterBytes": 4266,
+    "afterSHA256": "2f77104cd3db4dd30ffeda3131f316b7b68b5913e307262ef9c4c5969c7b6733"
   },
   {
     "path": "node_modules/@workflow/core/dist/serialization/types.d.ts",

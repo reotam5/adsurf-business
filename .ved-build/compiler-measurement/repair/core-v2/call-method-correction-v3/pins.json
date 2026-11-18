@@ -1,0 +1,32 @@
+[
+  {
+    "path": "REVIEW.md",
+    "bytes": 2956,
+    "sha256": "beaa83aa8cfab13d8ac740ab0744674405e2b2cac41982f73c38b34ca10f2436"
+  },
+  {
+    "path": "actual-positive-core.stdout",
+    "bytes": 271,
+    "sha256": "ed2462411210ff4b94408ae5a128d1ea5a5cc4d4899a68882397b2d413229501"
+  },
+  {
+    "path": "bindings.json",
+    "bytes": 713,
+    "sha256": "7682f1aa13fa79d70fe959d0fb34801d5c8e13a4b88f968686a1e2c1f1e2bd43"
+  },
+  {
+    "path": "correction.diff",
+    "bytes": 848,
+    "sha256": "abc5cb7003ded50f4d35ec80038304b41a5af09c1374b1e873b95c1bcb02822e"
+  },
+  {
+    "path": "processing_mgp_str.after.d.ts",
+    "bytes": 4266,
+    "sha256": "2f77104cd3db4dd30ffeda3131f316b7b68b5913e307262ef9c4c5969c7b6733"
+  },
+  {
+    "path": "processing_mgp_str.before.d.ts",
+    "bytes": 4254,
+    "sha256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+  }
+]

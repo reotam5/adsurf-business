@@ -8627,8 +8627,8 @@
     },
     {
       "path": "node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
-      "bytes": 4254,
-      "sha256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+      "bytes": 4266,
+      "sha256": "2f77104cd3db4dd30ffeda3131f316b7b68b5913e307262ef9c4c5969c7b6733"
     },
     {
       "path": "node_modules/@huggingface/transformers/types/models/mobilenet_v1/image_processing_mobilenet_v1.d.ts",
