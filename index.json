@@ -1,0 +1,12 @@
+{
+  "issue": 32,
+  "candidate": "de6dfbf11511056effefb1486bdc51b599610e89",
+  "artifactBuild": "32bdc75eea096cd6fc20a7c8f81712347bc09b93",
+  "productSourceFiles": 1769,
+  "cssSha256": "bbe454a4316ab25249e24c799adaaa5b53b88138b481e92e58e0b16c18d2ea27",
+  "videoSha256": "d93e084bd8a1ced357aeb786ad5a778d11b76d6b536e57a18e4a6217435b5131",
+  "environment": "Synthetic browser-only account fixtures using exact built web assets. Not production or real account deletion.",
+  "videoCoverage": "JA390 plan card, ordinary deletion card, dialog, wrong phrase disabled, correct phrase enabled, keyboard focus. No destructive submission.",
+  "reviewCoverage": "13 normal matrix cells and 2 genuine Chrome UI 200% cells independently accepted. Settled transition frames accepted.",
+  "limits": "No 400% claim. No real provider/account operation. Postmerge served stylesheet and signed-in phone/desktop smoke remain."
+}
