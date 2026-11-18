@@ -1,0 +1,128 @@
+[
+  {
+    "path": "REVIEW.md",
+    "bytes": 7997,
+    "sha256": "d203b5433ca7726c81824802d91b095877b68ffdd0a9cbb8d780c834c1b8ecea",
+    "mode": 420
+  },
+  {
+    "path": "bin/npm",
+    "bytes": 76,
+    "sha256": "1c135334a48b8af12f222e46ef0994933595a4fb444727587490c71c1e341c8f",
+    "mode": 493
+  },
+  {
+    "path": "build-script-source-pins.json",
+    "bytes": 1210,
+    "sha256": "b98dbbf1470f1043ea0e07518d0ea4157f6053caef933f093e795fc0c2cf37cb",
+    "mode": 420
+  },
+  {
+    "path": "cleanup-paused-only.py",
+    "bytes": 3438,
+    "sha256": "e883a7c3f8a51da3eabdeea1cf23b6060370a58115dc078c9b3ab333fe0aa4a5",
+    "mode": 420
+  },
+  {
+    "path": "cleanup-paused-only.py.diff",
+    "bytes": 1791,
+    "sha256": "4753c389c7eb5446f8237b7d1fddff132f67bb507db818c4cb95b8ba2ba5b35f",
+    "mode": 420
+  },
+  {
+    "path": "core-emitted-files.json",
+    "bytes": 221235,
+    "sha256": "f5d378ec19cec0295802b462f87f7c73945174603b6b3a2a09d050a263ff889f",
+    "mode": 420
+  },
+  {
+    "path": "generated-preparation-delta.json",
+    "bytes": 12609,
+    "sha256": "758b5a244c9cb6c03892c6cb2628211a26abafd60b674e33d3af4959b1322dec",
+    "mode": 420
+  },
+  {
+    "path": "host-terminal-source.py",
+    "bytes": 6901,
+    "sha256": "476d8cbc04c46db318dc27d07b544d2bc5ff3435a40d0b75e1a6867830e76c6c",
+    "mode": 420
+  },
+  {
+    "path": "host-wrapper.py",
+    "bytes": 2515,
+    "sha256": "ab1a8562693d6b3f4a2ca7afcf5a7d08747f4eb56978d83257092cb4658c2f3f",
+    "mode": 420
+  },
+  {
+    "path": "limits.json",
+    "bytes": 778,
+    "sha256": "86dbfc880681c1220f3c9b2e18725e3828b8546c701d6b986e4f4dba0491a245",
+    "mode": 420
+  },
+  {
+    "path": "normal-package.cjs",
+    "bytes": 9526,
+    "sha256": "6af2c203459da400b3285f2143e8798df099ae4d833540a959ed5b6e44af4ee6",
+    "mode": 420
+  },
+  {
+    "path": "npm-build-guard.cjs",
+    "bytes": 997,
+    "sha256": "e920d511d16f889d7d4c097cb9301c1f809a84c7bd85c33bab0efe758a0727da",
+    "mode": 420
+  },
+  {
+    "path": "outer-packaging.py",
+    "bytes": 28960,
+    "sha256": "00f12b371632d1e979f35cee502ae3b90cd78b23605022ba640e9a12d2f62053",
+    "mode": 420
+  },
+  {
+    "path": "outer-packaging.py.diff",
+    "bytes": 16652,
+    "sha256": "81a66e8956fdf6f91c7673716297def46046e60b2c44b969b432645f11054d3e",
+    "mode": 420
+  },
+  {
+    "path": "packaging-entry.cjs",
+    "bytes": 12903,
+    "sha256": "4b27a46d58ac56dd589be7138d000c10dd71dcbe241a5f402aff86d91f3fa674",
+    "mode": 420
+  },
+  {
+    "path": "packaging-entry.cjs.diff",
+    "bytes": 12550,
+    "sha256": "dfefaf3e8f2cbb6b65fe0c127e73936f5b25bf7f0365f892467c05befbc5ff9a",
+    "mode": 420
+  },
+  {
+    "path": "source-only-tests.json",
+    "bytes": 745,
+    "sha256": "5d127e5890372ebaf01e522d0b452768571a2d06a850fa2e10fae99c5044e16a",
+    "mode": 420
+  },
+  {
+    "path": "tsbuildinfo-delta-tests.json",
+    "bytes": 522,
+    "sha256": "7d410db6b7a302eee21caa6ca1f444c4593b21242457361364638401b2dcf2e1",
+    "mode": 420
+  },
+  {
+    "path": "tsbuildinfo-only.diff",
+    "bytes": 8767,
+    "sha256": "e54724fcf6e7b29459d1d24412bb86d2d05b7198d1bf238fd1928cafd510e0d6",
+    "mode": 420
+  },
+  {
+    "path": "url-graph.py",
+    "bytes": 3834,
+    "sha256": "c06da2c8bdff261b2601c10818e04db503137d8d1cf3478f30f2c47a129b59fc",
+    "mode": 420
+  },
+  {
+    "path": "workflow.yml",
+    "bytes": 2229,
+    "sha256": "4bb1276511d7979ccde94e6a7225658741d2929d854f60b5233bc084678908e1",
+    "mode": 420
+  }
+]

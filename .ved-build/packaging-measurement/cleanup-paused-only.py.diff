@@ -1,0 +1,11 @@
+--- accepted-v9/cleanup-only.py
++++ packaging-v3/cleanup-paused-only.py
+@@ -17,6 +17,8 @@
+         owner=json.loads(owner_path.read_text());nonce=owner['nonce'];assert re.fullmatch('[0-9a-f]{16}',nonce);assert owner['name']=='ved-candidate-compiler-'+nonce and owner['image']==expected_image;assert re.fullmatch('[0-9a-f]{40}',owner['commit'])and owner['commit']==os.environ['GITHUB_SHA'];assert re.fullmatch('ved-candidate-compiler-input-[0-9a-f]{16}',owner['sourceDirName']);assert owner['tempIdentity']['uid']==os.geteuid()and owner['tempIdentity']['mode']==0o700;report['owner']=owner;label='instinct.ved-candidate-compiler='+nonce
+         for cid in read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split():
+             assert re.fullmatch('[0-9a-f]{64}',cid);z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']in ['/'+owner['name']+'-install','/'+owner['name']+'-compiler']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce
++            if z['State']['Paused']:
++                report['containers'].append({'id':cid,'terminal':z['State'],'forcedRemovalFromPaused':True});(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2));run(['docker','rm','--force','--volumes',cid]);continue
+             if z['State']['Running']:run(['docker','stop','--time','5',cid])
+             z=json.loads(read(['docker','inspect',cid]))[0];report['containers'].append({'id':cid,'terminal':z['State']});(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2));assert not z['State']['Running'];run(['docker','rm','--volumes',cid])
+         assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True

@@ -1,0 +1,335 @@
+{
+  "scope": "Only these exact enumerated accepted-source paths may be removed and regenerated in disposable build copy after exact source verification. No other source mutation allowed.",
+  "files": [
+    {
+      "path": "apps/web/public/fonts/bundled/FONT-NOTICES.txt",
+      "bytes": 11009,
+      "sha256": "93a8bbd1ec471d53dc6f0d9e6074a4aa4fa115c68279c31731ec52e2e7d56659"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LICENSES.md",
+      "bytes": 557,
+      "sha256": "59890a80ae91ab019d5727ded486c0d6ac419ef51dc5a80dcd508b7e2628211d"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LiberationSans-Bold.ttf",
+      "bytes": 414456,
+      "sha256": "ba0e0dc3f7aca5b0afbc31e800531ee43be3aa79ae35b2ef1f6470a9547765c4"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LiberationSans-Bold.ttf.NOTICE.txt",
+      "bytes": 170,
+      "sha256": "ee7cf1707e26c90b0478e0fa3edef573e0b9da04b11f08c43b9e0c6ce4aabc0e"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LiberationSans-BoldItalic.ttf",
+      "bytes": 408996,
+      "sha256": "15c1068175252e4adee6d3721bf74064ffe437f679d9dbaeacd03fa7711a041b"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LiberationSans-BoldItalic.ttf.NOTICE.txt",
+      "bytes": 170,
+      "sha256": "ee7cf1707e26c90b0478e0fa3edef573e0b9da04b11f08c43b9e0c6ce4aabc0e"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LiberationSans-Italic.ttf",
+      "bytes": 415816,
+      "sha256": "01f559e5c501d3d5777647c6a92b3ff37a4523bcf4f3b6e97ae052af567618b1"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LiberationSans-Italic.ttf.NOTICE.txt",
+      "bytes": 170,
+      "sha256": "ee7cf1707e26c90b0478e0fa3edef573e0b9da04b11f08c43b9e0c6ce4aabc0e"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LiberationSans-Regular.ttf",
+      "bytes": 410712,
+      "sha256": "8d91388f1d3604b3b8ae0e3ee2d140e50cd6122f9214514f4aca772540a4076d"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/LiberationSans-Regular.ttf.NOTICE.txt",
+      "bytes": 171,
+      "sha256": "0cb27ca5e906a41ca9e79bcff6d8ba7611f36039a73ac4ab3feac1f338e27304"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/NotoSansJP-Bold.otf",
+      "bytes": 4656448,
+      "sha256": "1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/NotoSansJP-Bold.otf.NOTICE.txt",
+      "bytes": 405,
+      "sha256": "eb115f50f8269394856f6813aef5b7e533b15359fa0d9522fab9d0d4f4e00216"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/NotoSansJP-Regular.otf",
+      "bytes": 4533028,
+      "sha256": "dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/NotoSansJP-Regular.otf.NOTICE.txt",
+      "bytes": 405,
+      "sha256": "eb115f50f8269394856f6813aef5b7e533b15359fa0d9522fab9d0d4f4e00216"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/OFL-Liberation.txt",
+      "bytes": 4414,
+      "sha256": "93fed46019c38bbe566b479d22148e2e8a1e85ada614accb0211c37b2c61c19b"
+    },
+    {
+      "path": "apps/web/public/fonts/bundled/OFL-NotoSansJP.txt",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    },
+    {
+      "path": "apps/web/public/fonts/font-atlas.json",
+      "bytes": 227114,
+      "sha256": "1582a3ebae342be98c3f6e7b8b7b6a4521c7fda019bca7fca33d74d7d71ade0f"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-0.avif",
+      "bytes": 140054,
+      "sha256": "08e881135b9741ee41785b3c52eab1ac2501a090940e35b947fc16261d3dc922"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-1.avif",
+      "bytes": 178357,
+      "sha256": "f18dee34b128167e784abe511457b0e47616d54ed64014b978d9e9ef1dee0a5c"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-10.avif",
+      "bytes": 183944,
+      "sha256": "229e05d2bbc1e02d7ccaca5d253e3421aed3a0225ecfa1638a3a24dbf90b016d"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-11.avif",
+      "bytes": 155514,
+      "sha256": "ac711944ba9bc22599c907df6ee69c31ae281ce637ffe82a112ed075e13417c5"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-12.avif",
+      "bytes": 159098,
+      "sha256": "bb8bc0d81ae95dba712b995583e6292a92e3bbb418d590ab6ff833703f35d6cf"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-13.avif",
+      "bytes": 141771,
+      "sha256": "0bdf5961a4790587d4dd19326f25896430d15823e51bed0347fdb358363b52dc"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-14.avif",
+      "bytes": 91326,
+      "sha256": "942fa549052c8c354943f4834925f27b93bd5bc9ed0e70c5f70801ceb9939e96"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-2.avif",
+      "bytes": 150129,
+      "sha256": "7d3cf6d2e5425b3f361800dc1ca49e335698a05790466f24cd89632a2b375f6b"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-3.avif",
+      "bytes": 138705,
+      "sha256": "59c90717907663d1486691bcf0e1433a554af723aa7554b6578e34c8f5226ae1"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-4.avif",
+      "bytes": 141217,
+      "sha256": "427477ef91cd6e212c8b520abb6d40c279da1cee3ecf00822a4434940dfe2515"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-5.avif",
+      "bytes": 132681,
+      "sha256": "92134453f7c7eddd3d5f4d126af9f386cbbc259ce69d2e723a6af117eee745e7"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-6.avif",
+      "bytes": 126973,
+      "sha256": "3c1d8ef4c81fd8e6567bd5adebb5a25be7656020387b933d47a38220aeeea34e"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-7.avif",
+      "bytes": 141286,
+      "sha256": "1240937084e6b45e4d212d5f7b3384cc58533f700456c92e7a5b5618ae9fc86e"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-8.avif",
+      "bytes": 136232,
+      "sha256": "3f11e6e1797565a5e9f1abc187abceafdc5d07282ad695593413d6b3a2ac8996"
+    },
+    {
+      "path": "apps/web/public/fonts/font-chunk-9.avif",
+      "bytes": 144794,
+      "sha256": "13821e4c23a1ce2da4500c9de460b01331edf5aa4c5a2b2859f746b9e09f6ff7"
+    },
+    {
+      "path": "apps/web/src/ved-generated/fork.css",
+      "bytes": 129181,
+      "sha256": "912369ece9b34bb585ea7d16e4194453d88300aadf89f320d63f208657324d38"
+    },
+    {
+      "path": "apps/web/src/ved-generated/fork.raw.css",
+      "bytes": 109337,
+      "sha256": "502cb66eb4bacc3da18fe4ca3c3391cd9cef10b84075a2eb0a9314746418d0b8"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-atlas.json",
+      "bytes": 227114,
+      "sha256": "1582a3ebae342be98c3f6e7b8b7b6a4521c7fda019bca7fca33d74d7d71ade0f"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-0.avif",
+      "bytes": 140054,
+      "sha256": "08e881135b9741ee41785b3c52eab1ac2501a090940e35b947fc16261d3dc922"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-1.avif",
+      "bytes": 178357,
+      "sha256": "f18dee34b128167e784abe511457b0e47616d54ed64014b978d9e9ef1dee0a5c"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-10.avif",
+      "bytes": 183944,
+      "sha256": "229e05d2bbc1e02d7ccaca5d253e3421aed3a0225ecfa1638a3a24dbf90b016d"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-11.avif",
+      "bytes": 155514,
+      "sha256": "ac711944ba9bc22599c907df6ee69c31ae281ce637ffe82a112ed075e13417c5"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-12.avif",
+      "bytes": 159098,
+      "sha256": "bb8bc0d81ae95dba712b995583e6292a92e3bbb418d590ab6ff833703f35d6cf"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-13.avif",
+      "bytes": 141771,
+      "sha256": "0bdf5961a4790587d4dd19326f25896430d15823e51bed0347fdb358363b52dc"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-14.avif",
+      "bytes": 91326,
+      "sha256": "942fa549052c8c354943f4834925f27b93bd5bc9ed0e70c5f70801ceb9939e96"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-2.avif",
+      "bytes": 150129,
+      "sha256": "7d3cf6d2e5425b3f361800dc1ca49e335698a05790466f24cd89632a2b375f6b"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-3.avif",
+      "bytes": 138705,
+      "sha256": "59c90717907663d1486691bcf0e1433a554af723aa7554b6578e34c8f5226ae1"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-4.avif",
+      "bytes": 141217,
+      "sha256": "427477ef91cd6e212c8b520abb6d40c279da1cee3ecf00822a4434940dfe2515"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-5.avif",
+      "bytes": 132681,
+      "sha256": "92134453f7c7eddd3d5f4d126af9f386cbbc259ce69d2e723a6af117eee745e7"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-6.avif",
+      "bytes": 126973,
+      "sha256": "3c1d8ef4c81fd8e6567bd5adebb5a25be7656020387b933d47a38220aeeea34e"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-7.avif",
+      "bytes": 141286,
+      "sha256": "1240937084e6b45e4d212d5f7b3384cc58533f700456c92e7a5b5618ae9fc86e"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-8.avif",
+      "bytes": 136232,
+      "sha256": "3f11e6e1797565a5e9f1abc187abceafdc5d07282ad695593413d6b3a2ac8996"
+    },
+    {
+      "path": "packages/opencut-core/fonts/atlas/font-chunk-9.avif",
+      "bytes": 144794,
+      "sha256": "13821e4c23a1ce2da4500c9de460b01331edf5aa4c5a2b2859f746b9e09f6ff7"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/FONT-NOTICES.txt",
+      "bytes": 11009,
+      "sha256": "93a8bbd1ec471d53dc6f0d9e6074a4aa4fa115c68279c31731ec52e2e7d56659"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LICENSES.md",
+      "bytes": 557,
+      "sha256": "59890a80ae91ab019d5727ded486c0d6ac419ef51dc5a80dcd508b7e2628211d"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LiberationSans-Bold.ttf",
+      "bytes": 414456,
+      "sha256": "ba0e0dc3f7aca5b0afbc31e800531ee43be3aa79ae35b2ef1f6470a9547765c4"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LiberationSans-Bold.ttf.NOTICE.txt",
+      "bytes": 170,
+      "sha256": "ee7cf1707e26c90b0478e0fa3edef573e0b9da04b11f08c43b9e0c6ce4aabc0e"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LiberationSans-BoldItalic.ttf",
+      "bytes": 408996,
+      "sha256": "15c1068175252e4adee6d3721bf74064ffe437f679d9dbaeacd03fa7711a041b"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LiberationSans-BoldItalic.ttf.NOTICE.txt",
+      "bytes": 170,
+      "sha256": "ee7cf1707e26c90b0478e0fa3edef573e0b9da04b11f08c43b9e0c6ce4aabc0e"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LiberationSans-Italic.ttf",
+      "bytes": 415816,
+      "sha256": "01f559e5c501d3d5777647c6a92b3ff37a4523bcf4f3b6e97ae052af567618b1"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LiberationSans-Italic.ttf.NOTICE.txt",
+      "bytes": 170,
+      "sha256": "ee7cf1707e26c90b0478e0fa3edef573e0b9da04b11f08c43b9e0c6ce4aabc0e"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LiberationSans-Regular.ttf",
+      "bytes": 410712,
+      "sha256": "8d91388f1d3604b3b8ae0e3ee2d140e50cd6122f9214514f4aca772540a4076d"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/LiberationSans-Regular.ttf.NOTICE.txt",
+      "bytes": 171,
+      "sha256": "0cb27ca5e906a41ca9e79bcff6d8ba7611f36039a73ac4ab3feac1f338e27304"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/NotoSansJP-Bold.otf",
+      "bytes": 4656448,
+      "sha256": "1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/NotoSansJP-Bold.otf.NOTICE.txt",
+      "bytes": 405,
+      "sha256": "eb115f50f8269394856f6813aef5b7e533b15359fa0d9522fab9d0d4f4e00216"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/NotoSansJP-Regular.otf",
+      "bytes": 4533028,
+      "sha256": "dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/NotoSansJP-Regular.otf.NOTICE.txt",
+      "bytes": 405,
+      "sha256": "eb115f50f8269394856f6813aef5b7e533b15359fa0d9522fab9d0d4f4e00216"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/OFL-Liberation.txt",
+      "bytes": 4414,
+      "sha256": "93fed46019c38bbe566b479d22148e2e8a1e85ada614accb0211c37b2c61c19b"
+    },
+    {
+      "path": "packages/opencut-core/fonts/bundled/OFL-NotoSansJP.txt",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    }
+  ]
+}

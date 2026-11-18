@@ -1,0 +1,24 @@
+{
+  "checks": [
+    "AST url-graph.py",
+    "AST cleanup-paused-only.py",
+    "AST host-terminal-source.py",
+    "AST host-wrapper.py",
+    "AST outer-packaging.py",
+    "syntax packaging-entry.cjs",
+    "syntax npm-build-guard.cjs",
+    "syntax normal-package.cjs",
+    "never resumes paused owned container",
+    "no tracer executable or classifier in scope",
+    "exact66 original generated source rows",
+    "URL actualasset vs applicationroute vs computed distinction",
+    "encoded reserved/collision rejection",
+    "encoded reserved/collision rejection"
+  ],
+  "passed": 14,
+  "projectOrDependencyExecution": false,
+  "buildExecuted": false,
+  "containerExecuted": false,
+  "readClosure": "UNMEASURED",
+  "syntaxNotRuntimeProof": true
+}

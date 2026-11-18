@@ -1,0 +1,126 @@
+--- accepted-v9/outer.py
++++ packaging-v3/outer-packaging.py
+@@ -1,14 +1,18 @@
+ #!/usr/bin/env python3
+ # SOURCE PREPARATION ONLY. No dispatch authority.
+-import pathlib,subprocess,json,hashlib,os,time,signal,secrets,tarfile,shutil
++import pathlib,subprocess,json,hashlib,os,time,signal,secrets,tarfile,shutil,runpy
+ os.umask(0o022) # Process-local deterministic modes, no host policy change.
+-Q=pathlib.Path(__file__).resolve().parent
++P=pathlib.Path(__file__).resolve().parent
++Q=pathlib.Path(os.environ['VED_ACCEPTED_SOURCE_DIR']).resolve()
++assert hashlib.sha256((Q/'CONTROL-SHA256SUMS').read_bytes()).hexdigest()=='e0683e2e47e9d98ea77ec765a5eaa3bb53b40441d04556f134af8706c7f71ba7'
++for row in json.loads((P/'SOURCE-PINS.json').read_text()):
++    f=P/row['path'];assert f.stat().st_mode&0o777==row['mode'];assert f.is_file()and not f.is_symlink()and len(f.read_bytes())==row['bytes']and hashlib.sha256(f.read_bytes()).hexdigest()==row['sha256']
+ O=pathlib.Path(os.environ['RUNNER_TEMP'])/'ved-candidate-compiler-evidence';O.mkdir(mode=0o755)
+ E=O/'container-output';E.mkdir(mode=0o733);os.chmod(E,0o733)
+ T=pathlib.Path(os.environ['RUNNER_TEMP'])/('ved-candidate-compiler-input-'+secrets.token_hex(8));T.mkdir(mode=0o700)
+ image='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
+-nonce=secrets.token_hex(8);label='instinct.ved-candidate-compiler='+nonce;name='ved-candidate-compiler-'+nonce;owned=None;start=time.monotonic();deadline=start+900
+-active_process=None;cleaning=False;cancel_signal=None
++nonce=secrets.token_hex(8);label='instinct.ved-candidate-compiler='+nonce;name='ved-candidate-compiler-'+nonce;owned=None;start=time.monotonic();deadline=start+1200
++active_process=None;cleaning=False;cancel_signal=None;phase_host_deadline=None
+ class ControlledCancellation(BaseException):pass
+ def on_signal(signum,frame):
+     global cancel_signal
+@@ -28,7 +32,9 @@
+ def outputs():return sum(p.stat().st_size for p in O.rglob('*')if p.is_file()and not p.is_symlink())
+ def command(argv,key,seconds,require_success=True):
+     global active_process
++    global phase_host_deadline
+     limit=min(seconds,max(0,deadline-time.monotonic()));assert limit>0
++    if key=='compiler-measurement':phase_host_deadline=time.monotonic()+510
+     out=O/(key+'.stdout');err=O/(key+'.stderr');began=time.monotonic();stop=None
+     with out.open('wb')as a,err.open('wb')as b:
+         p=subprocess.Popen(argv,stdout=a,stderr=b,start_new_session=True,env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C','HOME':str(T)})
+@@ -39,6 +45,13 @@
+                 try:p.wait(timeout=5)
+                 except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+                 break
++            if key=='compiler-measurement'and(E/'compiler/terminal-source-ready.json').exists()and not report.get('forcedTerminal'):
++                subprocess.run(['docker','pause',owned],check=True,timeout=10)
++                paused=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];assert paused['Id']==owned and paused['State']['Paused'] and paused['State']['Running'];report['frozenWriterInspect']=paused;save()
++                host=runpy.run_path(str(P/'host-terminal-source.py'))['capture'](owned,T,E,P,min(deadline,phase_host_deadline),snapshot,npm)
++                report['hostStagedSourceStatus']=host['status'];report['forcedTerminal']={'status':'PAUSED_EXACT_CONTAINER_CAPTURE_THEN_FORCE_REMOVED_NEVER_RESUMED','container':owned,'normalCompilerExitClaimed':False};save()
++                subprocess.run(['docker','rm','--force','--volumes',owned],check=True,timeout=10)
++                assert not subprocess.check_output(['docker','ps','-aq','--no-trunc','--filter','id='+owned],timeout=10).decode().strip();report['forcedTerminal']['exactContainerAbsent']=True;save()
+             time.sleep(.25)
+     active_process=None
+     row={'argv':argv,'exit':p.returncode,'guard':stop,'wallSeconds':time.monotonic()-began,'stdoutSHA256':H(out.read_bytes()),'stderrSHA256':H(err.read_bytes())};report['commands'].append(row);save()
+@@ -68,7 +81,7 @@
+     report['status']='RUNNING_NORMAL_INSTALL_INVENTORY';save()
+     # Single admission read, no host-resource polling. No host services modified.
+     mem=pathlib.Path('/proc/meminfo').read_text();available=int(next(x.split()[1]for x in mem.splitlines()if x.startswith('MemAvailable:')))*1024;disk=shutil.disk_usage(O).free
+-    report['admission']={'availableMemoryBytes':available,'freeDiskBytes':disk,'requiredMemoryBytes':5*1024**3,'requiredDiskBytes':6*1024**3};save();assert available>=5*1024**3 and disk>=6*1024**3
++    report['admission']={'availableMemoryBytes':available,'freeDiskBytes':disk,'requiredMemoryBytes':5*1024**3,'requiredDiskBytes':8*1024**3};save();assert available>=5*1024**3 and disk>=8*1024**3
+     repo=Q.parents[1];assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip()==os.environ['GITHUB_SHA'];assert not subprocess.check_output(['git','status','--porcelain'],cwd=repo,text=True).strip()
+     custody=json.loads((Q/'repository-reference.json').read_text())
+     indexed_modes={x.split('\t',1)[1]:x.split()[0]for x in subprocess.check_output(['git','ls-files','-s'],cwd=repo,text=True).splitlines()}
+@@ -81,9 +94,9 @@
+         digest,relative=line.split('  ',1);parts=pathlib.PurePosixPath(relative);assert not parts.is_absolute()and'..'not in parts.parts and relative not in control_paths;control_paths.add(relative);target=Q/relative;assert target.is_file()and not target.is_symlink()and H(target.read_bytes())==digest
+     assert all(indexed_modes['.ved-build/compiler-measurement/'+p]==mode for p,mode in json.loads((Q/'CONTROL-MODES.json').read_text()).items())
+     assert control_paths=={str(f.relative_to(Q))for f in Q.rglob('*')if f.is_file()}-{'CONTROL-SHA256SUMS'}
+-    assert H((repo/'.github/workflows/private-ved-asr-build.yml').read_bytes())==H((Q/'workflow.yml').read_bytes())
++    assert P==repo/'.ved-build/packaging-measurement';assert H((repo/'.github/workflows/private-ved-asr-build.yml').read_bytes())==H((P/'workflow.yml').read_bytes())
+     actual=set(subprocess.check_output(['git','ls-files','-z'],cwd=repo).decode().rstrip('\0').split('\0'))
+-    expected={row['path']for row in custody if not row['path'].startswith('.ved-build/compiler-measurement/')}|{str(f.relative_to(repo))for f in Q.rglob('*')if f.is_file()};assert actual==expected,{'missing':sorted(expected-actual),'extra':sorted(actual-expected)}
++    expected={row['path']for row in custody if not row['path'].startswith('.ved-build/compiler-measurement/')}|{str(f.relative_to(repo))for f in Q.rglob('*')if f.is_file()};expected|={str(f.relative_to(repo))for f in P.rglob('*')if f.is_file()};assert actual==expected,{'missing':sorted(expected-actual),'extra':sorted(actual-expected)}
+     report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='4b4716ca532ed2c501cfdc6b0b56ccfb1345ed0b';report['currentControlFilesVerified']=len(control_paths);save()
+     flat=T/'snapshot-flat';flat.mkdir(mode=0o733);os.chmod(flat,0o733)
+     snapshot=T/'runtime-snapshot';snapshot.mkdir(mode=0o755)
+@@ -148,23 +161,26 @@
+     verify_snapshot(snapshot,source_rows,accepted['symlinks']);snapshot_id=identity(snapshot);report['snapshot']={'status':'EXACT_FILES_MODES_HASHES_CONTAINED_LINKS_VERIFIED','identity':snapshot_id,'regularFiles':len(source_rows),'symlinks':83,'bytes':1284786569,'flatAbsent':not flat.exists(),'storage':'same-filesystem ordinal renames, no second data copy; host directories runner-owned under exclusive temporary parent','expectedHeadroomNotMeasuredMemory':True};save()
+     args2=list(args);args2[args2.index(name+'-install')]=name+'-compiler'
+     # Reuse security/resource/tmpfs/environment literals exactly, replacing phase binds and entrypoint command only.
+-    begin=args2.index('--mount');end=args2.index('--workdir');args2[begin:end]=['--mount','type=bind,src='+str(Q)+',dst=/case/input,readonly','--mount','type=bind,src='+str(snapshot)+',dst=/work/product,readonly','--mount','type=bind,src='+str(product_source)+',dst=/case/product-source,readonly','--mount','type=bind,src='+str(E)+',dst=/case/output']
+-    args2[-2:]=['--max-old-space-size=3072','/case/input/compiler/product-only-entry.cjs']
++    begin=args2.index('--mount');end=args2.index('--workdir');args2[begin:end]=['--mount','type=bind,src='+str(Q)+',dst=/case/input,readonly','--mount','type=bind,src='+str(snapshot)+',dst=/work/product,readonly','--mount','type=bind,src='+str(product_source)+',dst=/case/product-source,readonly','--mount','type=bind,src='+str(E)+',dst=/case/output','--mount','type=bind,src='+str(P)+',dst=/case/packaging,readonly','--mount','type=bind,src='+str(npm)+',dst=/case/npm,readonly']
++    args2[-2:]=['--max-old-space-size=3072','/case/packaging/packaging-entry.cjs']
+     created=command(args2,'compiler-container-create',10);owned=created.read_text().strip();cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];ch=cs['HostConfig'];assert cs['Name']=='/'+name+'-compiler'and cs['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and cs['Image']==inspect['Id']
+     for key in ['Memory','MemorySwap','NanoCpus','PidsLimit','NetworkMode','ReadonlyRootfs','Privileged','CapDrop','SecurityOpt','Tmpfs','Ulimits','LogConfig','PortBindings','PidMode','IpcMode']:assert ch[key]==h[key],key
+-    assert cs['Config']['User']=='1000:1000'and dict(x.split('=',1)for x in cs['Config']['Env'])==dict(x.split('=',1)for x in state['Config']['Env'])and cs['Config']['Entrypoint']==['node']and cs['Config']['Cmd']==['--max-old-space-size=3072','/case/input/compiler/product-only-entry.cjs']
+-    assert {(m['Destination'],m['Source'],m['RW'])for m in cs['Mounts']if m['Type']=='bind'}=={('/case/input',str(Q),False),('/work/product',str(snapshot),False),('/case/product-source',str(product_source),False),('/case/output',str(E),True)}
++    assert cs['Config']['User']=='1000:1000'and dict(x.split('=',1)for x in cs['Config']['Env'])==dict(x.split('=',1)for x in state['Config']['Env'])and cs['Config']['Entrypoint']==['node']and cs['Config']['Cmd']==['--max-old-space-size=3072','/case/packaging/packaging-entry.cjs']
++    assert {(m['Destination'],m['Source'],m['RW'])for m in cs['Mounts']if m['Type']=='bind'}=={('/case/input',str(Q),False),('/work/product',str(snapshot),False),('/case/product-source',str(product_source),False),('/case/output',str(E),True),('/case/packaging',str(P),False),('/case/npm',str(npm),False)}
+     assert identity(snapshot)==snapshot_id;report['compilerInspect']=cs;save();command(['docker','start','--attach',owned],'compiler-measurement',540,require_success=False)
+-    cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['compilerTerminalInspect']=cs;report['compilerTerminal']=cs['State'];save()
+-    if cs['Id']==owned and not cs['State']['Running']:
+-        try:
+-            verify_snapshot(snapshot,source_rows,accepted['symlinks']);assert identity(snapshot)==snapshot_id
+-            report['snapshotTerminalEvidence']={'status':'FULL_FILES_HASHES_MODES_UID_SINGLELINK_CONTAINED_SYMLINKS_EQUAL','regularFiles':len(source_rows),'symlinks':len(accepted['symlinks']),'expectedManifestSHA256':H((Q/'compiler/snapshot-regular-files.json').read_bytes()),'compilerExit':cs['State']['ExitCode'],'withinOriginalDeadline':time.monotonic()<deadline}
+-        except BaseException as snapshot_error:report['snapshotTerminalEvidence']={'status':'FULL_SNAPSHOT_EQUALITY_UNVERIFIED','failure':{'name':type(snapshot_error).__name__,'message':str(snapshot_error)}}
+-        save()
+-    assert cs['Id']==owned and report['commands'][-1]['exit']==0 and report['commands'][-1]['guard']is None and not cs['State']['Running']and not cs['State']['OOMKilled']and cs['State']['ExitCode']==0
+-    assert report['snapshotTerminalEvidence']['status']=='FULL_FILES_HASHES_MODES_UID_SINGLELINK_CONTAINED_SYMLINKS_EQUAL';report['snapshotVerifiedAfterCompiler']=True
+-    compiler=json.loads((E/'compiler/qualification.json').read_text());assert compiler['status']in ['CLEAN_STRICT_LANES_CAPTURED_PENDING_REVIEW','MEASURED_COMPILER_OUTPUTS_REVIEW_REQUIRED']and len(compiler['projects'])==3 and [p['name']for p in compiler['projects']]==['core','web','api']and not compiler.get('failure');report['compilerStatus']=compiler['status'];report['status']='PRODUCT_ONLY_PENDING_INDEPENDENT_REVIEW'
++    deadline=min(deadline,phase_host_deadline)
++    assert report['forcedTerminal']['exactContainerAbsent'];assert report['frozenWriterInspect']['State']['Paused']and not report['frozenWriterInspect']['State']['OOMKilled']
++    phase=json.loads((E/'compiler/packaging-phase.json').read_text());assert phase['status']=='NORMAL_WEB_PACKAGE_CAPTURED_PENDING_INDEPENDENT_REVIEW'and not phase.get('failure')and not phase.get('containmentFailure');assert phase['snapshotBefore']==phase['snapshotFinally']and phase['snapshotFinallyEvidence']['status']=='FULL_READONLY_SNAPSHOT_EQUAL'and phase['snapshotFinallyEvidence']['withinOriginalDeadline'];assert phase['scope']=='NORMAL_WEB_PACKAGING_ONLY_AGAINST_ACCEPTED_CONTRACT_INPUTS'
++    verify_snapshot(snapshot,source_rows,accepted['symlinks']);assert identity(snapshot)==snapshot_id
++    report['snapshotTerminalEvidence']={'status':'FULL_FILES_HASHES_MODES_UID_SINGLELINK_CONTAINED_SYMLINKS_EQUAL','regularFiles':len(source_rows),'symlinks':len(accepted['symlinks']),'expectedManifestSHA256':H((Q/'compiler/snapshot-regular-files.json').read_bytes()),'terminal':'FORCE_REMOVED_FROM_VERIFIED_PAUSED_STATE_NOT_NORMAL_EXIT','withinOriginalDeadline':time.monotonic()<deadline}
++    retained=json.loads((E/'host-assets-manifest.json').read_text());retainedroot=E/'compiler/web-asset-bytes';assert {str(f.relative_to(retainedroot))for f in retainedroot.rglob('*')if f.is_file()}=={a['path']for a in retained}
++    for a in retained:
++        f=retainedroot/a['path'];assert not f.is_symlink()and f.stat().st_size==a['bytes']and file_hash(f)==a['sha256']
++    report['retainedAssetsVerifiedAfterContainerAbsence']=True
++    report['snapshotVerifiedAfterCompiler']=True;owned=None
++    package=json.loads((E/'compiler/packaging.json').read_text());assert len(package['commands'])==1 and package['commands'][0]['exit']==0 and package['commands'][0]['signal']is None and not package['commands'][0].get('error');assert package['nonGeneratedSourceFinallyEqual'];assert package['status']=='NORMAL_WEB_PACKAGE_CAPTURED_PENDING_STATIC_URL_AND_INDEPENDENT_REVIEW'and not package.get('failure');assert report['hostStagedSourceStatus']=='HOST_NON_GENERATED_SOURCE_EQUAL'
++    report['buildReadClosure']='NOT_MEASURED_NO_RUNTIME_IMPORT_CLAIM';report['packagingStatus']=package['status'];report['status']='NORMAL_PACKAGE_CAPTURED_PAUSED_FORCED_TERMINAL_PENDING_INDEPENDENT_REVIEW'
++
+ except BaseException as error:
+     report['status']='BLOCKED_NOT_COMPILER_OR_ADOPTION_ADMISSION';report['failure']={'name':type(error).__name__,'message':str(error)}
+ finally:
+@@ -188,6 +204,8 @@
+         ids=cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split()
+         for cid in ids:
+             z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert z['Name']in ['/'+name+'-install','/'+name+'-compiler']and z['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and z['Config']['Image']==image
++            if z['State']['Paused']:
++                report['cleanup'].append({'container':cid,'terminal':z['State'],'forcedRemovalFromPaused':True});save();cleanup_run(['docker','rm','--force','--volumes',cid]);continue
+             if z['State']['Running']:cleanup_run(['docker','stop','--time','5',cid])
+             z=json.loads(cleanup_read(['docker','inspect',cid]))[0];report['cleanup'].append({'container':cid,'terminal':z['State']});save();assert not z['State']['Running'];cleanup_run(['docker','rm','--volumes',cid])
+         assert not cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
+@@ -200,4 +218,4 @@
+     for f in sorted(O.rglob('*')):
+         if f.is_file()and not f.is_symlink()and f.name not in ['receipt.json','evidence-pins.json']:pins.append({'path':str(f.relative_to(O)),'bytes':f.stat().st_size,'sha256':H(f.read_bytes())})
+     (O/'evidence-pins.json').write_text(json.dumps(pins,indent=2));save()
+-raise SystemExit(0 if report['status']=='PRODUCT_ONLY_PENDING_INDEPENDENT_REVIEW'else 1)
++raise SystemExit(0 if report['status']=='NORMAL_PACKAGE_CAPTURED_PAUSED_FORCED_TERMINAL_PENDING_INDEPENDENT_REVIEW'else 1)

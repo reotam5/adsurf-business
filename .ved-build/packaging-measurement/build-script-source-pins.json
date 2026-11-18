@@ -1,0 +1,42 @@
+[
+  {
+    "path": "package.json",
+    "bytes": 1513,
+    "sha256": "bb673de819ddc905e6a58b88f25a2d9457ae8cf117fcbfc4ea8123a8c676d365"
+  },
+  {
+    "path": "apps/web/package.json",
+    "bytes": 1572,
+    "sha256": "a45b2a0b04ea1103fc1eab3985121f9e3e0e655891fd56846e4073de9ba925f0"
+  },
+  {
+    "path": "packages/opencut-core/package.json",
+    "bytes": 1476,
+    "sha256": "42829e2b7f41be84f5125572e6c5da96bd6fde444bbb9ce43027c787e7c02241"
+  },
+  {
+    "path": "scripts/ved/workspace-core.mjs",
+    "bytes": 3883,
+    "sha256": "49c0877aa1801e2b04563ac832864ad762c78b482e1787bd2d4a84bbafed2a7e"
+  },
+  {
+    "path": "apps/web/vite.config.ts",
+    "bytes": 1006,
+    "sha256": "6bc77d9800092fe578193cd5084aa3beca64eb1287352d8a1e9c5695d44f7603"
+  },
+  {
+    "path": "scripts/copy-ved-fonts.mjs",
+    "bytes": 1883,
+    "sha256": "c3f88548a8d31e774e7c48ee0c6696fb31de226ecef30b53002de602d9e9c4d7"
+  },
+  {
+    "path": "scripts/build-ved-css.mjs",
+    "bytes": 1090,
+    "sha256": "88344f026b0d5bdb660b3a1ba07981b7070e3178ce5c8f13ef8d626d5e0677d6"
+  },
+  {
+    "path": "packages/opencut-core/copy-assets.mjs",
+    "bytes": 920,
+    "sha256": "956044936ebc3615686a6e285e4ec1290f5313e2685284ed979024bf1a4caa6e"
+  }
+]
