@@ -14,14 +14,15 @@ try:
         # Owner write strictly precedes acquisition. Missing owner never authorizes a broad search.
         report['status']='NO_OWNER_RECORD_NO_RESOURCE_SEARCH';report['exactNonceContainersAbsent']=None
     else:
-        owner=json.loads(owner_path.read_text());nonce=owner['nonce'];assert re.fullmatch('[0-9a-f]{16}',nonce);assert owner['name']=='ved-candidate-install-'+nonce and owner['image']==expected_image;assert re.fullmatch('[0-9a-f]{40}',owner['commit'])and owner['commit']==os.environ['GITHUB_SHA'];assert re.fullmatch('ved-candidate-install-input-[0-9a-f]{16}',owner['sourceDirName']);report['owner']=owner;label='instinct.ved-candidate-install='+nonce
+        owner=json.loads(owner_path.read_text());nonce=owner['nonce'];assert re.fullmatch('[0-9a-f]{16}',nonce);assert owner['name']=='ved-candidate-install-'+nonce and owner['image']==expected_image;assert re.fullmatch('[0-9a-f]{40}',owner['commit'])and owner['commit']==os.environ['GITHUB_SHA'];assert re.fullmatch('ved-candidate-install-input-[0-9a-f]{16}',owner['sourceDirName']);assert owner['tempIdentity']['uid']==os.geteuid()and owner['tempIdentity']['mode']==0o700;report['owner']=owner;label='instinct.ved-candidate-install='+nonce
         for cid in read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split():
             assert re.fullmatch('[0-9a-f]{64}',cid);z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']=='/'+owner['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-candidate-install')==nonce
             if z['State']['Running']:run(['docker','stop','--time','5',cid])
-            z=json.loads(read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['containers'].append({'id':cid,'terminal':z['State']});run(['docker','rm','--volumes',cid])
+            z=json.loads(read(['docker','inspect',cid]))[0];assert z['Id']==cid and z['Name']=='/'+owner['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-candidate-install')==nonce;report['containers'].append({'id':cid,'terminal':z['State']});(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2));assert not z['State']['Running'];run(['docker','rm','--volumes',cid])
         assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
         source_root=pathlib.Path(os.environ['RUNNER_TEMP'])/owner['sourceDirName'];assert not source_root.is_symlink()
-        if source_root.exists():shutil.rmtree(source_root)
+        if source_root.exists():
+            st=source_root.lstat();assert {'device':st.st_dev,'inode':st.st_ino,'uid':st.st_uid,'mode':st.st_mode&0o777}==owner['tempIdentity'];shutil.rmtree(source_root)
         report['disposableSourceAbsent']=not source_root.exists();report['status']='EXACT_NONCE_FALLBACK_CLEAN'
 except BaseException as error:report['status']='BLOCKED_CLEANUP';report['error']={'name':type(error).__name__,'message':str(error)}
 finally:(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2))

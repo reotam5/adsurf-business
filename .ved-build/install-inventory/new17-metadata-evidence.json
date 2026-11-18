@@ -1,0 +1,1867 @@
+[
+  {
+    "path": "node_modules/@petamoriken/float16",
+    "name": "@petamoriken/float16",
+    "version": "3.9.3",
+    "url": "https://registry.npmjs.org/@petamoriken/float16/-/float16-3.9.3.tgz",
+    "integrity": "sha512-8awtpHXCx/bNpFt4mt2xdkgtgVvKqty8VbjHI/WWWQuEw+KLzFot3f4+LkQY9YmOtq7A5GdOnqoIC8Pdygjk2g==",
+    "metadataSourceName": "@petamoriken/float16",
+    "metadataVersionRecord": {
+      "name": "@petamoriken/float16",
+      "version": "3.9.3",
+      "description": "IEEE 754 half-precision floating-point for JavaScript",
+      "keywords": [
+        "float16",
+        "binary16",
+        "FP16",
+        "half-precision",
+        "ieee754",
+        "Float16Array",
+        "TypedArray",
+        "DataView",
+        "getFloat16",
+        "setFloat16",
+        "f16round",
+        "ponyfill",
+        "shim"
+      ],
+      "homepage": "https://github.com/petamoriken/float16",
+      "bugs": {
+        "url": "https://github.com/petamoriken/float16/issues"
+      },
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/petamoriken/float16.git"
+      },
+      "license": "MIT",
+      "author": {
+        "name": "Kenta Moriuchi",
+        "email": "moriken@kimamass.com",
+        "url": "https://moriken.dev"
+      },
+      "sideEffects": false,
+      "exports": {
+        ".": {
+          "require": "./lib/index.cjs",
+          "import": "./src/index.mjs",
+          "types": "./index.v5.7.d.ts"
+        },
+        "./inspect": {
+          "require": "./inspect/node.cjs",
+          "import": "./inspect/node.mjs"
+        }
+      },
+      "main": "./lib/index.cjs",
+      "browser": "./browser/float16.js",
+      "module": "./src/index.mjs",
+      "types": "./index.d.ts",
+      "typesVersions": {
+        ">=5.7": {
+          "index.d.ts": [
+            "index.v5.7.d.ts"
+          ]
+        },
+        ">=5.6": {
+          "index.d.ts": [
+            "index.v5.6.d.ts"
+          ]
+        }
+      },
+      "scripts": {
+        "build": "concurrently \"yarn:build:*\"",
+        "build:browser": "rollup -c",
+        "build:lib": "babel src -d lib --out-file-extension .cjs",
+        "clean": "rm -rf lib browser docs coverage .nyc_output",
+        "coverage": "nyc --reporter=lcov mocha test/*.js",
+        "docs": "mkdir -p docs && cp README.md docs/index.md && yarn run docs:test",
+        "docs:test": "mkdir -p docs/test && concurrently \"yarn:docs:test:*\"",
+        "docs:test:build": "cp test/*.js docs/test && tools/power",
+        "docs:test:copy": "cp browser/float16.js docs/test/float16.js && cp test/browser/*.html docs/test",
+        "docs:test:dependencies": "cp node_modules/mocha/mocha.js node_modules/mocha/mocha.css node_modules/power-assert/build/power-assert.js docs/test",
+        "lint": "concurrently \"yarn:lint:*\"",
+        "lint:eslint": "eslint src/**/*.mjs",
+        "lint:unused": "find-unused-exports --module-glob 'src/**/*.mjs'",
+        "prepublishOnly": "yarn run lint && yarn test",
+        "refresh": "yarn run clean && yarn run build && yarn run docs",
+        "setup-test-browser": "http-server docs/test -p 8000 > /dev/null 2>&1 &",
+        "test": "mocha test/*.js",
+        "test-browser": "nightwatch -e chrome,chrome_old,firefox,firefox_old,firefox_esr,safari,safari_old"
+      },
+      "devDependencies": {
+        "@babel/cli": "^7.28.0",
+        "@babel/core": "^7.28.4",
+        "@babel/plugin-transform-modules-commonjs": "^7.27.1",
+        "@types/nightwatch": "^3.0.1",
+        "@types/node": "^24.5.2",
+        "babel-plugin-replace-import-extension": "^1.1.5",
+        "browserslist": "^4.26.2",
+        "concurrently": "^9.2.1",
+        "eslint": "^8.57.1",
+        "eslint-plugin-import": "^2.32.0",
+        "eslint-plugin-jsdoc": "^60.5.0",
+        "espower-cli": "^1.1.0",
+        "espower-loader": "^1.2.2",
+        "exorcist": "^2.0.0",
+        "find-unused-exports": "^7.1.1",
+        "http-server": "^14.1.1",
+        "mocha": "^11.7.2",
+        "nightwatch": "^3.12.2",
+        "nightwatch-saucelabs-endsauce": "^2.4.0",
+        "nyc": "^17.1.0",
+        "power-assert": "^1.4.2",
+        "rollup": "^4.52.2",
+        "rollup-plugin-cleanup": "^3.2.1",
+        "source-map-support": "^0.5.21"
+      },
+      "packageManager": "yarn@1.22.22",
+      "gitHead": "da2b248d485b6815a8e4adf3e6b0a4594ebd0ec6",
+      "_id": "@petamoriken/float16@3.9.3",
+      "_nodeVersion": "22.20.0",
+      "_npmVersion": "11.6.2",
+      "dist": {
+        "integrity": "sha512-8awtpHXCx/bNpFt4mt2xdkgtgVvKqty8VbjHI/WWWQuEw+KLzFot3f4+LkQY9YmOtq7A5GdOnqoIC8Pdygjk2g==",
+        "shasum": "84acef4816db7e4c2fe1c4e8cf902bcbc0440ac3",
+        "tarball": "https://registry.npmjs.org/@petamoriken/float16/-/float16-3.9.3.tgz",
+        "fileCount": 34,
+        "unpackedSize": 280366,
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@petamoriken%2ffloat16@3.9.3",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCIBlF5IomDGqSUfWlbiDA0CFJz6kRAo27Zi8yYmdo9Ss1AiBfe5PBiHmriCtqcg5l4TimQwPkGgFoafjuAX4XqqqEag=="
+          }
+        ]
+      },
+      "_npmUser": {
+        "name": "GitHub Actions",
+        "email": "npm-oidc-no-reply@github.com",
+        "trustedPublisher": {
+          "id": "github",
+          "oidcConfigId": "oidc:759039ff-f410-486b-a270-641d4e6ac31c"
+        }
+      },
+      "directories": {},
+      "maintainers": [
+        {
+          "name": "petamoriken",
+          "email": "moriken@kimamass.com"
+        }
+      ],
+      "_npmOperationalInternal": {
+        "host": "s3://npm-registry-packages-npm-production",
+        "tmp": "tmp/float16_3.9.3_1760095562523_0.8674871396490091"
+      },
+      "_hasShrinkwrap": false
+    }
+  },
+  {
+    "path": "node_modules/@types/jsdom",
+    "name": "@types/jsdom",
+    "version": "21.1.7",
+    "url": "https://registry.npmjs.org/@types/jsdom/-/jsdom-21.1.7.tgz",
+    "integrity": "sha512-yOriVnggzrnQ3a9OKOCxaVuSug3w3/SbOj5i7VwXWZEyUNl3bLF9V3MfxGbZKuwqJOQyRfqXyROBB1CoZLFWzA==",
+    "metadataSourceName": "@types/jsdom",
+    "metadataVersionRecord": {
+      "name": "@types/jsdom",
+      "version": "21.1.7",
+      "license": "MIT",
+      "_id": "@types/jsdom@21.1.7",
+      "maintainers": [
+        {
+          "name": "types",
+          "email": "ts-npm-types@microsoft.com"
+        }
+      ],
+      "contributors": [
+        {
+          "url": "https://github.com/leonard-thieu",
+          "name": "Leonard Thieu",
+          "githubUsername": "leonard-thieu"
+        },
+        {
+          "url": "https://github.com/palmfjord",
+          "name": "Johan Palmfjord",
+          "githubUsername": "palmfjord"
+        },
+        {
+          "url": "https://github.com/ExE-Boss",
+          "name": "ExE Boss",
+          "githubUsername": "ExE-Boss"
+        }
+      ],
+      "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/jsdom",
+      "dist": {
+        "shasum": "9edcb09e0b07ce876e7833922d3274149c898cfa",
+        "tarball": "https://registry.npmjs.org/@types/jsdom/-/jsdom-21.1.7.tgz",
+        "fileCount": 6,
+        "integrity": "sha512-yOriVnggzrnQ3a9OKOCxaVuSug3w3/SbOj5i7VwXWZEyUNl3bLF9V3MfxGbZKuwqJOQyRfqXyROBB1CoZLFWzA==",
+        "signatures": [
+          {
+            "sig": "MEYCIQCGEjvECvxqRjevggeyLBa7iRbNAWSY5Xhu6eAeR7DriAIhALd07cZB7xas7YH3H7ED7sFl/lIiFb2EENALFeK0CnfD",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "unpackedSize": 21873
+      },
+      "main": "",
+      "types": "index.d.ts",
+      "exports": {
+        ".": {
+          "types": "./index.d.ts"
+        },
+        "./package.json": "./package.json"
+      },
+      "scripts": {},
+      "_npmUser": {
+        "name": "types",
+        "email": "ts-npm-types@microsoft.com"
+      },
+      "repository": {
+        "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+        "type": "git",
+        "directory": "types/jsdom"
+      },
+      "description": "TypeScript definitions for jsdom",
+      "directories": {},
+      "dependencies": {
+        "parse5": "^7.0.0",
+        "@types/node": "*",
+        "@types/tough-cookie": "*"
+      },
+      "_hasShrinkwrap": false,
+      "typeScriptVersion": "4.7",
+      "_npmOperationalInternal": {
+        "tmp": "tmp/jsdom_21.1.7_1717088817492_0.1270775714607344",
+        "host": "s3://npm-registry-packages"
+      },
+      "typesPublisherContentHash": "ff2b3302adf7f1ae40db6101f0c6d5f7ba972ee3864ae371e975f9545d93d8bb"
+    }
+  },
+  {
+    "path": "node_modules/@types/json-schema",
+    "name": "@types/json-schema",
+    "version": "7.0.15",
+    "url": "https://registry.npmjs.org/@types/json-schema/-/json-schema-7.0.15.tgz",
+    "integrity": "sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==",
+    "metadataSourceName": "@types/json-schema",
+    "metadataVersionRecord": {
+      "name": "@types/json-schema",
+      "version": "7.0.15",
+      "license": "MIT",
+      "_id": "@types/json-schema@7.0.15",
+      "maintainers": [
+        {
+          "name": "types",
+          "email": "ts-npm-types@microsoft.com"
+        }
+      ],
+      "contributors": [
+        {
+          "url": "https://github.com/bcherny",
+          "name": "Boris Cherny",
+          "githubUsername": "bcherny"
+        },
+        {
+          "url": "https://github.com/lucianbuzzo",
+          "name": "Lucian Buzzo",
+          "githubUsername": "lucianbuzzo"
+        },
+        {
+          "url": "https://github.com/rolandjitsu",
+          "name": "Roland Groza",
+          "githubUsername": "rolandjitsu"
+        },
+        {
+          "url": "https://github.com/JasonHK",
+          "name": "Jason Kwok",
+          "githubUsername": "JasonHK"
+        }
+      ],
+      "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/json-schema",
+      "dist": {
+        "shasum": "596a1747233694d50f6ad8a7869fcb6f56cf5841",
+        "tarball": "https://registry.npmjs.org/@types/json-schema/-/json-schema-7.0.15.tgz",
+        "fileCount": 5,
+        "integrity": "sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==",
+        "signatures": [
+          {
+            "sig": "MEQCIFc0f2/H6JU9C7JfRgHVkCAC+OOTz3xyR9EvaK8uT14pAiAqK9zDzN7/9Y3FlqfiAd/0qDeyNjOMdZ5B9r0g023zDw==",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "unpackedSize": 31748
+      },
+      "main": "",
+      "types": "index.d.ts",
+      "scripts": {},
+      "_npmUser": {
+        "name": "types",
+        "email": "ts-npm-types@microsoft.com"
+      },
+      "repository": {
+        "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+        "type": "git",
+        "directory": "types/json-schema"
+      },
+      "description": "TypeScript definitions for json-schema",
+      "directories": {},
+      "dependencies": {},
+      "_hasShrinkwrap": false,
+      "typeScriptVersion": "4.5",
+      "_npmOperationalInternal": {
+        "tmp": "tmp/json-schema_7.0.15_1699346963325_0.6509864909632233",
+        "host": "s3://npm-registry-packages"
+      },
+      "typesPublisherContentHash": "79984fd70cd25c3f7d72b84368778c763c89728ea0073832d745d4691b705257"
+    }
+  },
+  {
+    "path": "node_modules/@types/tough-cookie",
+    "name": "@types/tough-cookie",
+    "version": "4.0.5",
+    "url": "https://registry.npmjs.org/@types/tough-cookie/-/tough-cookie-4.0.5.tgz",
+    "integrity": "sha512-/Ad8+nIOV7Rl++6f1BdKxFSMgmoqEoYbHRpPcx3JEfv8VRsQe9Z4mCXeJBzxs7mbHY/XOZZuXlRNfhpVPbs6ZA==",
+    "metadataSourceName": "@types/tough-cookie",
+    "metadataVersionRecord": {
+      "name": "@types/tough-cookie",
+      "version": "4.0.5",
+      "license": "MIT",
+      "_id": "@types/tough-cookie@4.0.5",
+      "maintainers": [
+        {
+          "name": "types",
+          "email": "ts-npm-types@microsoft.com"
+        }
+      ],
+      "contributors": [
+        {
+          "url": "https://github.com/leonard-thieu",
+          "name": "Leonard Thieu",
+          "githubUsername": "leonard-thieu"
+        },
+        {
+          "url": "https://github.com/LiJinyao",
+          "name": "LiJinyao",
+          "githubUsername": "LiJinyao"
+        },
+        {
+          "url": "https://github.com/no2chem",
+          "name": "Michael Wei",
+          "githubUsername": "no2chem"
+        }
+      ],
+      "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/tough-cookie",
+      "dist": {
+        "shasum": "cb6e2a691b70cb177c6e3ae9c1d2e8b2ea8cd304",
+        "tarball": "https://registry.npmjs.org/@types/tough-cookie/-/tough-cookie-4.0.5.tgz",
+        "fileCount": 5,
+        "integrity": "sha512-/Ad8+nIOV7Rl++6f1BdKxFSMgmoqEoYbHRpPcx3JEfv8VRsQe9Z4mCXeJBzxs7mbHY/XOZZuXlRNfhpVPbs6ZA==",
+        "signatures": [
+          {
+            "sig": "MEUCIAZ0+SQ3YjsbgIeU11R+o1/6dLxLNDGILflAppqtvAJLAiEA4195GKNklEm57afhHEIVhqfvO5eDpne1wT8sDQG6diA=",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "unpackedSize": 13536
+      },
+      "main": "",
+      "types": "index.d.ts",
+      "scripts": {},
+      "_npmUser": {
+        "name": "types",
+        "email": "ts-npm-types@microsoft.com"
+      },
+      "repository": {
+        "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+        "type": "git",
+        "directory": "types/tough-cookie"
+      },
+      "description": "TypeScript definitions for tough-cookie",
+      "directories": {},
+      "dependencies": {},
+      "_hasShrinkwrap": false,
+      "typeScriptVersion": "4.5",
+      "_npmOperationalInternal": {
+        "tmp": "tmp/tough-cookie_4.0.5_1699390095110_0.2933948581056627",
+        "host": "s3://npm-registry-packages"
+      },
+      "typesPublisherContentHash": "adafa53ff34d3665a708d3ab1af232a46d4efb906d46f48d7d0cd3206c987a58"
+    }
+  },
+  {
+    "path": "node_modules/aws-ssl-profiles",
+    "name": "aws-ssl-profiles",
+    "version": "1.1.2",
+    "url": "https://registry.npmjs.org/aws-ssl-profiles/-/aws-ssl-profiles-1.1.2.tgz",
+    "integrity": "sha512-NZKeq9AfyQvEeNlN0zSYAaWrmBffJh3IELMZfRpJVWgrpEbtEpnjvzqBPf+mxoI287JohRDoa+/nsfqqiZmF6g==",
+    "metadataSourceName": "aws-ssl-profiles",
+    "metadataVersionRecord": {
+      "name": "aws-ssl-profiles",
+      "version": "1.1.2",
+      "main": "lib/index.js",
+      "author": {
+        "name": "https://github.com/wellwelwel"
+      },
+      "description": "AWS RDS SSL certificates bundles.",
+      "license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/mysqljs/aws-ssl-profiles.git"
+      },
+      "bugs": {
+        "url": "https://github.com/mysqljs/aws-ssl-profiles/issues"
+      },
+      "devDependencies": {
+        "@biomejs/biome": "^1.8.3",
+        "@types/node": "^22.5.1",
+        "@types/x509.js": "^1.0.3",
+        "poku": "^2.5.0",
+        "prettier": "^3.3.3",
+        "tsx": "^4.19.0",
+        "typescript": "^5.5.4",
+        "x509.js": "^1.0.0"
+      },
+      "engines": {
+        "node": ">= 6.0.0"
+      },
+      "keywords": [
+        "mysql",
+        "mysql2",
+        "pg",
+        "postgres",
+        "aws",
+        "rds",
+        "ssl",
+        "certificates",
+        "ca",
+        "bundle"
+      ],
+      "scripts": {
+        "build": "npx tsc",
+        "postbuild": "cp src/index.d.ts lib/index.d.ts",
+        "lint": "npx @biomejs/biome lint && prettier --check .",
+        "lint:fix": "npx @biomejs/biome lint --write . && prettier --write .",
+        "pretest": "npm run build",
+        "test": "poku --parallel ./test",
+        "test:ci": "npm run lint && npm run test"
+      },
+      "_id": "aws-ssl-profiles@1.1.2",
+      "gitHead": "98d7cf207ea071b9b093c0fa3597d0902f028805",
+      "types": "./lib/index.d.ts",
+      "homepage": "https://github.com/mysqljs/aws-ssl-profiles#readme",
+      "_nodeVersion": "20.17.0",
+      "_npmVersion": "10.8.2",
+      "dist": {
+        "integrity": "sha512-NZKeq9AfyQvEeNlN0zSYAaWrmBffJh3IELMZfRpJVWgrpEbtEpnjvzqBPf+mxoI287JohRDoa+/nsfqqiZmF6g==",
+        "shasum": "157dd77e9f19b1d123678e93f120e6f193022641",
+        "tarball": "https://registry.npmjs.org/aws-ssl-profiles/-/aws-ssl-profiles-1.1.2.tgz",
+        "fileCount": 11,
+        "unpackedSize": 228109,
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/aws-ssl-profiles@1.1.2",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCIQCCu3Gc86Cy8OcSftHa5BUx8uXfL0uqvHW1ah4KLtB3TQIgP/4MybsNpUIv3yFjv3XMKUgfC+wWe8545UFLT9uVH/A="
+          }
+        ]
+      },
+      "_npmUser": {
+        "name": "weslley.io",
+        "email": "w.eslley@ymail.com"
+      },
+      "directories": {},
+      "maintainers": [
+        {
+          "name": "sidorares",
+          "email": "sidorares@yandex.com"
+        },
+        {
+          "name": "weslley.io",
+          "email": "w.eslley@ymail.com"
+        }
+      ],
+      "_npmOperationalInternal": {
+        "host": "s3://npm-registry-packages",
+        "tmp": "tmp/aws-ssl-profiles_1.1.2_1724980822724_0.8019137951705613"
+      },
+      "_hasShrinkwrap": false
+    }
+  },
+  {
+    "path": "node_modules/bun-types",
+    "name": "bun-types",
+    "version": "1.4.4",
+    "url": "https://registry.npmjs.org/bun-types/-/bun-types-1.4.4.tgz",
+    "integrity": "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ==",
+    "metadataSourceName": "bun-types",
+    "metadataVersionRecord": {
+      "name": "bun-types",
+      "version": "1.4.4",
+      "keywords": [
+        "bun",
+        "bun.js",
+        "types"
+      ],
+      "license": "MIT",
+      "_id": "bun-types@1.4.4",
+      "maintainers": [
+        {
+          "name": "jarred",
+          "email": "jarred@jarredsumner.com"
+        },
+        {
+          "name": "robobun",
+          "email": "bot@oven.sh"
+        },
+        {
+          "name": "colinhacks",
+          "email": "colinmcd94@gmail.com"
+        }
+      ],
+      "homepage": "https://bun.com",
+      "bugs": {
+        "url": "https://github.com/oven-sh/bun/issues"
+      },
+      "dist": {
+        "shasum": "ab6503f57158cc6208fb86c7f438b48636e211df",
+        "tarball": "https://registry.npmjs.org/bun-types/-/bun-types-1.4.4.tgz",
+        "fileCount": 1430,
+        "integrity": "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ==",
+        "signatures": [
+          {
+            "sig": "MEQCIBgCVn4x+SOz0vpmXJZKhaldq3OmM2Rje7zJFGlvDJZuAiBRVOh7R2lrXqvV61guuf0Rmcq7qa2g3n9FJxd7SN2KwA==",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "sig": "MEUCIQDIwKNeciGOme1gsDEBdhJ+Yvu4mRebjwpfmQzdpYQ0EAIgHB52TKay4l9LQDVsaSv8grvUrgpUAyfZkEzmdywA7go=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          }
+        ],
+        "unpackedSize": 5829987
+      },
+      "types": "./index.d.ts",
+      "gitHead": "38afee6c84fcf48c0edb2466aa4b27d287a59c30",
+      "scripts": {
+        "fmt": "echo $(which biome) && biome format --write .",
+        "test": "tsc",
+        "build": "bun scripts/build.ts",
+        "prebuild": "echo $(pwd)"
+      },
+      "_npmUser": {
+        "name": "jarred",
+        "email": "jarred@jarredsumner.com"
+      },
+      "repository": {
+        "url": "git+https://github.com/oven-sh/bun.git",
+        "type": "git",
+        "directory": "packages/bun-types"
+      },
+      "_npmVersion": "11.20.0",
+      "description": "Type definitions and documentation for Bun, an incredibly fast JavaScript runtime",
+      "directories": {},
+      "_nodeVersion": "26.12.1",
+      "dependencies": {
+        "@types/node": "*",
+        "undici-types": "*"
+      },
+      "typesVersions": {
+        ">=7.1": {
+          "index.d.ts": [
+            "ts7.1/index.d.ts"
+          ]
+        }
+      },
+      "_hasShrinkwrap": false,
+      "_npmOperationalInternal": {
+        "tmp": "tmp/bun-types_1.4.4_1792664270030_0.34176189385436406",
+        "host": "s3://npm-registry-packages-npm-production"
+      }
+    }
+  },
+  {
+    "path": "node_modules/env-paths",
+    "name": "env-paths",
+    "version": "3.0.0",
+    "url": "https://registry.npmjs.org/env-paths/-/env-paths-3.0.0.tgz",
+    "integrity": "sha512-dtJUTepzMW3Lm/NPxRf3wP4642UWhjL2sQxc+ym2YMj1m/H2zDNQOlezafzkHwn6sMstjHTwG6iQQsctDW/b1A==",
+    "metadataSourceName": "env-paths",
+    "metadataVersionRecord": {
+      "name": "env-paths",
+      "version": "3.0.0",
+      "keywords": [
+        "common",
+        "user",
+        "paths",
+        "env",
+        "environment",
+        "directory",
+        "dir",
+        "appdir",
+        "path",
+        "data",
+        "config",
+        "cache",
+        "logs",
+        "temp",
+        "linux",
+        "unix"
+      ],
+      "author": {
+        "url": "https://sindresorhus.com",
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com"
+      },
+      "license": "MIT",
+      "_id": "env-paths@3.0.0",
+      "maintainers": [
+        {
+          "name": "sindresorhus",
+          "email": "sindresorhus@gmail.com"
+        }
+      ],
+      "homepage": "https://github.com/sindresorhus/env-paths#readme",
+      "bugs": {
+        "url": "https://github.com/sindresorhus/env-paths/issues"
+      },
+      "dist": {
+        "shasum": "2f1e89c2f6dbd3408e1b1711dd82d62e317f58da",
+        "tarball": "https://registry.npmjs.org/env-paths/-/env-paths-3.0.0.tgz",
+        "fileCount": 5,
+        "integrity": "sha512-dtJUTepzMW3Lm/NPxRf3wP4642UWhjL2sQxc+ym2YMj1m/H2zDNQOlezafzkHwn6sMstjHTwG6iQQsctDW/b1A==",
+        "signatures": [
+          {
+            "sig": "MEUCIChqNuhVAeCfpjgoM9BXlxu8lvgnweJgd66MlUdMvp9oAiEAx4bbJStW8xnzj7R1JnNlu+VpEaHdDPL9UumA29JKcDk=",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "unpackedSize": 9815,
+        "npm-signature": "-----BEGIN PGP SIGNATURE-----\r\nVersion: OpenPGP.js v3.0.13\r\nComment: https://openpgpjs.org\r\n\r\nwsFcBAEBCAAQBQJhKUgKCRA9TVsSAnZWagAAgqgQAIk5pYJ68JuAFv0mbV4b\n/oNXv4IBA2eEXAqDk4vno9RdwAUEMyD07JThmn/J5jR7FKPImZj6Qh31RRXk\nPdVI8Hgvtt+kdXp/nDhEGjKQlB3xNIyP/QaYSoTd3ZcIITYewvOko0+bZSzo\nX3csXgvBrY4TK5d+NaOIT58zM7DYgIspuC93S/BZCAaPIJhjz+VxwxTYrNET\nvwzzS1ViN72eOIBasxUo0FI6uCg1JnSY1AEJIhkAr1d0Ro/FtdmeqcVcG1Ze\noUUAP4CXFpiptCGhHwpVZg05bOH/pqeNNxbekTtVRmgxUNKm9zmA2S+LfGtu\njGkS9vRLcFNhKSUly5LLDno5K6vQRMZVBVJJ7184VbXohPElGy4kFjf10SZV\nb5+SORQR1j4FHmsllUNURGA/H9eUbzpdaGV9bX+572xTvP53EB6WxVpciLvB\nzexeVL8p6Dcf8XSK6EVfBP18/GgEOQYMYUsd3L6W7XzZFeLTk1cEQ7A0V0SY\nLfdZTOx2uC1WKwaen9ZtJJ4cDojkfkWM9OPwEEGarh3bqmvCgOPRAxADmX1p\nNuqUsPGBlyY6TOeJWBS4NM7SdVNIAIvg7yO68rIDseFbL4n+HFwhJr4eAsjU\nSQMVNPA1EwPd72VvFTx0qUEsEHHnM0cc+Rt9MWOWLqoC6FhWCPz/GS4h5Fyf\nGM4V\r\n=2ZH6\r\n-----END PGP SIGNATURE-----\r\n"
+      },
+      "type": "module",
+      "engines": {
+        "node": "^12.20.0 || ^14.13.1 || >=16.0.0"
+      },
+      "exports": "./index.js",
+      "funding": "https://github.com/sponsors/sindresorhus",
+      "gitHead": "f1729272888f45f6584e74dc4d0af3aecba9e7e8",
+      "scripts": {
+        "test": "xo && ava && tsd"
+      },
+      "_npmUser": {
+        "name": "sindresorhus",
+        "email": "sindresorhus@gmail.com"
+      },
+      "repository": {
+        "url": "git+https://github.com/sindresorhus/env-paths.git",
+        "type": "git"
+      },
+      "_npmVersion": "7.20.3",
+      "description": "Get paths for storing things like data, config, cache, etc",
+      "directories": {},
+      "_nodeVersion": "14.17.5",
+      "_hasShrinkwrap": false,
+      "devDependencies": {
+        "xo": "^0.44.0",
+        "ava": "^3.15.0",
+        "tsd": "^0.17.0"
+      },
+      "_npmOperationalInternal": {
+        "tmp": "tmp/env-paths_3.0.0_1630095370252_0.24084207963657178",
+        "host": "s3://npm-registry-packages"
+      }
+    }
+  },
+  {
+    "path": "node_modules/gel",
+    "name": "gel",
+    "version": "2.2.1",
+    "url": "https://registry.npmjs.org/gel/-/gel-2.2.1.tgz",
+    "integrity": "sha512-rdT62pmRnfnOto902T6axKaLgnrXJBJBEt7AQljICIxXvBDHdSc7LALYeFoGZy/LEgUHWsvOU8C72HbFbry/oA==",
+    "metadataSourceName": "gel",
+    "metadataVersionRecord": {
+      "_id": "gel@2.2.1",
+      "bin": {
+        "gel": "dist/cli.mjs"
+      },
+      "bugs": {
+        "url": "https://github.com/geldata/gel-js/issues"
+      },
+      "dist": {
+        "shasum": "cab9b3390319fa3872d73f25426b18463485d17d",
+        "tarball": "https://registry.npmjs.org/gel/-/gel-2.2.1.tgz",
+        "integrity": "sha512-rdT62pmRnfnOto902T6axKaLgnrXJBJBEt7AQljICIxXvBDHdSc7LALYeFoGZy/LEgUHWsvOU8C72HbFbry/oA==",
+        "fileCount": 173,
+        "unpackedSize": 626895,
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/gel@2.2.1",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQCjaFiGLQJEElcJD2yUYxqiWboFR/Rsy/W4m4q+KXgibwIhAKihDdvkn7w24yY2/Z/kglN37rn4sunOagWqia4BUwG6"
+          }
+        ]
+      },
+      "main": "./dist/index.node.js",
+      "name": "gel",
+      "types": "./dist/index.node.d.ts",
+      "author": {
+        "name": "Gel",
+        "email": "info@geldata.com"
+      },
+      "browser": {
+        "./dist/index.node.js": "./dist/index.browser.js"
+      },
+      "engines": {
+        "node": ">= 18.0.0"
+      },
+      "gitHead": "2cb25dbb313dfd056efd2fcc3356c6f9b7f01249",
+      "license": "Apache-2.0",
+      "scripts": {
+        "dev": "yarn tsc --project tsconfig.json --incremental",
+        "lint": "eslint --quiet",
+        "test": "NODE_OPTIONS='--experimental-global-webcrypto' npx jest --detectOpenHandles",
+        "build": "echo 'Building gel driver...' && rm -rf dist && yarn build:cjs && yarn build:cli",
+        "watch": "nodemon -e js,ts,tsx --ignore dist -x ",
+        "ci:test": "yarn test",
+        "lint:fix": "eslint --fix",
+        "build:cjs": "tsc -p tsconfig.json",
+        "build:cli": "tsc -p tsconfig.cli.json",
+        "typecheck": "tsc --project tsconfig.json --noEmit",
+        "gen-errors": "edb gen-errors-json --client | node genErrors.mjs"
+      },
+      "version": "2.2.1",
+      "_npmUser": {
+        "name": "GitHub Actions",
+        "email": "npm-oidc-no-reply@github.com",
+        "trustedPublisher": {
+          "id": "github",
+          "oidcConfigId": "oidc:b5d02fcc-670f-4501-9411-3c3f96f3d6a5"
+        },
+        "approver": {
+          "name": "scotttrinh",
+          "email": "scott@scotttrinh.com"
+        }
+      },
+      "homepage": "https://geldata.com/docs",
+      "repository": {
+        "url": "git+https://github.com/geldata/gel-js.git",
+        "type": "git",
+        "directory": "packages/gel"
+      },
+      "_npmVersion": "11.19.0",
+      "description": "The official Node.js client library for Gel",
+      "directories": {},
+      "maintainers": [
+        {
+          "name": "1st1",
+          "email": "yselivanov@gmail.com"
+        },
+        {
+          "name": "scotttrinh",
+          "email": "scott@scotttrinh.com"
+        }
+      ],
+      "sideEffects": false,
+      "_nodeVersion": "24.20.0",
+      "dependencies": {
+        "debug": "^4.3.4",
+        "which": "^4.0.0",
+        "semver": "^7.6.2",
+        "env-paths": "^3.0.0",
+        "shell-quote": "^1.8.1",
+        "@petamoriken/float16": "^3.8.7"
+      },
+      "devDependencies": {
+        "tsx": "^4.11.0",
+        "jest": "29.7.0",
+        "globby": "^14.0.1",
+        "ts-jest": "29.1.4",
+        "get-stdin": "^9.0.0",
+        "fast-check": "^3.19.0",
+        "typescript": "^5.5.2",
+        "@types/jest": "^29.5.12",
+        "@types/node": "^22.10.2",
+        "@types/which": "^3.0.3",
+        "@types/semver": "^7.5.8",
+        "@repo/tsconfig": "*",
+        "@types/shell-quote": "^1.7.5",
+        "@js-temporal/polyfill": "0.4.3",
+        "jest-environment-jsdom": "^29.7.0"
+      },
+      "_npmOperationalInternal": {
+        "host": "s3://npm-registry-packages-npm-production",
+        "tmp": "tmp/gel_2.2.1_1789308585146_0.13630010595562192"
+      },
+      "_hasShrinkwrap": false
+    }
+  },
+  {
+    "path": "node_modules/gel/node_modules/isexe",
+    "name": "isexe",
+    "version": "3.1.5",
+    "url": "https://registry.npmjs.org/isexe/-/isexe-3.1.5.tgz",
+    "integrity": "sha512-6B3tLtFqtQS4ekarvLVMZ+X+VlvQekbe4taUkf/rhVO3d/h0M2rfARm/pXLcPEsjjMsFgrFgSrhQIxcSVrBz8w==",
+    "metadataSourceName": "isexe",
+    "metadataVersionRecord": {
+      "name": "isexe",
+      "version": "3.1.5",
+      "author": {
+        "url": "http://blog.izs.me/",
+        "name": "Isaac Z. Schlueter",
+        "email": "i@izs.me"
+      },
+      "license": "BlueOak-1.0.0",
+      "_id": "isexe@3.1.5",
+      "maintainers": [
+        {
+          "name": "isaacs",
+          "email": "i@izs.me"
+        }
+      ],
+      "homepage": "https://github.com/isaacs/isexe#readme",
+      "bugs": {
+        "url": "https://github.com/isaacs/isexe/issues"
+      },
+      "dist": {
+        "shasum": "42e368f68d5e10dadfee4fda7b550bc2d8892dc9",
+        "tarball": "https://registry.npmjs.org/isexe/-/isexe-3.1.5.tgz",
+        "fileCount": 41,
+        "integrity": "sha512-6B3tLtFqtQS4ekarvLVMZ+X+VlvQekbe4taUkf/rhVO3d/h0M2rfARm/pXLcPEsjjMsFgrFgSrhQIxcSVrBz8w==",
+        "signatures": [
+          {
+            "sig": "MEUCIDxxeD2BtjdmbcofBrg+RS7UrKOMVfNiKRhYxV0WsPjkAiEA0mwF5QwoIgJbdW0hcG5fGpknR9oG6YD9Fkh+/pghh8Q=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          }
+        ],
+        "unpackedSize": 64013
+      },
+      "main": "./dist/commonjs/index.min.js",
+      "tshy": {
+        "exports": {
+          ".": {
+            "import": {
+              "types": "./dist/esm/index.d.ts",
+              "default": "./dist/esm/index.min.js"
+            },
+            "require": {
+              "types": "./dist/commonjs/index.d.ts",
+              "default": "./dist/commonjs/index.min.js"
+            }
+          },
+          "./raw": "./src/index.ts",
+          "./package.json": "./package.json"
+        },
+        "selfLink": false
+      },
+      "type": "module",
+      "types": "./dist/commonjs/index.d.ts",
+      "module": "./dist/esm/index.min.js",
+      "engines": {
+        "node": ">=18"
+      },
+      "exports": {
+        ".": {
+          "import": {
+            "types": "./dist/esm/index.d.ts",
+            "default": "./dist/esm/index.min.js"
+          },
+          "require": {
+            "types": "./dist/commonjs/index.d.ts",
+            "default": "./dist/commonjs/index.min.js"
+          }
+        },
+        "./raw": {
+          "import": {
+            "types": "./dist/esm/index.d.ts",
+            "default": "./dist/esm/index.js"
+          },
+          "require": {
+            "types": "./dist/commonjs/index.d.ts",
+            "default": "./dist/commonjs/index.js"
+          }
+        },
+        "./package.json": "./package.json"
+      },
+      "gitHead": "9aca25f40b3c22b1a60489558f7ac0ff5bcc02e4",
+      "scripts": {
+        "snap": "tap",
+        "test": "tap",
+        "format": "prettier --write .",
+        "prepare": "tshy && bash build.sh",
+        "presnap": "npm run prepare",
+        "pretest": "npm run prepare",
+        "typedoc": "typedoc",
+        "preversion": "npm test",
+        "postversion": "npm publish",
+        "prepublishOnly": "git push origin --follow-tags"
+      },
+      "_npmUser": {
+        "name": "isaacs",
+        "email": "i@izs.me"
+      },
+      "repository": {
+        "url": "git+https://github.com/isaacs/isexe.git",
+        "type": "git"
+      },
+      "_npmVersion": "11.9.0",
+      "description": "Minimal module to check if a file is executable.",
+      "directories": {},
+      "_nodeVersion": "24.4.1",
+      "_hasShrinkwrap": false,
+      "devDependencies": {
+        "tap": "^21.5.1",
+        "tshy": "^3.1.3",
+        "esbuild": "^0.27.3",
+        "typedoc": "^0.28.16",
+        "prettier": "^3.8.1",
+        "@types/node": "^25.2.1"
+      },
+      "_npmOperationalInternal": {
+        "tmp": "tmp/isexe_3.1.5_1770654441525_0.36409373035739057",
+        "host": "s3://npm-registry-packages-npm-production"
+      }
+    }
+  },
+  {
+    "path": "node_modules/gel/node_modules/which",
+    "name": "which",
+    "version": "4.0.0",
+    "url": "https://registry.npmjs.org/which/-/which-4.0.0.tgz",
+    "integrity": "sha512-GlaYyEb07DPxYCKhKzplCWBJtvxZcZMrL+4UkrTSJHHPyZU4mYYTv3qaOe77H7EODLSSopAUFAc6W8U4yqvscg==",
+    "metadataSourceName": "which",
+    "metadataVersionRecord": {
+      "name": "which",
+      "version": "4.0.0",
+      "author": {
+        "name": "GitHub Inc."
+      },
+      "license": "ISC",
+      "_id": "which@4.0.0",
+      "maintainers": [
+        {
+          "name": "npm-cli-ops",
+          "email": "npm-cli+bot@github.com"
+        },
+        {
+          "name": "saquibkhan",
+          "email": "saquibkhan@github.com"
+        },
+        {
+          "name": "fritzy",
+          "email": "fritzy@github.com"
+        },
+        {
+          "name": "gar",
+          "email": "gar+npm@danger.computer"
+        },
+        {
+          "name": "lukekarrys",
+          "email": "luke@lukekarrys.com"
+        },
+        {
+          "name": "isaacs",
+          "email": "i@izs.me"
+        }
+      ],
+      "homepage": "https://github.com/npm/node-which#readme",
+      "bugs": {
+        "url": "https://github.com/npm/node-which/issues"
+      },
+      "bin": {
+        "node-which": "bin/which.js"
+      },
+      "tap": {
+        "nyc-arg": [
+          "--exclude",
+          "tap-snapshots/**"
+        ],
+        "check-coverage": true
+      },
+      "dist": {
+        "shasum": "cd60b5e74503a3fbcfbf6cd6b4138a8bae644c1a",
+        "tarball": "https://registry.npmjs.org/which/-/which-4.0.0.tgz",
+        "fileCount": 5,
+        "integrity": "sha512-GlaYyEb07DPxYCKhKzplCWBJtvxZcZMrL+4UkrTSJHHPyZU4mYYTv3qaOe77H7EODLSSopAUFAc6W8U4yqvscg==",
+        "signatures": [
+          {
+            "sig": "MEYCIQDxKC/VdlmpCGbE2hcOXKsSAUD3InV9ZHni303CQiEJxAIhAPugO1gz+W1lYM2gG1nszdjZhbwB6huvWYVVqEu0BRyH",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/which@4.0.0",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 7505
+      },
+      "main": "lib/index.js",
+      "engines": {
+        "node": "^16.13.0 || >=18.0.0"
+      },
+      "gitHead": "3038155822c2e6f38694843ede2ca03ee841a2e8",
+      "scripts": {
+        "lint": "eslint \"**/*.js\"",
+        "snap": "tap",
+        "test": "tap",
+        "lintfix": "npm run lint -- --fix",
+        "postlint": "template-oss-check",
+        "posttest": "npm run lint",
+        "template-oss-apply": "template-oss-apply --force"
+      },
+      "_npmUser": {
+        "name": "npm-cli-ops",
+        "email": "npm-cli+bot@github.com"
+      },
+      "repository": {
+        "url": "git+https://github.com/npm/node-which.git",
+        "type": "git"
+      },
+      "_npmVersion": "9.8.1",
+      "description": "Like which(1) unix command. Find the first instance of an executable in the PATH.",
+      "directories": {},
+      "templateOSS": {
+        "publish": "true",
+        "version": "4.18.0",
+        "ciVersions": [
+          "16.13.0",
+          "16.x",
+          "18.0.0",
+          "18.x"
+        ],
+        "//@npmcli/template-oss": "This file is partially managed by @npmcli/template-oss. Edits may be overwritten."
+      },
+      "_nodeVersion": "18.17.1",
+      "dependencies": {
+        "isexe": "^3.1.1"
+      },
+      "_hasShrinkwrap": false,
+      "devDependencies": {
+        "tap": "^16.3.0",
+        "@npmcli/template-oss": "4.18.0",
+        "@npmcli/eslint-config": "^4.0.0"
+      },
+      "_npmOperationalInternal": {
+        "tmp": "tmp/which_4.0.0_1693334397153_0.7756464020991809",
+        "host": "s3://npm-registry-packages"
+      }
+    }
+  },
+  {
+    "path": "node_modules/generate-function",
+    "name": "generate-function",
+    "version": "2.3.1",
+    "url": "https://registry.npmjs.org/generate-function/-/generate-function-2.3.1.tgz",
+    "integrity": "sha512-eeB5GfMNeevm/GRYq20ShmsaGcmI81kIX2K9XQx5miC8KdHaC6Jm0qQ8ZNeGOi7wYB8OsdxKs+Y2oVuTFuVwKQ==",
+    "metadataSourceName": "generate-function",
+    "metadataVersionRecord": {
+      "name": "generate-function",
+      "version": "2.3.1",
+      "description": "Module that helps you write generated functions in Node",
+      "main": "index.js",
+      "scripts": {
+        "test": "tape test.js"
+      },
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/mafintosh/generate-function.git"
+      },
+      "keywords": [
+        "generate",
+        "code",
+        "generation",
+        "function",
+        "performance"
+      ],
+      "author": {
+        "name": "Mathias Buus"
+      },
+      "license": "MIT",
+      "bugs": {
+        "url": "https://github.com/mafintosh/generate-function/issues"
+      },
+      "homepage": "https://github.com/mafintosh/generate-function",
+      "devDependencies": {
+        "tape": "^4.9.1"
+      },
+      "dependencies": {
+        "is-property": "^1.0.2"
+      },
+      "gitHead": "240c6ef0f243fa8e37d2656f880c7145c9f6d12d",
+      "_id": "generate-function@2.3.1",
+      "_npmVersion": "6.2.0",
+      "_nodeVersion": "10.9.0",
+      "_npmUser": {
+        "name": "mafintosh",
+        "email": "mathiasbuus@gmail.com"
+      },
+      "dist": {
+        "integrity": "sha512-eeB5GfMNeevm/GRYq20ShmsaGcmI81kIX2K9XQx5miC8KdHaC6Jm0qQ8ZNeGOi7wYB8OsdxKs+Y2oVuTFuVwKQ==",
+        "shasum": "f069617690c10c868e73b8465746764f97c3479f",
+        "tarball": "https://registry.npmjs.org/generate-function/-/generate-function-2.3.1.tgz",
+        "fileCount": 7,
+        "unpackedSize": 9036,
+        "npm-signature": "-----BEGIN PGP SIGNATURE-----\r\nVersion: OpenPGP.js v3.0.4\r\nComment: https://openpgpjs.org\r\n\r\nwsFcBAEBCAAQBQJbiVS9CRA9TVsSAnZWagAAz9MP/0dABEez3UvcrA4MM2M1\nL1GpVcOokTcnKzNPOH/fgNHR635xGF5F54HOgWSbzEKVvOu8wtwTeCG9ZOrG\n7xL7O315dN8N1OjfzoevA2Y5tqVjGmrEaz4yX+x/zgXHQkH19SGHbmSQ64wi\nlpBF7W9OpdGOGreE1mGyeXFpNIwdL+Zfq01H5nCAk4eFIU4r9K8s27Pw/CmK\nueeKfl+0XbpUQ1dEk77ixwVw0JH0/oupKlejg3jshpDpHCfsnDbBD8D0YjLW\nwxSUVPeFvIyZJlNyMVuD3B9fpL1xV/EhGuJ8EbbHWFdxg5cWQj+WurJpVduc\n5CCFYhimHhY0sbnc8XPfEfccC1Kba3VqpbfLDnZ3kDVDs/tMrYJTA4XpKNZq\nHFIsXWsDp1TU65DtdSmFWclrj2zB/j/yi7KerZ3crG4qyUKDqpzjNjYwUzqw\nSNjoliE9c+dABUUVtAZ7wiq48uYPXGoAJdC6Uic7N5V3jHhTVPf0YQJ4ALaW\nUtig2v1t4xKtYOc+hPdLlbIzl3WUuS7Nm/lFIo1/y+1MlheRkD+XD2v5LeFg\ncUeu67CSBtLc876IdyHLLUyY/566R/yJW64Sgxcpnf+LE1KmHyfjbWrkBYgP\ntXO7DFoY8vsWOvoIhPN5IzBqfJjhNbiQ9wpHtlhmvmicAxPfZVtEbQqaUCdS\n+xoQ\r\n=iuGb\r\n-----END PGP SIGNATURE-----\r\n",
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCID5t9dZwDB+oo/dl7jk58ttV0XPkQFEWHw1vvCAbSShDAiEA35Y9V7lv5sJz2qo3qVjt+bO2J0s6WRjGxDv1s3ASYKg="
+          }
+        ]
+      },
+      "maintainers": [
+        {
+          "name": "mafintosh",
+          "email": "mathiasbuus@gmail.com"
+        }
+      ],
+      "directories": {},
+      "_npmOperationalInternal": {
+        "host": "s3://npm-registry-packages",
+        "tmp": "tmp/generate-function_2.3.1_1535726781175_0.7685665533040811"
+      },
+      "_hasShrinkwrap": false
+    }
+  },
+  {
+    "path": "node_modules/is-property",
+    "name": "is-property",
+    "version": "1.0.2",
+    "url": "https://registry.npmjs.org/is-property/-/is-property-1.0.2.tgz",
+    "integrity": "sha512-Ks/IoX00TtClbGQr4TWXemAnktAQvYB7HzcCxDGqEZU6oCmb2INHuOoKxbtR+HFkmYWBKv/dOZtGRiAjDhj92g==",
+    "metadataSourceName": "is-property",
+    "metadataVersionRecord": {
+      "name": "is-property",
+      "version": "1.0.2",
+      "description": "Tests if a JSON property can be accessed using . syntax",
+      "main": "is-property.js",
+      "directories": {
+        "test": "test"
+      },
+      "dependencies": {},
+      "devDependencies": {
+        "tape": "~1.0.4"
+      },
+      "scripts": {
+        "test": "tap test/*.js"
+      },
+      "repository": {
+        "type": "git",
+        "url": "git://github.com/mikolalysenko/is-property.git"
+      },
+      "keywords": [
+        "is",
+        "property",
+        "json",
+        "dot",
+        "bracket",
+        ".",
+        "[]"
+      ],
+      "author": {
+        "name": "Mikola Lysenko"
+      },
+      "license": "MIT",
+      "gitHead": "0a85ea5b6b1264ea1cdecc6e5cf186adbb3ffc50",
+      "bugs": {
+        "url": "https://github.com/mikolalysenko/is-property/issues"
+      },
+      "homepage": "https://github.com/mikolalysenko/is-property",
+      "_id": "is-property@1.0.2",
+      "_shasum": "57fe1c4e48474edd65b09911f26b1cd4095dda84",
+      "_from": ".",
+      "_npmVersion": "2.1.4",
+      "_nodeVersion": "0.10.26",
+      "_npmUser": {
+        "name": "mikolalysenko",
+        "email": "mikolalysenko@gmail.com"
+      },
+      "maintainers": [
+        {
+          "name": "mikolalysenko",
+          "email": "mikolalysenko@gmail.com"
+        }
+      ],
+      "dist": {
+        "shasum": "57fe1c4e48474edd65b09911f26b1cd4095dda84",
+        "tarball": "https://registry.npmjs.org/is-property/-/is-property-1.0.2.tgz",
+        "integrity": "sha512-Ks/IoX00TtClbGQr4TWXemAnktAQvYB7HzcCxDGqEZU6oCmb2INHuOoKxbtR+HFkmYWBKv/dOZtGRiAjDhj92g==",
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEYCIQCjTC6tT1G4fjbfTMIW6jZ8Xaijp8BrtlQIzyYDiCwgMAIhAMNj2p8iwFzFgh2iTvMLJum7UHmxkwbqowpm8LLDvZRf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "path": "node_modules/lru.min",
+    "name": "lru.min",
+    "version": "1.1.5",
+    "url": "https://registry.npmjs.org/lru.min/-/lru.min-1.1.5.tgz",
+    "integrity": "sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==",
+    "metadataSourceName": "lru.min",
+    "metadataVersionRecord": {
+      "_id": "lru.min@1.1.5",
+      "bugs": {
+        "url": "https://github.com/wellwelwel/lru.min/issues"
+      },
+      "dist": {
+        "shasum": "bd32483f4e342261d0eb011b06d2219e6b5ef818",
+        "tarball": "https://registry.npmjs.org/lru.min/-/lru.min-1.1.5.tgz",
+        "fileCount": 7,
+        "integrity": "sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==",
+        "signatures": [
+          {
+            "sig": "MEQCIDTK59kyUzGg+6hRMppL+WVnbR3BzB+CfqJXAbmyniOOAiBEhtrWDx513chbeZ2Q1T6oGveOcUcVfwxNkJNAPa1t7w==",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQC+81zeMMNIDRIH1ctRt9N3t7/kNIHImqPvebtBiPu41QIgH4JRfkP2r9705QJL7OBeondihE0maLhxf1unBRN16cI="
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/lru.min@1.1.5",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 33548
+      },
+      "main": "./lib/index.js",
+      "name": "lru.min",
+      "types": "./lib/index.d.ts",
+      "author": {
+        "name": "https://github.com/wellwelwel"
+      },
+      "module": "./lib/index.mjs",
+      "engines": {
+        "bun": ">=1.0.0",
+        "deno": ">=1.30.0",
+        "node": ">=8.0.0"
+      },
+      "exports": {
+        ".": {
+          "import": {
+            "types": "./lib/index.d.ts",
+            "default": "./lib/index.mjs"
+          },
+          "require": {
+            "types": "./lib/index.d.ts",
+            "default": "./lib/index.js"
+          }
+        }
+      },
+      "funding": {
+        "url": "https://github.com/sponsors/wellwelwel",
+        "type": "github"
+      },
+      "gitHead": "18c318c4b0b6f15e8315ce29960c285cdb010919",
+      "license": "MIT",
+      "scripts": {
+        "lint": "npx @biomejs/biome lint && prettier --check .",
+        "size": "ls -lh lib/index.mjs | awk '{print $5}'",
+        "build": "rm -rf ./browser ./lib && tsc && npm run build:esm && npm run build:browser",
+        "update": "pu minor && npm i && (npm audit fix || true) && npm run lint:fix",
+        "lint:fix": "npx @biomejs/biome lint --write && prettier --write .github/workflows/*.yml .",
+        "test:bun": "bun poku",
+        "build:esm": "esbuild src/index.ts --outfile=lib/index.mjs --platform=node --target=node12 --format=esm",
+        "test:deno": "deno run -A npm:poku",
+        "test:node": "poku",
+        "benchmark:cjs": "cd benchmark && npm ci && node index.cjs",
+        "benchmark:esm": "cd benchmark && npm ci && node index.mjs",
+        "build:browser": "tsx tools/browserfy.ts",
+        "test:coverage": "mcr --import tsx --config mcr.config.ts npm run test:node"
+      },
+      "version": "1.1.5",
+      "_npmUser": {
+        "name": "GitHub Actions",
+        "email": "npm-oidc-no-reply@github.com",
+        "trustedPublisher": {
+          "id": "github",
+          "oidcConfigId": "oidc:ab107480-5af3-4ada-9b02-16dde0edfaa4"
+        }
+      },
+      "homepage": "https://github.com/wellwelwel/lru.min#readme",
+      "keywords": [
+        "lru",
+        "cache",
+        "caching",
+        "hash",
+        "node",
+        "nodejs",
+        "bun",
+        "deno",
+        "typescript",
+        "browser",
+        "fast",
+        "lru-cache",
+        "quick-lru"
+      ],
+      "repository": {
+        "url": "git+https://github.com/wellwelwel/lru.min.git",
+        "type": "git"
+      },
+      "_npmVersion": "11.19.0",
+      "description": "\ud83d\udd25 An extremely fast and efficient LRU cache for JavaScript with high compatibility (including Browsers).",
+      "directories": {},
+      "maintainers": [
+        {
+          "name": "weslley.io",
+          "email": "w.eslley@ymail.com"
+        }
+      ],
+      "_nodeVersion": "24.20.0",
+      "_hasShrinkwrap": false,
+      "devDependencies": {
+        "tsx": "^4.21.0",
+        "poku": "^3.0.3-canary.13a996a9",
+        "terser": "^5.46.0",
+        "esbuild": "^0.28.1",
+        "prettier": "^3.8.1",
+        "typescript": "^5.9.3",
+        "@babel/core": "^7.29.0",
+        "@types/node": "^24.10.9",
+        "@biomejs/biome": "^1.9.4",
+        "packages-update": "^2.0.0",
+        "@babel/preset-env": "^7.29.0",
+        "@types/babel__core": "^7.20.5",
+        "monocart-coverage-reports": "^2.12.9"
+      },
+      "_npmOperationalInternal": {
+        "host": "s3://npm-registry-packages-npm-production",
+        "tmp": "tmp/lru.min_1.1.5_1788279632635_0.20699586261754455"
+      }
+    }
+  },
+  {
+    "path": "node_modules/mysql2",
+    "name": "mysql2",
+    "version": "3.24.6",
+    "url": "https://registry.npmjs.org/mysql2/-/mysql2-3.24.6.tgz",
+    "integrity": "sha512-enu73KhbAua2L3dIxjc6qg6ZJ7H3pt1BImZASWNWY5xSsmJ1ZuUPULTDGXgmJbI61vb+nJAG19IZclIq19UidQ==",
+    "metadataSourceName": "mysql2",
+    "metadataVersionRecord": {
+      "name": "mysql2",
+      "version": "3.24.6",
+      "keywords": [
+        "mysql",
+        "client",
+        "server"
+      ],
+      "author": {
+        "name": "Andrey Sidorov",
+        "email": "andrey.sidorov@gmail.com"
+      },
+      "license": "MIT",
+      "_id": "mysql2@3.24.6",
+      "maintainers": [
+        {
+          "name": "sidorares",
+          "email": "andrey.sidorov@gmail.com"
+        }
+      ],
+      "homepage": "https://sidorares.github.io/node-mysql2/docs",
+      "bugs": {
+        "url": "https://github.com/sidorares/node-mysql2/issues"
+      },
+      "dist": {
+        "shasum": "8e9471f0ceca917599ac021356bb24f08f168b3c",
+        "tarball": "https://registry.npmjs.org/mysql2/-/mysql2-3.24.6.tgz",
+        "fileCount": 135,
+        "integrity": "sha512-enu73KhbAua2L3dIxjc6qg6ZJ7H3pt1BImZASWNWY5xSsmJ1ZuUPULTDGXgmJbI61vb+nJAG19IZclIq19UidQ==",
+        "signatures": [
+          {
+            "sig": "MEUCIE367jtQ3usDrc7fHtt8/0FaPxeOI7H9S1YmK4eOPuTUAiEAkpjKwzDDwMrg7FCEEDoDCChHV0YfCAyvi08jciWoHfs=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "sig": "MEUCICz5IVWLgHieDPI4nNXKZIDOLaNLVz3AZft/BHiDYXU5AiEA1rrEql5PeHHeWESCZ83q+VUxwEuyfLSxSM2C9JnTfSo=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/mysql2@3.24.6",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 630064
+      },
+      "main": "index.js",
+      "type": "commonjs",
+      "engines": {
+        "node": ">= 8.0"
+      },
+      "exports": {
+        ".": "./index.js",
+        "./promise": "./promise.js",
+        "./promise.js": "./promise.js",
+        "./package.json": "./package.json"
+      },
+      "gitHead": "7f65d9af6e2cc87fea33cce9319c11faf266363a",
+      "scripts": {
+        "lint": "biome lint --error-on-warnings && prettier --check .",
+        "test": "poku",
+        "lint:fix": "biome lint --write . && prettier --write .",
+        "src:test": "npm run src:build && tsx tools/src/prepare-tests.mts && poku --config=tools/src/poku.config.mts",
+        "test:bun": "bun poku",
+        "benchmark": "node ./benchmarks/benchmark.js",
+        "src:build": "tsx tools/src/clean.mts && tsc -p src/tsconfig.json",
+        "test:deno": "deno run -A npm:poku",
+        "typecheck": "cd \"test/tsc-build\" && tsc -p \"tsconfig.json\" && cd .. && tsc -p \"tsconfig.json\" --noEmit",
+        "wait-port": "wait-on",
+        "test:build": "rollup -c",
+        "src:test:bun": "npm run src:build && tsx tools/src/prepare-tests.mts && bun poku --config=tools/src/poku.config.mts",
+        "src:test:deno": "npm run src:build && tsx tools/src/prepare-tests.mts && deno run -A npm:poku --config=tools/src/poku.config.mts",
+        "src:typecheck": "tsc -p src/tsconfig.json --noEmit && tsc -p tools/src/tsconfig.json",
+        "test:coverage": "c8 npm test",
+        "test:docker:up": "docker compose -f test/docker-compose.yml up --abort-on-container-exit --remove-orphans",
+        "test:docker:bun": "npm run test:docker:up -- bun && npm run test:docker:down",
+        "test:docker:deno": "npm run test:docker:up -- deno && npm run test:docker:down",
+        "test:docker:down": "docker compose -f test/docker-compose.yml down",
+        "test:docker:node": "npm run test:docker:up -- node && npm run test:docker:down",
+        "test:docker:coverage": "npm run test:docker:up -- coverage && npm run test:docker:down"
+      },
+      "typings": "typings/mysql/index",
+      "_npmUser": {
+        "name": "GitHub Actions",
+        "email": "npm-oidc-no-reply@github.com",
+        "trustedPublisher": {
+          "id": "github",
+          "oidcConfigId": "e1552b5e-ad13-442c-8923-e8c4c0f2d827"
+        }
+      },
+      "repository": {
+        "url": "git+https://github.com/sidorares/node-mysql2.git",
+        "type": "git"
+      },
+      "_npmVersion": "11.19.0",
+      "description": "fast mysql driver. Implements core protocol, prepared statements, ssl and compression in native JS",
+      "directories": {},
+      "_nodeVersion": "24.21.0",
+      "dependencies": {
+        "long": "^5.3.2",
+        "lru.min": "^1.1.4",
+        "iconv-lite": "^0.7.3",
+        "sql-escaper": "^1.5.1",
+        "aws-ssl-profiles": "^1.1.2",
+        "generate-function": "^2.3.1",
+        "named-placeholders": "^1.1.6"
+      },
+      "_hasShrinkwrap": false,
+      "devDependencies": {
+        "c8": "^12.0.0",
+        "tsx": "^4.23.11",
+        "poku": "^4.5.0",
+        "rollup": "^4.62.4",
+        "prettier": "^3.9.6",
+        "benchmark": "^2.1.4",
+        "portfinder": "^1.0.38",
+        "typescript": "^7.0.2",
+        "@types/node": "^26.2.0",
+        "assert-diff": "^3.0.4",
+        "@biomejs/biome": "^2.5.7",
+        "error-stack-parser": "^2.1.4",
+        "@pokujs/multi-suite": "^1.0.2",
+        "@rollup/plugin-json": "^6.1.0",
+        "@rollup/plugin-commonjs": "^29.0.3",
+        "@rollup/plugin-node-resolve": "^16.0.3",
+        "@ianvs/prettier-plugin-sort-imports": "^4.7.1"
+      },
+      "peerDependencies": {
+        "@types/node": ">= 8"
+      },
+      "_npmOperationalInternal": {
+        "tmp": "tmp/mysql2_3.24.6_1791902019069_0.05112731089620448",
+        "host": "s3://npm-registry-packages-npm-production"
+      }
+    }
+  },
+  {
+    "path": "node_modules/named-placeholders",
+    "name": "named-placeholders",
+    "version": "1.1.6",
+    "url": "https://registry.npmjs.org/named-placeholders/-/named-placeholders-1.1.6.tgz",
+    "integrity": "sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w==",
+    "metadataSourceName": "named-placeholders",
+    "metadataVersionRecord": {
+      "name": "named-placeholders",
+      "version": "1.1.6",
+      "description": "sql named placeholders to unnamed compiler",
+      "main": "index.js",
+      "scripts": {
+        "test": "node --test",
+        "lint": "biome lint --error-on-warnings && prettier --check .",
+        "lint:fix": "biome lint --write && prettier --write .github/workflows/*.yml ."
+      },
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/mysqljs/named-placeholders.git"
+      },
+      "keywords": [
+        "sql",
+        "pdo",
+        "named",
+        "placeholders",
+        "mysql",
+        "postgres"
+      ],
+      "engines": {
+        "node": ">=8.0.0"
+      },
+      "author": {
+        "name": "Andrey Sidorov",
+        "email": "sidorares@yandex.com"
+      },
+      "license": "MIT",
+      "dependencies": {
+        "lru.min": "^1.1.0"
+      },
+      "devDependencies": {
+        "@biomejs/biome": "^2.3.8",
+        "prettier": "^3.7.4"
+      },
+      "gitHead": "dd534712bd8321888dcde9d33c9b52c18e800af6",
+      "_id": "named-placeholders@1.1.6",
+      "bugs": {
+        "url": "https://github.com/mysqljs/named-placeholders/issues"
+      },
+      "homepage": "https://github.com/mysqljs/named-placeholders#readme",
+      "_nodeVersion": "24.12.0",
+      "_npmVersion": "11.6.2",
+      "dist": {
+        "integrity": "sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w==",
+        "shasum": "c50c6920b43f258f59c16add1e56654f5cc02bb5",
+        "tarball": "https://registry.npmjs.org/named-placeholders/-/named-placeholders-1.1.6.tgz",
+        "fileCount": 4,
+        "unpackedSize": 7156,
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/named-placeholders@1.1.6",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQCg4U/tV9GhAtrDi3SfXcje+CZTmV8njTgBEce03HDrpQIhAJZ70sNWtqAY5Wm1OgLGb9kBPim3k54S8IeRobsgyu+O"
+          }
+        ]
+      },
+      "_npmUser": {
+        "name": "sidorares",
+        "email": "andrey.sidorov@gmail.com"
+      },
+      "directories": {},
+      "maintainers": [
+        {
+          "name": "sidorares",
+          "email": "andrey.sidorov@gmail.com"
+        }
+      ],
+      "_npmOperationalInternal": {
+        "host": "s3://npm-registry-packages-npm-production",
+        "tmp": "tmp/named-placeholders_1.1.6_1765838287781_0.9682126293089459"
+      },
+      "_hasShrinkwrap": false
+    }
+  },
+  {
+    "path": "node_modules/sql-escaper",
+    "name": "sql-escaper",
+    "version": "1.9.1",
+    "url": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.9.1.tgz",
+    "integrity": "sha512-4p522TVYaJXTbMlYgAwacjyg3EJyYe9KYWYlYJVwZG1YjtzxU5m5iSzsZoGI69Po7j3i/2tKlpZQi7uvhTL+WA==",
+    "metadataSourceName": "sql-escaper",
+    "metadataVersionRecord": {
+      "_id": "sql-escaper@1.9.1",
+      "bugs": {
+        "url": "https://github.com/mysqljs/sql-escaper/issues"
+      },
+      "dist": {
+        "shasum": "6b77fd881b6f29c542d432547ebcebb8b8d4cdd5",
+        "tarball": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.9.1.tgz",
+        "fileCount": 8,
+        "integrity": "sha512-4p522TVYaJXTbMlYgAwacjyg3EJyYe9KYWYlYJVwZG1YjtzxU5m5iSzsZoGI69Po7j3i/2tKlpZQi7uvhTL+WA==",
+        "signatures": [
+          {
+            "sig": "MEUCIQDlYfi7HFA0H/6IVedmmsTVZoeDsmjYwmq0WqegzyOePwIgNdB3Gma8P11oKQ2tlMRgopK1KJXTjDTInu5h1dSnQ/A=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQDujDyEwlua9F7jJvQOlgBJX6QrwPHiMqpwhYjaGvNI9gIhAPFsz0TBXCU+IFlGv5Y+XdNnee5K4AONkQhKarCBtv4U"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/sql-escaper@1.9.1",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 79206
+      },
+      "main": "./lib/index.js",
+      "name": "sql-escaper",
+      "types": "./lib/index.d.ts",
+      "author": {
+        "name": "https://github.com/mysqljs"
+      },
+      "module": "./lib/index.mjs",
+      "engines": {
+        "bun": ">=1.0.0",
+        "deno": ">=2.0.0",
+        "node": ">=12.0.0"
+      },
+      "exports": {
+        ".": {
+          "import": {
+            "types": "./lib/index.d.ts",
+            "default": "./lib/index.mjs"
+          },
+          "require": {
+            "types": "./lib/index.d.ts",
+            "default": "./lib/index.js"
+          }
+        }
+      },
+      "funding": {
+        "url": "https://github.com/mysqljs/sql-escaper?sponsor=1",
+        "type": "github"
+      },
+      "gitHead": "b59f0ff29221e4fa66fc87a01bae85a0eb87b6e6",
+      "license": "MIT",
+      "scripts": {
+        "lint": "biome lint --error-on-warnings && prettier --check .",
+        "build": "rm -rf ./lib && tsc && npm run build:esm",
+        "update": "pu && npm i && (npm audit fix || true) && npm run lint:fix",
+        "lint:fix": "biome lint --write && prettier --write .github/workflows/*.yml .",
+        "test:bun": "bun --bun poku -r=\"compact\" test",
+        "benchmark": "cd benchmark && npm ci && bash index.sh",
+        "build:esm": "esbuild src/index.ts --outfile=lib/index.mjs --platform=node --target=node12 --format=esm",
+        "test:node": "poku test -r=\"compact\"",
+        "test:coverage": "mcr --import tsx --config mcr.config.ts npm run test:node"
+      },
+      "version": "1.9.1",
+      "_npmUser": {
+        "name": "GitHub Actions",
+        "email": "npm-oidc-no-reply@github.com",
+        "trustedPublisher": {
+          "id": "github",
+          "oidcConfigId": "534ec005-ba74-492e-b36b-99937381e754"
+        }
+      },
+      "homepage": "https://github.com/mysqljs/sql-escaper#readme",
+      "keywords": [
+        "sql",
+        "escape",
+        "format",
+        "sqlstring",
+        "sql-injection",
+        "sanitize",
+        "query",
+        "mysql",
+        "node",
+        "nodejs",
+        "bun",
+        "deno",
+        "typescript",
+        "fast"
+      ],
+      "repository": {
+        "url": "git+https://github.com/mysqljs/sql-escaper.git",
+        "type": "git"
+      },
+      "_npmVersion": "11.20.0",
+      "description": "\ud83d\udee1\ufe0f Faster SQL escape and format for JavaScript (Node.js, Bun, and Deno).",
+      "directories": {},
+      "maintainers": [
+        {
+          "name": "sidorares",
+          "email": "andrey.sidorov@gmail.com"
+        },
+        {
+          "name": "weslley.io",
+          "email": "w.eslley@ymail.com"
+        }
+      ],
+      "_nodeVersion": "26.13.1",
+      "_hasShrinkwrap": false,
+      "devDependencies": {
+        "tsx": "^4.23.15",
+        "poku": "^4.5.0",
+        "esbuild": "^0.28.2",
+        "prettier": "^3.9.10",
+        "typescript": "^7.0.2",
+        "@types/node": "^26.6.6",
+        "@biomejs/biome": "^2.5.13",
+        "packages-update": "^2.0.0",
+        "@js-temporal/polyfill": "^0.5.1",
+        "monocart-coverage-reports": "^3.2.1",
+        "@ianvs/prettier-plugin-sort-imports": "^4.7.1"
+      },
+      "_npmOperationalInternal": {
+        "host": "s3://npm-registry-packages-npm-production",
+        "tmp": "tmp/sql-escaper_1.9.1_1794980345215_0.2771950250046661"
+      }
+    }
+  },
+  {
+    "path": "node_modules/gel/node_modules/semver",
+    "name": "semver",
+    "version": "7.8.6",
+    "url": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+    "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+    "metadataVersionRecord": {
+      "name": "semver",
+      "version": "7.8.6",
+      "author": {
+        "name": "GitHub Inc."
+      },
+      "license": "ISC",
+      "_id": "semver@7.8.6",
+      "maintainers": [
+        {
+          "name": "saquibkhan",
+          "email": "saquibkhan@github.com"
+        },
+        {
+          "name": "npm-cli-ops",
+          "email": "npm-cli+bot@github.com"
+        },
+        {
+          "name": "reggi",
+          "email": "reggi@github.com"
+        },
+        {
+          "name": "martinrrm",
+          "email": "martin.ruiz.mares@gmail.com"
+        }
+      ],
+      "homepage": "https://github.com/npm/node-semver#readme",
+      "bugs": {
+        "url": "https://github.com/npm/node-semver/issues"
+      },
+      "bin": {
+        "semver": "bin/semver.js"
+      },
+      "tap": {
+        "nyc-arg": [
+          "--exclude",
+          "tap-snapshots/**"
+        ],
+        "timeout": 30,
+        "coverage-map": "map.js"
+      },
+      "dist": {
+        "shasum": "67c0cda133a3ceb6f70b803e67625bf969000424",
+        "tarball": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+        "fileCount": 54,
+        "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+        "signatures": [
+          {
+            "sig": "MEUCIGCIEBQTOAHBGarcrR//HGrwyNdIKLr4la5Fts0JEBOSAiEAllrBW96kdyqyOM/3g91ioIfqjV2r8ltsu6PmJEQONyU=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "sig": "MEUCIQDAZnwgrj2Cx+pBC8yjYa0y/eIiGt5/twWLxMQrn/O7RgIgCFZLY4w2Hk5rxj8hyQ/FdvdOil5FuNV9UFaMzx9TPQY=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/semver@7.8.6",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 118657
+      },
+      "main": "index.js",
+      "engines": {
+        "node": ">=10"
+      },
+      "gitHead": "b37b033b585ad5e575afeccadb426ea41bc6cea4",
+      "scripts": {
+        "lint": "npm run eslint",
+        "snap": "tap",
+        "test": "tap",
+        "eslint": "eslint \"**/*.{js,cjs,ts,mjs,jsx,tsx}\"",
+        "lintfix": "npm run eslint -- --fix",
+        "postlint": "template-oss-check",
+        "posttest": "npm run lint",
+        "template-oss-apply": "template-oss-apply --force"
+      },
+      "_npmUser": {
+        "name": "GitHub Actions",
+        "email": "npm-oidc-no-reply@github.com",
+        "trustedPublisher": {
+          "id": "github",
+          "oidcConfigId": "7a0c479c-0252-4ccd-81e5-c43546a76551"
+        }
+      },
+      "repository": {
+        "url": "git+https://github.com/npm/node-semver.git",
+        "type": "git"
+      },
+      "_npmVersion": "12.2.1",
+      "description": "The semantic version parser used by npm.",
+      "directories": {},
+      "templateOSS": {
+        "engines": ">=10",
+        "publish": "true",
+        "version": "5.0.0",
+        "distPaths": [
+          "classes/",
+          "functions/",
+          "internal/",
+          "ranges/",
+          "index.js",
+          "preload.js",
+          "range.bnf"
+        ],
+        "allowPaths": [
+          "/classes/",
+          "/functions/",
+          "/internal/",
+          "/ranges/",
+          "/index.js",
+          "/preload.js",
+          "/range.bnf",
+          "/benchmarks"
+        ],
+        "//@npmcli/template-oss": "This file is partially managed by @npmcli/template-oss. Edits may be overwritten."
+      },
+      "_nodeVersion": "26.13.0",
+      "_hasShrinkwrap": false,
+      "devDependencies": {
+        "tap": "^16.0.0",
+        "benchmark": "^2.1.4",
+        "@npmcli/template-oss": "5.0.0",
+        "@npmcli/eslint-config": "^7.0.0"
+      },
+      "_npmOperationalInternal": {
+        "tmp": "tmp/semver_7.8.6_1793639143225_0.21865816512038405",
+        "host": "s3://npm-registry-packages-npm-production"
+      }
+    },
+    "acquisition": "existing original plan pair reused, no17th new unique request"
+  }
+]

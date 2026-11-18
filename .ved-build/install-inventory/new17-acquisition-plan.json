@@ -1,0 +1,187 @@
+{
+  "status": "DELTA_REFERENCE_ONLY_NOT_SEPARATE_EXECUTION",
+  "method": "one GET per exact HTTPS registry tarball, no redirects, retries, packuments or plan growth",
+  "rows": [
+    {
+      "url": "https://registry.npmjs.org/@petamoriken/float16/-/float16-3.9.3.tgz",
+      "integrity": "sha512-8awtpHXCx/bNpFt4mt2xdkgtgVvKqty8VbjHI/WWWQuEw+KLzFot3f4+LkQY9YmOtq7A5GdOnqoIC8Pdygjk2g==",
+      "lockPaths": [
+        "node_modules/@petamoriken/float16"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "@petamoriken/float16",
+      "expectedManifestVersion": "3.9.3"
+    },
+    {
+      "url": "https://registry.npmjs.org/@types/jsdom/-/jsdom-21.1.7.tgz",
+      "integrity": "sha512-yOriVnggzrnQ3a9OKOCxaVuSug3w3/SbOj5i7VwXWZEyUNl3bLF9V3MfxGbZKuwqJOQyRfqXyROBB1CoZLFWzA==",
+      "lockPaths": [
+        "node_modules/@types/jsdom"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "@types/jsdom",
+      "expectedManifestVersion": "21.1.7"
+    },
+    {
+      "url": "https://registry.npmjs.org/@types/json-schema/-/json-schema-7.0.15.tgz",
+      "integrity": "sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==",
+      "lockPaths": [
+        "node_modules/@types/json-schema"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "@types/json-schema",
+      "expectedManifestVersion": "7.0.15"
+    },
+    {
+      "url": "https://registry.npmjs.org/@types/tough-cookie/-/tough-cookie-4.0.5.tgz",
+      "integrity": "sha512-/Ad8+nIOV7Rl++6f1BdKxFSMgmoqEoYbHRpPcx3JEfv8VRsQe9Z4mCXeJBzxs7mbHY/XOZZuXlRNfhpVPbs6ZA==",
+      "lockPaths": [
+        "node_modules/@types/tough-cookie"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "@types/tough-cookie",
+      "expectedManifestVersion": "4.0.5"
+    },
+    {
+      "url": "https://registry.npmjs.org/aws-ssl-profiles/-/aws-ssl-profiles-1.1.2.tgz",
+      "integrity": "sha512-NZKeq9AfyQvEeNlN0zSYAaWrmBffJh3IELMZfRpJVWgrpEbtEpnjvzqBPf+mxoI287JohRDoa+/nsfqqiZmF6g==",
+      "lockPaths": [
+        "node_modules/aws-ssl-profiles"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "aws-ssl-profiles",
+      "expectedManifestVersion": "1.1.2"
+    },
+    {
+      "url": "https://registry.npmjs.org/bun-types/-/bun-types-1.4.4.tgz",
+      "integrity": "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ==",
+      "lockPaths": [
+        "node_modules/bun-types"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "bun-types",
+      "expectedManifestVersion": "1.4.4"
+    },
+    {
+      "url": "https://registry.npmjs.org/env-paths/-/env-paths-3.0.0.tgz",
+      "integrity": "sha512-dtJUTepzMW3Lm/NPxRf3wP4642UWhjL2sQxc+ym2YMj1m/H2zDNQOlezafzkHwn6sMstjHTwG6iQQsctDW/b1A==",
+      "lockPaths": [
+        "node_modules/env-paths"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "env-paths",
+      "expectedManifestVersion": "3.0.0"
+    },
+    {
+      "url": "https://registry.npmjs.org/gel/-/gel-2.2.1.tgz",
+      "integrity": "sha512-rdT62pmRnfnOto902T6axKaLgnrXJBJBEt7AQljICIxXvBDHdSc7LALYeFoGZy/LEgUHWsvOU8C72HbFbry/oA==",
+      "lockPaths": [
+        "node_modules/gel"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "gel",
+      "expectedManifestVersion": "2.2.1"
+    },
+    {
+      "url": "https://registry.npmjs.org/isexe/-/isexe-3.1.5.tgz",
+      "integrity": "sha512-6B3tLtFqtQS4ekarvLVMZ+X+VlvQekbe4taUkf/rhVO3d/h0M2rfARm/pXLcPEsjjMsFgrFgSrhQIxcSVrBz8w==",
+      "lockPaths": [
+        "node_modules/gel/node_modules/isexe"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "isexe",
+      "expectedManifestVersion": "3.1.5"
+    },
+    {
+      "url": "https://registry.npmjs.org/which/-/which-4.0.0.tgz",
+      "integrity": "sha512-GlaYyEb07DPxYCKhKzplCWBJtvxZcZMrL+4UkrTSJHHPyZU4mYYTv3qaOe77H7EODLSSopAUFAc6W8U4yqvscg==",
+      "lockPaths": [
+        "node_modules/gel/node_modules/which"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "which",
+      "expectedManifestVersion": "4.0.0"
+    },
+    {
+      "url": "https://registry.npmjs.org/generate-function/-/generate-function-2.3.1.tgz",
+      "integrity": "sha512-eeB5GfMNeevm/GRYq20ShmsaGcmI81kIX2K9XQx5miC8KdHaC6Jm0qQ8ZNeGOi7wYB8OsdxKs+Y2oVuTFuVwKQ==",
+      "lockPaths": [
+        "node_modules/generate-function"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "generate-function",
+      "expectedManifestVersion": "2.3.1"
+    },
+    {
+      "url": "https://registry.npmjs.org/is-property/-/is-property-1.0.2.tgz",
+      "integrity": "sha512-Ks/IoX00TtClbGQr4TWXemAnktAQvYB7HzcCxDGqEZU6oCmb2INHuOoKxbtR+HFkmYWBKv/dOZtGRiAjDhj92g==",
+      "lockPaths": [
+        "node_modules/is-property"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "is-property",
+      "expectedManifestVersion": "1.0.2"
+    },
+    {
+      "url": "https://registry.npmjs.org/lru.min/-/lru.min-1.1.5.tgz",
+      "integrity": "sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==",
+      "lockPaths": [
+        "node_modules/lru.min"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "lru.min",
+      "expectedManifestVersion": "1.1.5"
+    },
+    {
+      "url": "https://registry.npmjs.org/mysql2/-/mysql2-3.24.6.tgz",
+      "integrity": "sha512-enu73KhbAua2L3dIxjc6qg6ZJ7H3pt1BImZASWNWY5xSsmJ1ZuUPULTDGXgmJbI61vb+nJAG19IZclIq19UidQ==",
+      "lockPaths": [
+        "node_modules/mysql2"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "mysql2",
+      "expectedManifestVersion": "3.24.6"
+    },
+    {
+      "url": "https://registry.npmjs.org/named-placeholders/-/named-placeholders-1.1.6.tgz",
+      "integrity": "sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w==",
+      "lockPaths": [
+        "node_modules/named-placeholders"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "named-placeholders",
+      "expectedManifestVersion": "1.1.6"
+    },
+    {
+      "url": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.9.1.tgz",
+      "integrity": "sha512-4p522TVYaJXTbMlYgAwacjyg3EJyYe9KYWYlYJVwZG1YjtzxU5m5iSzsZoGI69Po7j3i/2tKlpZQi7uvhTL+WA==",
+      "lockPaths": [
+        "node_modules/sql-escaper"
+      ],
+      "expectedLifecycle": {},
+      "hasInstallScript": false,
+      "expectedManifestName": "sql-escaper",
+      "expectedManifestVersion": "1.9.1"
+    }
+  ],
+  "limits": {
+    "note": "No separate16 GET preflight; same bytes obtained once in complete1256 acquisition, authenticated seed reused by following frozen runtime install in same owned root"
+  },
+  "effects": "Data-only authentication and safe archive manifest/lifecycle inventory, no extraction to executable paths, imports, npm or hooks",
+  "nextGate": "Review one complete1256 acquisition/install proposal. 1021 local pairs authenticated but remote reuse needs separate271MB transport. Default hosted route reacquires1240 original plus16 new pairs exactly once and keeps seed through immediate install."
+}

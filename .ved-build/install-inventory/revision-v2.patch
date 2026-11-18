@@ -1,0 +1,53 @@
+--- v1/outer.py
++++ v2/outer.py
+@@ -23,7 +23,7 @@
+ def H(b):return hashlib.sha256(b).hexdigest()
+ def save():(O/'receipt.json').write_text(json.dumps(report,indent=2))
+ def outputs():return sum(p.stat().st_size for p in O.rglob('*')if p.is_file()and not p.is_symlink())
+-def command(argv,key,seconds):
++def command(argv,key,seconds,require_success=True):
+     global active_process
+     limit=min(seconds,max(0,deadline-time.monotonic()));assert limit>0
+     out=O/(key+'.stdout');err=O/(key+'.stderr');began=time.monotonic();stop=None
+@@ -38,7 +38,9 @@
+                 break
+             time.sleep(.25)
+     active_process=None
+-    row={'argv':argv,'exit':p.returncode,'guard':stop,'wallSeconds':time.monotonic()-began,'stdoutSHA256':H(out.read_bytes()),'stderrSHA256':H(err.read_bytes())};report['commands'].append(row);save();assert row['exit']==0 and stop is None,row;return out
++    row={'argv':argv,'exit':p.returncode,'guard':stop,'wallSeconds':time.monotonic()-began,'stdoutSHA256':H(out.read_bytes()),'stderrSHA256':H(err.read_bytes())};report['commands'].append(row);save()
++    if require_success:assert row['exit']==0 and stop is None,row
++    return out
+ try:
+     report['status']='RUNNING_NORMAL_INSTALL_INVENTORY';save()
+     # Single admission read, no host-resource polling. No host services modified.
+@@ -91,8 +93,8 @@
+     expected_env={'PATH': '/case/input/bin:/usr/local/bin:/usr/bin:/bin', 'HOME': '/home/validator', 'TMPDIR': '/tmp', 'LANG': 'C', 'LC_ALL': 'C', 'TZ': 'UTC', 'npm_config_cache': '/case/cache', 'npm_config_offline': 'true', 'npm_config_ignore_scripts': 'false', 'npm_config_userconfig': '/case/input/config/user.npmrc', 'npm_config_globalconfig': '/case/input/config/global.npmrc', 'npm_config_registry': 'https://registry.npmjs.org/', 'npm_config_fetch_retries': '0', 'npm_config_fetch_timeout': '30000', 'npm_config_audit': 'false', 'npm_config_fund': 'false', 'ONNXRUNTIME_NODE_INSTALL_CUDA': 'skip'}
+     actual_env=dict(x.split('=',1)for x in state['Config']['Env']);assert set(actual_env)==set(expected_env)|{'NODE_VERSION','YARN_VERSION'};assert all(actual_env[k]==v for k,v in expected_env.items())
+     assert h['Tmpfs']=={'/tmp': 'rw,nosuid,nodev,size=67108864,mode=1777', '/home/validator': 'rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '/case/cache': 'rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '/work': 'rw,nosuid,nodev,exec,size=3221225472,uid=1000,gid=1000,mode=0700'}
+-    report['containerInspect']=state;save();command(['docker','start','--attach',owned],'normal-install-inventory',540)
+-    state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['terminal']=state['State'];assert not state['State']['Running']and not state['State']['OOMKilled']and state['State']['ExitCode']==0
++    report['containerInspect']=state;save();command(['docker','start','--attach',owned],'normal-install-inventory',540,require_success=False)
++    state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];assert state['Id']==owned and state['Name']=='/'+name and state['Config']['Labels'].get('instinct.ved-candidate-install')==nonce and state['Config']['Image']==image;report['terminalInspect']=state;report['terminal']=state['State'];save();assert report['commands'][-1]['exit']==0 and report['commands'][-1]['guard']is None and not state['State']['Running']and not state['State']['OOMKilled']and state['State']['ExitCode']==0
+     result=json.loads((E/'inventory.json').read_text());assert result['status']=='NORMAL_INSTALL_INVENTORY_CAPTURED_PENDING_INDEPENDENT_DELTA_REVIEW'and result['sourceBefore']==result['sourceAfter']and not result['blockedNestedFallbacks'];report['status']='NORMAL_INSTALL_INVENTORY_PENDING_INDEPENDENT_DELTA_REVIEW'
+ except BaseException as error:
+     report['status']='BLOCKED_NOT_COMPILER_OR_ADOPTION_ADMISSION';report['failure']={'name':type(error).__name__,'message':str(error)}
+@@ -118,7 +120,7 @@
+         for cid in ids:
+             z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert z['Name']=='/'+name and z['Config']['Labels'].get('instinct.ved-candidate-install')==nonce and z['Config']['Image']==image
+             if z['State']['Running']:cleanup_run(['docker','stop','--time','5',cid])
+-            z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['cleanup'].append({'container':cid,'terminal':z['State']});cleanup_run(['docker','rm','--volumes',cid])
++            z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert z['Id']==cid and z['Name']=='/'+name and z['Config']['Labels'].get('instinct.ved-candidate-install')==nonce and z['Config']['Image']==image;report['cleanup'].append({'container':cid,'terminal':z['State']});save();assert not z['State']['Running'];cleanup_run(['docker','rm','--volumes',cid])
+         assert not cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
+     except BaseException as error:report['status']='BLOCKED_CLEANUP';report['cleanupFailure']={'name':type(error).__name__,'message':str(error)}
+     try:
+--- v1/cleanup-only.py
++++ v2/cleanup-only.py
+@@ -18,7 +18,7 @@
+         for cid in read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split():
+             assert re.fullmatch('[0-9a-f]{64}',cid);z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']=='/'+owner['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-candidate-install')==nonce
+             if z['State']['Running']:run(['docker','stop','--time','5',cid])
+-            z=json.loads(read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['containers'].append({'id':cid,'terminal':z['State']});run(['docker','rm','--volumes',cid])
++            z=json.loads(read(['docker','inspect',cid]))[0];assert z['Id']==cid and z['Name']=='/'+owner['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-candidate-install')==nonce;report['containers'].append({'id':cid,'terminal':z['State']});(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2));assert not z['State']['Running'];run(['docker','rm','--volumes',cid])
+         assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
+         source_root=pathlib.Path(os.environ['RUNNER_TEMP'])/owner['sourceDirName'];assert not source_root.is_symlink()
+         if source_root.exists():

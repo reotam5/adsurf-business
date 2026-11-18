@@ -1,0 +1,33 @@
+{
+  "baseArchiveSHA256": "d897b5a49b93b09954364399dc2e59102c408e545c5657120d91bb279134d7b6",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "cb57e62783590d5439dbfffa8f448359d053a883166cb48e2880649e674236e4",
+      "afterSHA256": "04319bea37585cffd9b1858de3006bd9a9ac2ff11ffe790003369ed3c669ecaf"
+    },
+    {
+      "path": "cleanup-only.py",
+      "beforeSHA256": "f85eca4a98abf39e6d56a253baf2962979fcfbfa89355e874304aab9540ca5ef",
+      "afterSHA256": "84219f407216decf538a6f9fe9b32642609e6c88b44aabe7d40b5ae9ed4a597b"
+    },
+    {
+      "path": "outer.py",
+      "beforeSHA256": "c7d1d1b3840da28ead8f086a2aa23624622182bfff7d80f8cbea864351b95697",
+      "afterSHA256": "aaefe72b8db5a9661cf858a7db016d1f9d08c68ef9f074b0bf7803ef748e523a"
+    }
+  ],
+  "checks": [
+    "AST outer.py",
+    "AST prefetch.py",
+    "AST cleanup-only.py",
+    "AST finalize-evidence.py",
+    "AST pin-evidence.py",
+    "fake nonzero attach returns after receipt recording",
+    "fake default command still rejects nonzero",
+    "terminal inspect/State persisted before attach/status assertion",
+    "fallback terminal persisted before removal"
+  ],
+  "scope": "source only synthetic authored command test; no processes, data acquisition or installation",
+  "unchanged": "all other regular inputs exact except fresh manifests/revision metadata"
+}

@@ -42,13 +42,13 @@ async function main(){try{
  for(const [key,relative]of [['npm_config_userconfig','config/user.npmrc'],['npm_config_globalconfig','config/global.npmrc']]){assert.equal(process.env[key],Q+'/'+relative);const file=Q+'/'+relative;assert(fs.lstatSync(file).isFile()&&!fs.lstatSync(file).isSymbolicLink());assert.equal(fs.readFileSync(file).length,0);}assert.notEqual(process.env.npm_config_userconfig,process.env.npm_config_globalconfig);
  assert.equal(JSON.parse(fs.readFileSync('/case/npm/package.json')).version,'10.9.9');
  for(const p of pins.npmSource)assert.equal(H(fs.readFileSync('/case/npm/'+p.path)),p.sha256,p.path);for(const p of JSON.parse(fs.readFileSync(Q+'/runtime-mode-pins.json')))assert.equal(fs.statSync('/case/'+p.path).mode&511,p.mode,p.path);
- assert.deepEqual(stage(Q+'/stage'),pins.stageBefore);fs.mkdirSync(R);fs.cpSync(Q+'/stage',R,{recursive:true,errorOnExist:true,force:false});assert.deepEqual(stage(R),pins.stageBefore);
+ assert.equal(H(fs.readFileSync(Q+'/stage/package-lock.json')),'362da90b07c6a66176d74170f8c645dabe6d9ec283c3fa1393957e4031e197f7');assert.deepEqual(stage(Q+'/stage'),pins.stageBefore);fs.mkdirSync(R);fs.cpSync(Q+'/stage',R,{recursive:true,errorOnExist:true,force:false});assert.deepEqual(stage(R),pins.stageBefore);
  // Product lifecycle event scripts do not exist in this exact consumer input.
  const events=['preinstall','install','postinstall','prepublish','preprepare','prepare','postprepare'];
  report.workspaceLifecycle=[];
  for(const rel of ['package.json','apps/api/package.json','apps/web/package.json','packages/opencut-core/package.json','vendor/opencut-wasm/package.json']){const p=JSON.parse(fs.readFileSync(R+'/'+rel));const found=Object.fromEntries(events.filter(e=>p.scripts?.[e]).map(e=>[e,p.scripts[e]]));report.workspaceLifecycle.push({path:rel,events:found});assert.equal(Object.keys(found).length,0,'unexpected product lifecycle command');}
  report.platform={node:process.version,nodeSHA256:H(fs.readFileSync(process.execPath)),versions:process.versions,osRelease:fs.readFileSync('/etc/os-release','utf8'),muslLoaders:fs.readdirSync('/lib').filter(n=>n.startsWith('ld-musl-')),glibcVersionRuntime:process.report.getReport().header.glibcVersionRuntime??null};
- report.seedPrefetch=JSON.parse(fs.readFileSync('/case/prefetch-receipt.json'));assert.equal(report.seedPrefetch.status,'ALL_LOCK_TARBALLS_AUTHENTICATED_NO_HOOKS_EXECUTED');assert.equal(report.seedPrefetch.rows.length,1240);
+ report.seedPrefetch=JSON.parse(fs.readFileSync('/case/prefetch-receipt.json'));assert.equal(report.seedPrefetch.status,'ALL_LOCK_TARBALLS_AUTHENTICATED_NO_HOOKS_EXECUTED');assert.equal(report.seedPrefetch.rows.length,1256);
  report.sourceBefore=stage(R);report.npmSourceFiles=pins.npmSource.length;report.npmVersion=(await run('npm-version',['node','/case/npm/bin/npm-cli.js','--version'],10)).trim();assert.equal(report.npmVersion,'10.9.9');
  // Ordinary all-workspace ci. No ignore-scripts, omit flags, platform forcing or extra toolchain.
  await run('npm-ci',['node','/case/npm/bin/npm-cli.js','ci','--foreground-scripts','--no-audit','--no-fund','--loglevel=verbose'],420);

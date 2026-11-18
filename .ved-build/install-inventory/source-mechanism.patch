@@ -1,0 +1,134 @@
+--- v4/outer.py
++++ peer-runtime-v1/outer.py
+@@ -1,10 +1,10 @@
+ #!/usr/bin/env python3
+ # SOURCE PREPARATION ONLY. No dispatch authority.
+-import pathlib,subprocess,json,hashlib,os,time,signal,secrets,tarfile,shutil
++import pathlib,subprocess,json,hashlib,os,time,signal,secrets,tarfile,shutil,runpy
+ Q=pathlib.Path(__file__).resolve().parent
+ O=pathlib.Path(os.environ['RUNNER_TEMP'])/'ved-candidate-install-evidence';O.mkdir(mode=0o755)
+ E=O/'container-output';E.mkdir(mode=0o733);os.chmod(E,0o733)
+-T=pathlib.Path(os.environ['RUNNER_TEMP'])/('ved-candidate-install-input-'+secrets.token_hex(8));T.mkdir()
++T=pathlib.Path(os.environ['RUNNER_TEMP'])/('ved-candidate-install-input-'+secrets.token_hex(8));T.mkdir(mode=0o700)
+ image='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
+ nonce=secrets.token_hex(8);label='instinct.ved-candidate-install='+nonce;name='ved-candidate-install-'+nonce;owned=None;start=time.monotonic();deadline=start+900
+ active_process=None;cleaning=False;cancel_signal=None
+@@ -15,7 +15,7 @@
+     if not cleaning:raise ControlledCancellation('owned validation cancelled by signal '+str(signum))
+ signal.signal(signal.SIGTERM,on_signal);signal.signal(signal.SIGINT,on_signal)
+ # Durable owner record precedes any Docker acquisition/pull/create.
+-owner={'nonce':nonce,'name':name,'image':image,'commit':os.environ['GITHUB_SHA'],'sourceDirName':T.name}
++owner={'nonce':nonce,'name':name,'image':image,'commit':os.environ['GITHUB_SHA'],'sourceDirName':T.name,'tempIdentity':{'device':T.lstat().st_dev,'inode':T.lstat().st_ino,'uid':T.lstat().st_uid,'mode':T.lstat().st_mode&0o777}}
+ with (O/'owner.json').open('w')as owner_file:
+     owner_file.write(json.dumps(owner,indent=2));owner_file.flush();os.fsync(owner_file.fileno())
+ owner_dir_fd=os.open(O,os.O_DIRECTORY);os.fsync(owner_dir_fd);os.close(owner_dir_fd)
+@@ -46,18 +46,21 @@
+     report['admission']={'availableMemoryBytes':available,'freeDiskBytes':disk,'requiredMemoryBytes':5*1024**3,'requiredDiskBytes':4*1024**3};save();assert available>=5*1024**3 and disk>=4*1024**3
+     repo=Q.parents[1];assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip()==os.environ['GITHUB_SHA'];assert not subprocess.check_output(['git','status','--porcelain'],cwd=repo,text=True).strip()
+     custody=json.loads((Q/'repository-reference.json').read_text())
++    current_index_modes={line.split('\t',1)[1]:line.split()[0]for line in subprocess.check_output(['git','ls-files','-s'],cwd=repo,text=True).splitlines()}
+     for row in custody:
+         if row['path']=='.github/workflows/private-ved-asr-build.yml'or row['path'].startswith('.ved-build/install-inventory/'):continue
+-        f=repo/row['path'];assert not f.is_symlink()and f.is_file()and H(f.read_bytes())==row['sha256'],row['path']
++        f=repo/row['path'];assert not f.is_symlink()and f.is_file()and H(f.read_bytes())==row['sha256'],row['path'];assert current_index_modes[row['path']]==row['gitMode'],row['path']
+     # Current replaced control bytes are governed by their exact fresh checksum manifest, not previous-run pins.
+     control_paths=set()
+     for line in (Q/'CONTROL-SHA256SUMS').read_text().splitlines():
+         digest,relative=line.split('  ',1);parts=pathlib.PurePosixPath(relative);assert not parts.is_absolute()and'..'not in parts.parts and relative not in control_paths;control_paths.add(relative);target=Q/relative;assert target.is_file()and not target.is_symlink()and H(target.read_bytes())==digest
++    actual_modes={line.split('\t',1)[1]:line.split()[0]for line in subprocess.check_output(['git','ls-files','-s'],cwd=repo,text=True).splitlines()};expected_modes=json.loads((Q/'CONTROL-MODES.json').read_text());assert all(actual_modes['.ved-build/install-inventory/'+p]==mode for p,mode in expected_modes.items())
+     assert control_paths=={str(f.relative_to(Q))for f in Q.rglob('*')if f.is_file()}-{'CONTROL-SHA256SUMS'}
++    assert current_index_modes['.github/workflows/private-ved-asr-build.yml']=='100644'
+     assert H((repo/'.github/workflows/private-ved-asr-build.yml').read_bytes())==H((Q/'workflow.yml').read_bytes())
+     actual=set(subprocess.check_output(['git','ls-files','-z'],cwd=repo).decode().rstrip('\0').split('\0'))
+-    expected={row['path']for row in custody}|{str(f.relative_to(repo))for f in Q.rglob('*')if f.is_file()};assert actual==expected,{'missing':sorted(expected-actual),'extra':sorted(actual-expected)}
+-    report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='3088911d18335ee2e32a9f9552e2ada77aaf3179';report['currentControlFilesVerified']=len(control_paths);save()
++    expected={row['path']for row in custody if not row['path'].startswith('.ved-build/install-inventory/')}|{str(f.relative_to(repo))for f in Q.rglob('*')if f.is_file()};assert actual==expected,{'missing':sorted(expected-actual),'extra':sorted(actual-expected)}
++    report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='f1d83549268e42ef1a444dbc8e2a20273892bd4a';report['currentControlFilesVerified']=len(control_paths);save()
+     pins=json.loads((Q/'pins.json').read_text())
+     # Safely unpack only supplied source data. No extracted path escapes or special entries.
+     with tarfile.open(Q/'runtime-npm10-source.tgz','r:gz')as tar:
+@@ -118,7 +121,8 @@
+             z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['cleanup'].append({'container':cid,'terminal':z['State']});cleanup_run(['docker','rm','--volumes',cid])
+         assert not cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
+     except BaseException as error:report['status']='BLOCKED_CLEANUP';report['cleanupFailure']={'name':type(error).__name__,'message':str(error)}
+-    try:shutil.rmtree(T);report['disposableSourceRemoved']=not T.exists()
++    try:
++        st=T.lstat();assert {'device':st.st_dev,'inode':st.st_ino,'uid':st.st_uid,'mode':st.st_mode&0o777}==owner['tempIdentity'];assert not T.is_symlink();shutil.rmtree(T);report['disposableSourceRemoved']=not T.exists()
+     except BaseException as error:report['status']='BLOCKED_CLEANUP';report['sourceCleanupFailure']={'name':type(error).__name__,'message':str(error)}
+     report['wallSeconds']=time.monotonic()-start
+     pins=[]
+--- v4/cleanup-only.py
++++ peer-runtime-v1/cleanup-only.py
+@@ -14,14 +14,15 @@
+         # Owner write strictly precedes acquisition. Missing owner never authorizes a broad search.
+         report['status']='NO_OWNER_RECORD_NO_RESOURCE_SEARCH';report['exactNonceContainersAbsent']=None
+     else:
+-        owner=json.loads(owner_path.read_text());nonce=owner['nonce'];assert re.fullmatch('[0-9a-f]{16}',nonce);assert owner['name']=='ved-candidate-install-'+nonce and owner['image']==expected_image;assert re.fullmatch('[0-9a-f]{40}',owner['commit'])and owner['commit']==os.environ['GITHUB_SHA'];assert re.fullmatch('ved-candidate-install-input-[0-9a-f]{16}',owner['sourceDirName']);report['owner']=owner;label='instinct.ved-candidate-install='+nonce
++        owner=json.loads(owner_path.read_text());nonce=owner['nonce'];assert re.fullmatch('[0-9a-f]{16}',nonce);assert owner['name']=='ved-candidate-install-'+nonce and owner['image']==expected_image;assert re.fullmatch('[0-9a-f]{40}',owner['commit'])and owner['commit']==os.environ['GITHUB_SHA'];assert re.fullmatch('ved-candidate-install-input-[0-9a-f]{16}',owner['sourceDirName']);assert owner['tempIdentity']['uid']==os.geteuid()and owner['tempIdentity']['mode']==0o700;report['owner']=owner;label='instinct.ved-candidate-install='+nonce
+         for cid in read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split():
+             assert re.fullmatch('[0-9a-f]{64}',cid);z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']=='/'+owner['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-candidate-install')==nonce
+             if z['State']['Running']:run(['docker','stop','--time','5',cid])
+             z=json.loads(read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['containers'].append({'id':cid,'terminal':z['State']});run(['docker','rm','--volumes',cid])
+         assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
+         source_root=pathlib.Path(os.environ['RUNNER_TEMP'])/owner['sourceDirName'];assert not source_root.is_symlink()
+-        if source_root.exists():shutil.rmtree(source_root)
++        if source_root.exists():
++            st=source_root.lstat();assert {'device':st.st_dev,'inode':st.st_ino,'uid':st.st_uid,'mode':st.st_mode&0o777}==owner['tempIdentity'];shutil.rmtree(source_root)
+         report['disposableSourceAbsent']=not source_root.exists();report['status']='EXACT_NONCE_FALLBACK_CLEAN'
+ except BaseException as error:report['status']='BLOCKED_CLEANUP';report['error']={'name':type(error).__name__,'message':str(error)}
+ finally:(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2))
+--- v4/prefetch.py
++++ peer-runtime-v1/prefetch.py
+@@ -55,6 +55,7 @@
+                 if rel.endswith('/package.json')and '/node_modules/'in '/'+rel and m.isfile():
+                     assert m.size<=2*1024**2;bundled=json.loads(tar.extractfile(m).read());assert not any(bundled.get('scripts',{}).get(e)for e in ['preinstall','install','postinstall']),'unreviewed bundled lifecycle';bundledManifests.append(rel)
+         assert manifest is not None,'missing manifest'
++        assert manifest.get('name')==job['expectedManifestName']and manifest.get('version')==job['expectedManifestVersion'],'authenticated tarball manifest identity mismatch'
+         scripts=manifest.get('scripts',{});actual={e:scripts[e]for e in ['preinstall','install','postinstall']if e in scripts}
+         assert actual==job['expectedLifecycle'],'unreviewed install lifecycle in authenticated tarball'
+         assert not(binding and not scripts.get('install')and not scripts.get('preinstall')),'unreviewed implicit node-gyp install'
+@@ -68,7 +69,7 @@
+         conn.close()
+         with lock:rows.append(row);result['totalDownloadedBytes']=total;save()
+ try:
+-    assert len(plan)==1240
++    assert len(plan)==1256
+     with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
+         jobs=[pool.submit(one,j)for j in plan]
+         for job in concurrent.futures.as_completed(jobs):job.result()
+--- v4/install-and-inventory.cjs
++++ peer-runtime-v1/install-and-inventory.cjs
+@@ -42,13 +42,13 @@
+  for(const [key,relative]of [['npm_config_userconfig','config/user.npmrc'],['npm_config_globalconfig','config/global.npmrc']]){assert.equal(process.env[key],Q+'/'+relative);const file=Q+'/'+relative;assert(fs.lstatSync(file).isFile()&&!fs.lstatSync(file).isSymbolicLink());assert.equal(fs.readFileSync(file).length,0);}assert.notEqual(process.env.npm_config_userconfig,process.env.npm_config_globalconfig);
+  assert.equal(JSON.parse(fs.readFileSync('/case/npm/package.json')).version,'10.9.9');
+  for(const p of pins.npmSource)assert.equal(H(fs.readFileSync('/case/npm/'+p.path)),p.sha256,p.path);for(const p of JSON.parse(fs.readFileSync(Q+'/runtime-mode-pins.json')))assert.equal(fs.statSync('/case/'+p.path).mode&511,p.mode,p.path);
+- assert.deepEqual(stage(Q+'/stage'),pins.stageBefore);fs.mkdirSync(R);fs.cpSync(Q+'/stage',R,{recursive:true,errorOnExist:true,force:false});assert.deepEqual(stage(R),pins.stageBefore);
++ assert.equal(H(fs.readFileSync(Q+'/stage/package-lock.json')),'362da90b07c6a66176d74170f8c645dabe6d9ec283c3fa1393957e4031e197f7');assert.deepEqual(stage(Q+'/stage'),pins.stageBefore);fs.mkdirSync(R);fs.cpSync(Q+'/stage',R,{recursive:true,errorOnExist:true,force:false});assert.deepEqual(stage(R),pins.stageBefore);
+  // Product lifecycle event scripts do not exist in this exact consumer input.
+  const events=['preinstall','install','postinstall','prepublish','preprepare','prepare','postprepare'];
+  report.workspaceLifecycle=[];
+  for(const rel of ['package.json','apps/api/package.json','apps/web/package.json','packages/opencut-core/package.json','vendor/opencut-wasm/package.json']){const p=JSON.parse(fs.readFileSync(R+'/'+rel));const found=Object.fromEntries(events.filter(e=>p.scripts?.[e]).map(e=>[e,p.scripts[e]]));report.workspaceLifecycle.push({path:rel,events:found});assert.equal(Object.keys(found).length,0,'unexpected product lifecycle command');}
+  report.platform={node:process.version,nodeSHA256:H(fs.readFileSync(process.execPath)),versions:process.versions,osRelease:fs.readFileSync('/etc/os-release','utf8'),muslLoaders:fs.readdirSync('/lib').filter(n=>n.startsWith('ld-musl-')),glibcVersionRuntime:process.report.getReport().header.glibcVersionRuntime??null};
+- report.seedPrefetch=JSON.parse(fs.readFileSync('/case/prefetch-receipt.json'));assert.equal(report.seedPrefetch.status,'ALL_LOCK_TARBALLS_AUTHENTICATED_NO_HOOKS_EXECUTED');assert.equal(report.seedPrefetch.rows.length,1240);
++ report.seedPrefetch=JSON.parse(fs.readFileSync('/case/prefetch-receipt.json'));assert.equal(report.seedPrefetch.status,'ALL_LOCK_TARBALLS_AUTHENTICATED_NO_HOOKS_EXECUTED');assert.equal(report.seedPrefetch.rows.length,1256);
+  report.sourceBefore=stage(R);report.npmSourceFiles=pins.npmSource.length;report.npmVersion=(await run('npm-version',['node','/case/npm/bin/npm-cli.js','--version'],10)).trim();assert.equal(report.npmVersion,'10.9.9');
+  // Ordinary all-workspace ci. No ignore-scripts, omit flags, platform forcing or extra toolchain.
+  await run('npm-ci',['node','/case/npm/bin/npm-cli.js','ci','--foreground-scripts','--no-audit','--no-fund','--loglevel=verbose'],420);
+--- v4/workflow.yml
++++ peer-runtime-v1/workflow.yml
+@@ -28,8 +28,14 @@
+         run: |
+           set -euo pipefail
+           env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/install-inventory/cleanup-only.py
++      - name: Finalize exact safe regular evidence transport
++        id: transport
++        if: always()
++        run: |
++          set -euo pipefail
++          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" /usr/bin/timeout --signal=TERM --kill-after=5 20 /usr/bin/python3 -B .ved-build/install-inventory/finalize-evidence.py
+       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+-        if: always()
++        if: always() && steps.transport.outcome == 'success'
+         with:
+           name: private-ved-install-inventory-${{ github.sha }}
+           path: ${{ runner.temp }}/ved-candidate-install-evidence
