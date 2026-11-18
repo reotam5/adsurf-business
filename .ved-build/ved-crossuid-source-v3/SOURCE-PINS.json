@@ -1,0 +1,42 @@
+[
+  {
+    "path": "REVIEW.md",
+    "bytes": 4171,
+    "sha256": "53cd578ce05dce054519f34199ac85e4a56f7b89d08bee8b548a6b9965ae8849"
+  },
+  {
+    "path": "controls/cleanup-only.py",
+    "bytes": 3467,
+    "sha256": "7086939956d04872cbb0aed276c1f6c02c80f1bdac69ef20fe9a5adc46922385"
+  },
+  {
+    "path": "controls/pin-evidence.py",
+    "bytes": 1644,
+    "sha256": "e918c6bcc8584dc1b091697211334e24f9a8084399e9c5b2b4656478c7965c82"
+  },
+  {
+    "path": "controls/preserve-evidence.py",
+    "bytes": 4803,
+    "sha256": "ddb94b90afdf191439da871bbf8fdfb3431eea11cae5220bc10453ea4ab87fce"
+  },
+  {
+    "path": "diagnostic.py",
+    "bytes": 13233,
+    "sha256": "b621c13e25cd7bc65afffa443b808f3e7165b485b49bbe8a7437685bcbf8d832"
+  },
+  {
+    "path": "static-checks.json",
+    "bytes": 465,
+    "sha256": "ff0c8e935aad370c64d95108594b672237268b5c1167990957966449c2366f24"
+  },
+  {
+    "path": "verify-artifact.py",
+    "bytes": 2598,
+    "sha256": "5cf1f7d782f87f655fb17f77895cf869cab56e1a880db35b782200cdcce6642d"
+  },
+  {
+    "path": "workflow-source.yml",
+    "bytes": 1768,
+    "sha256": "706ee517e099079881e7cb78619beaef8c37f146784015307b4c24831b326710"
+  }
+]

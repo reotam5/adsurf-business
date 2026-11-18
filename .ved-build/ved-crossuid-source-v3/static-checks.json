@@ -1,0 +1,17 @@
+{
+  "scope": "SOURCE_STATIC_ONLY_NOT_EXECUTED",
+  "checksPassed": 9,
+  "checks": [
+    "AST diagnostic.py",
+    "AST verify-artifact.py",
+    "unchangedV5 preserve-evidence.py",
+    "unchangedV5 cleanup-only.py",
+    "unchangedV5 pin-evidence.py",
+    "fixedwriterJSsyntax",
+    "fixedwriterJSsyntax",
+    "fixedwriterJSsyntax",
+    "fixedwriterJSsyntax"
+  ],
+  "failureWindows": "synthetic exercise source, not executed",
+  "historicalTempAbsence": "UNVERIFIED"
+}
