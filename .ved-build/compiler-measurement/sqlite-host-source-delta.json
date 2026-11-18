@@ -1,0 +1,76 @@
+{
+  "sourceOnly": true,
+  "priorSourceCONTROL_SHA256": "20ef3237cee4c4624338ed03b9f4817f9ebe2f4dc3ea15fcb9d408bd7cffe432",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "aa5c011cf886d4976c6276d0fc4f1b00fb5accdc5a39bce8e7ac5cd657530c3d",
+      "afterSHA256": "ac9fe6522b9fda4e49282397d4addbd41ccc2adbb24919f8e27951738956efdb"
+    },
+    {
+      "path": "compiler/semantic-entry.cjs",
+      "beforeSHA256": "1dba47be4a41c02a3888a19ceb22b4d69137e16b7360224f84249b59cdad45b2",
+      "afterSHA256": "ece2e09f38fa070b5a74c2a1ea77e01746faaef18a39ae89ebc74ca83568c684"
+    },
+    {
+      "path": "outer.py",
+      "beforeSHA256": "e928cb3628ccd4f3d2f54a773eebaf7065d271722d99b6a6d107f27ef90f6663",
+      "afterSHA256": "e0ae46d00e79bc55a929f18da163be565679124e3bfd29cd38bda91fcbdea8ca"
+    },
+    {
+      "path": "repair-source-custody.json",
+      "beforeSHA256": "e47e9312599a2fed3b710992cb055dd1ced3e21e5527bd76925c49677ca2231b",
+      "afterSHA256": "be4e18f9b6fb07a63c6c6a48a95b1714d11296be30bd18adb0f9e2d565860303"
+    },
+    {
+      "path": "repair/contracts/REVIEW.md",
+      "beforeSHA256": "50b8456d706b923aa1aad48a726b8604081509dc7a739f6c76dc3f19af7935fd",
+      "afterSHA256": "49f41ad847e855e1e2d0f56539cfae849727dcec2ef5eb6932671ed3bb9600e3"
+    },
+    {
+      "path": "repair/validate-contract-evidence.cjs",
+      "beforeSHA256": "d83c9e7eaecda8b174f43bd0dedbabb5f6bd2ef3a646a24464db20ccb6bf005c",
+      "afterSHA256": "a1aa06741ee0dc9393c5f32405e03f39ad0841acd073f56a0fe1c9081381f608"
+    },
+    {
+      "path": "source-only-checks.json",
+      "beforeSHA256": "f38c55fb59bcf822a8a104af0dddbbd4fbbe674f1a48d1eb94ba0924a912dd92",
+      "afterSHA256": "b5cfe819b78a69804e0090afd86d38e10bb1f71ab3d0c209a9a92c330d32ffbd"
+    },
+    {
+      "path": "sqlite-host-evidence/actual-failed-standalone-web-sqlite.stdout",
+      "beforeSHA256": null,
+      "afterSHA256": "10758777a9f534d2df91d3ee67e3f916c8476263d882da9090447e3ed3f7c439"
+    },
+    {
+      "path": "sqlite-host-evidence/actual-failure-binding.json",
+      "beforeSHA256": null,
+      "afterSHA256": "da83b14c57f6040479ade0b99fcbc40a306d75eedef49e15daa7a80eb8c88c75"
+    },
+    {
+      "path": "sqlite-host-evidence/exact-ambient-closure-source-evidence.json",
+      "beforeSHA256": null,
+      "afterSHA256": "3560f8b501bfe4c379f56c223234c38dbcda26bb880cc1058d95fb1e4c2b74d1"
+    },
+    {
+      "path": "sqlite-host-evidence/source-reasoning.json",
+      "beforeSHA256": null,
+      "afterSHA256": "c58a1ac7203bb7533c378d22f5bd8ed139e152748cc915044bd001f85d652fc5"
+    },
+    {
+      "path": "workflow-v6-REVIEW-historical.md",
+      "beforeSHA256": null,
+      "afterSHA256": "aa5c011cf886d4976c6276d0fc4f1b00fb5accdc5a39bce8e7ac5cd657530c3d"
+    },
+    {
+      "path": "workflow-v6-source-only-checks-historical.json",
+      "beforeSHA256": null,
+      "afterSHA256": "f38c55fb59bcf822a8a104af0dddbbd4fbbe674f1a48d1eb94ba0924a912dd92"
+    }
+  ],
+  "contractJobsBefore": 38,
+  "contractJobsProposed": 39,
+  "uniqueCatalogueSitesUnchanged": 38,
+  "catalogueByteUnchanged": true,
+  "productExecutionProposed": false
+}

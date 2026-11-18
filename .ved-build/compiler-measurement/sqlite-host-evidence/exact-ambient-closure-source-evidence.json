@@ -1,0 +1,136 @@
+[
+  {
+    "path": "node_modules/@types/jsdom/index.d.ts",
+    "bytes": 650,
+    "sha256": "af11413ffc8c34a2a2475cb9d2982b4cc87a9317bf474474eedaacc4aaab4582",
+    "excerpts": [
+      {
+        "line": 1,
+        "text": "/// <reference path=\"base.d.ts\"/>"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/@types/jsdom/base.d.ts",
+    "bytes": 18053,
+    "sha256": "6f5a9b68ce8608014210f5a777f8dd82e6382285f6278c811b7b0214bbcac5bd",
+    "excerpts": [
+      {
+        "line": 3,
+        "text": "/// <reference types=\"node\" />"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/@types/node/index.d.ts",
+    "bytes": 4377,
+    "sha256": "d7e9ab1b0996639047c61c1e62f85c620e4382206b3abb430d9a21fb7bc23c77",
+    "excerpts": [
+      {
+        "line": 28,
+        "text": "/// <reference lib=\"es2020\" />"
+      },
+      {
+        "line": 29,
+        "text": "/// <reference lib=\"esnext.disposable\" />"
+      },
+      {
+        "line": 30,
+        "text": "/// <reference lib=\"esnext.float16\" />"
+      },
+      {
+        "line": 36,
+        "text": "/// <reference path=\"globals.typedarray.d.ts\" />"
+      },
+      {
+        "line": 37,
+        "text": "/// <reference path=\"buffer.buffer.d.ts\" />"
+      },
+      {
+        "line": 40,
+        "text": "/// <reference path=\"globals.d.ts\" />"
+      },
+      {
+        "line": 52,
+        "text": "/// <reference path=\"buffer.d.ts\" />"
+      },
+      {
+        "line": 83,
+        "text": "/// <reference path=\"sqlite.d.ts\" />"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/@types/node/sqlite.d.ts",
+    "bytes": 57107,
+    "sha256": "9ba17a5bdbeb17c5584000b1ae4b3552116f2151f6c04830c070ef36bf4cecec",
+    "excerpts": [
+      {
+        "line": 40,
+        "text": "declare module \"node:sqlite\" {"
+      },
+      {
+        "line": 292,
+        "text": "    class DatabaseSync implements Disposable {"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/@better-auth/core/dist/types/init-options.d.mts",
+    "bytes": 53587,
+    "sha256": "97ba2f54961c69791d030cf74043b2362ef71e56808e5cebc0ce28f6be20ba8b",
+    "excerpts": [
+      {
+        "line": 17,
+        "text": "import { DatabaseSync } from \"node:sqlite\";"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/bun-types/sqlite.d.ts",
+    "bytes": 52403,
+    "sha256": "c48cfa6fbdd40d1fa8083cb021455aeafe6910b16ef4e451ec84d427c5b8c87b",
+    "excerpts": [
+      {
+        "line": 122,
+        "text": "  export class Database implements Disposable {"
+      },
+      {
+        "line": 381,
+        "text": "    [Symbol.dispose](): void;"
+      },
+      {
+        "line": 569,
+        "text": "    serialize(name?: string): Buffer;"
+      },
+      {
+        "line": 638,
+        "text": "    static deserialize(serialized: NodeJS.TypedArray | ArrayBufferLike, isReadOnly?: boolean): Database;"
+      },
+      {
+        "line": 709,
+        "text": "      serialized: NodeJS.TypedArray | ArrayBufferLike,"
+      },
+      {
+        "line": 769,
+        "text": "  export class Statement<ReturnType = unknown, ParamsType extends SQLQueryBindings[] = any[]> implements Disposable {"
+      },
+      {
+        "line": 1105,
+        "text": "    [Symbol.dispose](): void;"
+      },
+      {
+        "line": 1470,
+        "text": "    | NodeJS.TypedArray"
+      },
+      {
+        "line": 1475,
+        "text": "    | Record<string, string | bigint | NodeJS.TypedArray | ArrayBufferLike | number | boolean | null>;"
+      },
+      {
+        "line": 1482,
+        "text": "    string | bigint | NodeJS.TypedArray | ArrayBufferLike | number | boolean | null | undefined | void;"
+      }
+    ]
+  }
+]

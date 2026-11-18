@@ -14,8 +14,8 @@
     },
     {
       "path": "contracts/REVIEW.md",
-      "bytes": 6820,
-      "sha256": "50b8456d706b923aa1aad48a726b8604081509dc7a739f6c76dc3f19af7935fd"
+      "bytes": 8192,
+      "sha256": "49f41ad847e855e1e2d0f56539cfae849727dcec2ef5eb6932671ed3bb9600e3"
     },
     {
       "path": "contracts/all-eight-getsql.mts",
@@ -674,17 +674,18 @@
     },
     {
       "path": "validate-contract-evidence.cjs",
-      "bytes": 4659,
-      "sha256": "d83c9e7eaecda8b174f43bd0dedbabb5f6bd2ef3a646a24464db20ccb6bf005c"
+      "bytes": 5986,
+      "sha256": "a1aa06741ee0dc9393c5f32405e03f39ad0841acd073f56a0fe1c9081381f608"
     }
   ],
   "applicationExecuted": false,
   "contractsExecuted": false,
   "compilerExecuted": false,
   "topologyPreparationOnly": true,
-  "priorRepairSourceCustodySHA256": "94dc61fae94d05022b7d8100c734af102136faf01df2faf7c32bac980da967fc",
+  "priorRepairSourceCustodySHA256": "e47e9312599a2fed3b710992cb055dd1ced3e21e5527bd76925c49677ca2231b",
   "sqliteReferenceSourcePreparationOnly": true,
   "currentCallMethodCorrectionSourceOnly": true,
   "bunCodeCorrectionSourceOnly": true,
-  "workflowCompatibilityAndContractOnlySourceReview": true
+  "workflowCompatibilityAndContractOnlySourceReview": true,
+  "standaloneSqliteHostSourceReview": true
 }

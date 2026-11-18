@@ -16,6 +16,15 @@ function check(row,staging){assert(!row.signal&&!row.error&&!row.stderr.trim(),'
   if(withWorkflow){assert(has('/.qualification/contracts/workflow-duplex.mts')&&has('/node_modules/@workflow/core/dist/serialization.d.ts')&&has('/node_modules/@workflow/core/dist/serialization/types.d.ts')&&has('/node_modules/@workflow/core/dist/encryption.d.ts')&&has('/node_modules/devalue/types/types.d.ts'),'full authentic public Workflow/devalue graph required');}
   else assert.equal(workflowReads.length,0,'baseline must not load Workflow declarations');
  }
+ const standaloneSqlite=['positive-web-sqlite-standalone','negative-web-sqlite-no-Bun-global','negative-web-sqlite-no-function-binding'].includes(row.name);
+ if(standaloneSqlite){
+  assert.deepEqual(row.effectiveConfig.types,['node'],'standalone authentic Node declaration host');
+  assert(row.effectiveConfig.module==='esnext'&&row.effectiveConfig.moduleResolution==='bundler'&&row.effectiveConfig.lib.includes('dom'),'same nested web compiler/Bundler/DOM environment');
+  const has=suffix=>row.readset.some(x=>x.path.endsWith(suffix));
+  for(const suffix of ['/node_modules/@types/node/index.d.ts','/node_modules/@types/node/sqlite.d.ts','/node_modules/@types/node/buffer.d.ts','/node_modules/@types/node/globals.d.ts','/lib/lib.esnext.disposable.d.ts','/lib/lib.esnext.float16.d.ts','/node_modules/@better-auth/core/dist/types/init-options.d.mts','/.qualification/contracts/auth-sqlite.mts'])assert(has(suffix),'missing pinned authentic standalone prerequisite '+suffix);
+  assert.equal(bun.length,1,'exactly one authentic narrow SQLite Bun declaration');
+  assert(!row.readset.some(x=>x.path.includes('/node_modules/@types/jsdom/')||x.path.includes('/node_modules/fabric/')||x.path.endsWith('/.qualification/contracts/fabric-known-surface.mts')),'standalone SQLite must not rely on Fabric/jsdom ambient prerequisites');
+ }
  const diagnostics=parse(row.stdout,row.cwd);const expected=row.negativeFiles.flatMap(relative=>sites.filter(s=>s.path===relative));assert(row.negativeFiles.every(f=>expected.some(s=>s.path===f)),'uncatalogued negative source');
  const destination=s=>s.path.startsWith('core/')?path.join(staging,'.qualification/mgpstr',s.path.slice(5)):path.join(staging,'.qualification/contracts',s.path);
  const matched=new Map(expected.map(s=>[s,[]]));

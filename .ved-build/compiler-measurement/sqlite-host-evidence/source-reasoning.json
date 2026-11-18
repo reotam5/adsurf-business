@@ -1,0 +1,14 @@
+{
+  "status": "SOURCE_GROUNDED_HOST_FIX_NOT_MEASURED",
+  "cause": "Combined positive-web Fabric imports jsdom which reaches authentic Node reference, absent standalone auth-sqlite types[] job. Same compiler options did not mean same ambient closure.",
+  "proposedHost": "sqlite-web sets types[node], same web compiler/Bundler/DOM. Authentic Node index directly references sqlite plus Disposable/Float16 libraries and globals/buffer. No substitute declarations.",
+  "standalonePositiveFirst": true,
+  "soleBunRead": "node_modules/bun-types/sqlite.d.ts",
+  "catalogueUnchanged": true,
+  "newJobCount": 39,
+  "uniqueSites": 38,
+  "unrunCore": "Original negative-contracts.mts9sites/imports/options unchanged; same authentic package imports as actual clean positive-core. Still unmeasured, no success claimed.",
+  "fit": "v6compiler331.626s reaching attempt36. Additional standalonepositive and remaining web/core negatives source-estimate comfortably less than178s remaining but not measured guarantee.510s/192MiB unchanged.",
+  "phase": "contracts only, no product invocation/adoption/certificate claim",
+  "execution": false
+}

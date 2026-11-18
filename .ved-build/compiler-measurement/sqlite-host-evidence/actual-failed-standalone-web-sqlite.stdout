@@ -1,0 +1,12 @@
+.qualification/contracts/negative/sqlite-no-Bun-global.mts(2,6): error TS2868: Cannot find name 'Bun'. Do you need to install type definitions for Bun? Try `npm i --save-dev @types/bun` and then add 'bun' to the types field in your tsconfig.
+../product/node_modules/@better-auth/core/dist/types/init-options.d.mts(17,30): error TS2307: Cannot find module 'node:sqlite' or its corresponding type declarations.
+../product/node_modules/bun-types/sqlite.d.ts(122,36): error TS2304: Cannot find name 'Disposable'.
+../product/node_modules/bun-types/sqlite.d.ts(381,13): error TS2550: Property 'dispose' does not exist on type 'SymbolConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'esnext' or later.
+../product/node_modules/bun-types/sqlite.d.ts(569,31): error TS2591: Cannot find name 'Buffer'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+../product/node_modules/bun-types/sqlite.d.ts(638,36): error TS2503: Cannot find namespace 'NodeJS'.
+../product/node_modules/bun-types/sqlite.d.ts(709,19): error TS2503: Cannot find namespace 'NodeJS'.
+../product/node_modules/bun-types/sqlite.d.ts(769,106): error TS2304: Cannot find name 'Disposable'.
+../product/node_modules/bun-types/sqlite.d.ts(1105,13): error TS2550: Property 'dispose' does not exist on type 'SymbolConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'esnext' or later.
+../product/node_modules/bun-types/sqlite.d.ts(1470,7): error TS2503: Cannot find namespace 'NodeJS'.
+../product/node_modules/bun-types/sqlite.d.ts(1475,40): error TS2503: Cannot find namespace 'NodeJS'.
+../product/node_modules/bun-types/sqlite.d.ts(1482,23): error TS2503: Cannot find namespace 'NodeJS'.
