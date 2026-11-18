@@ -1,55 +1,11 @@
 {
-  "scope": "source parsing and file comparison only; Node syntax separately checked, no prefetch/install execution",
-  "checks": [
-    {
-      "name": "outer.py AST",
-      "pass": true
-    },
-    {
-      "name": "prefetch.py AST",
-      "pass": true
-    },
-    {
-      "name": "cleanup-only.py AST",
-      "pass": true
-    },
-    {
-      "name": "pins.json unchanged",
-      "pass": true
-    },
-    {
-      "name": "runtime-npm10-source.tgz unchanged",
-      "pass": true
-    },
-    {
-      "name": "stage/package.json unchanged",
-      "pass": true
-    },
-    {
-      "name": "stage/package-lock.json unchanged",
-      "pass": true
-    },
-    {
-      "name": "prior-installed-input-pins.json unchanged",
-      "pass": true
-    },
-    {
-      "name": "package-selection-reference.json unchanged",
-      "pass": true
-    },
-    {
-      "name": "cleanup-only.py unchanged",
-      "pass": true
-    },
-    {
-      "name": "exact complete unique lock tarball plan",
-      "pass": true,
-      "count": 1240
-    },
-    {
-      "name": "registry source pins exact",
-      "pass": true,
-      "files": 160
-    }
-  ]
+  "scope": "current source dry-model only, not installation",
+  "currentCommit": "e97ae3938c004278d9ff8911ba7cc68c90d28d9b",
+  "currentTracked": 2132,
+  "requiredTrackedCountAfterExactReplacement": 2134,
+  "allOutsideInstallControlsAndWorkflowByteExact": true,
+  "controlSelfReferenceHandledByNewManifest": true,
+  "distinctEmptyConfigFiles": true,
+  "noCheckoutEdits": true,
+  "syntax": "Python AST pass; Node syntax separately checked"
 }

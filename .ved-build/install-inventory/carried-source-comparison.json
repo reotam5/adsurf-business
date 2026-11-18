@@ -1,7 +1,8 @@
 {
-  "scope": "byte comparison against supplied v1, not historical install recreation",
+  "scope": "Final v2-to-v3 byte comparison. Self comparison and checksum manifest excluded explicitly. Existing v1-to-v2.patch filename contains current v2-to-v3 code delta.",
   "unchanged": [
     "accepted-lock-delta.json",
+    "bin/npm",
     "cleanup-only.py",
     "hook-source/node_modules__@esbuild-kit__core-utils__node_modules__esbuild/install.js",
     "hook-source/node_modules__@esbuild-kit__core-utils__node_modules__esbuild/lib/main.d.ts",
@@ -163,11 +164,13 @@
     "hook-source/node_modules__vite__node_modules__esbuild/lib/main.d.ts",
     "hook-source/node_modules__vite__node_modules__esbuild/lib/main.js",
     "hook-source/node_modules__vite__node_modules__esbuild/package.json",
+    "npm-guard.cjs",
     "package-selection-reference.json",
     "pins.json",
+    "prefetch-plan.json",
+    "prefetch.py",
     "prior-installed-input-pins.json",
     "registry-source-custody.json",
-    "repository-reference.json",
     "runtime-mode-pins.json",
     "runtime-npm10-source.tgz",
     "stage/apps/api/package.json",
@@ -184,13 +187,23 @@
     "stage/vendor/opencut-wasm/opencut_wasm_bg.js",
     "stage/vendor/opencut-wasm/opencut_wasm_bg.wasm",
     "stage/vendor/opencut-wasm/opencut_wasm_bg.wasm.d.ts",
-    "stage/vendor/opencut-wasm/package.json"
+    "stage/vendor/opencut-wasm/package.json",
+    "workflow.yml"
   ],
   "changed": [
     "REVIEW.md",
-    "bin/npm",
     "install-and-inventory.cjs",
     "outer.py",
-    "workflow.yml"
+    "repository-reference.json",
+    "static-checks.json",
+    "v1-to-v2.patch"
+  ],
+  "new": [
+    "config/global.npmrc",
+    "config/user.npmrc"
+  ],
+  "excludedSelfOrDerived": [
+    "CONTROL-SHA256SUMS",
+    "carried-source-comparison.json"
   ]
 }

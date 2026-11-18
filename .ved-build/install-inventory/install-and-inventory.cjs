@@ -28,6 +28,7 @@ function exportFile(rel,b){exportBytes+=b.length;assert(exportBytes<=64*1024**2,
 function selected(f,n){return /\.d\.(?:ts|mts|cts)$/.test(n)||n.endsWith('.json')||(f.includes('/typescript/')&&n.endsWith('.js'))||(f.includes('/typescript/bin/')&&n==='tsc');}
 async function main(){try{
  assert.equal(process.pid,1);assert.equal(process.version,'v22.23.5');assert.equal(process.platform,'linux');assert.equal(process.arch,'x64');assert.equal(process.env.ONNXRUNTIME_NODE_INSTALL_CUDA,'skip');assert.equal(process.env.npm_config_ignore_scripts,'false');assert.equal(process.env.npm_config_offline,'true');
+ for(const [key,relative]of [['npm_config_userconfig','config/user.npmrc'],['npm_config_globalconfig','config/global.npmrc']]){assert.equal(process.env[key],Q+'/'+relative);const file=Q+'/'+relative;assert(fs.lstatSync(file).isFile()&&!fs.lstatSync(file).isSymbolicLink());assert.equal(fs.readFileSync(file).length,0);}assert.notEqual(process.env.npm_config_userconfig,process.env.npm_config_globalconfig);
  assert.equal(JSON.parse(fs.readFileSync('/case/npm/package.json')).version,'10.9.9');
  for(const p of pins.npmSource)assert.equal(H(fs.readFileSync('/case/npm/'+p.path)),p.sha256,p.path);for(const p of JSON.parse(fs.readFileSync(Q+'/runtime-mode-pins.json')))assert.equal(fs.statSync('/case/'+p.path).mode&511,p.mode,p.path);
  assert.deepEqual(stage(Q+'/stage'),pins.stageBefore);fs.mkdirSync(R);fs.cpSync(Q+'/stage',R,{recursive:true,errorOnExist:true,force:false});assert.deepEqual(stage(R),pins.stageBefore);

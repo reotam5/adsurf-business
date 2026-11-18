@@ -1,181 +1,49 @@
---- v1/bin/npm
-+++ v2/bin/npm
-@@ -1,2 +1,2 @@
- #!/bin/sh
--exec /usr/local/bin/node /case/npm/bin/npm-cli.js "$@"
-+exec /usr/local/bin/node /case/input/npm-guard.cjs "$@"
---- v1/install-and-inventory.cjs
-+++ v2/install-and-inventory.cjs
-@@ -9,11 +9,25 @@
- function gate(){assert(Date.now()<deadline,'inner wall deadline');}
- function stage(root){const out=[];function walk(d){for(const n of fs.readdirSync(d).sort()){if(n==='node_modules')continue;const f=path.join(d,n),s=fs.lstatSync(f);assert(!s.isSymbolicLink(),'source symlink');if(s.isDirectory())walk(f);else{assert(s.isFile());const b=fs.readFileSync(f);out.push({path:path.relative(root,f),bytes:b.length,sha256:H(b)});}}}walk(root);return out;}
- function noResidual(){const pids=fs.readdirSync('/proc').filter(n=>/^\d+$/.test(n));assert.deepEqual(pids,['1'],'unexpected surviving process after npm/metadata command');return pids;}
--function run(name,argv,seconds){gate();const a=fs.openSync(O+'/'+name+'.stdout','wx'),b=fs.openSync(O+'/'+name+'.stderr','wx'),start=Date.now();let x;try{x=cp.spawnSync(argv[0],argv.slice(1),{cwd:R,env:process.env,stdio:['ignore',a,b],timeout:Math.min(seconds*1000,deadline-Date.now()),killSignal:'SIGTERM'});}finally{fs.closeSync(a);fs.closeSync(b);}const row={name,argv,exit:x.status,signal:x.signal,error:x.error?.message,wallMilliseconds:Date.now()-start};report.commands.push(row);save();assert(!x.error&&!x.signal&&x.status===0,'command failed '+name);noResidual();return fs.readFileSync(O+'/'+name+'.stdout','utf8');}
--function exportFile(rel,b){exportBytes+=b.length;assert(exportBytes<=64*1024**2,'delta export cap');const d=O+'/changed-input-bytes/'+rel;fs.mkdirSync(path.dirname(d),{recursive:true});fs.writeFileSync(d,b,{flag:'wx'});}
-+async function run(name,argv,seconds){
-+ gate();const a=fs.openSync(O+'/'+name+'.stdout','wx'),b=fs.openSync(O+'/'+name+'.stderr','wx'),start=Date.now();
-+ const row={name,argv,ownership:'detached owned child process group within this container',pid:null,termSent:false,killSent:false};report.commands.push(row);save();
-+ let p,exited=false,termTimer,killTimer,reapTimer;
-+ try{
-+  const outcome=await new Promise((resolve,reject)=>{
-+   p=cp.spawn(argv[0],argv.slice(1),{cwd:R,env:process.env,stdio:['ignore',a,b],detached:true});row.pid=p.pid;save();
-+   const stop=sig=>{if(!exited&&p.pid){try{process.kill(-p.pid,sig);row[sig==='SIGTERM'?'termSent':'killSent']=true;save();}catch(e){if(e.code!=='ESRCH'){row.signalError=e.message;save();}}}};
-+   termTimer=setTimeout(()=>{row.timedOut=true;stop('SIGTERM');killTimer=setTimeout(()=>{stop('SIGKILL');reapTimer=setTimeout(()=>reject(new Error('owned child not reaped after TERM/KILL, outer container deadline remains final bound')),2000);},5000);},Math.min(seconds*1000,deadline-Date.now()));
-+   p.once('error',reject);p.once('close',(exit,signal)=>{exited=true;resolve({exit,signal});});
-+  });Object.assign(row,outcome);assert(!row.timedOut&&!row.signal&&row.exit===0,'command failed '+name);
-+ }catch(e){row.error={name:e.name,message:e.message};throw e;}
-+ finally{clearTimeout(termTimer);clearTimeout(killTimer);clearTimeout(reapTimer);row.wallMilliseconds=Date.now()-start;fs.closeSync(a);fs.closeSync(b);save();}
-+ report.residualProcesses=noResidual();return fs.readFileSync(O+'/'+name+'.stdout','utf8');
-+}
-+function exportFile(rel,b){exportBytes+=b.length;assert(exportBytes<=64*1024**2,'delta export cap');const d=O+'/changed-input-bytes/'+rel;fs.mkdirSync(path.dirname(d),{recursive:true});if(!fs.existsSync(d))fs.writeFileSync(d,b,{flag:'wx'});}
- function selected(f,n){return /\.d\.(?:ts|mts|cts)$/.test(n)||n.endsWith('.json')||(f.includes('/typescript/')&&n.endsWith('.js'))||(f.includes('/typescript/bin/')&&n==='tsc');}
--try{
-- assert.equal(process.pid,1);assert.equal(process.version,'v22.23.5');assert.equal(process.platform,'linux');assert.equal(process.arch,'x64');assert.equal(process.env.ONNXRUNTIME_NODE_INSTALL_CUDA,'skip');assert.equal(process.env.npm_config_ignore_scripts,'false');assert.equal(process.env.npm_config_offline,'false');
-+async function main(){try{
-+ assert.equal(process.pid,1);assert.equal(process.version,'v22.23.5');assert.equal(process.platform,'linux');assert.equal(process.arch,'x64');assert.equal(process.env.ONNXRUNTIME_NODE_INSTALL_CUDA,'skip');assert.equal(process.env.npm_config_ignore_scripts,'false');assert.equal(process.env.npm_config_offline,'true');
-  assert.equal(JSON.parse(fs.readFileSync('/case/npm/package.json')).version,'10.9.9');
-  for(const p of pins.npmSource)assert.equal(H(fs.readFileSync('/case/npm/'+p.path)),p.sha256,p.path);for(const p of JSON.parse(fs.readFileSync(Q+'/runtime-mode-pins.json')))assert.equal(fs.statSync('/case/'+p.path).mode&511,p.mode,p.path);
-  assert.deepEqual(stage(Q+'/stage'),pins.stageBefore);fs.mkdirSync(R);fs.cpSync(Q+'/stage',R,{recursive:true,errorOnExist:true,force:false});assert.deepEqual(stage(R),pins.stageBefore);
-@@ -22,24 +36,51 @@
-  report.workspaceLifecycle=[];
-  for(const rel of ['package.json','apps/api/package.json','apps/web/package.json','packages/opencut-core/package.json','vendor/opencut-wasm/package.json']){const p=JSON.parse(fs.readFileSync(R+'/'+rel));const found=Object.fromEntries(events.filter(e=>p.scripts?.[e]).map(e=>[e,p.scripts[e]]));report.workspaceLifecycle.push({path:rel,events:found});assert.equal(Object.keys(found).length,0,'unexpected product lifecycle command');}
-  report.platform={node:process.version,nodeSHA256:H(fs.readFileSync(process.execPath)),versions:process.versions,osRelease:fs.readFileSync('/etc/os-release','utf8'),muslLoaders:fs.readdirSync('/lib').filter(n=>n.startsWith('ld-musl-')),glibcVersionRuntime:process.report.getReport().header.glibcVersionRuntime??null};
-- report.sourceBefore=stage(R);report.npmSourceFiles=pins.npmSource.length;report.npmVersion=run('npm-version',['node','/case/npm/bin/npm-cli.js','--version'],10).trim();assert.equal(report.npmVersion,'10.9.9');
-+ report.seedPrefetch=JSON.parse(fs.readFileSync('/case/prefetch-receipt.json'));assert.equal(report.seedPrefetch.status,'ALL_LOCK_TARBALLS_AUTHENTICATED_NO_HOOKS_EXECUTED');assert.equal(report.seedPrefetch.rows.length,1240);
-+ report.sourceBefore=stage(R);report.npmSourceFiles=pins.npmSource.length;report.npmVersion=(await run('npm-version',['node','/case/npm/bin/npm-cli.js','--version'],10)).trim();assert.equal(report.npmVersion,'10.9.9');
-  // Ordinary all-workspace ci. No ignore-scripts, omit flags, platform forcing or extra toolchain.
-- run('npm-ci',['node','/case/npm/bin/npm-cli.js','ci','--foreground-scripts','--no-audit','--no-fund','--loglevel=verbose'],420);
-- report.sourceAfter=stage(R);assert.deepEqual(report.sourceAfter,report.sourceBefore,'input mutation outside dependency dirs');
-+ await run('npm-ci',['node','/case/npm/bin/npm-cli.js','ci','--foreground-scripts','--no-audit','--no-fund','--loglevel=verbose'],420);
-+ await capture(false);assert.equal(report.blockedNestedFallbacks.length,0,'required nested npm fallback was blocked before unsupported command load');
-+ report.deltaExportBytes=exportBytes;report.nativeBytesHashed=nativeBytes;report.residualProcesses=noResidual();report.status='NORMAL_INSTALL_INVENTORY_CAPTURED_PENDING_INDEPENDENT_DELTA_REVIEW';
-+}catch(e){report.status='BLOCKED_INSTALL_OR_INVENTORY';report.failure={name:e.name,message:e.message,stack:e.stack};process.exitCode=1;}
-+finally{if(report.status!=='NORMAL_INSTALL_INVENTORY_CAPTURED_PENDING_INDEPENDENT_DELTA_REVIEW'){try{await capture(true);}catch(e){report.partialCaptureFailure={name:e.name,message:e.message};}report.status='BLOCKED_INSTALL_OR_INVENTORY';}save();console.log(JSON.stringify({status:report.status,selectedInputCount:report.selectedInputCount,deltaCounts:report.comparison?{missing:report.comparison.missing.length,extra:report.comparison.extra.length,changed:report.comparison.changed.length}:null,nativeFileCount:report.nativeFiles.length}));}}
-+async function capture(partial){
-+report.partialCapture=partial;report.captureErrors=[];report.files=[];report.allInstalledFiles=[];report.nativeFiles=[];report.symlinks=[];report.packages=[];selectedBytes=0;exportBytes=0;nativeBytes=0;const captureDeadline=Math.min(deadline,Date.now()+(partial?30000:90000));const captureGate=()=>assert(Date.now()<captureDeadline,'bounded capture deadline');const attempt=(name,fn)=>{try{return fn();}catch(e){report.captureErrors.push({name,error:e.message});return null;}};
-+ report.sourceAfter=attempt('sourceAfter',()=>stage(R));report.sourceUnchanged=JSON.stringify(report.sourceAfter)===JSON.stringify(report.sourceBefore);if(!partial)assert(report.sourceUnchanged,'input mutation outside dependency dirs');
-+ for(const x of selection){const f=R+'/'+x.path+'/package.json';let row={path:x.path,lock:x.lock,priorPresent:x.priorPresent,present:fs.existsSync(f),priorManifestSHA256:x.priorManifestSHA256};if(row.present){try{const b=fs.readFileSync(f),p=JSON.parse(b);assert.equal(p.version,x.lock.version,'lock package version drift '+x.path);Object.assign(row,{manifestSHA256:H(b),name:p.name,version:p.version,scripts:p.scripts??{},os:p.os??null,cpu:p.cpu??null,libc:p.libc??null});}catch(e){row.readFailure=e.message;}}report.packages.push(row);}
-+ // Retain installed lock in full, including actual flags/platform-filtered records.
-+ attempt('hiddenLock',()=>{fs.copyFileSync(R+'/node_modules/.package-lock.json',O+'/installed-hidden-package-lock.json');report.hiddenLockSHA256=H(fs.readFileSync(O+'/installed-hidden-package-lock.json'));});
-+ attempt('source manifests',()=>{fs.mkdirSync(O+'/terminal-source',{recursive:true});for(const pin of pins.stageBefore){const f=R+'/'+pin.path;if(fs.existsSync(f)&&pin.path.endsWith('.json')){const dst=O+'/terminal-source/'+pin.path;fs.mkdirSync(path.dirname(dst),{recursive:true});fs.copyFileSync(f,dst);}}});
-+ report.hookSource=[];for(const group of registry){for(const key of group.lockPaths){const present=fs.existsSync(R+'/'+key+'/package.json');if(!present){report.hookSource.push({path:key,present:false,reason:'not installed, terminal logs/selection remain review evidence'});continue;}const rows=[];for(const pin of group.files){const f=R+'/'+key+'/'+pin.path;if(!fs.existsSync(f)){rows.push({path:pin.path,status:'MISSING'});continue;}const b=attempt('hook source '+key+'/'+pin.path,()=>fs.readFileSync(f));if(b===null){rows.push({path:pin.path,status:'UNREADABLE'});continue;}rows.push({path:pin.path,status:H(b)===pin.sha256&&b.length===pin.bytes?'EXACT_REGISTRY_SOURCE':'CHANGED',actualSHA256:H(b)});}report.hookSource.push({path:key,present:true,registryIntegrity:group.integrity,files:rows});}}
-+ report.hookOutcomes=attempt('hook outcome reconciliation',()=>{
-+ const stdout=fs.existsSync(O+'/npm-ci.stdout')?fs.readFileSync(O+'/npm-ci.stdout','utf8'):'',stderr=fs.existsSync(O+'/npm-ci.stderr')?fs.readFileSync(O+'/npm-ci.stderr','utf8'):'';
-+ const lines=(stdout+'\n'+stderr).split(/\r?\n/),events=lines.filter(line=>/^npm (?:info|verbose|silly) run |^> .+ (?:preinstall|install|postinstall)|^npm (?:verbose|silly) reify failed optional dependency/.test(line));
-+ fs.writeFileSync(O+'/hook-event-lines.json',JSON.stringify(events,null,2));
-+ const runs=[],active=new Map(),unpaired=[];
-+ for(const line of stderr.split(/\r?\n/)){
-+  const start=/^npm info run (\S+) (preinstall|install|postinstall) ((?:node_modules|apps|packages)\/\S+) (.*)$/.exec(line);
-+  if(start){const row={id:start[1],event:start[2],path:start[3],command:start[4],terminal:null};const key=row.id+' '+row.event;if(active.has(key))unpaired.push(active.get(key));active.set(key,row);runs.push(row);continue;}
-+  const finish=/^npm info run (\S+) (preinstall|install|postinstall) \{ (.*) \}$/.exec(line);
-+  if(finish){const key=finish[1]+' '+finish[2],row=active.get(key),code=/code: (null|undefined|-?\d+)/.exec(finish[3]),signal=/signal: (null|undefined|'[^']*')/.exec(finish[3]);const terminal={code:code&&/^-?\d+$/.test(code[1])?Number(code[1]):null,signal:signal?signal[1]:null,raw:finish[3]};if(row){row.terminal=terminal;active.delete(key);}else unpaired.push({id:finish[1],event:finish[2],terminal});}
-+ }
-+ report.parsedHookRuns=runs;report.unpairedHookEvents=[...unpaired,...active.values()];
-+ const outcomes=selection.filter(x=>x.lock.hasInstallScript).map(x=>{const present=fs.existsSync(R+'/'+x.path+'/package.json'),actualRuns=runs.filter(y=>y.path===x.path),failed=actualRuns.some(y=>y.terminal&&(y.terminal.code!==0||y.terminal.signal!=='null')),complete=actualRuns.length>0&&actualRuns.every(y=>y.terminal&&y.terminal.code===0&&y.terminal.signal==='null');return {path:x.path,optional:x.lock.optional??false,priorPresent:x.priorPresent,present,actualRuns,status:failed?(x.lock.optional?'OPTIONAL_HOOK_FAILED':'REQUIRED_HOOK_FAILED'):complete?'HOOKS_RECORDED_EXIT_ZERO_PENDING_SOURCE_REVIEW':!present&&x.lock.os&&!x.lock.os.includes('linux')?'LOCK_PLATFORM_FILTERED':present?'PRESENT_WITHOUT_COMPLETE_HOOK_TERMINAL_EVIDENCE':'ABSENT_WITHOUT_COMPLETE_HOOK_TERMINAL_EVIDENCE',npmCiExit:report.commands.find(c=>c.name==='npm-ci')?.exit??null,eventLog:'hook-event-lines.json',actualLogsRequired:true};});
-+ report.optionalHookFailures=outcomes.filter(x=>x.status==='OPTIONAL_HOOK_FAILED');return outcomes;
-+ });
-+ report.partialResidualProcesses=attempt('residual process observation',()=>fs.readdirSync('/proc').filter(n=>/^\d+$/.test(n)));
-+
-+ save();
-  const before=new Map(reference.files.map(x=>[x.path,x])),actual=new Map();
-- function walk(d){if(!fs.existsSync(d))return;for(const n of fs.readdirSync(d).sort()){gate();const f=path.join(d,n),s=fs.lstatSync(f),rel=path.relative(R,f);if(s.isSymbolicLink()){const target=fs.readlinkSync(f),resolved=fs.realpathSync(f);assert(resolved.startsWith(R+'/'),'dependency link escapes product');report.symlinks.push({path:rel,target,realpath:resolved});continue;}if(s.isDirectory()){walk(f);continue;}assert(s.isFile(),'unexpected dependency special entry');
-+ function walk(d){if(!fs.existsSync(d))return;for(const n of fs.readdirSync(d).sort()){captureGate();const f=path.join(d,n),s=fs.lstatSync(f),rel=path.relative(R,f);if(s.isSymbolicLink()){const target=fs.readlinkSync(f),resolved=fs.realpathSync(f);assert(resolved.startsWith(R+'/'),'dependency link escapes product');report.symlinks.push({path:rel,target,realpath:resolved});continue;}if(s.isDirectory()){walk(f);continue;}assert(s.isFile(),'unexpected dependency special entry');
-    if(selected(f,n)){const b=fs.readFileSync(f),row={path:rel,bytes:b.length,sha256:H(b)};actual.set(rel,row);selectedBytes+=b.length;assert(actual.size<=40000&&selectedBytes<=256*1024**2,'selected byte/count guard');if(before.get(rel)?.sha256!==row.sha256||before.get(rel)?.bytes!==row.bytes)exportFile(rel,b);}
--   const fd=fs.openSync(f,'r'),head=Buffer.alloc(64);let read;try{read=fs.readSync(fd,head,0,64,0);}finally{fs.closeSync(fd);}const hasher=crypto.createHash('sha256'),input=fs.openSync(f,'r'),chunk=Buffer.alloc(1024*1024);try{let count;while((count=fs.readSync(input,chunk,0,chunk.length,null))>0){gate();hasher.update(chunk.subarray(0,count));}}finally{fs.closeSync(input);}assert(report.allInstalledFiles.length<200000,'full file count guard');report.allInstalledFiles.push({path:rel,bytes:s.size,sha256:hasher.digest('hex'),mode:s.mode&511});const elf=read>=4&&head.subarray(0,4).equals(Buffer.from([127,69,76,70])),wasm=read>=4&&head.subarray(0,4).equals(Buffer.from([0,97,115,109]));
-+   const fd=fs.openSync(f,'r'),head=Buffer.alloc(64);let read;try{read=fs.readSync(fd,head,0,64,0);}finally{fs.closeSync(fd);}const hasher=crypto.createHash('sha256'),input=fs.openSync(f,'r'),chunk=Buffer.alloc(1024*1024);try{let count;while((count=fs.readSync(input,chunk,0,chunk.length,null))>0){captureGate();hasher.update(chunk.subarray(0,count));}}finally{fs.closeSync(input);}assert(report.allInstalledFiles.length<200000,'full file count guard');report.allInstalledFiles.push({path:rel,bytes:s.size,sha256:hasher.digest('hex'),mode:s.mode&511});const elf=read>=4&&head.subarray(0,4).equals(Buffer.from([127,69,76,70])),wasm=read>=4&&head.subarray(0,4).equals(Buffer.from([0,97,115,109]));
-    if(elf||wasm||/\.node$|\.so(?:\.|$)|\.dylib$|\.dll$|\.exe$/.test(n)){assert(s.size<=256*1024**2,'individual native file cap');nativeBytes+=s.size;assert(nativeBytes<=1536*1024**2&&report.nativeFiles.length<4000,'native byte/count guard');const b=fs.readFileSync(f);report.nativeFiles.push({path:rel,bytes:b.length,sha256:H(b),mode:s.mode&511,format:elf?'ELF':wasm?'WASM':'native-extension',elfClass:elf?head[4]:null,elfMachine:elf?head.readUInt16LE(18):null});}
-  }}
-- for(const d of ['node_modules','apps/web/node_modules','apps/api/node_modules','packages/opencut-core/node_modules'])walk(R+'/'+d);
-+ for(const d of ['node_modules','apps/web/node_modules','apps/api/node_modules','packages/opencut-core/node_modules'])attempt('walk '+d,()=>walk(R+'/'+d));
-  report.files=[...actual.values()].sort((a,b)=>a.path.localeCompare(b.path));report.selectedInputBytes=selectedBytes;report.selectedInputCount=actual.size;report.actualInstalledInputVectorSHA256=H(JSON.stringify(report.files));report.referenceVectorSHA256=H(fs.readFileSync(Q+'/prior-installed-input-pins.json'));
-  report.comparison={missing:reference.files.filter(r=>!actual.has(r.path)),extra:report.files.filter(r=>!before.has(r.path)),changed:report.files.filter(r=>before.has(r.path)&&(r.sha256!==before.get(r.path).sha256||r.bytes!==before.get(r.path).bytes)),unchanged:report.files.filter(r=>before.get(r.path)?.sha256===r.sha256&&before.get(r.path)?.bytes===r.bytes).length,automaticApproval:false};
-- for(const x of selection){const f=R+'/'+x.path+'/package.json';let row={path:x.path,lock:x.lock,priorPresent:x.priorPresent,present:fs.existsSync(f),priorManifestSHA256:x.priorManifestSHA256};if(row.present){const b=fs.readFileSync(f),p=JSON.parse(b);assert.equal(p.version,x.lock.version,'lock package version drift '+x.path);Object.assign(row,{manifestSHA256:H(b),name:p.name,version:p.version,scripts:p.scripts??{},os:p.os??null,cpu:p.cpu??null,libc:p.libc??null});}report.packages.push(row);}
-- // Retain installed lock in full, including actual flags/platform-filtered records.
-- fs.copyFileSync(R+'/node_modules/.package-lock.json',O+'/installed-hidden-package-lock.json');report.hiddenLockSHA256=H(fs.readFileSync(O+'/installed-hidden-package-lock.json'));
-- report.hookSource=[];for(const group of registry){for(const key of group.lockPaths){const present=fs.existsSync(R+'/'+key+'/package.json');if(!present){report.hookSource.push({path:key,present:false,reason:'not installed, terminal logs/selection remain review evidence'});continue;}const rows=[];for(const pin of group.files){const f=R+'/'+key+'/'+pin.path;if(!fs.existsSync(f)){rows.push({path:pin.path,status:'MISSING'});continue;}const b=fs.readFileSync(f);rows.push({path:pin.path,status:H(b)===pin.sha256&&b.length===pin.bytes?'EXACT_REGISTRY_SOURCE':'CHANGED',actualSHA256:H(b)});}report.hookSource.push({path:key,present:true,registryIntegrity:group.integrity,files:rows});}}
-+ if(!partial){assert(report.captureErrors.length===0,'capture errors, do not accept inventory');assert(!report.packages.some(x=>x.readFailure),'package version/manifest errors');assert(!report.hookSource.some(x=>x.present&&x.files.some(f=>f.status!=='EXACT_REGISTRY_SOURCE')),'registry source changed before terminal inventory');}report.nestedNpmRequests=attempt('nested npm outcomes',()=>fs.existsSync(O+'/nested-npm-requests.jsonl')?fs.readFileSync(O+'/nested-npm-requests.jsonl','utf8').trim().split('\n').filter(Boolean).map(x=>JSON.parse(x)):[]);report.blockedNestedFallbacks=report.nestedNpmRequests?.filter(x=>!x.allowed)??[];
-  report.fullInstalledVectorSHA256=H(JSON.stringify(report.allInstalledFiles));report.completeRuntimeHistoricalComparisonAvailable=false;report.nativeSelectionComparison={presenceChanges:report.packages.filter(x=>x.present!==x.priorPresent),manifestChanges:report.packages.filter(x=>x.present&&x.priorPresent&&x.manifestSHA256!==x.priorManifestSHA256),oldNativeBinaryHashesAvailable:false,claim:'Package presence/manifest/lock selectors compared. Native byte vector is a NEW measured baseline, not historical binary equality or loadability proof.'};
-- report.deltaExportBytes=exportBytes;report.nativeBytesHashed=nativeBytes;report.residualProcesses=noResidual();report.status='NORMAL_INSTALL_INVENTORY_CAPTURED_PENDING_INDEPENDENT_DELTA_REVIEW';
--}catch(e){report.status='BLOCKED_INSTALL_OR_INVENTORY';report.failure={name:e.name,message:e.message,stack:e.stack};process.exitCode=1;}
--finally{save();console.log(JSON.stringify({status:report.status,selectedInputCount:report.selectedInputCount,deltaCounts:report.comparison?{missing:report.comparison.missing.length,extra:report.comparison.extra.length,changed:report.comparison.changed.length}:null,nativeFileCount:report.nativeFiles.length}));}
-+
-+}
-+main().catch(e=>{report.status='BLOCKED_UNHANDLED';report.unhandled={name:e.name,message:e.message};save();process.exitCode=1;});
---- v1/outer.py
-+++ v2/outer.py
-@@ -6,7 +6,7 @@
- E=O/'container-output';E.mkdir(mode=0o733);os.chmod(E,0o733)
- T=pathlib.Path(os.environ['RUNNER_TEMP'])/('ved-candidate-install-input-'+secrets.token_hex(8));T.mkdir()
- image='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
--nonce=secrets.token_hex(8);label='instinct.ved-candidate-install='+nonce;name='ved-candidate-install-'+nonce;owned=None;start=time.monotonic();deadline=start+660
-+nonce=secrets.token_hex(8);label='instinct.ved-candidate-install='+nonce;name='ved-candidate-install-'+nonce;owned=None;start=time.monotonic();deadline=start+900
- active_process=None;cleaning=False;cancel_signal=None
- class ControlledCancellation(BaseException):pass
- def on_signal(signum,frame):
-@@ -43,7 +43,7 @@
-     report['status']='RUNNING_NORMAL_INSTALL_INVENTORY';save()
-     # Single admission read, no host-resource polling. No host services modified.
-     mem=pathlib.Path('/proc/meminfo').read_text();available=int(next(x.split()[1]for x in mem.splitlines()if x.startswith('MemAvailable:')))*1024;disk=shutil.disk_usage(O).free
--    report['admission']={'availableMemoryBytes':available,'freeDiskBytes':disk,'requiredMemoryBytes':5*1024**3,'requiredDiskBytes':2*1024**3};save();assert available>=5*1024**3 and disk>=2*1024**3
-+    report['admission']={'availableMemoryBytes':available,'freeDiskBytes':disk,'requiredMemoryBytes':5*1024**3,'requiredDiskBytes':4*1024**3};save();assert available>=5*1024**3 and disk>=4*1024**3
+--- v2/outer.py
++++ v3/outer.py
+@@ -47,12 +47,17 @@
      repo=Q.parents[1];assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip()==os.environ['GITHUB_SHA'];assert not subprocess.check_output(['git','status','--porcelain'],cwd=repo,text=True).strip()
      custody=json.loads((Q/'repository-reference.json').read_text())
      for row in custody:
-@@ -65,25 +65,27 @@
-     for r in pins['npmSource']:assert H((npm/r['path']).read_bytes())==r['sha256']
-     for row in json.loads((Q/'runtime-mode-pins.json').read_text()):assert (T/row['path']).stat().st_mode&0o777==row['mode']
-     report['npmModuleFilesVerified']=len(pins['npmSource']);save()
--    # Inspect locally first; one exact-digest pull is the only permitted online container operation.
-+    seed=T/'seed-content';command(['/usr/bin/python3','-B',str(Q/'prefetch.py'),str(seed),str(O/'prefetch-receipt.json')],'authenticated-data-prefetch',200)
-+    prefetch=json.loads((O/'prefetch-receipt.json').read_text());assert prefetch['status']=='ALL_LOCK_TARBALLS_AUTHENTICATED_NO_HOOKS_EXECUTED';report['prefetchSummary']={'files':len(prefetch['rows']),'bytes':prefetch['totalDownloadedBytes']};save()
-+    # Inspect locally first; the Docker daemon may pull this one exact base digest, separate from data-only registry prefetch.
-     probe=subprocess.run(['docker','image','inspect',image],capture_output=True,text=True,timeout=10)
-     if probe.returncode:
+-        if row['path']=='.github/workflows/private-ved-asr-build.yml':continue
++        if row['path']=='.github/workflows/private-ved-asr-build.yml'or row['path'].startswith('.ved-build/install-inventory/'):continue
+         f=repo/row['path'];assert not f.is_symlink()and f.is_file()and H(f.read_bytes())==row['sha256'],row['path']
++    # Current replaced control bytes are governed by their exact fresh checksum manifest, not previous-run pins.
++    control_paths=set()
++    for line in (Q/'CONTROL-SHA256SUMS').read_text().splitlines():
++        digest,relative=line.split('  ',1);parts=pathlib.PurePosixPath(relative);assert not parts.is_absolute()and'..'not in parts.parts and relative not in control_paths;control_paths.add(relative);target=Q/relative;assert target.is_file()and not target.is_symlink()and H(target.read_bytes())==digest
++    assert control_paths=={str(f.relative_to(Q))for f in Q.rglob('*')if f.is_file()}-{'CONTROL-SHA256SUMS'}
+     assert H((repo/'.github/workflows/private-ved-asr-build.yml').read_bytes())==H((Q/'workflow.yml').read_bytes())
+     actual=set(subprocess.check_output(['git','ls-files','-z'],cwd=repo).decode().rstrip('\0').split('\0'))
+     expected={row['path']for row in custody}|{str(f.relative_to(repo))for f in Q.rglob('*')if f.is_file()};assert actual==expected,{'missing':sorted(expected-actual),'extra':sorted(actual-expected)}
+-    report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='5cb3330beceefeddbaaf76fc53d2f12de917e57d';save()
++    report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='e97ae3938c004278d9ff8911ba7cc68c90d28d9b';report['currentControlFilesVerified']=len(control_paths);save()
+     pins=json.loads((Q/'pins.json').read_text())
+     # Safely unpack only supplied source data. No extracted path escapes or special entries.
+     with tarfile.open(Q/'runtime-npm10-source.tgz','r:gz')as tar:
+@@ -73,14 +78,14 @@
          report['basePullRequired']=True;save();command(['docker','pull','--platform','linux/amd64',image],'exact-base-pull',75)
      else:report['basePullRequired']=False
      inspect=json.loads(subprocess.check_output(['docker','image','inspect',image],timeout=10))[0];assert inspect['Architecture']=='amd64'and inspect['Os']=='linux';assert any(x.split('@')[-1]==image.split('@')[-1]for x in inspect.get('RepoDigests',[]));report['baseImage']=inspect;save()
--    args=['docker', 'create', '--pull', 'never', '--platform', 'linux/amd64', '--name', name, '--label', label, '--memory', '4g', '--memory-swap', '4g', '--cpus', '2', '--pids-limit', '256', '--network', 'bridge', '--read-only', '--user', '1000:1000', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges=true', '--log-driver', 'none', '--ulimit', 'fsize=268435456:268435456', '--ulimit', 'nofile=1024:1024', '--tmpfs', '/tmp:rw,nosuid,nodev,size=67108864,mode=1777', '--tmpfs', '/home/validator:rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '--tmpfs', '/case/cache:rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '--tmpfs', '/work:rw,nosuid,nodev,size=3221225472,uid=1000,gid=1000,mode=0700', '--mount', 'type=bind,src='+str(Q)+',dst=/case/input,readonly', '--mount', 'type=bind,src='+str(npm)+',dst=/case/npm,readonly', '--mount', 'type=bind,src='+str(E)+',dst=/case/output', '--workdir', '/work', '--env', 'PATH=/case/input/bin:/usr/local/bin:/usr/bin:/bin', '--env', 'HOME=/home/validator', '--env', 'TMPDIR=/tmp', '--env', 'LANG=C', '--env', 'LC_ALL=C', '--env', 'TZ=UTC', '--env', 'npm_config_cache=/case/cache', '--env', 'npm_config_offline=false', '--env', 'npm_config_ignore_scripts=false', '--env', 'npm_config_userconfig=/dev/null', '--env', 'npm_config_globalconfig=/dev/null', '--env', 'npm_config_registry=https://registry.npmjs.org/', '--env', 'npm_config_fetch_retries=0', '--env', 'npm_config_fetch_timeout=30000', '--env', 'npm_config_audit=false', '--env', 'npm_config_fund=false', '--env', 'ONNXRUNTIME_NODE_INSTALL_CUDA=skip', '--entrypoint', 'node', image, '--max-old-space-size=1024', '/case/input/install-and-inventory.cjs']
-+    args=['docker', 'create', '--pull', 'never', '--platform', 'linux/amd64', '--name', name, '--label', label, '--memory', '4g', '--memory-swap', '4g', '--cpus', '2', '--pids-limit', '256', '--network', 'none', '--read-only', '--user', '1000:1000', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges=true', '--log-driver', 'none', '--ulimit', 'fsize=268435456:268435456', '--ulimit', 'nofile=1024:1024', '--tmpfs', '/tmp:rw,nosuid,nodev,size=67108864,mode=1777', '--tmpfs', '/home/validator:rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '--tmpfs', '/case/cache:rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '--tmpfs', '/work:rw,nosuid,nodev,size=3221225472,uid=1000,gid=1000,mode=0700', '--mount', 'type=bind,src='+str(Q)+',dst=/case/input,readonly', '--mount', 'type=bind,src='+str(npm)+',dst=/case/npm,readonly', '--mount', 'type=bind,src='+str(E)+',dst=/case/output', '--mount', 'type=bind,src='+str(seed)+',dst=/case/cache/_cacache/content-v2,readonly', '--mount', 'type=bind,src='+str(O/'prefetch-receipt.json')+',dst=/case/prefetch-receipt.json,readonly', '--workdir', '/work', '--env', 'PATH=/case/input/bin:/usr/local/bin:/usr/bin:/bin', '--env', 'HOME=/home/validator', '--env', 'TMPDIR=/tmp', '--env', 'LANG=C', '--env', 'LC_ALL=C', '--env', 'TZ=UTC', '--env', 'npm_config_cache=/case/cache', '--env', 'npm_config_offline=true', '--env', 'npm_config_ignore_scripts=false', '--env', 'npm_config_userconfig=/dev/null', '--env', 'npm_config_globalconfig=/dev/null', '--env', 'npm_config_registry=https://registry.npmjs.org/', '--env', 'npm_config_fetch_retries=0', '--env', 'npm_config_fetch_timeout=30000', '--env', 'npm_config_audit=false', '--env', 'npm_config_fund=false', '--env', 'ONNXRUNTIME_NODE_INSTALL_CUDA=skip', '--entrypoint', 'node', image, '--max-old-space-size=1024', '/case/input/install-and-inventory.cjs']
+-    args=['docker', 'create', '--pull', 'never', '--platform', 'linux/amd64', '--name', name, '--label', label, '--memory', '4g', '--memory-swap', '4g', '--cpus', '2', '--pids-limit', '256', '--network', 'none', '--read-only', '--user', '1000:1000', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges=true', '--log-driver', 'none', '--ulimit', 'fsize=268435456:268435456', '--ulimit', 'nofile=1024:1024', '--tmpfs', '/tmp:rw,nosuid,nodev,size=67108864,mode=1777', '--tmpfs', '/home/validator:rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '--tmpfs', '/case/cache:rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '--tmpfs', '/work:rw,nosuid,nodev,size=3221225472,uid=1000,gid=1000,mode=0700', '--mount', 'type=bind,src='+str(Q)+',dst=/case/input,readonly', '--mount', 'type=bind,src='+str(npm)+',dst=/case/npm,readonly', '--mount', 'type=bind,src='+str(E)+',dst=/case/output', '--mount', 'type=bind,src='+str(seed)+',dst=/case/cache/_cacache/content-v2,readonly', '--mount', 'type=bind,src='+str(O/'prefetch-receipt.json')+',dst=/case/prefetch-receipt.json,readonly', '--workdir', '/work', '--env', 'PATH=/case/input/bin:/usr/local/bin:/usr/bin:/bin', '--env', 'HOME=/home/validator', '--env', 'TMPDIR=/tmp', '--env', 'LANG=C', '--env', 'LC_ALL=C', '--env', 'TZ=UTC', '--env', 'npm_config_cache=/case/cache', '--env', 'npm_config_offline=true', '--env', 'npm_config_ignore_scripts=false', '--env', 'npm_config_userconfig=/dev/null', '--env', 'npm_config_globalconfig=/dev/null', '--env', 'npm_config_registry=https://registry.npmjs.org/', '--env', 'npm_config_fetch_retries=0', '--env', 'npm_config_fetch_timeout=30000', '--env', 'npm_config_audit=false', '--env', 'npm_config_fund=false', '--env', 'ONNXRUNTIME_NODE_INSTALL_CUDA=skip', '--entrypoint', 'node', image, '--max-old-space-size=1024', '/case/input/install-and-inventory.cjs']
++    args=['docker', 'create', '--pull', 'never', '--platform', 'linux/amd64', '--name', name, '--label', label, '--memory', '4g', '--memory-swap', '4g', '--cpus', '2', '--pids-limit', '256', '--network', 'none', '--read-only', '--user', '1000:1000', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges=true', '--log-driver', 'none', '--ulimit', 'fsize=268435456:268435456', '--ulimit', 'nofile=1024:1024', '--tmpfs', '/tmp:rw,nosuid,nodev,size=67108864,mode=1777', '--tmpfs', '/home/validator:rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '--tmpfs', '/case/cache:rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '--tmpfs', '/work:rw,nosuid,nodev,size=3221225472,uid=1000,gid=1000,mode=0700', '--mount', 'type=bind,src='+str(Q)+',dst=/case/input,readonly', '--mount', 'type=bind,src='+str(npm)+',dst=/case/npm,readonly', '--mount', 'type=bind,src='+str(E)+',dst=/case/output', '--mount', 'type=bind,src='+str(seed)+',dst=/case/cache/_cacache/content-v2,readonly', '--mount', 'type=bind,src='+str(O/'prefetch-receipt.json')+',dst=/case/prefetch-receipt.json,readonly', '--workdir', '/work', '--env', 'PATH=/case/input/bin:/usr/local/bin:/usr/bin:/bin', '--env', 'HOME=/home/validator', '--env', 'TMPDIR=/tmp', '--env', 'LANG=C', '--env', 'LC_ALL=C', '--env', 'TZ=UTC', '--env', 'npm_config_cache=/case/cache', '--env', 'npm_config_offline=true', '--env', 'npm_config_ignore_scripts=false', '--env', 'npm_config_userconfig=/case/input/config/user.npmrc', '--env', 'npm_config_globalconfig=/case/input/config/global.npmrc', '--env', 'npm_config_registry=https://registry.npmjs.org/', '--env', 'npm_config_fetch_retries=0', '--env', 'npm_config_fetch_timeout=30000', '--env', 'npm_config_audit=false', '--env', 'npm_config_fund=false', '--env', 'ONNXRUNTIME_NODE_INSTALL_CUDA=skip', '--entrypoint', 'node', image, '--max-old-space-size=1024', '/case/input/install-and-inventory.cjs']
      created=command(args,'container-create',10);owned=created.read_text().strip();assert len(owned)==64
      state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];h=state['HostConfig'];assert state['Image']==inspect['Id']and state['Name']=='/'+name and state['Config']['Labels'].get('instinct.ved-candidate-install')==nonce
--    assert h['Memory']==4294967296 and h['MemorySwap']==4294967296 and h['PidsLimit']==256 and h['NanoCpus']==2000000000 and h['NetworkMode']=='bridge'and h['ReadonlyRootfs']and not h['Privileged']and not h.get('PortBindings')and h['CapDrop']==['ALL']and state['Config']['User']=='1000:1000'and not h['PidMode']and not h['IpcMode']=='host'
--    expected={('/case/input',str(Q),False),('/case/npm',str(npm),False),('/case/output',str(E),True)};assert {(m['Destination'],m['Source'],m['RW'])for m in state['Mounts']if m['Type']=='bind'}==expected
-+    assert h['Memory']==4294967296 and h['MemorySwap']==4294967296 and h['PidsLimit']==256 and h['NanoCpus']==2000000000 and h['NetworkMode']=='none'and h['ReadonlyRootfs']and not h['Privileged']and not h.get('PortBindings')and h['CapDrop']==['ALL']and state['Config']['User']=='1000:1000'and not h['PidMode']and not h['IpcMode']=='host'
-+    expected={('/case/input',str(Q),False),('/case/npm',str(npm),False),('/case/output',str(E),True),('/case/cache/_cacache/content-v2',str(seed),False),('/case/prefetch-receipt.json',str(O/'prefetch-receipt.json'),False)};assert {(m['Destination'],m['Source'],m['RW'])for m in state['Mounts']if m['Type']=='bind'}==expected
+     assert h['Memory']==4294967296 and h['MemorySwap']==4294967296 and h['PidsLimit']==256 and h['NanoCpus']==2000000000 and h['NetworkMode']=='none'and h['ReadonlyRootfs']and not h['Privileged']and not h.get('PortBindings')and h['CapDrop']==['ALL']and state['Config']['User']=='1000:1000'and not h['PidMode']and not h['IpcMode']=='host'
+     expected={('/case/input',str(Q),False),('/case/npm',str(npm),False),('/case/output',str(E),True),('/case/cache/_cacache/content-v2',str(seed),False),('/case/prefetch-receipt.json',str(O/'prefetch-receipt.json'),False)};assert {(m['Destination'],m['Source'],m['RW'])for m in state['Mounts']if m['Type']=='bind'}==expected
      assert h['LogConfig']['Type']=='none'and h['SecurityOpt']==['no-new-privileges=true'];assert {(u['Name'],u['Soft'],u['Hard'])for u in h['Ulimits']}=={('fsize',268435456,268435456),('nofile',1024,1024)}
      assert state['Config']['Entrypoint']==['node']and state['Config']['Cmd']==['--max-old-space-size=1024','/case/input/install-and-inventory.cjs']
--    expected_env={'PATH': '/case/input/bin:/usr/local/bin:/usr/bin:/bin', 'HOME': '/home/validator', 'TMPDIR': '/tmp', 'LANG': 'C', 'LC_ALL': 'C', 'TZ': 'UTC', 'npm_config_cache': '/case/cache', 'npm_config_offline': 'false', 'npm_config_ignore_scripts': 'false', 'npm_config_userconfig': '/dev/null', 'npm_config_globalconfig': '/dev/null', 'npm_config_registry': 'https://registry.npmjs.org/', 'npm_config_fetch_retries': '0', 'npm_config_fetch_timeout': '30000', 'npm_config_audit': 'false', 'npm_config_fund': 'false', 'ONNXRUNTIME_NODE_INSTALL_CUDA': 'skip'}
-+    expected_env={'PATH': '/case/input/bin:/usr/local/bin:/usr/bin:/bin', 'HOME': '/home/validator', 'TMPDIR': '/tmp', 'LANG': 'C', 'LC_ALL': 'C', 'TZ': 'UTC', 'npm_config_cache': '/case/cache', 'npm_config_offline': 'true', 'npm_config_ignore_scripts': 'false', 'npm_config_userconfig': '/dev/null', 'npm_config_globalconfig': '/dev/null', 'npm_config_registry': 'https://registry.npmjs.org/', 'npm_config_fetch_retries': '0', 'npm_config_fetch_timeout': '30000', 'npm_config_audit': 'false', 'npm_config_fund': 'false', 'ONNXRUNTIME_NODE_INSTALL_CUDA': 'skip'}
+-    expected_env={'PATH': '/case/input/bin:/usr/local/bin:/usr/bin:/bin', 'HOME': '/home/validator', 'TMPDIR': '/tmp', 'LANG': 'C', 'LC_ALL': 'C', 'TZ': 'UTC', 'npm_config_cache': '/case/cache', 'npm_config_offline': 'true', 'npm_config_ignore_scripts': 'false', 'npm_config_userconfig': '/dev/null', 'npm_config_globalconfig': '/dev/null', 'npm_config_registry': 'https://registry.npmjs.org/', 'npm_config_fetch_retries': '0', 'npm_config_fetch_timeout': '30000', 'npm_config_audit': 'false', 'npm_config_fund': 'false', 'ONNXRUNTIME_NODE_INSTALL_CUDA': 'skip'}
++    expected_env={'PATH': '/case/input/bin:/usr/local/bin:/usr/bin:/bin', 'HOME': '/home/validator', 'TMPDIR': '/tmp', 'LANG': 'C', 'LC_ALL': 'C', 'TZ': 'UTC', 'npm_config_cache': '/case/cache', 'npm_config_offline': 'true', 'npm_config_ignore_scripts': 'false', 'npm_config_userconfig': '/case/input/config/user.npmrc', 'npm_config_globalconfig': '/case/input/config/global.npmrc', 'npm_config_registry': 'https://registry.npmjs.org/', 'npm_config_fetch_retries': '0', 'npm_config_fetch_timeout': '30000', 'npm_config_audit': 'false', 'npm_config_fund': 'false', 'ONNXRUNTIME_NODE_INSTALL_CUDA': 'skip'}
      actual_env=dict(x.split('=',1)for x in state['Config']['Env']);assert set(actual_env)==set(expected_env)|{'NODE_VERSION','YARN_VERSION'};assert all(actual_env[k]==v for k,v in expected_env.items())
      assert h['Tmpfs']=={'/tmp': 'rw,nosuid,nodev,size=67108864,mode=1777', '/home/validator': 'rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '/case/cache': 'rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '/work': 'rw,nosuid,nodev,size=3221225472,uid=1000,gid=1000,mode=0700'}
      report['containerInspect']=state;save();command(['docker','start','--attach',owned],'normal-install-inventory',540)
-     state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['terminal']=state['State'];assert not state['State']['Running']and not state['State']['OOMKilled']and state['State']['ExitCode']==0
--    result=json.loads((E/'inventory.json').read_text());assert result['status']=='NORMAL_INSTALL_INVENTORY_CAPTURED_PENDING_INDEPENDENT_DELTA_REVIEW'and result['sourceBefore']==result['sourceAfter'];report['status']='NORMAL_INSTALL_INVENTORY_PENDING_INDEPENDENT_DELTA_REVIEW'
-+    result=json.loads((E/'inventory.json').read_text());assert result['status']=='NORMAL_INSTALL_INVENTORY_CAPTURED_PENDING_INDEPENDENT_DELTA_REVIEW'and result['sourceBefore']==result['sourceAfter']and not result['blockedNestedFallbacks'];report['status']='NORMAL_INSTALL_INVENTORY_PENDING_INDEPENDENT_DELTA_REVIEW'
- except BaseException as error:
-     report['status']='BLOCKED_NOT_COMPILER_OR_ADOPTION_ADMISSION';report['failure']={'name':type(error).__name__,'message':str(error)}
- finally:
---- v1/workflow.yml
-+++ v2/workflow.yml
-@@ -11,7 +11,7 @@
-   inventory:
-     if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-ved-asr-build-20261117'
-     runs-on: ubuntu-latest
--    timeout-minutes: 16
-+    timeout-minutes: 20
-     steps:
-       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-         with:
-@@ -19,10 +19,10 @@
-           persist-credentials: false
-       - name: Verify exact candidate install controls
-         run: cd .ved-build/install-inventory && sha256sum --check CONTROL-SHA256SUMS
--      - name: Bounded normal lifecycle dependency install inventory only
-+      - name: Bounded seeded offline normal lifecycle dependency install inventory only
-         run: |
-           set -euo pipefail
--          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 750 /usr/bin/python3 -B .ved-build/install-inventory/outer.py
-+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 1020 /usr/bin/python3 -B .ved-build/install-inventory/outer.py
-       - name: Always clean exact owned installer nonce
-         if: always()
-         run: |
+--- v2/install-and-inventory.cjs
++++ v3/install-and-inventory.cjs
+@@ -28,6 +28,7 @@
+ function selected(f,n){return /\.d\.(?:ts|mts|cts)$/.test(n)||n.endsWith('.json')||(f.includes('/typescript/')&&n.endsWith('.js'))||(f.includes('/typescript/bin/')&&n==='tsc');}
+ async function main(){try{
+  assert.equal(process.pid,1);assert.equal(process.version,'v22.23.5');assert.equal(process.platform,'linux');assert.equal(process.arch,'x64');assert.equal(process.env.ONNXRUNTIME_NODE_INSTALL_CUDA,'skip');assert.equal(process.env.npm_config_ignore_scripts,'false');assert.equal(process.env.npm_config_offline,'true');
++ for(const [key,relative]of [['npm_config_userconfig','config/user.npmrc'],['npm_config_globalconfig','config/global.npmrc']]){assert.equal(process.env[key],Q+'/'+relative);const file=Q+'/'+relative;assert(fs.lstatSync(file).isFile()&&!fs.lstatSync(file).isSymbolicLink());assert.equal(fs.readFileSync(file).length,0);}assert.notEqual(process.env.npm_config_userconfig,process.env.npm_config_globalconfig);
+  assert.equal(JSON.parse(fs.readFileSync('/case/npm/package.json')).version,'10.9.9');
+  for(const p of pins.npmSource)assert.equal(H(fs.readFileSync('/case/npm/'+p.path)),p.sha256,p.path);for(const p of JSON.parse(fs.readFileSync(Q+'/runtime-mode-pins.json')))assert.equal(fs.statSync('/case/'+p.path).mode&511,p.mode,p.path);
+  assert.deepEqual(stage(Q+'/stage'),pins.stageBefore);fs.mkdirSync(R);fs.cpSync(Q+'/stage',R,{recursive:true,errorOnExist:true,force:false});assert.deepEqual(stage(R),pins.stageBefore);

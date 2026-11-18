@@ -1,4 +1,4 @@
-# WebCodecs-only install inventory v2, source proposal
+# WebCodecs-only install inventory v3, current-custody proposal
 
 No install, hook, prefetch, container/pull/build/compiler, dispatch or product edit has been executed for v2. This replaces v1's rejected network surface. All-workspace scope, candidate stage/lock, npm10.9.9/Node22.23.5 pinned base and historical-byte limitation are unchanged. No production API omitdev proof, candidate adoption or unrelated dependency fixes.
 
@@ -33,3 +33,12 @@ No install, hook, prefetch, container/pull/build/compiler, dispatch or product e
 - [ ] Source admission, fresh zero-paid gate, exact committed checkout/workflow custody and explicit finite execution decision remain pending. Successful bounded offline install inventory would still be pending independent delta review only, not product adoption, production omitdev proof, compiler admission or feature qualification.
 
 See v1-to-v2.patch for the cohesive changed surface and carried-source-comparison.json for exact unchanged inputs. Complete prefetch manifest/hook expectations and all original registry source evidence are included, rather than a guessed fallback version or hidden hook suppression.
+
+
+## v3 exact config/current-custody correction
+
+- [x] Only runtime behavior change from reviewed v2 is two distinct readonly owned empty npm config files instead of duplicate /dev/null paths, plus driver assertions and outer exact-env checks. This fixes the observed full-CLI config-source collision, not an install/dependency/hook policy change. Cheap exact npm10 CLI fixture evidence was delivered separately under config-correction-v3, not rerun here.
+- [x] repository-reference.json refreshed to actual clean e97ae3938c004278d9ff8911ba7cc68c90d28d9b with2132 tracked files. All old paths still required; current Q files plus two new configs expand expected tracked set to2134, unless a reviewed metadata-file change explicitly adds a path. Old .ved-build/install-inventory bytes are intentionally replaced and governed by new complete control checksum manifest, not stale old hashes. Every non-replaced prior file, including root product manifest/lock and previous pre-reify controls, remains verified against actual e97 byte pins. Current workflow equals current pinned workflow.yml. Runtime git HEAD==GITHUB_SHA and clean worktree still required.
+- [x] Outer now independently rechecks the entire fresh control manifest and exact Q file set before prefetch, rejecting unsafe/duplicate entries or unlisted/missing controls; workflow also checks that same manifest. No widening to unrelated tracked files. Existing source-reference self path is a historic byte record, not a recursive hash requirement.
+- [x] Fresh current-custody dry model checks changed controls against prior reference, authored syntax and config emptiness only. No git commit/push, prefetch, CLI regression repeat, install/hooks/container/compiler/adoption performed during this refresh. Product checkout remains clean e97ae39. Any execution still requires source review, new exact committed/workflow gate, fresh zero-paid and explicit finite parent decision.
+- [x] Failed run and its cleanup/prefetch results remain historical evidence, not passed installation. Source/policy text above describing v2 work is carried unchanged unless this addendum says otherwise.
