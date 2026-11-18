@@ -1,0 +1,74 @@
+{
+  "sourceOnly": true,
+  "priorCONTROL": "98f6fd9309c150213ff18bc0e60c2e965f444f0fb882b13a9a002a80bec6c2d1",
+  "certificateSHA256": "b76bddcad5a7b705f6d0c931c2e51109a4a18cf7070685d6e245e57996b13714",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "ac9fe6522b9fda4e49282397d4addbd41ccc2adbb24919f8e27951738956efdb",
+      "afterSHA256": "2b76bbf1fc0217898a537d02bcf00ae81928b86d2106f464c71e84f69614d183"
+    },
+    {
+      "path": "compiler/product-only-entry.cjs",
+      "beforeSHA256": null,
+      "afterSHA256": "b40217c38b14d64c384ed7ce3d5e35df91245eb9bebf4008a25db397ca660e33"
+    },
+    {
+      "path": "contract-result/actual-contract-artifact.zip",
+      "beforeSHA256": null,
+      "afterSHA256": "076aa64641e2f04b7e1f648bd9938af486987648c0853876f5559e9adebc5c51"
+    },
+    {
+      "path": "contract-result/certificate.json",
+      "beforeSHA256": null,
+      "afterSHA256": "b76bddcad5a7b705f6d0c931c2e51109a4a18cf7070685d6e245e57996b13714"
+    },
+    {
+      "path": "contract-result/contract-outer.py",
+      "beforeSHA256": null,
+      "afterSHA256": "e0ae46d00e79bc55a929f18da163be565679124e3bfd29cd38bda91fcbdea8ca"
+    },
+    {
+      "path": "contract-result/contract-source-CONTROL-SHA256SUMS",
+      "beforeSHA256": null,
+      "afterSHA256": "98f6fd9309c150213ff18bc0e60c2e965f444f0fb882b13a9a002a80bec6c2d1"
+    },
+    {
+      "path": "contract-result/contract-wrapper-status-correction.diff",
+      "beforeSHA256": null,
+      "afterSHA256": "face58cc94b249a22c94ca87d0ab74c85d379780dbee1a2bf1c3ac95d994c0ed"
+    },
+    {
+      "path": "outer.py",
+      "beforeSHA256": "e0ae46d00e79bc55a929f18da163be565679124e3bfd29cd38bda91fcbdea8ca",
+      "afterSHA256": "6dda60cc772a76365811ac2d98c182f3a64d7d69ee2c7d56a8e9b51bc52c0d58"
+    },
+    {
+      "path": "source-only-checks.json",
+      "beforeSHA256": "b5cfe819b78a69804e0090afd86d38e10bb1f71ab3d0c209a9a92c330d32ffbd",
+      "afterSHA256": "455e56eb86234618369c6e64d114593f0fa12e19d81762dec232cf6e6ca86747"
+    },
+    {
+      "path": "sqlite-v7-REVIEW-historical.md",
+      "beforeSHA256": null,
+      "afterSHA256": "ac9fe6522b9fda4e49282397d4addbd41ccc2adbb24919f8e27951738956efdb"
+    },
+    {
+      "path": "sqlite-v7-source-only-checks-historical.json",
+      "beforeSHA256": null,
+      "afterSHA256": "b5cfe819b78a69804e0090afd86d38e10bb1f71ab3d0c209a9a92c330d32ffbd"
+    },
+    {
+      "path": "verify-actual-contract-packet.py",
+      "beforeSHA256": null,
+      "afterSHA256": "7a971a3bcb3f315f79783a3d658819d238f8028c9a6fd6a6bf4b63a9e3151ab5"
+    },
+    {
+      "path": "verify-contract-certificate.py",
+      "beforeSHA256": null,
+      "afterSHA256": "2c114b6178b31fc197e73eb68bc8a5626a0ed2ac67652ad5a03fd7fe2323f446"
+    }
+  ],
+  "productCompilerExecuted": false,
+  "contractRerun": false
+}

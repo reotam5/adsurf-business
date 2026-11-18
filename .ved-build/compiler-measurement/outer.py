@@ -109,6 +109,7 @@ try:
     for r in pins['npmSource']:assert H((npm/r['path']).read_bytes())==r['sha256']
     for row in json.loads((Q/'runtime-mode-pins.json').read_text()):assert (T/row['path']).stat().st_mode&0o777==row['mode']
     report['npmModuleFilesVerified']=len(pins['npmSource']);save()
+    command(['/usr/bin/python3','-B',str(Q/'verify-contract-certificate.py'),str(T/'contract-certificate-intake'),str(O/'contract-result-verification.json')],'verify-accepted-contract-result',70)
     seed=T/'seed-content';command(['/usr/bin/python3','-B',str(Q/'prefetch.py'),str(seed),str(O/'prefetch-receipt.json')],'authenticated-data-prefetch',200)
     prefetch=json.loads((O/'prefetch-receipt.json').read_text());assert prefetch['status']=='ALL_LOCK_TARBALLS_AUTHENTICATED_NO_HOOKS_EXECUTED';report['prefetchSummary']={'files':len(prefetch['rows']),'bytes':prefetch['totalDownloadedBytes']};save()
     # Inspect locally first; the Docker daemon may pull this one exact base digest, separate from data-only registry prefetch.
@@ -148,10 +149,10 @@ try:
     args2=list(args);args2[args2.index(name+'-install')]=name+'-compiler'
     # Reuse security/resource/tmpfs/environment literals exactly, replacing phase binds and entrypoint command only.
     begin=args2.index('--mount');end=args2.index('--workdir');args2[begin:end]=['--mount','type=bind,src='+str(Q)+',dst=/case/input,readonly','--mount','type=bind,src='+str(snapshot)+',dst=/work/product,readonly','--mount','type=bind,src='+str(product_source)+',dst=/case/product-source,readonly','--mount','type=bind,src='+str(E)+',dst=/case/output']
-    args2[-2:]=['--max-old-space-size=3072','/case/input/compiler/semantic-entry.cjs']
+    args2[-2:]=['--max-old-space-size=3072','/case/input/compiler/product-only-entry.cjs']
     created=command(args2,'compiler-container-create',10);owned=created.read_text().strip();cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];ch=cs['HostConfig'];assert cs['Name']=='/'+name+'-compiler'and cs['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and cs['Image']==inspect['Id']
     for key in ['Memory','MemorySwap','NanoCpus','PidsLimit','NetworkMode','ReadonlyRootfs','Privileged','CapDrop','SecurityOpt','Tmpfs','Ulimits','LogConfig','PortBindings','PidMode','IpcMode']:assert ch[key]==h[key],key
-    assert cs['Config']['User']=='1000:1000'and dict(x.split('=',1)for x in cs['Config']['Env'])==dict(x.split('=',1)for x in state['Config']['Env'])and cs['Config']['Entrypoint']==['node']and cs['Config']['Cmd']==['--max-old-space-size=3072','/case/input/compiler/semantic-entry.cjs']
+    assert cs['Config']['User']=='1000:1000'and dict(x.split('=',1)for x in cs['Config']['Env'])==dict(x.split('=',1)for x in state['Config']['Env'])and cs['Config']['Entrypoint']==['node']and cs['Config']['Cmd']==['--max-old-space-size=3072','/case/input/compiler/product-only-entry.cjs']
     assert {(m['Destination'],m['Source'],m['RW'])for m in cs['Mounts']if m['Type']=='bind'}=={('/case/input',str(Q),False),('/work/product',str(snapshot),False),('/case/product-source',str(product_source),False),('/case/output',str(E),True)}
     assert identity(snapshot)==snapshot_id;report['compilerInspect']=cs;save();command(['docker','start','--attach',owned],'compiler-measurement',540,require_success=False)
     cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['compilerTerminalInspect']=cs;report['compilerTerminal']=cs['State'];save()
@@ -163,7 +164,7 @@ try:
         save()
     assert cs['Id']==owned and report['commands'][-1]['exit']==0 and report['commands'][-1]['guard']is None and not cs['State']['Running']and not cs['State']['OOMKilled']and cs['State']['ExitCode']==0
     assert report['snapshotTerminalEvidence']['status']=='FULL_FILES_HASHES_MODES_UID_SINGLELINK_CONTAINED_SYMLINKS_EQUAL';report['snapshotVerifiedAfterCompiler']=True
-    compiler=json.loads((E/'compiler/qualification.json').read_text());assert compiler['status']=='STRICT_CONTRACTS_CAPTURED_PENDING_INDEPENDENT_REVIEW'and compiler['scope']=='CONTRACTS_ONLY_NOT_PRODUCT_RUNTIME_OR_ADOPTION'and compiler['contractJobs']==39 and compiler['uniqueCataloguedSites']==38 and not compiler['projects']and compiler['productPhaseInvoked']is False;report['compilerStatus']=compiler['status'];report['status']='CONTRACTS_ONLY_PENDING_INDEPENDENT_REVIEW'
+    compiler=json.loads((E/'compiler/qualification.json').read_text());assert compiler['status']in ['CLEAN_STRICT_LANES_CAPTURED_PENDING_REVIEW','MEASURED_COMPILER_OUTPUTS_REVIEW_REQUIRED']and len(compiler['projects'])==3 and [p['name']for p in compiler['projects']]==['core','web','api']and not compiler.get('failure');report['compilerStatus']=compiler['status'];report['status']='PRODUCT_ONLY_PENDING_INDEPENDENT_REVIEW'
 except BaseException as error:
     report['status']='BLOCKED_NOT_COMPILER_OR_ADOPTION_ADMISSION';report['failure']={'name':type(error).__name__,'message':str(error)}
 finally:
@@ -199,4 +200,4 @@ finally:
     for f in sorted(O.rglob('*')):
         if f.is_file()and not f.is_symlink()and f.name not in ['receipt.json','evidence-pins.json']:pins.append({'path':str(f.relative_to(O)),'bytes':f.stat().st_size,'sha256':H(f.read_bytes())})
     (O/'evidence-pins.json').write_text(json.dumps(pins,indent=2));save()
-raise SystemExit(0 if report['status']=='COMPILER_MEASUREMENT_PENDING_INDEPENDENT_REVIEW'else 1)
+raise SystemExit(0 if report['status']=='PRODUCT_ONLY_PENDING_INDEPENDENT_REVIEW'else 1)
