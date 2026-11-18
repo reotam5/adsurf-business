@@ -1,0 +1,154 @@
+--- noexec-diagnostic/diagnostic.cjs
++++ explicit-exec-diagnostic/diagnostic.cjs
+@@ -1,7 +1,7 @@
+ 'use strict';
+ // Preparation only. No npm, package install/import, downloader, compiler or security-policy mutation.
+ const fs=require('node:fs'),cp=require('node:child_process'),crypto=require('node:crypto'),assert=require('node:assert/strict'),path=require('node:path');
+-const O='/case/output',W='/work',H=b=>crypto.createHash('sha256').update(b).digest('hex');const start=Date.now(),receipt={status:'RUNNING',scope:'same-envelope effective mount and authenticated base executable capability only',commands:[]};
++const O='/case/output',W='/work',H=b=>crypto.createHash('sha256').update(b).digest('hex');const start=Date.now(),receipt={status:'RUNNING',scope:'explicit exec workspace, otherwise same envelope, authenticated base capability only',commands:[]};
+ const save=()=>fs.writeFileSync(O+'/diagnostic.json',JSON.stringify(receipt,null,2));
+ function metadata(p){const s=fs.lstatSync(p);let executableAccess;try{fs.accessSync(p,fs.constants.X_OK);executableAccess={allowed:true};}catch(e){executableAccess={allowed:false,code:e.code};}return {path:p,executableAccess,realpath:fs.realpathSync(p),regular:s.isFile(),directory:s.isDirectory(),symlink:s.isSymbolicLink(),mode:(s.mode&4095).toString(8),uid:s.uid,gid:s.gid,bytes:s.size};}
+ function run(name,argv){assert(Date.now()-start<30000);const x=cp.spawnSync(argv[0],argv.slice(1),{encoding:'utf8',env:{PATH:'/usr/local/bin:/usr/bin:/bin',HOME:'/home/validator',LANG:'C',LC_ALL:'C',TZ:'UTC'},cwd:W,timeout:5000,killSignal:'SIGKILL',maxBuffer:65536});const stdout=x.stdout??'',stderr=x.stderr??'';fs.writeFileSync(O+'/'+name+'.stdout',stdout);fs.writeFileSync(O+'/'+name+'.stderr',stderr);const row={name,argv,status:x.status,signal:x.signal,error:x.error?{name:x.error.name,code:x.error.code,errno:x.error.errno,syscall:x.error.syscall,message:x.error.message}:null,stdout,stderr};receipt.commands.push(row);save();assert(x.error?.code!=='ETIMEDOUT'&&!x.signal,'trusted probe timeout/signal');return row;}
+@@ -12,14 +12,16 @@
+  const raw=fs.readFileSync('/proc/self/mountinfo','utf8');fs.writeFileSync(O+'/mountinfo.before',raw);
+  const unescape=s=>s.replace(/\\([0-7]{3})/g,(_,n)=>String.fromCharCode(parseInt(n,8)));
+  receipt.mounts=raw.trim().split('\n').map(line=>{const [a,b]=line.split(' - '),f=a.split(' '),g=b.split(' ');return {mountId:f[0],parentId:f[1],device:f[2],root:unescape(f[3]),mountpoint:unescape(f[4]),vfsOptions:f[5].split(','),optional:f.slice(6),filesystem:g[0],source:unescape(g[1]),superOptions:g[2].split(',')};});
+- receipt.workMount=receipt.mounts.filter(m=>W===m.mountpoint||W.startsWith(m.mountpoint+'/')).sort((a,b)=>b.mountpoint.length-a.mountpoint.length)[0];assert.equal(receipt.workMount.mountpoint,'/work');assert.equal(receipt.workMount.filesystem,'tmpfs');
++ receipt.workMount=receipt.mounts.filter(m=>W===m.mountpoint||W.startsWith(m.mountpoint+'/')).sort((a,b)=>b.mountpoint.length-a.mountpoint.length)[0];assert.equal(receipt.workMount.mountpoint,'/work');assert.equal(receipt.workMount.filesystem,'tmpfs');assert(!receipt.workMount.vfsOptions.includes('noexec'),'explicit exec workspace still noexec');assert(receipt.workMount.vfsOptions.includes('nosuid')&&receipt.workMount.vfsOptions.includes('nodev'),'workspace lost nosuid/nodev');assert.deepEqual(receipt.workMount.vfsOptions,['rw','nosuid','nodev','relatime']);
++ for(const mountpoint of ['/tmp','/case/cache','/home/validator']){const m=receipt.mounts.find(x=>x.mountpoint===mountpoint);assert(m&&m.filesystem==='tmpfs');assert.deepEqual(m.vfsOptions,['rw','nosuid','nodev','noexec','relatime']);}
+  const source=fs.realpathSync(process.execPath),sourceBytes=fs.readFileSync(source);receipt.baseNode={...metadata(source),sha256:H(sourceBytes),ELFMagic:sourceBytes.subarray(0,4).toString('hex')};assert.equal(receipt.baseNode.sha256,'2c1b08c4132e2bbba6ea77b14eb8c6c0298f64cf7e78b6fddd1b84fc5dc8f270');assert.equal(receipt.baseNode.ELFMagic,'7f454c46');
+  const elf=W+'/probe-node',script=W+'/probe-script';fs.writeFileSync(elf,sourceBytes,{flag:'wx',mode:0o755});fs.chmodSync(elf,0o755);const text='#!/bin/sh\nprintf "%s\\n" "VED_EXEC_DIAGNOSTIC_ONLY"\n';fs.writeFileSync(script,text,{flag:'wx',mode:0o755});fs.chmodSync(script,0o755);
+- receipt.pathsBefore=['/','/work',elf,script,'/bin/sh',source].map(metadata);receipt.openedFileStats=[source,elf,script].map(p=>{const fd=fs.openSync(p,'r');try{const t=fs.fstatSync(fd);return {path:p,mode:(t.mode&4095).toString(8),uid:t.uid,gid:t.gid,bytes:t.size,sha256:H(fs.readFileSync(fd))};}finally{fs.closeSync(fd);}});receipt.elfSHA256=H(fs.readFileSync(elf));receipt.scriptSHA256=H(fs.readFileSync(script));assert.equal(receipt.elfSHA256,receipt.baseNode.sha256);
++ receipt.pathsBefore=['/','/work',elf,script,'/bin/sh',source].map(metadata);receipt.openedFileStats=[source,elf,script].map(p=>{const fd=fs.openSync(p,'r');try{const t=fs.fstatSync(fd);return {path:p,mode:(t.mode&4095).toString(8),uid:t.uid,gid:t.gid,bytes:t.size,sha256:H(fs.readFileSync(fd))};}finally{fs.closeSync(fd);}});for(const p of [elf,script]){const t=fs.lstatSync(p);assert(t.isFile()&&!t.isSymbolicLink());assert.equal(t.mode&4095,0o755);assert.equal(t.uid,1000);assert.equal(t.gid,1000);fs.accessSync(p,fs.constants.X_OK);}
++ receipt.elfSHA256=H(fs.readFileSync(elf));receipt.scriptSHA256=H(fs.readFileSync(script));assert.equal(receipt.elfSHA256,receipt.baseNode.sha256);
+  const baseline=run('base-node-version',[source,'--version']);assert.equal(baseline.status,0);assert.equal(baseline.stdout.trim(),'v22.23.5');
+- run('work-node-direct',[elf,'--version']);run('work-script-direct',[script]);const interpreted=run('work-script-interpreted',['/bin/sh',script]);assert.equal(interpreted.status,0);assert.equal(interpreted.stdout.trim(),'VED_EXEC_DIAGNOSTIC_ONLY');
++ const directNode=run('work-node-direct',[elf,'--version']);assert.equal(directNode.status,0);assert.equal(directNode.error,null);assert.equal(directNode.stdout,'v22.23.5\n');const directScript=run('work-script-direct',[script]);assert.equal(directScript.status,0);assert.equal(directScript.error,null);assert.equal(directScript.stdout,'VED_EXEC_DIAGNOSTIC_ONLY\n');const interpreted=run('work-script-interpreted',['/bin/sh',script]);assert.equal(interpreted.status,0);assert.equal(interpreted.stdout.trim(),'VED_EXEC_DIAGNOSTIC_ONLY');
+  receipt.pathsAfter=['/work',elf,script].map(metadata);assert.equal(H(fs.readFileSync(elf)),receipt.elfSHA256);assert.equal(H(fs.readFileSync(script)),receipt.scriptSHA256);
+  const after=fs.readFileSync('/proc/self/mountinfo','utf8');fs.writeFileSync(O+'/mountinfo.after',after);receipt.mountinfoUnchanged=after===raw;assert(receipt.mountinfoUnchanged);receipt.residualProcesses=fs.readdirSync('/proc').filter(n=>/^\d+$/.test(n));assert.deepEqual(receipt.residualProcesses,['1']);
+- receipt.status='MOUNT_EXEC_DIAGNOSTIC_CAPTURED_PENDING_REVIEW';receipt.capability={workNoexec:receipt.workMount.vfsOptions.includes('noexec'),workNosuid:receipt.workMount.vfsOptions.includes('nosuid'),workNode:receipt.commands.find(x=>x.name==='work-node-direct'),workScript:receipt.commands.find(x=>x.name==='work-script-direct'),interpreter:receipt.commands.find(x=>x.name==='work-script-interpreted'),automaticPolicyChange:false};
++ receipt.status='EXPLICIT_EXEC_CAPABILITY_CAPTURED_PENDING_REVIEW';receipt.capability={workNoexec:receipt.workMount.vfsOptions.includes('noexec'),workNosuid:receipt.workMount.vfsOptions.includes('nosuid'),workNode:receipt.commands.find(x=>x.name==='work-node-direct'),workScript:receipt.commands.find(x=>x.name==='work-script-direct'),interpreter:receipt.commands.find(x=>x.name==='work-script-interpreted'),automaticPolicyChange:false};
+ }catch(e){receipt.status='BLOCKED_DIAGNOSTIC';receipt.failure={name:e.name,message:e.message,stack:e.stack};process.exitCode=1;}
+ finally{receipt.wallMilliseconds=Date.now()-start;save();console.log(JSON.stringify({status:receipt.status,workMount:receipt.workMount,commands:receipt.commands.map(x=>({name:x.name,status:x.status,code:x.error?.code}))}));}
+--- noexec-diagnostic/outer.py
++++ explicit-exec-diagnostic/outer.py
+@@ -2,11 +2,11 @@
+ # SOURCE PREPARATION ONLY. No dispatch authority.
+ import pathlib,subprocess,json,hashlib,os,time,signal,secrets,tarfile,shutil
+ Q=pathlib.Path(__file__).resolve().parent
+-O=pathlib.Path(os.environ['RUNNER_TEMP'])/'ved-exec-diagnostic-evidence';O.mkdir(mode=0o755)
++O=pathlib.Path(os.environ['RUNNER_TEMP'])/'ved-exec-capability-evidence';O.mkdir(mode=0o755)
+ E=O/'container-output';E.mkdir(mode=0o733);os.chmod(E,0o733)
+-T=pathlib.Path(os.environ['RUNNER_TEMP'])/('ved-exec-diagnostic-input-'+secrets.token_hex(8));T.mkdir()
++T=pathlib.Path(os.environ['RUNNER_TEMP'])/('ved-exec-capability-input-'+secrets.token_hex(8));T.mkdir()
+ image='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
+-nonce=secrets.token_hex(8);label='instinct.ved-exec-diagnostic='+nonce;name='ved-exec-diagnostic-'+nonce;owned=None;start=time.monotonic();deadline=start+240
++nonce=secrets.token_hex(8);label='instinct.ved-exec-capability='+nonce;name='ved-exec-capability-'+nonce;owned=None;start=time.monotonic();deadline=start+240
+ active_process=None;cleaning=False;cancel_signal=None
+ class ControlledCancellation(BaseException):pass
+ def on_signal(signum,frame):
+@@ -57,26 +57,26 @@
+     assert H((repo/'.github/workflows/private-ved-asr-build.yml').read_bytes())==H((Q/'workflow.yml').read_bytes())
+     actual=set(subprocess.check_output(['git','ls-files','-z'],cwd=repo).decode().rstrip('\0').split('\0'))
+     expected={row['path']for row in custody}|{str(f.relative_to(repo))for f in Q.rglob('*')if f.is_file()};assert actual==expected,{'missing':sorted(expected-actual),'extra':sorted(actual-expected)}
+-    report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='f3532329f37988bdb826e460446ea2becb754925';report['currentControlFilesVerified']=len(control_paths);save()
++    report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='0814ed5475179c5a53f15f9881d35cb1bdd5c278';report['currentControlFilesVerified']=len(control_paths);save()
+     # Inspect locally first; the Docker daemon may pull this one exact base digest, separate from data-only registry prefetch.
+     probe=subprocess.run(['docker','image','inspect',image],capture_output=True,text=True,timeout=10)
+     if probe.returncode:
+         report['basePullRequired']=True;save();command(['docker','pull','--platform','linux/amd64',image],'exact-base-pull',75)
+     else:report['basePullRequired']=False
+     inspect=json.loads(subprocess.check_output(['docker','image','inspect',image],timeout=10))[0];assert inspect['Architecture']=='amd64'and inspect['Os']=='linux';assert any(x.split('@')[-1]==image.split('@')[-1]for x in inspect.get('RepoDigests',[]));report['baseImage']=inspect;save()
+-    args=['docker', 'create', '--pull', 'never', '--platform', 'linux/amd64', '--name', name, '--label', label, '--memory', '4g', '--memory-swap', '4g', '--cpus', '2', '--pids-limit', '256', '--network', 'none', '--read-only', '--user', '1000:1000', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges=true', '--log-driver', 'none', '--ulimit', 'fsize=268435456:268435456', '--ulimit', 'nofile=1024:1024', '--tmpfs', '/tmp:rw,nosuid,nodev,size=67108864,mode=1777', '--tmpfs', '/home/validator:rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '--tmpfs', '/case/cache:rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '--tmpfs', '/work:rw,nosuid,nodev,size=3221225472,uid=1000,gid=1000,mode=0700', '--mount', 'type=bind,src='+str(Q)+',dst=/case/input,readonly', '--mount', 'type=bind,src='+str(E)+',dst=/case/output', '--workdir', '/work', '--env', 'PATH=/case/input/bin:/usr/local/bin:/usr/bin:/bin', '--env', 'HOME=/home/validator', '--env', 'TMPDIR=/tmp', '--env', 'LANG=C', '--env', 'LC_ALL=C', '--env', 'TZ=UTC', '--env', 'npm_config_cache=/case/cache', '--env', 'npm_config_offline=true', '--env', 'npm_config_ignore_scripts=false', '--env', 'npm_config_userconfig=/case/input/config/user.npmrc', '--env', 'npm_config_globalconfig=/case/input/config/global.npmrc', '--env', 'npm_config_registry=https://registry.npmjs.org/', '--env', 'npm_config_fetch_retries=0', '--env', 'npm_config_fetch_timeout=30000', '--env', 'npm_config_audit=false', '--env', 'npm_config_fund=false', '--env', 'ONNXRUNTIME_NODE_INSTALL_CUDA=skip', '--entrypoint', 'node', image, '--max-old-space-size=1024', '/case/input/diagnostic.cjs']
++    args=['docker', 'create', '--pull', 'never', '--platform', 'linux/amd64', '--name', name, '--label', label, '--memory', '4g', '--memory-swap', '4g', '--cpus', '2', '--pids-limit', '256', '--network', 'none', '--read-only', '--user', '1000:1000', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges=true', '--log-driver', 'none', '--ulimit', 'fsize=268435456:268435456', '--ulimit', 'nofile=1024:1024', '--tmpfs', '/tmp:rw,nosuid,nodev,size=67108864,mode=1777', '--tmpfs', '/home/validator:rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '--tmpfs', '/case/cache:rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '--tmpfs', '/work:rw,nosuid,nodev,exec,size=3221225472,uid=1000,gid=1000,mode=0700', '--mount', 'type=bind,src='+str(Q)+',dst=/case/input,readonly', '--mount', 'type=bind,src='+str(E)+',dst=/case/output', '--workdir', '/work', '--env', 'PATH=/case/input/bin:/usr/local/bin:/usr/bin:/bin', '--env', 'HOME=/home/validator', '--env', 'TMPDIR=/tmp', '--env', 'LANG=C', '--env', 'LC_ALL=C', '--env', 'TZ=UTC', '--env', 'npm_config_cache=/case/cache', '--env', 'npm_config_offline=true', '--env', 'npm_config_ignore_scripts=false', '--env', 'npm_config_userconfig=/case/input/config/user.npmrc', '--env', 'npm_config_globalconfig=/case/input/config/global.npmrc', '--env', 'npm_config_registry=https://registry.npmjs.org/', '--env', 'npm_config_fetch_retries=0', '--env', 'npm_config_fetch_timeout=30000', '--env', 'npm_config_audit=false', '--env', 'npm_config_fund=false', '--env', 'ONNXRUNTIME_NODE_INSTALL_CUDA=skip', '--entrypoint', 'node', image, '--max-old-space-size=1024', '/case/input/diagnostic.cjs']
+     created=command(args,'container-create',10);owned=created.read_text().strip();assert len(owned)==64
+-    state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];h=state['HostConfig'];assert state['Image']==inspect['Id']and state['Name']=='/'+name and state['Config']['Labels'].get('instinct.ved-exec-diagnostic')==nonce
++    state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];h=state['HostConfig'];assert state['Image']==inspect['Id']and state['Name']=='/'+name and state['Config']['Labels'].get('instinct.ved-exec-capability')==nonce
+     assert h['Memory']==4294967296 and h['MemorySwap']==4294967296 and h['PidsLimit']==256 and h['NanoCpus']==2000000000 and h['NetworkMode']=='none'and h['ReadonlyRootfs']and not h['Privileged']and not h.get('PortBindings')and h['CapDrop']==['ALL']and state['Config']['User']=='1000:1000'and not h['PidMode']and not h['IpcMode']=='host'
+     expected={('/case/input',str(Q),False),('/case/output',str(E),True)};assert {(m['Destination'],m['Source'],m['RW'])for m in state['Mounts']if m['Type']=='bind'}==expected
+     assert h['LogConfig']['Type']=='none'and h['SecurityOpt']==['no-new-privileges=true'];assert {(u['Name'],u['Soft'],u['Hard'])for u in h['Ulimits']}=={('fsize',268435456,268435456),('nofile',1024,1024)}
+     assert state['Config']['Entrypoint']==['node']and state['Config']['Cmd']==['--max-old-space-size=1024','/case/input/diagnostic.cjs']
+     expected_env={'PATH': '/case/input/bin:/usr/local/bin:/usr/bin:/bin', 'HOME': '/home/validator', 'TMPDIR': '/tmp', 'LANG': 'C', 'LC_ALL': 'C', 'TZ': 'UTC', 'npm_config_cache': '/case/cache', 'npm_config_offline': 'true', 'npm_config_ignore_scripts': 'false', 'npm_config_userconfig': '/case/input/config/user.npmrc', 'npm_config_globalconfig': '/case/input/config/global.npmrc', 'npm_config_registry': 'https://registry.npmjs.org/', 'npm_config_fetch_retries': '0', 'npm_config_fetch_timeout': '30000', 'npm_config_audit': 'false', 'npm_config_fund': 'false', 'ONNXRUNTIME_NODE_INSTALL_CUDA': 'skip'}
+     actual_env=dict(x.split('=',1)for x in state['Config']['Env']);assert set(actual_env)==set(expected_env)|{'NODE_VERSION','YARN_VERSION'};assert all(actual_env[k]==v for k,v in expected_env.items())
+-    assert h['Tmpfs']=={'/tmp': 'rw,nosuid,nodev,size=67108864,mode=1777', '/home/validator': 'rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '/case/cache': 'rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '/work': 'rw,nosuid,nodev,size=3221225472,uid=1000,gid=1000,mode=0700'}
++    assert h['Tmpfs']=={'/tmp': 'rw,nosuid,nodev,size=67108864,mode=1777', '/home/validator': 'rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '/case/cache': 'rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '/work': 'rw,nosuid,nodev,exec,size=3221225472,uid=1000,gid=1000,mode=0700'}
+     report['containerInspect']=state;save();command(['docker','start','--attach',owned],'filesystem-exec-diagnostic',45)
+     state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['terminal']=state['State'];assert not state['State']['Running']and not state['State']['OOMKilled']and state['State']['ExitCode']==0
+-    result=json.loads((E/'diagnostic.json').read_text());assert result['status']=='MOUNT_EXEC_DIAGNOSTIC_CAPTURED_PENDING_REVIEW'and result['mountinfoUnchanged'];report['status']='MOUNT_EXEC_DIAGNOSTIC_PENDING_INDEPENDENT_REVIEW'
++    result=json.loads((E/'diagnostic.json').read_text());assert result['status']=='EXPLICIT_EXEC_CAPABILITY_CAPTURED_PENDING_REVIEW'and result['mountinfoUnchanged'];report['status']='EXPLICIT_EXEC_CAPABILITY_PENDING_INDEPENDENT_REVIEW'
+ except BaseException as error:
+     report['status']='BLOCKED_NOT_COMPILER_OR_ADOPTION_ADMISSION';report['failure']={'name':type(error).__name__,'message':str(error)}
+ finally:
+@@ -99,7 +99,7 @@
+     try:
+         ids=cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split()
+         for cid in ids:
+-            z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert z['Name']=='/'+name and z['Config']['Labels'].get('instinct.ved-exec-diagnostic')==nonce and z['Config']['Image']==image
++            z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert z['Name']=='/'+name and z['Config']['Labels'].get('instinct.ved-exec-capability')==nonce and z['Config']['Image']==image
+             if z['State']['Running']:cleanup_run(['docker','stop','--time','5',cid])
+             z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['cleanup'].append({'container':cid,'terminal':z['State']});cleanup_run(['docker','rm','--volumes',cid])
+         assert not cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
+@@ -111,4 +111,4 @@
+     for f in sorted(O.rglob('*')):
+         if f.is_file()and not f.is_symlink()and f.name not in ['receipt.json','evidence-pins.json']:pins.append({'path':str(f.relative_to(O)),'bytes':f.stat().st_size,'sha256':H(f.read_bytes())})
+     (O/'evidence-pins.json').write_text(json.dumps(pins,indent=2));save()
+-raise SystemExit(0 if report['status']=='MOUNT_EXEC_DIAGNOSTIC_PENDING_INDEPENDENT_REVIEW'else 1)
++raise SystemExit(0 if report['status']=='EXPLICIT_EXEC_CAPABILITY_PENDING_INDEPENDENT_REVIEW'else 1)
+--- noexec-diagnostic/cleanup-only.py
++++ explicit-exec-diagnostic/cleanup-only.py
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env python3
+ # Workflow-always fallback. Only the durable exact-nonce owner can select resources.
+ import os,pathlib,json,re,subprocess,time,shutil
+-O=pathlib.Path(os.environ['RUNNER_TEMP'])/'ved-exec-diagnostic-evidence';O.mkdir(exist_ok=True)
++O=pathlib.Path(os.environ['RUNNER_TEMP'])/'ved-exec-capability-evidence';O.mkdir(exist_ok=True)
+ report={'status':'CLEANUP_PENDING','containers':[]};deadline=time.monotonic()+45
+ expected_image='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
+ def left(wanted):
+@@ -14,9 +14,9 @@
+         # Owner write strictly precedes acquisition. Missing owner never authorizes a broad search.
+         report['status']='NO_OWNER_RECORD_NO_RESOURCE_SEARCH';report['exactNonceContainersAbsent']=None
+     else:
+-        owner=json.loads(owner_path.read_text());nonce=owner['nonce'];assert re.fullmatch('[0-9a-f]{16}',nonce);assert owner['name']=='ved-exec-diagnostic-'+nonce and owner['image']==expected_image;assert re.fullmatch('[0-9a-f]{40}',owner['commit'])and owner['commit']==os.environ['GITHUB_SHA'];assert re.fullmatch('ved-exec-diagnostic-input-[0-9a-f]{16}',owner['sourceDirName']);report['owner']=owner;label='instinct.ved-exec-diagnostic='+nonce
++        owner=json.loads(owner_path.read_text());nonce=owner['nonce'];assert re.fullmatch('[0-9a-f]{16}',nonce);assert owner['name']=='ved-exec-capability-'+nonce and owner['image']==expected_image;assert re.fullmatch('[0-9a-f]{40}',owner['commit'])and owner['commit']==os.environ['GITHUB_SHA'];assert re.fullmatch('ved-exec-capability-input-[0-9a-f]{16}',owner['sourceDirName']);report['owner']=owner;label='instinct.ved-exec-capability='+nonce
+         for cid in read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split():
+-            assert re.fullmatch('[0-9a-f]{64}',cid);z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']=='/'+owner['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-exec-diagnostic')==nonce
++            assert re.fullmatch('[0-9a-f]{64}',cid);z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']=='/'+owner['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-exec-capability')==nonce
+             if z['State']['Running']:run(['docker','stop','--time','5',cid])
+             z=json.loads(read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['containers'].append({'id':cid,'terminal':z['State']});run(['docker','rm','--volumes',cid])
+         assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
+--- noexec-diagnostic/workflow.yml
++++ explicit-exec-diagnostic/workflow.yml
+@@ -1,4 +1,4 @@
+-name: Private VED effective filesystem exec diagnostic only
++name: Private VED explicit exec workspace capability only
+ on:
+   push:
+     branches: [bot/private-ved-asr-build-20261117]
+@@ -18,21 +18,21 @@
+           ref: ${{ github.sha }}
+           persist-credentials: false
+       - name: Verify exact candidate install controls
+-        run: cd .ved-build/exec-diagnostic && sha256sum --check CONTROL-SHA256SUMS
++        run: cd .ved-build/exec-capability && sha256sum --check CONTROL-SHA256SUMS
+       - name: Bounded offline effective filesystem capability only
+         run: |
+           set -euo pipefail
+-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 330 /usr/bin/python3 -B .ved-build/exec-diagnostic/outer.py
++          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 330 /usr/bin/python3 -B .ved-build/exec-capability/outer.py
+       - name: Always clean exact owned installer nonce
+         if: always()
+         run: |
+           set -euo pipefail
+-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/exec-diagnostic/cleanup-only.py
++          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/exec-capability/cleanup-only.py
+       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+         if: always()
+         with:
+-          name: private-ved-exec-diagnostic-${{ github.sha }}
+-          path: ${{ runner.temp }}/ved-exec-diagnostic-evidence
++          name: private-ved-exec-capability-${{ github.sha }}
++          path: ${{ runner.temp }}/ved-exec-capability-evidence
+           if-no-files-found: error
+           retention-days: 1
+           compression-level: 6

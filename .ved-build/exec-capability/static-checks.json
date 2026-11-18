@@ -1,0 +1,15 @@
+{
+  "sourceOnly": true,
+  "pythonAST": [
+    "outer.py",
+    "cleanup-only.py"
+  ],
+  "nodeSyntax": [
+    "diagnostic.cjs"
+  ],
+  "diagnosticExecuted": false,
+  "checkoutEdited": false,
+  "effectiveMountSuccessProved": false,
+  "preparedFromCommit": "0814ed5475179c5a53f15f9881d35cb1bdd5c278",
+  "baselineTrackedCount": 2147
+}

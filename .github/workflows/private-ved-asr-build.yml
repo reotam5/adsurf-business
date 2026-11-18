@@ -1,4 +1,4 @@
-name: Private VED effective filesystem exec diagnostic only
+name: Private VED explicit exec workspace capability only
 on:
   push:
     branches: [bot/private-ved-asr-build-20261117]
@@ -18,21 +18,21 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Verify exact candidate install controls
-        run: cd .ved-build/exec-diagnostic && sha256sum --check CONTROL-SHA256SUMS
+        run: cd .ved-build/exec-capability && sha256sum --check CONTROL-SHA256SUMS
       - name: Bounded offline effective filesystem capability only
         run: |
           set -euo pipefail
-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 330 /usr/bin/python3 -B .ved-build/exec-diagnostic/outer.py
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 330 /usr/bin/python3 -B .ved-build/exec-capability/outer.py
       - name: Always clean exact owned installer nonce
         if: always()
         run: |
           set -euo pipefail
-          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/exec-diagnostic/cleanup-only.py
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/exec-capability/cleanup-only.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: private-ved-exec-diagnostic-${{ github.sha }}
-          path: ${{ runner.temp }}/ved-exec-diagnostic-evidence
+          name: private-ved-exec-capability-${{ github.sha }}
+          path: ${{ runner.temp }}/ved-exec-capability-evidence
           if-no-files-found: error
           retention-days: 1
           compression-level: 6
