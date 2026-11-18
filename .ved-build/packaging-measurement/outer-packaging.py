@@ -210,6 +210,17 @@ finally:
             z=json.loads(cleanup_read(['docker','inspect',cid]))[0];report['cleanup'].append({'container':cid,'terminal':z['State']});save();assert not z['State']['Running'];cleanup_run(['docker','rm','--volumes',cid])
         assert not cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
     except BaseException as error:report['status']='BLOCKED_CLEANUP';report['cleanupFailure']={'name':type(error).__name__,'message':str(error)}
+    # Failure-independent equality measurement only after every exact nonce container is absent.
+    # Original phase/outer deadline still applies; cleanup's 45s budget is not a measurement extension.
+    if report.get('exactNonceContainersAbsent')and 'snapshot_id'in globals()and 'source_rows'in globals():
+        try:
+            if phase_host_deadline is not None:deadline=min(deadline,phase_host_deadline)
+            deadline=min(deadline,cleanup_deadline-5) # reserve cleanup time, never extend original budget
+            assert time.monotonic()<deadline,'original measurement deadline exhausted'
+            verify_snapshot(snapshot,source_rows,accepted['symlinks']);assert identity(snapshot)==snapshot_id
+            report['failureIndependentHostSnapshotEvidence']={'status':'FULL_HOST_READONLY_SNAPSHOT_EQUAL_AFTER_EXACT_NONCE_ABSENCE','regularFiles':len(source_rows),'symlinks':len(accepted['symlinks']),'manifestSHA256':H((Q/'compiler/snapshot-regular-files.json').read_bytes()),'withinOriginalDeadline':time.monotonic()<deadline,'frozenOutputCustodyClaimed':False}
+        except BaseException as error:report['failureIndependentHostSnapshotEvidence']={'status':'UNVERIFIED_OR_FAILED','failure':{'name':type(error).__name__,'message':str(error)}}
+        save()
     try:
         st=T.lstat();assert not T.is_symlink()and {'device':st.st_dev,'inode':st.st_ino,'uid':st.st_uid,'mode':st.st_mode&0o777}==owner['tempIdentity'];shutil.rmtree(T);report['disposableSourceRemoved']=not T.exists()
     except BaseException as error:report['status']='BLOCKED_CLEANUP';report['sourceCleanupFailure']={'name':type(error).__name__,'message':str(error)}

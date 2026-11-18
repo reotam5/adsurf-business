@@ -1,8 +1,20 @@
 [
   {
+    "path": "CORRECTION-REVIEW.md",
+    "bytes": 3901,
+    "sha256": "af9703f8293e82903eb4e0633594024d97fc39aa2c096f307115dafa47339566",
+    "mode": 420
+  },
+  {
     "path": "REVIEW.md",
     "bytes": 7997,
     "sha256": "d203b5433ca7726c81824802d91b095877b68ffdd0a9cbb8d780c834c1b8ecea",
+    "mode": 420
+  },
+  {
+    "path": "actual-v3-to-custody-v4.diff",
+    "bytes": 17560,
+    "sha256": "1a7354a125ddcc8a8a27e8872c5653c8fe34a4c3bb82fd3520b91142859fb7e9",
     "mode": 420
   },
   {
@@ -30,6 +42,12 @@
     "mode": 420
   },
   {
+    "path": "copy-path-review-correction.diff",
+    "bytes": 6280,
+    "sha256": "9b07ed6f649c93bf82f5183fb7ba4d87f3eb88bb14d588356d70f700c468b2ab",
+    "mode": 420
+  },
+  {
     "path": "core-emitted-files.json",
     "bytes": 221235,
     "sha256": "f5d378ec19cec0295802b462f87f7c73945174603b6b3a2a09d050a263ff889f",
@@ -43,8 +61,8 @@
   },
   {
     "path": "host-terminal-source.py",
-    "bytes": 6901,
-    "sha256": "476d8cbc04c46db318dc27d07b544d2bc5ff3435a40d0b75e1a6867830e76c6c",
+    "bytes": 11238,
+    "sha256": "da3e1dbec27df16cfe3cb20af156feec5ecdfd2c53459a29a3b9615b151e3f4b",
     "mode": 420
   },
   {
@@ -61,8 +79,8 @@
   },
   {
     "path": "normal-package.cjs",
-    "bytes": 9526,
-    "sha256": "6af2c203459da400b3285f2143e8798df099ae4d833540a959ed5b6e44af4ee6",
+    "bytes": 11375,
+    "sha256": "61ea59b642541a2822f40761f98f3ac7f2f4b21a1bcfaf208e5a7246024eae85",
     "mode": 420
   },
   {
@@ -73,8 +91,8 @@
   },
   {
     "path": "outer-packaging.py",
-    "bytes": 28960,
-    "sha256": "00f12b371632d1e979f35cee502ae3b90cd78b23605022ba640e9a12d2f62053",
+    "bytes": 30237,
+    "sha256": "c3a2f69a3e24b8a4c53d5933c52d5fe83c99f21c800c11f566860431cbd6416d",
     "mode": 420
   },
   {
@@ -85,8 +103,8 @@
   },
   {
     "path": "packaging-entry.cjs",
-    "bytes": 12903,
-    "sha256": "4b27a46d58ac56dd589be7138d000c10dd71dcbe241a5f402aff86d91f3fa674",
+    "bytes": 13101,
+    "sha256": "bc799f4d9bcc090c0870443137d708d5f640f4dac817c4288cb7a4d511371768",
     "mode": 420
   },
   {
