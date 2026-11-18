@@ -1,0 +1,34 @@
+name: Private BIL v2 full API typecheck
+on:
+  push:
+    branches: [bot/private-bil-v2-typecheck-20261117]
+    tags-ignore: ['**']
+permissions:
+  contents: read
+concurrency:
+  group: private-bil-v2-typecheck-20261117
+  cancel-in-progress: false
+jobs:
+  typecheck:
+    if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-bil-v2-typecheck-20261117'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact controls
+        run: cd .bil-typecheck && sha256sum --check CONTROL-SHA256SUMS
+      - name: One bounded full API qualification
+        run: |
+          set -euo pipefail
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=30 1050 /usr/bin/python3 -B .bil-typecheck/run.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: private-bil-v2-typecheck-${{ github.sha }}
+          path: ${{ runner.temp }}/bil-v2-typecheck-evidence
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 6
