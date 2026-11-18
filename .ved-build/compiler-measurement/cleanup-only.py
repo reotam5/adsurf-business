@@ -18,7 +18,7 @@ try:
         for cid in read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split():
             assert re.fullmatch('[0-9a-f]{64}',cid);z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']in ['/'+owner['name']+'-install','/'+owner['name']+'-compiler']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce
             if z['State']['Running']:run(['docker','stop','--time','5',cid])
-            z=json.loads(read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['containers'].append({'id':cid,'terminal':z['State']});run(['docker','rm','--volumes',cid])
+            z=json.loads(read(['docker','inspect',cid]))[0];report['containers'].append({'id':cid,'terminal':z['State']});(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2));assert not z['State']['Running'];run(['docker','rm','--volumes',cid])
         assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
         source_root=pathlib.Path(os.environ['RUNNER_TEMP'])/owner['sourceDirName'];assert not source_root.is_symlink()
         if source_root.exists():

@@ -6542,13 +6542,13 @@
     },
     {
       "path": "package-lock.json",
-      "bytes": 745403,
-      "sha256": "df6eee3d7809561bf26f91fad95d041f82f4155462e5058a951e41c4d8486485"
+      "bytes": 753146,
+      "sha256": "362da90b07c6a66176d74170f8c645dabe6d9ec283c3fa1393957e4031e197f7"
     },
     {
       "path": "package.json",
-      "bytes": 1377,
-      "sha256": "ce78fca88d1bfdd2fa84697b102a90edd8a5d9682cc3616ddc2fb34695252826"
+      "bytes": 1513,
+      "sha256": "bb673de819ddc905e6a58b88f25a2d9457ae8cf117fcbfc4ea8123a8c676d365"
     },
     {
       "path": "packages/opencut-core/package.json",

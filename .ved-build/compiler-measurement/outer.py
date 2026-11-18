@@ -26,7 +26,7 @@ report={'status':'PREPARATION_NOT_EXECUTED_UNTIL_ADMISSION','nonce':nonce,'image
 def H(b):return hashlib.sha256(b).hexdigest()
 def save():(O/'receipt.json').write_text(json.dumps(report,indent=2))
 def outputs():return sum(p.stat().st_size for p in O.rglob('*')if p.is_file()and not p.is_symlink())
-def command(argv,key,seconds):
+def command(argv,key,seconds,require_success=True):
     global active_process
     limit=min(seconds,max(0,deadline-time.monotonic()));assert limit>0
     out=O/(key+'.stdout');err=O/(key+'.stderr');began=time.monotonic();stop=None
@@ -41,7 +41,9 @@ def command(argv,key,seconds):
                 break
             time.sleep(.25)
     active_process=None
-    row={'argv':argv,'exit':p.returncode,'guard':stop,'wallSeconds':time.monotonic()-began,'stdoutSHA256':H(out.read_bytes()),'stderrSHA256':H(err.read_bytes())};report['commands'].append(row);save();assert row['exit']==0 and stop is None,row;return out
+    row={'argv':argv,'exit':p.returncode,'guard':stop,'wallSeconds':time.monotonic()-began,'stdoutSHA256':H(out.read_bytes()),'stderrSHA256':H(err.read_bytes())};report['commands'].append(row);save()
+    if require_success:assert row['exit']==0 and stop is None,row
+    return out
 def file_hash(file):
     hasher=hashlib.sha256()
     with file.open('rb')as stream:
@@ -69,18 +71,20 @@ try:
     report['admission']={'availableMemoryBytes':available,'freeDiskBytes':disk,'requiredMemoryBytes':5*1024**3,'requiredDiskBytes':6*1024**3};save();assert available>=5*1024**3 and disk>=6*1024**3
     repo=Q.parents[1];assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip()==os.environ['GITHUB_SHA'];assert not subprocess.check_output(['git','status','--porcelain'],cwd=repo,text=True).strip()
     custody=json.loads((Q/'repository-reference.json').read_text())
+    indexed_modes={x.split('\t',1)[1]:x.split()[0]for x in subprocess.check_output(['git','ls-files','-s'],cwd=repo,text=True).splitlines()}
     for row in custody:
         if row['path']=='.github/workflows/private-ved-asr-build.yml'or row['path'].startswith('.ved-build/compiler-measurement/'):continue
-        f=repo/row['path'];assert not f.is_symlink()and f.is_file()and H(f.read_bytes())==row['sha256'],row['path']
+        f=repo/row['path'];assert not f.is_symlink()and f.is_file()and H(f.read_bytes())==row['sha256']and indexed_modes[row['path']]==row['gitMode'],row['path']
     # Current replaced control bytes are governed by their exact fresh checksum manifest, not previous-run pins.
     control_paths=set()
     for line in (Q/'CONTROL-SHA256SUMS').read_text().splitlines():
         digest,relative=line.split('  ',1);parts=pathlib.PurePosixPath(relative);assert not parts.is_absolute()and'..'not in parts.parts and relative not in control_paths;control_paths.add(relative);target=Q/relative;assert target.is_file()and not target.is_symlink()and H(target.read_bytes())==digest
+    assert all(indexed_modes['.ved-build/compiler-measurement/'+p]==mode for p,mode in json.loads((Q/'CONTROL-MODES.json').read_text()).items())
     assert control_paths=={str(f.relative_to(Q))for f in Q.rglob('*')if f.is_file()}-{'CONTROL-SHA256SUMS'}
     assert H((repo/'.github/workflows/private-ved-asr-build.yml').read_bytes())==H((Q/'workflow.yml').read_bytes())
     actual=set(subprocess.check_output(['git','ls-files','-z'],cwd=repo).decode().rstrip('\0').split('\0'))
-    expected={row['path']for row in custody}|{str(f.relative_to(repo))for f in Q.rglob('*')if f.is_file()};assert actual==expected,{'missing':sorted(expected-actual),'extra':sorted(actual-expected)}
-    report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='f6966b525a801e10ae9b18e6d2d295226cd35518';report['currentControlFilesVerified']=len(control_paths);save()
+    expected={row['path']for row in custody if not row['path'].startswith('.ved-build/compiler-measurement/')}|{str(f.relative_to(repo))for f in Q.rglob('*')if f.is_file()};assert actual==expected,{'missing':sorted(expected-actual),'extra':sorted(actual-expected)}
+    report['repositoryFilesVerified']=len(actual);report['preparedFromCommit']='4b4716ca532ed2c501cfdc6b0b56ccfb1345ed0b';report['currentControlFilesVerified']=len(control_paths);save()
     flat=T/'snapshot-flat';flat.mkdir(mode=0o733);os.chmod(flat,0o733)
     snapshot=T/'runtime-snapshot';snapshot.mkdir(mode=0o755)
     product_source=T/'product-source';product_source.mkdir()
@@ -88,6 +92,8 @@ try:
         relative=pathlib.PurePosixPath(row['path']);assert not relative.is_absolute()and'..'not in relative.parts
         source=repo/row['path'];assert source.is_file()and not source.is_symlink()and H(source.read_bytes())==row['sha256'];target=product_source/row['path'];target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(source.read_bytes());target.chmod(0o644)
     for relative in ['package.json','package-lock.json']:(product_source/relative).write_bytes((Q/'stage'/relative).read_bytes())
+    for relative in ['apps/api/src/types/bun-sqlite.d.ts','apps/web/src/types/bun-sqlite.d.ts']:
+        target=product_source/relative;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes((Q/'repair/proposed-product-delta'/relative).read_bytes())
     source_rows=json.loads((Q/'compiler/image-source-vector.json').read_text());assert {str(p.relative_to(product_source))for p in product_source.rglob('*')if p.is_file()}=={x['path']for x in source_rows}
     for row in source_rows:assert H((product_source/row['path']).read_bytes())==row['sha256']
     report['compilerSourceFilesVerified']=len(source_rows);save()
@@ -121,13 +127,13 @@ try:
     expected_env={'PATH': '/case/input/bin:/usr/local/bin:/usr/bin:/bin', 'HOME': '/home/validator', 'TMPDIR': '/tmp', 'LANG': 'C', 'LC_ALL': 'C', 'TZ': 'UTC', 'npm_config_cache': '/case/cache', 'npm_config_offline': 'true', 'npm_config_ignore_scripts': 'false', 'npm_config_userconfig': '/case/input/config/user.npmrc', 'npm_config_globalconfig': '/case/input/config/global.npmrc', 'npm_config_registry': 'https://registry.npmjs.org/', 'npm_config_fetch_retries': '0', 'npm_config_fetch_timeout': '30000', 'npm_config_audit': 'false', 'npm_config_fund': 'false', 'ONNXRUNTIME_NODE_INSTALL_CUDA': 'skip'}
     actual_env=dict(x.split('=',1)for x in state['Config']['Env']);assert set(actual_env)==set(expected_env)|{'NODE_VERSION','YARN_VERSION'};assert all(actual_env[k]==v for k,v in expected_env.items())
     assert h['Tmpfs']=={'/tmp': 'rw,nosuid,nodev,size=67108864,mode=1777', '/home/validator': 'rw,nosuid,nodev,size=16777216,uid=1000,gid=1000,mode=0700', '/case/cache': 'rw,nosuid,nodev,size=536870912,uid=1000,gid=1000,mode=0700', '/work': 'rw,nosuid,nodev,exec,size=3221225472,uid=1000,gid=1000,mode=0700'}
-    report['containerInspect']=state;save();command(['docker','start','--attach',owned],'normal-install-inventory',540)
-    state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['terminal']=state['State'];assert not state['State']['Running']and not state['State']['OOMKilled']and state['State']['ExitCode']==0
+    report['containerInspect']=state;save();command(['docker','start','--attach',owned],'normal-install-inventory',540,require_success=False)
+    state=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['terminalInspect']=state;report['terminal']=state['State'];save();assert state['Id']==owned and report['commands'][-1]['exit']==0 and report['commands'][-1]['guard']is None and not state['State']['Running']and not state['State']['OOMKilled']and state['State']['ExitCode']==0
     result=json.loads((E/'inventory.json').read_text());assert result['status']=='NORMAL_INSTALL_INVENTORY_CAPTURED_PENDING_INDEPENDENT_DELTA_REVIEW'and result['sourceBefore']==result['sourceAfter']and not result['blockedNestedFallbacks']and result['acceptedInstallVectorGate']=='EXACT_SELECTED_RUNTIME_NATIVE_LINK_PACKAGE_HOOK_HIDDENLOCK_MATCH'
     report['installTerminal']=state['State'];report['installContainer']=owned;save()
     # Remove installer BEFORE snapshot reconstruction and compiler acquisition. Only exact owned phase container.
     command(['docker','rm','--volumes',owned],'remove-install-container',10);assert not subprocess.check_output(['docker','ps','-aq','--no-trunc','--filter','name=^/'+name+'-install$'],timeout=10).decode().strip();report['installContainerAbsentBeforeCompiler']=True;owned=None;save()
-    source_rows=json.loads((Q/'compiler/snapshot-regular-files.json').read_text());accepted=json.loads((Q/'compiler/accepted-install-reference.json').read_text());assert sum(x['bytes']for x in source_rows)<=1536*1024**2 and all(x['bytes']<=256*1024**2 for x in source_rows)and len({x['path']for x in source_rows})==len(source_rows);assert len(source_rows)==76675 and len(accepted['symlinks'])==80 and sum(x['bytes']for x in source_rows)==1276764232
+    source_rows=json.loads((Q/'compiler/snapshot-regular-files.json').read_text());accepted=json.loads((Q/'compiler/accepted-install-reference.json').read_text());assert sum(x['bytes']for x in source_rows)<=1536*1024**2 and all(x['bytes']<=256*1024**2 for x in source_rows)and len({x['path']for x in source_rows})==len(source_rows);assert len(source_rows)==78607 and len(accepted['symlinks'])==83 and sum(x['bytes']for x in source_rows)==1284786557
     assert len(list(flat.iterdir()))==len(source_rows) and all(p.is_file()and not p.is_symlink()for p in flat.iterdir())
     # Constant approved ordinal filenames. No package input supplies an extraction path or shell argument.
     for index,row in enumerate(source_rows):
@@ -138,17 +144,17 @@ try:
     for row in accepted['symlinks']:
         relative=pathlib.PurePosixPath(row['path']);target=pathlib.PurePosixPath(row['target']);assert not relative.is_absolute()and'..'not in relative.parts and not target.is_absolute()
         link=snapshot/row['path'];link.parent.mkdir(parents=True,exist_ok=True);assert not link.exists()and not link.is_symlink();resolved=(link.parent/row['target']).resolve();assert resolved.is_relative_to(snapshot)and resolved==snapshot/row['realpath'].removeprefix('/work/product/')and resolved.exists();link.symlink_to(row['target'])
-    verify_snapshot(snapshot,source_rows,accepted['symlinks']);snapshot_id=identity(snapshot);report['snapshot']={'status':'EXACT_FILES_MODES_HASHES_CONTAINED_LINKS_VERIFIED','identity':snapshot_id,'regularFiles':len(source_rows),'symlinks':80,'bytes':1276764232,'flatAbsent':not flat.exists(),'storage':'same-filesystem ordinal renames, no second data copy; host directories runner-owned under exclusive temporary parent','expectedHeadroomNotMeasuredMemory':True};save()
+    verify_snapshot(snapshot,source_rows,accepted['symlinks']);snapshot_id=identity(snapshot);report['snapshot']={'status':'EXACT_FILES_MODES_HASHES_CONTAINED_LINKS_VERIFIED','identity':snapshot_id,'regularFiles':len(source_rows),'symlinks':83,'bytes':1284786557,'flatAbsent':not flat.exists(),'storage':'same-filesystem ordinal renames, no second data copy; host directories runner-owned under exclusive temporary parent','expectedHeadroomNotMeasuredMemory':True};save()
     args2=list(args);args2[args2.index(name+'-install')]=name+'-compiler'
     # Reuse security/resource/tmpfs/environment literals exactly, replacing phase binds and entrypoint command only.
     begin=args2.index('--mount');end=args2.index('--workdir');args2[begin:end]=['--mount','type=bind,src='+str(Q)+',dst=/case/input,readonly','--mount','type=bind,src='+str(snapshot)+',dst=/work/product,readonly','--mount','type=bind,src='+str(product_source)+',dst=/case/product-source,readonly','--mount','type=bind,src='+str(E)+',dst=/case/output']
-    args2[-2:]=['--max-old-space-size=3072','/case/input/compiler/qualify.cjs']
+    args2[-2:]=['--max-old-space-size=3072','/case/input/compiler/semantic-entry.cjs']
     created=command(args2,'compiler-container-create',10);owned=created.read_text().strip();cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];ch=cs['HostConfig'];assert cs['Name']=='/'+name+'-compiler'and cs['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and cs['Image']==inspect['Id']
     for key in ['Memory','MemorySwap','NanoCpus','PidsLimit','NetworkMode','ReadonlyRootfs','Privileged','CapDrop','SecurityOpt','Tmpfs','Ulimits','LogConfig','PortBindings','PidMode','IpcMode']:assert ch[key]==h[key],key
-    assert cs['Config']['User']=='1000:1000'and dict(x.split('=',1)for x in cs['Config']['Env'])==dict(x.split('=',1)for x in state['Config']['Env'])and cs['Config']['Entrypoint']==['node']and cs['Config']['Cmd']==['--max-old-space-size=3072','/case/input/compiler/qualify.cjs']
+    assert cs['Config']['User']=='1000:1000'and dict(x.split('=',1)for x in cs['Config']['Env'])==dict(x.split('=',1)for x in state['Config']['Env'])and cs['Config']['Entrypoint']==['node']and cs['Config']['Cmd']==['--max-old-space-size=3072','/case/input/compiler/semantic-entry.cjs']
     assert {(m['Destination'],m['Source'],m['RW'])for m in cs['Mounts']if m['Type']=='bind'}=={('/case/input',str(Q),False),('/work/product',str(snapshot),False),('/case/product-source',str(product_source),False),('/case/output',str(E),True)}
-    assert identity(snapshot)==snapshot_id;report['compilerInspect']=cs;save();command(['docker','start','--attach',owned],'compiler-measurement',540)
-    cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];assert not cs['State']['Running']and not cs['State']['OOMKilled']and cs['State']['ExitCode']==0;report['compilerTerminal']=cs['State'];save()
+    assert identity(snapshot)==snapshot_id;report['compilerInspect']=cs;save();command(['docker','start','--attach',owned],'compiler-measurement',540,require_success=False)
+    cs=json.loads(subprocess.check_output(['docker','inspect',owned],timeout=10))[0];report['compilerTerminalInspect']=cs;report['compilerTerminal']=cs['State'];save();assert cs['Id']==owned and report['commands'][-1]['exit']==0 and report['commands'][-1]['guard']is None and not cs['State']['Running']and not cs['State']['OOMKilled']and cs['State']['ExitCode']==0
     verify_snapshot(snapshot,source_rows,accepted['symlinks']);assert identity(snapshot)==snapshot_id;report['snapshotVerifiedAfterCompiler']=True
     compiler=json.loads((E/'compiler/qualification.json').read_text());assert compiler['status']in ['CLEAN_STRICT_LANES_CAPTURED_PENDING_REVIEW','MEASURED_COMPILER_OUTPUTS_REVIEW_REQUIRED'];report['compilerStatus']=compiler['status'];report['status']='COMPILER_MEASUREMENT_PENDING_INDEPENDENT_REVIEW'
 except BaseException as error:
@@ -175,7 +181,7 @@ finally:
         for cid in ids:
             z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert z['Name']in ['/'+name+'-install','/'+name+'-compiler']and z['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and z['Config']['Image']==image
             if z['State']['Running']:cleanup_run(['docker','stop','--time','5',cid])
-            z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['cleanup'].append({'container':cid,'terminal':z['State']});cleanup_run(['docker','rm','--volumes',cid])
+            z=json.loads(cleanup_read(['docker','inspect',cid]))[0];report['cleanup'].append({'container':cid,'terminal':z['State']});save();assert not z['State']['Running'];cleanup_run(['docker','rm','--volumes',cid])
         assert not cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
     except BaseException as error:report['status']='BLOCKED_CLEANUP';report['cleanupFailure']={'name':type(error).__name__,'message':str(error)}
     try:

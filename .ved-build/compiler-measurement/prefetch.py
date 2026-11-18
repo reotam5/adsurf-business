@@ -55,6 +55,7 @@ def one(job):
                 if rel.endswith('/package.json')and '/node_modules/'in '/'+rel and m.isfile():
                     assert m.size<=2*1024**2;bundled=json.loads(tar.extractfile(m).read());assert not any(bundled.get('scripts',{}).get(e)for e in ['preinstall','install','postinstall']),'unreviewed bundled lifecycle';bundledManifests.append(rel)
         assert manifest is not None,'missing manifest'
+        assert manifest.get('name')==job['expectedManifestName']and manifest.get('version')==job['expectedManifestVersion'],'authenticated tarball manifest identity mismatch'
         scripts=manifest.get('scripts',{});actual={e:scripts[e]for e in ['preinstall','install','postinstall']if e in scripts}
         assert actual==job['expectedLifecycle'],'unreviewed install lifecycle in authenticated tarball'
         assert not(binding and not scripts.get('install')and not scripts.get('preinstall')),'unreviewed implicit node-gyp install'
@@ -68,7 +69,7 @@ def one(job):
         conn.close()
         with lock:rows.append(row);result['totalDownloadedBytes']=total;save()
 try:
-    assert len(plan)==1240
+    assert len(plan)==1256
     with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
         jobs=[pool.submit(one,j)for j in plan]
         for job in concurrent.futures.as_completed(jobs):job.result()

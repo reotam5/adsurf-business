@@ -28,8 +28,13 @@ jobs:
         run: |
           set -euo pipefail
           env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/compiler-measurement/cleanup-only.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Final safe regular transport inventory
+        id: transport
         if: always()
+        run: |
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" /usr/bin/timeout --signal=TERM --kill-after=5 20 /usr/bin/python3 -B .ved-build/compiler-measurement/finalize-evidence.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.transport.outcome == 'success'
         with:
           name: private-ved-compiler-measurement-${{ github.sha }}
           path: ${{ runner.temp }}/ved-candidate-compiler-evidence

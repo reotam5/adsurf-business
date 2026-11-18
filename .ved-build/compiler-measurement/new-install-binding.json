@@ -1,0 +1,20 @@
+{
+  "preparedFromCommit": "4b4716ca532ed2c501cfdc6b0b56ccfb1345ed0b",
+  "acceptedInstallRunURL": "https://github.com/reotam5/adsurf-business/actions/runs/44287938925",
+  "rawArtifactSHA256": "2cc508d70b09b8e0fdeafd95c7c7e06b876b30d01d7466b097655ee8aead35f7",
+  "selectedVectorSHA256": "4d4dc425c0810baa139d108fc1eb631727d94fca756fa1977a83f29da3176f89",
+  "fullVectorSHA256": "88f8961d65b688c66bc937a3b9467375b7fd92ec65f830a93bdcb6ac9d8e71f7",
+  "hiddenLockSHA256": "dc4892d5a3cbc55e8377f0c8ed2b024baace2a9c4f42efb2f3e208af727441f4",
+  "rawInstalledFiles": 78592,
+  "snapshotFiles": 78607,
+  "snapshotBytes": 1284786557,
+  "symlinks": 83,
+  "overlays": 19,
+  "negativeSites": 38,
+  "sourceOnly": true,
+  "baselineCaveats": [
+    "3 selected differences were against pre-WebCodecs reference, actual installv4 differs only old hidden lock",
+    "native old hashes/modes and oldlinks equal per parent DQA independent comparison",
+    "canvas and notifier attempted network and failed offline; no zero attempts claim"
+  ]
+}

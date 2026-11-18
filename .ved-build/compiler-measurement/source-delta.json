@@ -1,0 +1,746 @@
+{
+  "base": "prior accepted two-phase compiler-measurement carrier",
+  "metadataSelfExcluded": true,
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "7f49135be2fe7a970075d2f230bdd2c420f49430f07d84f8d72eed1db64fb33e",
+      "afterSHA256": "9033bfee8f6b2fab9437982402272d9e5c7ba5ab0006832d3ee9c0d92c48914b"
+    },
+    {
+      "path": "accepted-lock-delta.json",
+      "beforeSHA256": "18fe4f20868d6f7763cc5c31c2c3193baccc840fd95ff82b2ddf2a2f29c6ed73",
+      "afterSHA256": "a831035c358d944f402bf36ee93656e54f3de231e24d46212678df8ce4be8ae2"
+    },
+    {
+      "path": "cleanup-only.py",
+      "beforeSHA256": "e2fa097bff7a5fbdef91f9aa976ff5e7c618dddd66ae553620924ff3c26471cc",
+      "afterSHA256": "051dc4ddf233b98cae3a049744af5187ac6edcdccdf51dbaba7be8cbed4df8d4"
+    },
+    {
+      "path": "compiler/accepted-install-reference.json",
+      "beforeSHA256": "48d4b5eecfaf0182055ba315e521814fa7d4af8864b2bbe6227d194a8df6dcf5",
+      "afterSHA256": "04ca259994dd13c24ae876628bb002064dbbf104cc2a6490d4c8c23a600da0f7"
+    },
+    {
+      "path": "compiler/dependency-input-pins.json",
+      "beforeSHA256": "ce31476cb886b03748379eba110432996a92eb716e6567a55d40596918ccfbe3",
+      "afterSHA256": "e3b15b0956e46cc6bf0f8bb8a6646ba3a07717614b97f26d2ac58d10340fc5ed"
+    },
+    {
+      "path": "compiler/image-source-vector.json",
+      "beforeSHA256": "7ce4e4850ecfc3afe2dfbcbf8b706f6a4cb124f423d5797a45b35e05d1dadd86",
+      "afterSHA256": "2f62f7994f2bbb53568f8a137bb2d4de82a27d7321735662f7450d19443f9a76"
+    },
+    {
+      "path": "compiler/overlaid-dependency-input-pins.json",
+      "beforeSHA256": null,
+      "afterSHA256": "9c4f15cadd5d059c437fc49ae34907f62adf59da9722af4e6197fe51714b73c3"
+    },
+    {
+      "path": "compiler/qualify.cjs",
+      "beforeSHA256": "b075ee2b9ed178e82a41047cb6f0c1136fa5177be451a228f487d2467d146492",
+      "afterSHA256": "27fe32038b937ceb79c56a4149c9c1a1177953aecb3a71c98565fa4b0ff2e2b1"
+    },
+    {
+      "path": "compiler/repository-product-source-vector.json",
+      "beforeSHA256": "622c87dc23b7106acc0ce4f5ab40312407fc67e39854de78ed5e510d78473255",
+      "afterSHA256": "07951c5dd83fd000cef0c60d8756b6eb70411dbddf9909d08505d9f3f99cff41"
+    },
+    {
+      "path": "compiler/semantic-entry.cjs",
+      "beforeSHA256": null,
+      "afterSHA256": "5ec717dfb53883294bdbfaa18ace9d18af3d653725bea364791d851f9b562f0a"
+    },
+    {
+      "path": "compiler/snapshot-regular-files.json",
+      "beforeSHA256": "73dda5b64330ca095d5ff45114cce9b2df659f0db582f2313936013bdac2c527",
+      "afterSHA256": "f5c42f01d42d33a55036af31a4da2f93b51fc6c86b021eadace5c92969fd1721"
+    },
+    {
+      "path": "finalize-evidence.py",
+      "beforeSHA256": null,
+      "afterSHA256": "7fbdb3945d6e2d396eb5832f8881fd32fe7b3426107d5e4bcaede937f0fba0a6"
+    },
+    {
+      "path": "install-and-inventory.cjs",
+      "beforeSHA256": "cd44c1f3f96e35528ac9c13cfe9b894a5a63f3b4eededdb1bd9af71d5cf061d9",
+      "afterSHA256": "222d673d879dcec1887d45c02eaa18e6b6000fd5c8f7d8f751a990606ce1018a"
+    },
+    {
+      "path": "new-install-binding.json",
+      "beforeSHA256": null,
+      "afterSHA256": "0770c57d85a238a2243973b127e012822a113059602af48ed93204e4ad17a3a6"
+    },
+    {
+      "path": "outer.py",
+      "beforeSHA256": "ca9aeb4e59634f6111d0670347aebd2f1c14d32b9e8ede3089036fa7166d5eba",
+      "afterSHA256": "560c3b4e9ed4282a6d07c2a60298dce0dcc89520d0c6b1d7d856a4db84404c9e"
+    },
+    {
+      "path": "package-selection-reference.json",
+      "beforeSHA256": "aa0c9ab29a7e690c36d9578f8ab41b55932139a805aafcb6e70e0a595acd30c7",
+      "afterSHA256": "0b6e574988d4afb06c08dc9d390abd81a8848a489f1aea4d158af988c1108fa7"
+    },
+    {
+      "path": "pin-evidence.py",
+      "beforeSHA256": null,
+      "afterSHA256": "4f378ea8ab47b3a82baff492df9f1a4a0b630b89971caa8ec6aad069a8752943"
+    },
+    {
+      "path": "pins.json",
+      "beforeSHA256": "51e06ee7b0085b9b77705294fc57fd8b49d69311b91c83fc793c01c70837cd65",
+      "afterSHA256": "09900917d3c2e6b63c738258edbc071dcb9ef3550b450ba0cec4198637253fab"
+    },
+    {
+      "path": "prefetch-plan.json",
+      "beforeSHA256": "16a73a2628f40080a91647d012226b3a5a276d70323e96ca37dc3f2a60b9a4d5",
+      "afterSHA256": "f406aae0ac855bbff5c1c6e74b1de32454fe7387984781a9f1ba551e28aeb2e8"
+    },
+    {
+      "path": "prefetch.py",
+      "beforeSHA256": "55f2c1fb9ffe698e8580d1fdeeb46747c79491d9d4fec7bbd85299895303553d",
+      "afterSHA256": "f99edf7f58153aea95bbec2a7d016a54caf06128dff695a6127c566644c3b9f2"
+    },
+    {
+      "path": "repair/apply-overlays.cjs",
+      "beforeSHA256": null,
+      "afterSHA256": "35f49d7ae5df54da3c1af8d53f4f5d97f4be908e33313303af1aad93f7fb6bf8"
+    },
+    {
+      "path": "repair/contracts/REVIEW.md",
+      "beforeSHA256": null,
+      "afterSHA256": "892fde311e77ddf951f1878566685a7c3b307a620649b84404142e6c1fc1720d"
+    },
+    {
+      "path": "repair/contracts/all-eight-getsql.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "0b0a1b3107c8afff702114e1d3e208f34132d40f63dfd72babe5cf14c1114b1f"
+    },
+    {
+      "path": "repair/contracts/auth-sqlite.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "8d85bbcca11a22de532ac503101bf0151990c07558bce7fd5a350ad8fd075a99"
+    },
+    {
+      "path": "repair/contracts/core/Source-only-auto-residual.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "df83dfd0cd3aa63c5a472d058b8a1eaa724a4da6a78d2fa99119d9ff28cbf382"
+    },
+    {
+      "path": "repair/contracts/core/contracts.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "9d1e510f911b50a20c0659bc6281162be6e3b48214c203d240eb2aae68d65602"
+    },
+    {
+      "path": "repair/contracts/core/negative-contracts.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "1b4bef213f14f66f9fa4c48ec1a8dfc8798c704b6fe76a64405cab9ef0fbfe7c"
+    },
+    {
+      "path": "repair/contracts/core/worker-linkage.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "a08338765037ad7dcce087ae9beda9f98d118a2a60e2b426c1197a3e38abafea"
+    },
+    {
+      "path": "repair/contracts/fabric-known-surface.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "f28026d04782224ccd803cbb845d7f22e2ccd365ea277b69a670434414cc6aa6"
+    },
+    {
+      "path": "repair/contracts/json-schema.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "048b156a8afdbccaca24f09dff7fe4dc91b700b50556576c211174c33a57f147"
+    },
+    {
+      "path": "repair/contracts/mysql-select-state.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "abf6bc43552b2a3a9dbb215916a71047b7107f37f7cff081ac44f5a1e5bc5499"
+    },
+    {
+      "path": "repair/contracts/negative/fabric-invalid-cancel-handle.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "cf291ecfd257cd72f2a06636d9ffa629e0e72b74f4fd544258d259a3ad811207"
+    },
+    {
+      "path": "repair/contracts/negative/fabric-invalid-known-document.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "6a2e37f0ea12a923b0bb3c7b878cfb4e7ca27f30f1c41eaf2aaed48c3405ded9"
+    },
+    {
+      "path": "repair/contracts/negative/fabric-invalid-raf-callback.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "84789839fb356f10d1177243ab366d3befdbae764a70f0d8b0567e6898c7e512"
+    },
+    {
+      "path": "repair/contracts/negative/fabric-no-newer-console-api.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "7b522ce052894adb92de5f5c78c5a470e73d0ad8cc5b9a9da8c968a42286b95e"
+    },
+    {
+      "path": "repair/contracts/negative/getsql-0-wrong-return.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "72e94d44750a76f6397150f005bc027984a20c0add5ec5c228de56b1c9275684"
+    },
+    {
+      "path": "repair/contracts/negative/getsql-1-wrong-return.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "6edf6dfa1d47da76b9f7bffe200c29cf3a92c49894ecddb69f22388bd0399ff4"
+    },
+    {
+      "path": "repair/contracts/negative/getsql-2-wrong-return.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "0145d1e6d3b25d146f3468bc1e04591b0249fdb4dad8447f96161241ab2e0c8e"
+    },
+    {
+      "path": "repair/contracts/negative/getsql-3-wrong-return.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "082ad7fd388ad45ab832421eaccb7f1002e9a3e61ca0a120ce0d327a3300e237"
+    },
+    {
+      "path": "repair/contracts/negative/getsql-4-wrong-return.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "8d2411eb650ac5568ef6afa90af5c4833f3f02bc5e2254ee0e36a36f5521b68d"
+    },
+    {
+      "path": "repair/contracts/negative/getsql-5-wrong-return.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "155c286ab6d93cc33d21a0d00e10bab6eeee42d38172d32dffa7ea136289ce5d"
+    },
+    {
+      "path": "repair/contracts/negative/getsql-6-wrong-return.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "eed063a5bfdedf1225b9461ebcd186cbd99441aff90b0543d941de1d716b7e58"
+    },
+    {
+      "path": "repair/contracts/negative/getsql-7-wrong-return.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "1031b111892dac901ccda01aab42afd7ee32459e32d7bd36b59952f3408f8bdb"
+    },
+    {
+      "path": "repair/contracts/negative/json-schema-invalid-type.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "d36492017da12de08c5cc814b45df2cfd608327607cf860151c3844d3492eaf7"
+    },
+    {
+      "path": "repair/contracts/negative/mysql-invalid-inferred-result.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "ebe1b39357e93fd9459895632d6b2922b74610b9e5bc96883d1fede640d10231"
+    },
+    {
+      "path": "repair/contracts/negative/mysql-where-twice.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "8871fa22593c3f52d52fc2ce2b876d55c87910b5da312c34055a756dc5d23870"
+    },
+    {
+      "path": "repair/contracts/negative/prepared-no-scalar.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "681279174209e918572bcff822c2c757c2e451401cc17ee07922a911e1313916"
+    },
+    {
+      "path": "repair/contracts/negative/role-no-string.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "6af9410643f1ac0ebf7a923ef94745e20c1800829a08ed2469651a58408ab1e2"
+    },
+    {
+      "path": "repair/contracts/negative/root-no-savepoint.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "23603123f289fd9eb0d39f8ce2ca5a6126be1b6cca7322a5aa06b077b61faca3"
+    },
+    {
+      "path": "repair/contracts/negative/scoped-no-begin.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "d035def4711586e75495734d8516d5a0483beacf31862562f0f3e278ac277475"
+    },
+    {
+      "path": "repair/contracts/negative/scoped-no-root-transaction.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "42964fc0dead9096fceed21988180ade1520c81299a4af35cfcd23633f79f304"
+    },
+    {
+      "path": "repair/contracts/negative/singlestore-invalid-inferred-result.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "a274bec85aacd2fddadca092d7ad8a146b49e561581a3fd22bfebe615c694cd3"
+    },
+    {
+      "path": "repair/contracts/negative/singlestore-where-twice.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "f2bcd63f99227c3e4ba63a2e481e79f106848dbf3db7cfabcfaf283546d690da"
+    },
+    {
+      "path": "repair/contracts/negative/sqlite-invalid-inferred-result.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "329b3992c4021bd3b1794342f4b8926692196e779fa3d68828fff341b0392160"
+    },
+    {
+      "path": "repair/contracts/negative/sqlite-no-Bun-global.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "0c940e5465fdf9c329a0be983c3323876adbd8126ba52116ca6066e84c52dd28"
+    },
+    {
+      "path": "repair/contracts/negative/sqlite-no-function-binding.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "d9d00a384c22057b5e71f13a246c03ae1dcd5db16ef0f742392f24cd5b62e439"
+    },
+    {
+      "path": "repair/contracts/negative/sqlite-where-twice.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "3db7626a3832bc00e75207febc736492859e40cd9b0a988949aa9a01e3ed9534"
+    },
+    {
+      "path": "repair/contracts/negative/workflow-no-full-duplex.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "cee8572c8cb7909ce86c168acbe95eebaf2acedfc03ae22b4883933f1dc39381"
+    },
+    {
+      "path": "repair/contracts/negative/workflow-no-global-augmentation.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "a8b5c280924f6b2c3c847ff377c659634800e6c50fb2612ddeb445cde725a2ac"
+    },
+    {
+      "path": "repair/contracts/negative/workflow-no-missing-key.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "550b48ab6bf42182c58accbd27bc278270d4e5dc74527b17447b5405e0512a15"
+    },
+    {
+      "path": "repair/contracts/negative-sites.json",
+      "beforeSHA256": null,
+      "afterSHA256": "fa0acac4f99fe625bf2f607c8566c09ed59fae5737b0fd31e0d8333ca4d6c2a7"
+    },
+    {
+      "path": "repair/contracts/postgres-session.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "1aa9c40657829e0716825e0c551bcf32f1fb7a9eab7f0cd8603a15b211f3829d"
+    },
+    {
+      "path": "repair/contracts/postgres-upcast-residual.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "227f1c8ab8ae90e7e22cc45c7c9e7845bebcdd9d20e00b898d0a1e5fd1586981"
+    },
+    {
+      "path": "repair/contracts/roles-enum.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "2f9c9e9cbf12eaa03d979142eca6e24d09c087172a3615a5beb185aeedf677c2"
+    },
+    {
+      "path": "repair/contracts/singlestore-select-state.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "e65d1cea572a05aa43ff5591efa5f5c0d26c4aba998fdad7709522996a69d4de"
+    },
+    {
+      "path": "repair/contracts/sqlite-select-state.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "2e0fae5d1e3311b14e7d1807c543b89af6765bb73c7fbe8a9cee3bf3a38e7029"
+    },
+    {
+      "path": "repair/contracts/workflow-duplex.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "c4bd414ae5677d4988d8e3b05bfc93a6be32b501f1147ab32c13b4526d91337a"
+    },
+    {
+      "path": "repair/core-v2/REVIEW.md",
+      "beforeSHA256": null,
+      "afterSHA256": "10037773cfdce052e58dc5b7a58d2aab501e068b2783c87e4570c477d25d21a6"
+    },
+    {
+      "path": "repair/core-v2/Source-only-auto-residual.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "df83dfd0cd3aa63c5a472d058b8a1eaa724a4da6a78d2fa99119d9ff28cbf382"
+    },
+    {
+      "path": "repair/core-v2/contracts.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "9d1e510f911b50a20c0659bc6281162be6e3b48214c203d240eb2aae68d65602"
+    },
+    {
+      "path": "repair/core-v2/core.stdout",
+      "beforeSHA256": null,
+      "afterSHA256": "6301d4d770b6a3e6c1bae6ddc9fc8f56f4a6918f434dfecb7036cc7efc1e1637"
+    },
+    {
+      "path": "repair/core-v2/negative-contracts.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "1b4bef213f14f66f9fa4c48ec1a8dfc8798c704b6fe76a64405cab9ef0fbfe7c"
+    },
+    {
+      "path": "repair/core-v2/original/package.json",
+      "beforeSHA256": null,
+      "afterSHA256": "00c02ca357bf03c801f33c9a431c0169b99c1de1e14f2134cabc902cce53d4f3"
+    },
+    {
+      "path": "repair/core-v2/original/src/base/processing_utils.js",
+      "beforeSHA256": null,
+      "afterSHA256": "5da8a8dd0c7a5688cdf15f2aedc48ed2c3b3dac595ee0f701cdfd20e857868f9"
+    },
+    {
+      "path": "repair/core-v2/original/src/models/auto/processing_auto.js",
+      "beforeSHA256": null,
+      "afterSHA256": "03fb82e196e9c9ada48584da3f1d71973d4e682161ed9c1a05402b93e0b1c5de"
+    },
+    {
+      "path": "repair/core-v2/original/src/models/mgp_str/processing_mgp_str.js",
+      "beforeSHA256": null,
+      "afterSHA256": "d59e07ec276fd9cc2b5fb66d31e243a93502a4787a74e4da45cf76bae57c80b5"
+    },
+    {
+      "path": "repair/core-v2/original/src/models/processors.js",
+      "beforeSHA256": null,
+      "afterSHA256": "43ab59bccaeda754625562b524f884fb5c81859b0312c47d5428cd3d70f2af9b"
+    },
+    {
+      "path": "repair/core-v2/original/src/pipelines.js",
+      "beforeSHA256": null,
+      "afterSHA256": "a2eafd5b463bb22b0caef6cb197f7cedb0289d9fc32ce1f1e817c8ddbe456ca5"
+    },
+    {
+      "path": "repair/core-v2/original/src/transformers.js",
+      "beforeSHA256": null,
+      "afterSHA256": "f05b60d0a972579ce3d88d38fb6f615de5963083ba9ae4e2b521ef287f660eb3"
+    },
+    {
+      "path": "repair/core-v2/original/src/utils/generic.js",
+      "beforeSHA256": null,
+      "afterSHA256": "3e2bf14553f9c098e1f42dd995b29a59ff29240573be837fc4af88ebca6b9d80"
+    },
+    {
+      "path": "repair/core-v2/original/types/base/processing_utils.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "a64dd1490998add17348ed6b6de3c1e3a0d69032a76d51c599285de59910bb17"
+    },
+    {
+      "path": "repair/core-v2/original/types/models/auto/processing_auto.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "24063958a88dbb15db013812422af04d74bd01391c6640007d82cbf9b3255168"
+    },
+    {
+      "path": "repair/core-v2/original/types/models/mgp_str/processing_mgp_str.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "d31bc9cfe55be4fb8b54f6769d9497b752f8bcd7d2d187bc7a9de04ea307dc54"
+    },
+    {
+      "path": "repair/core-v2/original/types/models/processors.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "29b5a7bf193d504f8fbbb62850947dbb3f075d5517cc30b0657db6d00c498351"
+    },
+    {
+      "path": "repair/core-v2/original/types/pipelines.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "1fb3ec9ce25721f4961e8cbe3c154499161912b7f8bdfe6c805c6145c47a7cb1"
+    },
+    {
+      "path": "repair/core-v2/original/types/transformers.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "acb2d29faa136f2bc0d560d47cb502e58aa19d0af453c4c9135a0c13c3b8e453"
+    },
+    {
+      "path": "repair/core-v2/original/types/utils/generic.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "38490b43683d38908125aef9b4b5cc9726346fcd11adeee184dfcec89fb4649c"
+    },
+    {
+      "path": "repair/core-v2/packet-pins.json",
+      "beforeSHA256": null,
+      "afterSHA256": "a9eefa1b4c7e66dea9544246ae587f931390d2c01e9c4948a634206d7d19f214"
+    },
+    {
+      "path": "repair/core-v2/processing_mgp_str.after.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+    },
+    {
+      "path": "repair/core-v2/proposal.diff",
+      "beforeSHA256": null,
+      "afterSHA256": "2ff208f665a50f881ecfcda108f19bc91b6507bab77c40a14938efe3c6c1f57a"
+    },
+    {
+      "path": "repair/core-v2/source-bindings.json",
+      "beforeSHA256": null,
+      "afterSHA256": "d130bc9b2da54a5fcf680da6790274bde0c412ad580769fa0a732e7b2af535bb"
+    },
+    {
+      "path": "repair/core-v2/worker-linkage-provenance.json",
+      "beforeSHA256": null,
+      "afterSHA256": "084ce8f2871634a3078a2b3a3c34f2c6c20429b405a2cadbf06e313e3f9d6cf4"
+    },
+    {
+      "path": "repair/core-v2/worker-linkage.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "a08338765037ad7dcce087ae9beda9f98d118a2a60e2b426c1197a3e38abafea"
+    },
+    {
+      "path": "repair/core-v2/worker-original/audio.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "4237de185a5ed36a887ce223cf086d4745eb1a354d4b7b57354a75f55522fa56"
+    },
+    {
+      "path": "repair/core-v2/worker-original/types.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "24f67cda4e61daeb7a1de13fe9b8b8d0b66e28b6a8fb11636ddcf3aa637dbe6b"
+    },
+    {
+      "path": "repair/core-v2/worker-original/worker.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "ccfea0a95ded2d870fbe1610db0314f7bdf851a9a26548ebec081ad44aad97db"
+    },
+    {
+      "path": "repair/current-consumer-rebind.json",
+      "beforeSHA256": null,
+      "afterSHA256": "220c1329968751acf90610ba26982016e66065fe76de3d687c9d117b14e0503c"
+    },
+    {
+      "path": "repair/current-product-source-vector.json",
+      "beforeSHA256": null,
+      "afterSHA256": "622c87dc23b7106acc0ce4f5ab40312407fc67e39854de78ed5e510d78473255"
+    },
+    {
+      "path": "repair/overlay-manifest.json",
+      "beforeSHA256": null,
+      "afterSHA256": "4eb0f5c483197c90e8b965601b00b01ee594d6029098fa2f4da8e9750e12a943"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "d703fa224579fb1e51399a79a811a8d29e181fd1216691853f5bd43081decb4e"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/@workflow/core/dist/serialization/types.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "16bda60b0b85f13ffb24da24a3711496ee70e994a5e41117b9b1032dc57683cd"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/@workflow/core/dist/serialization.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "bb7cabc92d71e29893666989a3dee61f5cdd323d54c4f5a30e957105297fbecc"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/gel-core/query-builders/query.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "780001fc4ec78cf4cc0ab0c939830977e5069d3b4f8735ffce566db2cb82deeb"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/gel-core/roles.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "e5d8408f05da8a309c12c091b1377ffe95b012f4ff3bf7e90e0bd2b6760cc343"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/mysql-core/query-builders/delete.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "212dca3bb339b53b591cee2bfc1e4f46d0304609310f89bdd45076dad0cf8170"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/mysql-core/query-builders/select.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "95b7ca26f3bdc780109512812fbb4ae051cb2014b878dd3a0cf1d65bd05bb4c9"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/mysql-core/query-builders/select.types.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "7b3379fa5a3051c54ca062b9042507b49f7835583b70daad2da43d46e50fe974"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/pg-core/query-builders/query.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "f17e6f5d2001eb76185bbb084dfa46984bc7c0dfe6679926b00bf78b21d37d7a"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/pg-core/roles.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "44143825715ed51add7b0a1fd0a5576eada33eef043dd319aee8b40b50b9dbf9"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/postgres-js/session.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "96c6407fdc6061c2c1aeb1e5125f8f52058b513ae11833bb6b72cd7b12dacab3"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/singlestore-core/columns/common.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "86c7960f469406787be6a4f46fe65eb61f306a0d39d990f45c267fce8cbd628d"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/singlestore-core/columns/enum.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "127f315a285d56bf75e7bd515b17d5c5402ecb64ec749f47186a41e37d7bf1c9"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/singlestore-core/query-builders/delete.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "d65d1036cd97830bb2e36831304cf244bd69f4970a96fe244a4fc1322bd4452d"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/singlestore-core/query-builders/select.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "cdba0b7f47597db26f149de1273e9508ff0ec67f6d80448cf9e450ffb0aee0b9"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/singlestore-core/query-builders/select.types.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "f41da29858dbeb4f6a8ea8dbdcf1110ac47c61212cd505468473cd8587167f90"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/sqlite-core/query-builders/query.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "53b3fc6d32a7a18e4d91a202eb5a28f7ed6f5afef328d88b23f7f72ced8bf590"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/sqlite-core/query-builders/select.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "267e55e40bcac131502e66a0351a42e068aa8351c4c3ae2dd692fa06104bca3e"
+    },
+    {
+      "path": "repair/overlays/after/node_modules/drizzle-orm/sqlite-core/query-builders/select.types.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "f4bf034cc967d64a54b6f0cb54b98bb9801522a07337a91b45de8f476b83f11e"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/@huggingface/transformers/types/models/mgp_str/processing_mgp_str.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "d31bc9cfe55be4fb8b54f6769d9497b752f8bcd7d2d187bc7a9de04ea307dc54"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/@workflow/core/dist/serialization/types.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "652b43a9689ca5576265fae80e1aca6c01358afbf49d6c95c10cc84cbf553e53"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/@workflow/core/dist/serialization.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "5014b8545cd0927db4b4e3173b9b268bf29ea22a06bc04c4ac10f3c7b1c2e6e5"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/gel-core/query-builders/query.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "acaf0a60eb243938f7742df08bf5d52482fbea033fd27141ee3a6d878bbb0d3d"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/gel-core/roles.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "a12c86c4a691608d19a75320946c80bbce38bb62c091dda32572aee7158edd38"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/mysql-core/query-builders/delete.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "a64e28f2333ea0324632cf81fd73dc0f7090525547a76308cb1dfe5dab96596a"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/mysql-core/query-builders/select.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "91830d20b424859e5582a141efe9a799dc520b5cce17d61b579fb053c9a6cd85"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/mysql-core/query-builders/select.types.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "2e2421a3eec7afefa5a1344a6852d6fee6304678e2d4ee5380b7805f0ac8b58a"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/pg-core/query-builders/query.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "b58dda762d6bd8608d50e1a9cc4b4a1663a9d4aa50a9476d592a6ecdc6194af4"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/pg-core/roles.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "e3588e9db86c6eaa572c313a23bf10f7f2f8370e62972996ac79b99da065acaa"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/postgres-js/session.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "93b20228d68c7f7ac1583e9c59d839d1bb16a8fda1292d4a469129631c1833bb"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/singlestore-core/columns/common.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "a2e6a99c0fb4257e9301d592da0834a2cb321b9b1e0a81498424036109295f8b"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/singlestore-core/columns/enum.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "b26e3175cf5cee8367964e73647d215d1bf38be594ac5362a096c611c0e2eea8"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/singlestore-core/query-builders/delete.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "e0b5f197fb47b39a4689ad356b8488e335bbf399b283492c0ffae0cfda88837b"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/singlestore-core/query-builders/select.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "914d11655546eba92ac24d73e6efdb350738bcf4a9a161a2b96e904bad4de809"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/singlestore-core/query-builders/select.types.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "06d66a6723085295f3f0ecd254a674478c4dba80e7b01c23a9693a586682252f"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/sqlite-core/query-builders/query.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "6d3496cac1c65b8a645ecbb3e45ec678dd4d39ce360eecbcb6806a33e3d9a7ae"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/sqlite-core/query-builders/select.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "ae89fb16575dc616df3ff907c6338d94cfa731881ecef82155b21ab4134b3826"
+    },
+    {
+      "path": "repair/overlays/before/node_modules/drizzle-orm/sqlite-core/query-builders/select.types.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "a886a5af337cce28fe3e956fd0ed921345933163f5b14f739266ba9400b92484"
+    },
+    {
+      "path": "repair/proposed-product-delta/apps/api/src/types/bun-sqlite.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "3efd3be9c7b88150e767a067f0f8b1cb1ed634ffd1de160f358a91dc67a4a7dc"
+    },
+    {
+      "path": "repair/proposed-product-delta/apps/web/src/types/bun-sqlite.d.ts",
+      "beforeSHA256": null,
+      "afterSHA256": "3efd3be9c7b88150e767a067f0f8b1cb1ed634ffd1de160f358a91dc67a4a7dc"
+    },
+    {
+      "path": "repair/proposed-product-delta/package.json",
+      "beforeSHA256": null,
+      "afterSHA256": "bb673de819ddc905e6a58b88f25a2d9457ae8cf117fcbfc4ea8123a8c676d365"
+    },
+    {
+      "path": "repair/proposed-product-delta/package.patch",
+      "beforeSHA256": null,
+      "afterSHA256": "5aec681066dfb21db01f470b5b985b181e32bda394b83750fe21b165549fc757"
+    },
+    {
+      "path": "repair/supporting-web-api-source.tgz",
+      "beforeSHA256": null,
+      "afterSHA256": "c675c11cee14b354dd275a303f2a9df7ff431778da8d66292c5dab7160389adb"
+    },
+    {
+      "path": "repair/validate-contract-evidence.cjs",
+      "beforeSHA256": null,
+      "afterSHA256": "1b61cf6073be77de63a4ff4b52d3e3c7b3cc5f9e8e1b499433afb4e77a11279d"
+    },
+    {
+      "path": "repair-source-custody.json",
+      "beforeSHA256": null,
+      "afterSHA256": "b5d4804a1ba02febcb2b8ff4b29e40e70fcabe704ccfe4fc7a74041e449c1e87"
+    },
+    {
+      "path": "repository-reference.json",
+      "beforeSHA256": "3788932bf3b201f2365faccb676161d65ba30fb011d180daf961033242b71cb1",
+      "afterSHA256": "2b24754c1faf9349a1f4ebfb50600bd370441543d4803f3d0ab2fb86e998ea19"
+    },
+    {
+      "path": "stage/package-lock.json",
+      "beforeSHA256": "df6eee3d7809561bf26f91fad95d041f82f4155462e5058a951e41c4d8486485",
+      "afterSHA256": "362da90b07c6a66176d74170f8c645dabe6d9ec283c3fa1393957e4031e197f7"
+    },
+    {
+      "path": "stage/package.json",
+      "beforeSHA256": "ce78fca88d1bfdd2fa84697b102a90edd8a5d9682cc3616ddc2fb34695252826",
+      "afterSHA256": "bb673de819ddc905e6a58b88f25a2d9457ae8cf117fcbfc4ea8123a8c676d365"
+    },
+    {
+      "path": "workflow.yml",
+      "beforeSHA256": "8c234b8b6dbd34cb38e7f1d9564e7a5d86faf5f9912ae3cc76e5af22c945b946",
+      "afterSHA256": "cf96ebd28f3debeac0ca9d59e66a62fa9e4edeb25eeb92c1a2af83e11f5b4b2f"
+    }
+  ]
+}
