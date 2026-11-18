@@ -66,6 +66,12 @@
     "mode": 420
   },
   {
+    "path": "VITE-TEMP-PROPOSAL.md",
+    "bytes": 3738,
+    "sha256": "eb6146e9cd39df8f9a7df63c76a8c17e36eeca08dae5b84b06892f5306c7d865",
+    "mode": 420
+  },
+  {
     "path": "actual-v3-to-custody-v4.diff",
     "bytes": 17560,
     "sha256": "1a7354a125ddcc8a8a27e8872c5653c8fe34a4c3bb82fd3520b91142859fb7e9",
@@ -150,6 +156,12 @@
     "mode": 420
   },
   {
+    "path": "creator-source/vite-config.js.txt",
+    "bytes": 1342444,
+    "sha256": "2e71344450b7c25a7fe0848d5ee474fb7342614d900ab9168588986150cbb9f9",
+    "mode": 420
+  },
+  {
     "path": "custody-gate.py",
     "bytes": 524,
     "sha256": "277f4f855cc344c7f9d322efb6bfd8dc2b00335d951075e43c174012c712c4a9",
@@ -199,8 +211,8 @@
   },
   {
     "path": "host-terminal-source.py",
-    "bytes": 7781,
-    "sha256": "20f0cb81084a27d8addba7fa21287dda00bbc814bb8a1d016c70e57bbb617d72",
+    "bytes": 7883,
+    "sha256": "d187b80830c67b44756d3330795942ba218e5d8fae64b4db7abd53c5522dc427",
     "mode": 420
   },
   {
@@ -432,6 +444,12 @@
     "mode": 420
   },
   {
+    "path": "stage-directory-policy.py",
+    "bytes": 1146,
+    "sha256": "1d5727f618c39c00df4fb13e1218bff735dc68062d192ab34741f3d77a98ac84",
+    "mode": 420
+  },
+  {
     "path": "stage-watchdog.py",
     "bytes": 6782,
     "sha256": "559948cb536028a8cc1aadacbf223e8629513711cf2f59c6c5811b5c62a9b26e",
@@ -501,6 +519,30 @@
     "path": "v4-to-v5.diff",
     "bytes": 656432,
     "sha256": "39760f6d355612c62a00a8eeb8ca8ef296478c285733e8883ecc739d8d388af5",
+    "mode": 420
+  },
+  {
+    "path": "vite-temp-creator-evidence.json",
+    "bytes": 2284,
+    "sha256": "6c170d762088308e764c7c725a8ca275de07e4364412893c73eda5ea99178b9f",
+    "mode": 420
+  },
+  {
+    "path": "vite-temp-regression.json",
+    "bytes": 1323,
+    "sha256": "17a53fa1d200415a66fd8dc1815fac2131b1adb5c89592948b91a9bd3bd9190c",
+    "mode": 420
+  },
+  {
+    "path": "vite-temp-regression.py",
+    "bytes": 4103,
+    "sha256": "c0d98f92795e74b0229ae2d8b26c577bda49e7daab04a0773d3fffb63c40cc47",
+    "mode": 420
+  },
+  {
+    "path": "vite-temp-source.diff",
+    "bytes": 2989,
+    "sha256": "68b1229520fd0ae1a382e6affb407ee14cfdbc5d8c0985fa2aca03575b06247d",
     "mode": 420
   },
   {

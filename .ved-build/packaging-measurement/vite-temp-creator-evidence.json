@@ -1,0 +1,25 @@
+{
+  "scope": "ACTUAL_INSTALLED_PIN_MATCHED_STATIC_CREATOR_SOURCE_NO_EXECUTION",
+  "sourcePath": "node_modules/vite/dist/node/chunks/config.js",
+  "sourcePin": {
+    "path": "node_modules/vite/dist/node/chunks/config.js",
+    "bytes": 1342444,
+    "sha256": "2e71344450b7c25a7fe0848d5ee474fb7342614d900ab9168588986150cbb9f9",
+    "mode": 420
+  },
+  "viteVersion": "7.3.7",
+  "evidenceArtifact": "https://github.com/reotam5/adsurf-business/actions/runs/44365860441/artifacts/14456629856",
+  "sourceRanges": [
+    {
+      "start": 1733,
+      "end": 1742,
+      "text": "function findNearestNodeModules(basedir) {\n\twhile (basedir) {\n\t\tconst pkgPath = path.join(basedir, \"node_modules\");\n\t\tif (tryStatSync(pkgPath)?.isDirectory()) return pkgPath;\n\t\tconst nextBasedir = path.dirname(basedir);\n\t\tif (nextBasedir === basedir) break;\n\t\tbasedir = nextBasedir;\n\t}\n\treturn null;\n}"
+    },
+    {
+      "start": 36154,
+      "end": 36172,
+      "text": "async function loadConfigFromBundledFile(fileName, bundledCode, isESM) {\n\tif (isESM) {\n\t\tlet nodeModulesDir = typeof process.versions.deno === \"string\" ? void 0 : findNearestNodeModules(path.dirname(fileName));\n\t\tif (nodeModulesDir) try {\n\t\t\tawait fsp.mkdir(path.resolve(nodeModulesDir, \".vite-temp/\"), { recursive: true });\n\t\t} catch (e$1) {\n\t\t\tif (e$1.code === \"EACCES\") nodeModulesDir = void 0;\n\t\t\telse throw e$1;\n\t\t}\n\t\tconst hash$1 = `timestamp-${Date.now()}-${Math.random().toString(16).slice(2)}`;\n\t\tconst tempFileName = nodeModulesDir ? path.resolve(nodeModulesDir, `.vite-temp/${path.basename(fileName)}.${hash$1}.mjs`) : `${fileName}.${hash$1}.mjs`;\n\t\tawait fsp.writeFile(tempFileName, bundledCode);\n\t\ttry {\n\t\t\treturn (await import(pathToFileURL(tempFileName).href)).default;\n\t\t} finally {\n\t\t\tfs.unlink(tempFileName, () => {});\n\t\t}\n\t} else {\n\t\tconst extension$1 = path.extname(fileName);"
+    }
+  ],
+  "interpretation": "Nearest existing node_modules from apps/web/vite.config.ts resolves apps/web/node_modules. ESM bundled config loader creates .vite-temp directory, writes temporary mjs and finally unlinks the temporary file, without removing directory. Observed empty exact directory matches this code; no claim of a retained syscall trace."
+}

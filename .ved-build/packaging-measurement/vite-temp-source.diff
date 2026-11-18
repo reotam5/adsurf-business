@@ -1,0 +1,17 @@
+--- accepted-v8/host-terminal-source.py
++++ proposed-v9/host-terminal-source.py
+@@ -50,12 +50,12 @@
+             f=retained/a['path'];assert not f.is_symlink()and f.stat().st_size==a['bytes']and H(f.read_bytes())==a['sha256']
+         checkpoint('complete-stage-regular-directory-set')
+         expected={a['path']for a in source}|{'apps/web/tsconfig.tsbuildinfo'}|{'packages/opencut-core/dist/'+a['path']for a in normal['files']}|{'apps/web/dist/'+a['path']for a in assets};assert set(regular)==expected
+-        expected_dirs={str(parent)for rel in expected|set(links)for parent in pathlib.PurePosixPath(rel).parents if str(parent)!='.'}|{'node_modules/.tmp','apps/web/node_modules/.tmp','packages/opencut-core/node_modules/.tmp'};assert dirs==expected_dirs,'unexpected/empty stage directory'
++        expected_dirs={str(parent)for rel in expected|set(links)for parent in pathlib.PurePosixPath(rel).parents if str(parent)!='.'}|{'node_modules/.tmp','apps/web/node_modules/.tmp','packages/opencut-core/node_modules/.tmp'};directory_policy=runpy.run_path(str(P/'stage-directory-policy.py'))['require_stage_directories'](measured['rows'],expected_dirs)
+         assert time.monotonic()<deadline and sum(f.lstat().st_size for f in E.parent.rglob('*')if f.is_file()and not f.is_symlink())<=192*1024**2
+         (E/'host-paused-complete-stage.json').write_text(json.dumps(measured,indent=2));(E/'host-assets-manifest.json').write_text(json.dumps(assets,indent=2))
+         checkpoint('static-url-graph')
+         graph=runpy.run_path(str(P/'url-graph.py'))['capture'](root/'apps/web/dist',package['assets'],E/'web-static-url-graph.json',deadline)
+-        report={'status':'HOST_NON_GENERATED_SOURCE_EQUAL','sourceRegularFiles':len(source),'generated':len(generated),'coreNormalVectorSHA256':normal['vectorSHA256'],'coreStrictVectorSHA256':strict['vectorSHA256'],'sixPinnedComparisonFiles':len(sixmap),'assetCount':len(assets),'assetBytes':sum(a['bytes']for a in assets),'completeStageVectorSHA256':measured['vectorSHA256'],'staticURLGraphStatus':graph['status'],'frozenContainer':owned,'withinPhaseDeadline':time.monotonic()<deadline,'scope':'VERIFIED_PAUSED_DIRECT_BOUND_ACTUAL_TREE_PRE_REMOVAL_ONLY'}
++        report={'status':'HOST_NON_GENERATED_SOURCE_EQUAL','directoryPolicy':directory_policy,'sourceRegularFiles':len(source),'generated':len(generated),'coreNormalVectorSHA256':normal['vectorSHA256'],'coreStrictVectorSHA256':strict['vectorSHA256'],'sixPinnedComparisonFiles':len(sixmap),'assetCount':len(assets),'assetBytes':sum(a['bytes']for a in assets),'completeStageVectorSHA256':measured['vectorSHA256'],'staticURLGraphStatus':graph['status'],'frozenContainer':owned,'withinPhaseDeadline':time.monotonic()<deadline,'scope':'VERIFIED_PAUSED_DIRECT_BOUND_ACTUAL_TREE_PRE_REMOVAL_ONLY'}
+         checkpoint('host-capture-accepted-pre-removal-only')
+         (E/'host-staged-source-final.json').write_text(json.dumps(report,indent=2));return report
+     except BaseException as error:
