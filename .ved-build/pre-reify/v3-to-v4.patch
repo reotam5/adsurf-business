@@ -1,0 +1,143 @@
+--- v3/outer.py
++++ v4/outer.py
+@@ -7,15 +7,29 @@
+ T=pathlib.Path(os.environ['RUNNER_TEMP'])/('ved-npm10-input-'+secrets.token_hex(8));T.mkdir()
+ image='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
+ nonce=secrets.token_hex(8);label='instinct.ved-npm10-pre-reify='+nonce;name='ved-npm10-'+nonce;owned=None;start=time.monotonic();deadline=start+240
++active_process=None;cleaning=False;cancel_signal=None
++class ControlledCancellation(BaseException):pass
++def on_signal(signum,frame):
++    global cancel_signal
++    cancel_signal=signum
++    if not cleaning:raise ControlledCancellation('owned validation cancelled by signal '+str(signum))
++signal.signal(signal.SIGTERM,on_signal);signal.signal(signal.SIGINT,on_signal)
++# Durable owner record precedes any Docker acquisition/pull/create.
++owner={'nonce':nonce,'name':name,'image':image,'commit':os.environ['GITHUB_SHA'],'sourceDirName':T.name}
++with (O/'owner.json').open('w')as owner_file:
++    owner_file.write(json.dumps(owner,indent=2));owner_file.flush();os.fsync(owner_file.fileno())
++owner_dir_fd=os.open(O,os.O_DIRECTORY);os.fsync(owner_dir_fd);os.close(owner_dir_fd)
+ report={'status':'PREPARATION_NOT_EXECUTED_UNTIL_ADMISSION','nonce':nonce,'imageReference':image,'commit':os.environ['GITHUB_SHA'],'commands':[],'cleanup':[]}
+ def H(b):return hashlib.sha256(b).hexdigest()
+ def save():(O/'receipt.json').write_text(json.dumps(report,indent=2))
+ def outputs():return sum(p.stat().st_size for p in O.rglob('*')if p.is_file()and not p.is_symlink())
+ def command(argv,key,seconds):
++    global active_process
+     limit=min(seconds,max(0,deadline-time.monotonic()));assert limit>0
+     out=O/(key+'.stdout');err=O/(key+'.stderr');began=time.monotonic();stop=None
+     with out.open('wb')as a,err.open('wb')as b:
+         p=subprocess.Popen(argv,stdout=a,stderr=b,start_new_session=True,env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C','HOME':str(T)})
++        active_process=p
+         while p.poll()is None:
+             if time.monotonic()-began>limit or outputs()>32*1024**2:
+                 stop='WALL_OR_OWN_OUTPUT_CAP';os.killpg(p.pid,signal.SIGTERM)
+@@ -23,6 +37,7 @@
+                 except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+                 break
+             time.sleep(.25)
++    active_process=None
+     row={'argv':argv,'exit':p.returncode,'guard':stop,'wallSeconds':time.monotonic()-began,'stdoutSHA256':H(out.read_bytes()),'stderrSHA256':H(err.read_bytes())};report['commands'].append(row);save();assert row['exit']==0 and stop is None,row;return out
+ try:
+     report['status']='RUNNING_PRE_REIFY_ONLY';save()
+@@ -61,14 +76,29 @@
+ except BaseException as error:
+     report['status']='BLOCKED_NOT_INSTALL_ADMISSION';report['failure']={'name':type(error).__name__,'message':str(error)}
+ finally:
+-    # Independently enumerate exact nonce to recover a create whose stdout was lost.
++    # Repeated TERM/INT cannot re-enter cleanup. SIGKILL is covered by workflow fallback.
++    cleaning=True;cleanup_deadline=time.monotonic()+45
++    def remaining(wanted):
++        left=cleanup_deadline-time.monotonic();assert left>0,'cleanup deadline'
++        return min(wanted,left)
++    def cleanup_read(argv,wanted=10):return subprocess.check_output(argv,timeout=remaining(wanted))
++    def cleanup_run(argv,wanted=10):return subprocess.run(argv,check=True,timeout=remaining(wanted))
+     try:
+-        ids=subprocess.check_output(['docker','ps','-aq','--no-trunc','--filter','label='+label],timeout=10).decode().split()
++        if active_process is not None and active_process.poll() is None:
++            os.killpg(active_process.pid,signal.SIGTERM)
++            try:active_process.wait(timeout=remaining(5))
++            except subprocess.TimeoutExpired:os.killpg(active_process.pid,signal.SIGKILL);active_process.wait(timeout=remaining(3))
++        active_process=None
++    except BaseException as error:report['status']='BLOCKED_CLEANUP';report['ownedCliCleanupFailure']={'name':type(error).__name__,'message':str(error)}
++    report['cancelSignal']=cancel_signal
++    # Independent exact-nonce recovery, including a create whose stdout was lost.
++    try:
++        ids=cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split()
+         for cid in ids:
+-            z=json.loads(subprocess.check_output(['docker','inspect',cid],timeout=10))[0];assert z['Name']=='/'+name and z['Config']['Labels'].get('instinct.ved-npm10-pre-reify')==nonce and z['Config']['Image']==image
+-            if z['State']['Running']:subprocess.run(['docker','stop','--time','5',cid],check=True,timeout=10)
+-            z=json.loads(subprocess.check_output(['docker','inspect',cid],timeout=10))[0];assert not z['State']['Running'];report['cleanup'].append({'container':cid,'terminal':z['State']});subprocess.run(['docker','rm','--volumes',cid],check=True,timeout=10)
+-        assert not subprocess.check_output(['docker','ps','-aq','--no-trunc','--filter','label='+label],timeout=10).decode().strip();report['exactNonceContainersAbsent']=True
++            z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert z['Name']=='/'+name and z['Config']['Labels'].get('instinct.ved-npm10-pre-reify')==nonce and z['Config']['Image']==image
++            if z['State']['Running']:cleanup_run(['docker','stop','--time','5',cid])
++            z=json.loads(cleanup_read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['cleanup'].append({'container':cid,'terminal':z['State']});cleanup_run(['docker','rm','--volumes',cid])
++        assert not cleanup_read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
+     except BaseException as error:report['status']='BLOCKED_CLEANUP';report['cleanupFailure']={'name':type(error).__name__,'message':str(error)}
+     try:shutil.rmtree(T);report['disposableSourceRemoved']=not T.exists()
+     except BaseException as error:report['status']='BLOCKED_CLEANUP';report['sourceCleanupFailure']={'name':type(error).__name__,'message':str(error)}
+--- v3/cleanup-only.py
++++ v4/cleanup-only.py
+@@ -0,0 +1,28 @@
++#!/usr/bin/env python3
++# Workflow-always fallback. Only the durable exact-nonce owner can select resources.
++import os,pathlib,json,re,subprocess,time,shutil
++O=pathlib.Path(os.environ['RUNNER_TEMP'])/'ved-npm10-pre-reify-evidence';O.mkdir(exist_ok=True)
++report={'status':'CLEANUP_PENDING','containers':[]};deadline=time.monotonic()+45
++expected_image='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
++def left(wanted):
++    remain=deadline-time.monotonic();assert remain>0,'fallback cleanup deadline';return min(remain,wanted)
++def read(argv):return subprocess.check_output(argv,timeout=left(10))
++def run(argv):return subprocess.run(argv,check=True,timeout=left(10))
++try:
++    owner_path=O/'owner.json'
++    if not owner_path.exists():
++        # Owner write strictly precedes acquisition. Missing owner never authorizes a broad search.
++        report['status']='NO_OWNER_RECORD_NO_RESOURCE_SEARCH';report['exactNonceContainersAbsent']=None
++    else:
++        owner=json.loads(owner_path.read_text());nonce=owner['nonce'];assert re.fullmatch('[0-9a-f]{16}',nonce);assert owner['name']=='ved-npm10-'+nonce and owner['image']==expected_image;assert re.fullmatch('[0-9a-f]{40}',owner['commit'])and owner['commit']==os.environ['GITHUB_SHA'];assert re.fullmatch('ved-npm10-input-[0-9a-f]{16}',owner['sourceDirName']);report['owner']=owner;label='instinct.ved-npm10-pre-reify='+nonce
++        for cid in read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().split():
++            assert re.fullmatch('[0-9a-f]{64}',cid);z=json.loads(read(['docker','inspect',cid]))[0];assert z['Name']=='/'+owner['name']and z['Config']['Image']==expected_image and z['Config']['Labels'].get('instinct.ved-npm10-pre-reify')==nonce
++            if z['State']['Running']:run(['docker','stop','--time','5',cid])
++            z=json.loads(read(['docker','inspect',cid]))[0];assert not z['State']['Running'];report['containers'].append({'id':cid,'terminal':z['State']});run(['docker','rm','--volumes',cid])
++        assert not read(['docker','ps','-aq','--no-trunc','--filter','label='+label]).decode().strip();report['exactNonceContainersAbsent']=True
++        source_root=pathlib.Path(os.environ['RUNNER_TEMP'])/owner['sourceDirName'];assert not source_root.is_symlink()
++        if source_root.exists():shutil.rmtree(source_root)
++        report['disposableSourceAbsent']=not source_root.exists();report['status']='EXACT_NONCE_FALLBACK_CLEAN'
++except BaseException as error:report['status']='BLOCKED_CLEANUP';report['error']={'name':type(error).__name__,'message':str(error)}
++finally:(O/'fallback-cleanup.json').write_text(json.dumps(report,indent=2))
++raise SystemExit(0 if report['status']in ['EXACT_NONCE_FALLBACK_CLEAN','NO_OWNER_RECORD_NO_RESOURCE_SEARCH']else 1)
+--- v3/workflow.yml
++++ v4/workflow.yml
+@@ -11,7 +11,7 @@
+   compatibility:
+     if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-ved-asr-build-20261117'
+     runs-on: ubuntu-latest
+-    timeout-minutes: 7
++    timeout-minutes: 8
+     steps:
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+         with:
+@@ -23,6 +23,11 @@
+         run: |
+           set -euo pipefail
+           env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 330 /usr/bin/python3 -B .ved-build/pre-reify/outer.py
++      - name: Always clean exact owned validator nonce
++        if: always()
++        run: |
++          set -euo pipefail
++          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/pre-reify/cleanup-only.py
+       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+         if: always()
+         with:
+--- v3/REVIEW.md
++++ v4/REVIEW.md
+@@ -8,3 +8,10 @@
+ - [x] Unchanged exact pre-reify sequence: loadVirtual, snapshot inventory, buildIdealTree(no update/add/rm), exact validate-lockfile. Root/all-workspace build consumer defaults match recorded Dockerfile; separate production API omitdev consumer is not tested. Offline empty cache and no reify/save/rebuild/finish/lifecycle. Partial ideal graph and targets are retained where safe after failure; terminal stage vector still compared. Full virtual and ideal packages/flags/link/edges exported. Offline miss is BLOCKED, not permission to fetch inside runtime or install.
+ - [ ] Source not executed. No base pull, namespace/container run, syntax/import check or result claimed. Fresh zero-paid budget, exact bot commit/workflow/tracked-file custody, independent DQA source review and parent finite execution admission remain required before dispatch. Workflow is proposed only; checkout remains unchanged.
+ - [ ] A zero validator-error result is only pre-reify compatibility, pending full graph review. It does not admit product lock adoption, install/compiler or same-image native/platform selection. Future product installation needs separate scope and full installed-byte fidelity.
++
++## v4 external-signal cleanup delta
++
++- [x] SIGTERM/SIGINT handlers installed before Docker acquisition. Controlled cancellation enters finally; cleanup becomes non-reentrant and ignores repeated TERM/INT while bounded by its own45sec deadline. A currently owned CLI group is terminated/reaped first, without signaling a known reaped PID. Existing exact container inspect/stop/removal then runs with remaining-deadline-bounded calls. Any CLI/container/source cleanup failure blocks completion.
++- [x] Before any Docker pull/create, durable owner.json is flushed/fsynced with directory fsync. It binds exact nonce/name/image/commit and disposable source-directory name. Workflow always fallback validates this record against the workflow commit and fixed source patterns, stops/removes only exact matching nonce/name/image containers, confirms terminal/absence evidence and removes only that owned disposable source root. Missing owner grants no broad search. Invalid owner fails closed. No image cleanup, unrelated container search or host policy mutation.
++- [x] Always fallback runs even after outer failure/hard kill, bounded45sec internally and60sec plus5sec kill externally, writes its independent fallback-cleanup receipt before artifact upload. Job envelope increased7→8minutes to reserve fallback+upload after existing330sec+20sec outer hard timeout. Runtime90sec/resource caps are unchanged. A missing fallback receipt/absence result is not completion, even if the validator report says pass.
++- [ ] Still source preparation only. No pull/container/validator/install/compiler or dispatch. No signal-handling runtime test claimed.

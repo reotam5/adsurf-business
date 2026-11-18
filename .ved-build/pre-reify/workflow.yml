@@ -1,0 +1,39 @@
+name: Private VED npm10 pre-reify compatibility only
+on:
+  push:
+    branches: [bot/private-ved-asr-build-20261117]
+permissions:
+  contents: read
+concurrency:
+  group: private-ved-asr-build-20261117
+  cancel-in-progress: false
+jobs:
+  compatibility:
+    if: github.repository == 'reotam5/adsurf-business' && github.ref == 'refs/heads/bot/private-ved-asr-build-20261117'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact pre-reify controls
+        run: cd .ved-build/pre-reify && sha256sum --check CONTROL-SHA256SUMS
+      - name: Bounded offline pre-reify compatibility only
+        run: |
+          set -euo pipefail
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" /usr/bin/timeout --signal=TERM --kill-after=20 330 /usr/bin/python3 -B .ved-build/pre-reify/outer.py
+      - name: Always clean exact owned validator nonce
+        if: always()
+        run: |
+          set -euo pipefail
+          env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="${{ github.sha }}" /usr/bin/timeout --signal=TERM --kill-after=5 60 /usr/bin/python3 -B .ved-build/pre-reify/cleanup-only.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: private-ved-pre-reify-${{ github.sha }}
+          path: ${{ runner.temp }}/ved-npm10-pre-reify-evidence
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 6
+          include-hidden-files: true
