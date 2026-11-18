@@ -21,8 +21,8 @@
   },
   {
     "path": ".github/workflows/private-ved-asr-build.yml",
-    "bytes": 1791,
-    "sha256": "c9c61aa4c99a6f249a2a556c4f00076fe9e38b6ad8978784911d16f2314d829b"
+    "bytes": 1758,
+    "sha256": "f545adc43aec9ccc981051ed20a40a7c59c833b5e8b70a609697b3ffb955fa00"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -45,14 +45,144 @@
     "sha256": "ff947225877b8b8a9949fcb90b99653da16fd8405cc1c0c789c9c5a7807db2d2"
   },
   {
+    "path": ".ved-build/exec-capability/CONTROL-SHA256SUMS",
+    "bytes": 1047,
+    "sha256": "21432d4d45319abe4b4716919b143c5b44a8999c918856b9a5b4ea7493a48f33"
+  },
+  {
+    "path": ".ved-build/exec-capability/REVIEW.md",
+    "bytes": 3597,
+    "sha256": "467f0f64da94d8258a8dced31f0a7496006127553d6437f570a7d9d4719837de"
+  },
+  {
+    "path": ".ved-build/exec-capability/cleanup-only.py",
+    "bytes": 2806,
+    "sha256": "42aff80dc534cf3c6506287ddf4a4ddb5f5cb220e84cbb0c816e52ee7f2c8a1b"
+  },
+  {
+    "path": ".ved-build/exec-capability/config/global.npmrc",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": ".ved-build/exec-capability/config/user.npmrc",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": ".ved-build/exec-capability/diagnostic-policy-delta.patch",
+    "bytes": 24594,
+    "sha256": "f012415a4be9ed7ebe3b15f9b9bf21ca3b6f1037cb8b4458c7d8ca1ece5cd064"
+  },
+  {
+    "path": ".ved-build/exec-capability/diagnostic.cjs",
+    "bytes": 6739,
+    "sha256": "f6a020a64f6948e097c0beb91d0d75ad5bd52a2b733cbd6575176e809c01ef49"
+  },
+  {
+    "path": ".ved-build/exec-capability/future-install-mount-evidence.patch",
+    "bytes": 4140,
+    "sha256": "75a53f78ca19dbbc20df431312fe454a72393e4e2f30df6875722ecbda4af5e4"
+  },
+  {
+    "path": ".ved-build/exec-capability/future-install-workspace-exec-policy.patch",
+    "bytes": 7303,
+    "sha256": "be990372d26f0cbedee275dd3819799042d764ab14ad093063102f1cf3d88569"
+  },
+  {
+    "path": ".ved-build/exec-capability/outer.py",
+    "bytes": 13342,
+    "sha256": "b798f9a4099aef7e42eed5544e0f5fcdcfbc65aebdc0eef7aec90236fbe9dc5d"
+  },
+  {
+    "path": ".ved-build/exec-capability/repository-reference.json",
+    "bytes": 391438,
+    "sha256": "aae032cbef6e37b5560b82bd9fe078b336c180f899d23d2b86e8127d6f3b18d0"
+  },
+  {
+    "path": ".ved-build/exec-capability/static-checks.json",
+    "bytes": 327,
+    "sha256": "b8de2b0d477afc5264646702c7437556f6eb7c625ec83b3c72d6ba01f973962c"
+  },
+  {
+    "path": ".ved-build/exec-capability/workflow.yml",
+    "bytes": 1758,
+    "sha256": "f545adc43aec9ccc981051ed20a40a7c59c833b5e8b70a609697b3ffb955fa00"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/CONTROL-SHA256SUMS",
+    "bytes": 1039,
+    "sha256": "e07ca102a9ef9379d490c123f3bdcbb73d8f19fce6e3ba4839b8a00c3daede9a"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/REVIEW.md",
+    "bytes": 5882,
+    "sha256": "8579a10d611242fcfac4342b586294848b207bf5b1416687145e7efc5f8e138b"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/cleanup-only.py",
+    "bytes": 2806,
+    "sha256": "50e4a18b010a2771a43c62da4089d7a611bc764e07170b3e81cb6565cb01a3f4"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/config/global.npmrc",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/config/user.npmrc",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/diagnostic.cjs",
+    "bytes": 5682,
+    "sha256": "3769a4a1fc528b2f6820c10615a82ea1cf486ada1f9c1abd9fe01b84b6722d46"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/future-install-mount-evidence.patch",
+    "bytes": 4140,
+    "sha256": "75a53f78ca19dbbc20df431312fe454a72393e4e2f30df6875722ecbda4af5e4"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/npm10-reify-rollback-source.js",
+    "bytes": 60134,
+    "sha256": "f3a2443071941e92d1dd176dc77dbc7ba669850c5d1f50bb7df8ef08b4cfb310"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/outer-install-to-diagnostic.patch",
+    "bytes": 16066,
+    "sha256": "cfb8a2970e6dfee90e854ff0b31e681dbb0a2053b7eabe058918babdd48687ee"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/outer.py",
+    "bytes": 13323,
+    "sha256": "fce19816d71b3bd55836c2c676b5f6632a1b4adb5d56267338d57504f8a1a5fd"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/repository-reference.json",
+    "bytes": 389211,
+    "sha256": "dbe6c7caf6d9c66af3fcb8309ca0e0dce0e475e8b6aff331a7df0c8c72b5850d"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/static-checks.json",
+    "bytes": 324,
+    "sha256": "e820d248449858966e30e40f911a9c2a0fb1ef1262eb76d0fd6ea9d346c1fdc4"
+  },
+  {
+    "path": ".ved-build/exec-diagnostic/workflow.yml",
+    "bytes": 1760,
+    "sha256": "ad853f10400048a01fc301f5a64f0751d369d8638300d14c122c3b4491cda92d"
+  },
+  {
     "path": ".ved-build/install-inventory/CONTROL-SHA256SUMS",
-    "bytes": 23249,
-    "sha256": "2582921a4d53f5ce141e6cc07e0dfb1b88c0abcd3fabec0484841a86fa641d1d"
+    "bytes": 23419,
+    "sha256": "6058a5ba93aa1db344509d0607e1261cc554c93a4104488eaf566fdef3bdbd05"
   },
   {
     "path": ".ved-build/install-inventory/REVIEW.md",
-    "bytes": 10545,
-    "sha256": "57b6fc3a8f13ea7ae7f247db41906e6da863de2f70f0d20976dfdc2d3c5cdd7d"
+    "bytes": 12695,
+    "sha256": "02a77627fc1742a19632150ae907c73339c7ba29d6f3df82afaf078ef586146e"
   },
   {
     "path": ".ved-build/install-inventory/accepted-lock-delta.json",
@@ -66,13 +196,23 @@
   },
   {
     "path": ".ved-build/install-inventory/carried-source-comparison.json",
-    "bytes": 11720,
-    "sha256": "9dc853ada9d414095c8e9b1691844950ba5167768903c9a57e6e2404757d952f"
+    "bytes": 12089,
+    "sha256": "74b8a0e260d5cbbfdca99ceee8b52b5d80c7bd54830fba3618f49f8aa98e88a1"
   },
   {
     "path": ".ved-build/install-inventory/cleanup-only.py",
     "bytes": 2816,
     "sha256": "949fe434599c732014908db11dbc6a2150dfc88c8f1e323e20e75c7eee80504d"
+  },
+  {
+    "path": ".ved-build/install-inventory/config/global.npmrc",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": ".ved-build/install-inventory/config/user.npmrc",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
     "path": ".ved-build/install-inventory/hook-source/node_modules__@esbuild-kit__core-utils__node_modules__esbuild/install.js",
@@ -876,8 +1016,8 @@
   },
   {
     "path": ".ved-build/install-inventory/install-and-inventory.cjs",
-    "bytes": 16870,
-    "sha256": "a5d70c5109791e7538f4f5a275cb90db3fb8cc675d95c0a889ce31b5adea5391"
+    "bytes": 17277,
+    "sha256": "ca85097340e36d363c82bbc0539834acc56d52d2c61566dd12aa69102753f6be"
   },
   {
     "path": ".ved-build/install-inventory/npm-guard.cjs",
@@ -886,8 +1026,8 @@
   },
   {
     "path": ".ved-build/install-inventory/outer.py",
-    "bytes": 14556,
-    "sha256": "b955c8cf715dc4a25b1698bf15a5a7080d53a2182a27b3d0d71ddf36864c6e3d"
+    "bytes": 15369,
+    "sha256": "fb06d2d1f8ec965dc8ba7b49566dfab94ea896586fa5fabfc002ef649ce4a216"
   },
   {
     "path": ".ved-build/install-inventory/package-selection-reference.json",
@@ -921,8 +1061,8 @@
   },
   {
     "path": ".ved-build/install-inventory/repository-reference.json",
-    "bytes": 348464,
-    "sha256": "491c85477a54e536eb5842375498afeb25e2bd5ad34e97160ebcac25c62fbe6f"
+    "bytes": 388874,
+    "sha256": "374fe6137dae83038edf36f8aab0954db1fe16cefe14559da4c4a8baa002aefc"
   },
   {
     "path": ".ved-build/install-inventory/runtime-mode-pins.json",
@@ -1011,13 +1151,13 @@
   },
   {
     "path": ".ved-build/install-inventory/static-checks.json",
-    "bytes": 1112,
-    "sha256": "49f4f4601a37846617446769f0915c862f40da5c56a188c11f04c1b55a69102c"
+    "bytes": 442,
+    "sha256": "6556bb806ab60471f8adcc84a53d31cedb7c468e0b5faa6048c26113e0d29e96"
   },
   {
     "path": ".ved-build/install-inventory/v1-to-v2.patch",
-    "bytes": 33878,
-    "sha256": "f9da043596d3b238a5be3c550484a839fd7accf5119f534a5f365fb6f8be7bab"
+    "bytes": 11255,
+    "sha256": "76ed512a54354a34dcfdae6502da1983af2c5400456993a7eb62df358711cc01"
   },
   {
     "path": ".ved-build/install-inventory/workflow.yml",

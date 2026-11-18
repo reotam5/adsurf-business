@@ -1,9 +1,19 @@
 {
-  "scope": "Final v2-to-v3 byte comparison. Self comparison and checksum manifest excluded explicitly. Existing v1-to-v2.patch filename contains current v2-to-v3 code delta.",
+  "scope": "Final actual v3-to-v4 byte comparison; self and checksum explicitly excluded. Existing v1-to-v2.patch filename contains current v3-to-v4 code delta.",
+  "changed": [
+    "REVIEW.md",
+    "install-and-inventory.cjs",
+    "outer.py",
+    "repository-reference.json",
+    "static-checks.json",
+    "v1-to-v2.patch"
+  ],
   "unchanged": [
     "accepted-lock-delta.json",
     "bin/npm",
     "cleanup-only.py",
+    "config/global.npmrc",
+    "config/user.npmrc",
     "hook-source/node_modules__@esbuild-kit__core-utils__node_modules__esbuild/install.js",
     "hook-source/node_modules__@esbuild-kit__core-utils__node_modules__esbuild/lib/main.d.ts",
     "hook-source/node_modules__@esbuild-kit__core-utils__node_modules__esbuild/lib/main.js",
@@ -144,17 +154,17 @@
     "hook-source/node_modules__protobufjs/src/reader_buffer.js",
     "hook-source/node_modules__protobufjs/src/root.js",
     "hook-source/node_modules__protobufjs/src/roots.js",
-    "hook-source/node_modules__protobufjs/src/rpc/service.js",
     "hook-source/node_modules__protobufjs/src/rpc.js",
+    "hook-source/node_modules__protobufjs/src/rpc/service.js",
     "hook-source/node_modules__protobufjs/src/service.js",
     "hook-source/node_modules__protobufjs/src/tokenize.js",
     "hook-source/node_modules__protobufjs/src/type.js",
     "hook-source/node_modules__protobufjs/src/types.js",
+    "hook-source/node_modules__protobufjs/src/util.js",
     "hook-source/node_modules__protobufjs/src/util/fs.js",
     "hook-source/node_modules__protobufjs/src/util/longbits.js",
     "hook-source/node_modules__protobufjs/src/util/minimal.js",
     "hook-source/node_modules__protobufjs/src/util/patterns.js",
-    "hook-source/node_modules__protobufjs/src/util.js",
     "hook-source/node_modules__protobufjs/src/verifier.js",
     "hook-source/node_modules__protobufjs/src/wrappers.js",
     "hook-source/node_modules__protobufjs/src/writer.js",
@@ -190,19 +200,7 @@
     "stage/vendor/opencut-wasm/package.json",
     "workflow.yml"
   ],
-  "changed": [
-    "REVIEW.md",
-    "install-and-inventory.cjs",
-    "outer.py",
-    "repository-reference.json",
-    "static-checks.json",
-    "v1-to-v2.patch"
-  ],
-  "new": [
-    "config/global.npmrc",
-    "config/user.npmrc"
-  ],
-  "excludedSelfOrDerived": [
+  "excluded": [
     "CONTROL-SHA256SUMS",
     "carried-source-comparison.json"
   ]

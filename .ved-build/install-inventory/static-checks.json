@@ -1,11 +1,21 @@
 {
-  "scope": "current source dry-model only, not installation",
-  "currentCommit": "e97ae3938c004278d9ff8911ba7cc68c90d28d9b",
-  "currentTracked": 2132,
-  "requiredTrackedCountAfterExactReplacement": 2134,
-  "allOutsideInstallControlsAndWorkflowByteExact": true,
-  "controlSelfReferenceHandledByNewManifest": true,
-  "distinctEmptyConfigFiles": true,
-  "noCheckoutEdits": true,
-  "syntax": "Python AST pass; Node syntax separately checked"
+  "sourceOnly": true,
+  "executed": false,
+  "preparedFromCommit": "3088911d18335ee2e32a9f9552e2ada77aaf3179",
+  "baselineTracked": 2160,
+  "pythonAST": [
+    "outer.py",
+    "cleanup-only.py",
+    "prefetch.py"
+  ],
+  "nodeSyntax": [
+    "install-and-inventory.cjs",
+    "npm-guard.cjs"
+  ],
+  "runtimeDelta": [
+    "work explicit exec requested+inspect",
+    "startup/finally effective mountinfo+identity assertions"
+  ],
+  "workflowUnchanged": true,
+  "noDependencyChange": true
 }
