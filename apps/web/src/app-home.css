@@ -618,3 +618,32 @@
 /* Reserve the same single-line savings header on every pack card so prices stay aligned. */
 .pack-card .pack-value-tag{max-width:none;overflow-wrap:normal;white-space:nowrap}
 .pack-card .pack-name{min-height:33px}
+
+/* Account plan and deletion panels use the same inset as sibling account cards.
+   These selectors are scoped: earnings, payouts, billing and editor are unchanged. */
+.shell .card.acct-plan,
+.shell .card.acct-delete:not(.acct-delete-held) { padding: 22px; box-sizing: border-box; }
+.shell .acct-plan-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.shell .acct-plan-name { min-width: 0; overflow-wrap: anywhere; font: 700 16px/1.4 var(--ap-display); color: var(--ap-ink); }
+.shell .acct-plan-row .acct-chip { flex: none; }
+.shell .acct-delete > :first-child { margin-top: 0; }
+.shell .acct-delete > .btn { margin-top: 12px; }
+.shell .acct-delete > .btn:first-child { margin-top: 0; }
+.shell .acct-delete .acct-dialog-state { margin: 8px 0 0; font-size: 13px; line-height: 1.8; color: var(--ap-mute); overflow-wrap: anywhere; }
+.shell .acct-delete .acct-dialog-state:first-child { margin-top: 0; }
+.acct-modal-veil .acct-dialog-body,
+.acct-modal-veil .acct-dialog-state,
+.acct-modal-veil .acct-dialog-scrollhint,
+.acct-modal-veil .acct-dialog-list { font-size: 13px; line-height: 1.8; color: var(--ink); overflow-wrap: anywhere; }
+.acct-modal-veil .acct-dialog-body,
+.acct-modal-veil .acct-dialog-state { margin: 0 0 8px; }
+.acct-modal-veil .acct-dialog-timing,
+.acct-modal-veil .acct-dialog-effect-date { font-weight: 600; }
+.acct-modal-veil .acct-dialog-scrollhint { margin: 12px 0 8px; color: var(--muted); }
+.acct-modal-veil .acct-dialog-list { margin: 8px 0 14px; padding-left: 20px; list-style: disc; }
+.acct-modal-veil .acct-dialog-list li + li { margin-top: 8px; }
+.acct-modal-veil .acct-dialog-list p { margin: 6px 0 0; }
+.acct-modal-veil .acct-dialog-input { width: 100%; min-height: 44px; }
+@media (max-width: 700px) {
+  .shell .acct-delete-cta { width: 100%; }
+}
