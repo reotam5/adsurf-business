@@ -188,7 +188,9 @@ try:
         link=snapshot/row['path'];link.parent.mkdir(parents=True,exist_ok=True);assert not link.exists()and not link.is_symlink();resolved=(link.parent/row['target']).resolve();assert resolved.is_relative_to(snapshot)and resolved==snapshot/row['realpath'].removeprefix('/work/product/')and resolved.exists();link.symlink_to(row['target'])
     verify_snapshot(snapshot,source_rows,accepted['symlinks']);snapshot_id=identity(snapshot);report['snapshot']={'status':'EXACT_FILES_MODES_HASHES_CONTAINED_LINKS_VERIFIED','identity':snapshot_id,'regularFiles':len(source_rows),'symlinks':83,'bytes':1284786569,'flatAbsent':not flat.exists(),'storage':'same-filesystem ordinal renames, no second data copy; host directories runner-owned under exclusive temporary parent','expectedHeadroomNotMeasuredMemory':True};save()
     # Fresh durable actual-root ledger before compiler acquisition; no installer receives this bind.
-    assert os.geteuid()==os.getegid()==1001 and os.getgroups()==[1001]
+    host_identity={'uid':os.geteuid(),'gid':os.getegid(),'supplementaryGroups':os.getgroups()}
+    assert host_identity['uid']==host_identity['gid']==1001
+    report['hostIdentity']=host_identity;owner['hostIdentity']=host_identity
     durable_stage=T/'durable-actual-build-root';durable_stage.mkdir(mode=0o757);os.chmod(durable_stage,0o757);assert not list(durable_stage.iterdir())
     links={}
     for prefix in ['node_modules','apps/web/node_modules','packages/opencut-core/node_modules']:

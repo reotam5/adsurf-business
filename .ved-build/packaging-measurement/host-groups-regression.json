@@ -1,0 +1,25 @@
+{
+  "scope": "SOURCE_ONLY_NO_BUILD_OR_REMOTE_EXECUTION",
+  "checksPassed": 19,
+  "checks": [
+    "observed",
+    "observed-recorded",
+    "singleton",
+    "singleton-recorded",
+    "empty-supplemental",
+    "empty-supplemental-recorded",
+    "wrong-uid",
+    "wrong-uid-no-record-on-rejection",
+    "wrong-gid",
+    "wrong-gid-no-record-on-rejection",
+    "root",
+    "root-no-record-on-rejection",
+    "single-executable-source-change",
+    "limits-byte-identical",
+    "workflow-byte-identical",
+    "no-supplementary-group-mutation",
+    "one-old-check-removed",
+    "all-python-ast",
+    "all-cjs-parse"
+  ]
+}

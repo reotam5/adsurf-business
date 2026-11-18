@@ -30,6 +30,12 @@
     "mode": 420
   },
   {
+    "path": "NEXT-PACKAGING-PROPOSAL.md",
+    "bytes": 5449,
+    "sha256": "24c9fa7fc4566d6fd3210f1c6a3908ac44dc23a4fb34408765c823ad98283758",
+    "mode": 420
+  },
+  {
     "path": "REVIEW.md",
     "bytes": 7997,
     "sha256": "d203b5433ca7726c81824802d91b095877b68ffdd0a9cbb8d780c834c1b8ecea",
@@ -135,6 +141,18 @@
     "path": "generated-preparation-delta.json",
     "bytes": 12609,
     "sha256": "758b5a244c9cb6c03892c6cb2628211a26abafd60b674e33d3af4959b1322dec",
+    "mode": 420
+  },
+  {
+    "path": "host-groups-regression.json",
+    "bytes": 613,
+    "sha256": "3fd0aa0d158768d85b35885447477c0aec2fac1afef044d09b5976b9a67af16d",
+    "mode": 420
+  },
+  {
+    "path": "host-groups-regression.py",
+    "bytes": 2616,
+    "sha256": "5ad4bafb62103f2d4f7d083cd369b5a680a293a102b75dab484934d80f57fdc0",
     "mode": 420
   },
   {
@@ -246,6 +264,12 @@
     "mode": 420
   },
   {
+    "path": "next-packaging-source.diff",
+    "bytes": 1570,
+    "sha256": "65d353f6b0b00841d680ad5a06e567337eee44be818ad53e32ad514b216b4084",
+    "mode": 420
+  },
+  {
     "path": "normal-package.cjs",
     "bytes": 12651,
     "sha256": "eecec136ae7a0e07fb7320b88c0c4a68428815d8a51a2dcf42fee2f3ebf5c29a",
@@ -301,8 +325,8 @@
   },
   {
     "path": "outer-packaging.py",
-    "bytes": 41165,
-    "sha256": "78a3c16d050e7cbef5cc2282f6078ad6e0df6a764a5284fcbd1b3ce6060dbaee",
+    "bytes": 41326,
+    "sha256": "23f62e0edd45074e4a0f7d3e9ad0c058c2938dfe3f02dc249c80b8b7957bcd65",
     "mode": 420
   },
   {
