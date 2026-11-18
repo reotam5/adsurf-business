@@ -1,0 +1,14 @@
+{
+  "sourceOnly": true,
+  "pythonAST": [
+    "outer.py",
+    "cleanup-only.py"
+  ],
+  "nodeSyntax": [
+    "diagnostic.cjs"
+  ],
+  "diagnosticExecuted": false,
+  "containerExecuted": false,
+  "repositoryEdited": false,
+  "nodeSHA256Provenance": "verified run44252165326 container-output/inventory.json platform.nodeSHA256"
+}
