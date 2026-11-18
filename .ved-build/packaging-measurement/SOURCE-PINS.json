@@ -1,5 +1,11 @@
 [
   {
+    "path": "CORE-ORDER-PROPOSAL.md",
+    "bytes": 3989,
+    "sha256": "0133b68c146ef87c68867490e85306fbbfcb40dca2a3aa915844741d155e2cdd",
+    "mode": 420
+  },
+  {
     "path": "CORRECTION-REVIEW.md",
     "bytes": 3901,
     "sha256": "af9703f8293e82903eb4e0633594024d97fc39aa2c096f307115dafa47339566",
@@ -120,6 +126,30 @@
     "mode": 420
   },
   {
+    "path": "core-order-regression.json",
+    "bytes": 1432,
+    "sha256": "260e06247292bfaf1b0084e27c3c2ba2b20c1d8d3476e6d4f14402dbbfb98262",
+    "mode": 420
+  },
+  {
+    "path": "core-order-regression.py",
+    "bytes": 5193,
+    "sha256": "d0eabfeb2ec63c6dcf73ba5dab3a892a3e72509acb3e7e3265b1280a3637e27f",
+    "mode": 420
+  },
+  {
+    "path": "core-order-source.diff",
+    "bytes": 8026,
+    "sha256": "3ff16f7cf8c8ff5c1fd5e34e837db9bcef78b4261a4c968c8d412d639a16e54b",
+    "mode": 420
+  },
+  {
+    "path": "core-reference-order.py",
+    "bytes": 1177,
+    "sha256": "d5007bb6ae6e145ff1c2a572d863c299ab55d3bb328425f02ec1bc3bd4df5852",
+    "mode": 420
+  },
+  {
     "path": "custody-gate.py",
     "bytes": 524,
     "sha256": "277f4f855cc344c7f9d322efb6bfd8dc2b00335d951075e43c174012c712c4a9",
@@ -150,6 +180,12 @@
     "mode": 420
   },
   {
+    "path": "host-capture-diagnostics.py",
+    "bytes": 1291,
+    "sha256": "67ac75ad7d634f305322e04b5243359dcf349de3061893fc25de57051232a3c7",
+    "mode": 420
+  },
+  {
     "path": "host-groups-regression.json",
     "bytes": 613,
     "sha256": "3fd0aa0d158768d85b35885447477c0aec2fac1afef044d09b5976b9a67af16d",
@@ -163,8 +199,8 @@
   },
   {
     "path": "host-terminal-source.py",
-    "bytes": 6306,
-    "sha256": "eb5697523829eaa3f4dae6f92b8c0c864bbe46a59b1cea76a151e8dae2f54802",
+    "bytes": 7781,
+    "sha256": "20f0cb81084a27d8addba7fa21287dda00bbc814bb8a1d016c70e57bbb617d72",
     "mode": 420
   },
   {
