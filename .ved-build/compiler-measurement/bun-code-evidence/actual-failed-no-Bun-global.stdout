@@ -1,0 +1,1 @@
+.qualification/contracts/negative/sqlite-no-Bun-global.mts(2,6): error TS2868: Cannot find name 'Bun'. Do you need to install type definitions for Bun? Try `npm i --save-dev @types/bun` and then add 'bun' to the types field in your tsconfig.

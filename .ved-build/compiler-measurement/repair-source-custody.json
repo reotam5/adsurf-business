@@ -210,7 +210,7 @@
     {
       "path": "contracts/negative-sites.json",
       "bytes": 11266,
-      "sha256": "fa0acac4f99fe625bf2f607c8566c09ed59fae5737b0fd31e0d8333ca4d6c2a7"
+      "sha256": "687f817dd22ad58b8b5c38017e828e0900c0cb495c4d8431ca44b4e8da940365"
     },
     {
       "path": "contracts/postgres-session.mts",
@@ -677,7 +677,8 @@
   "contractsExecuted": false,
   "compilerExecuted": false,
   "topologyPreparationOnly": true,
-  "priorRepairSourceCustodySHA256": "a47301cb059d1f5789507ead4c436743d11dfad868b05c75157f4b5480e4c4f1",
+  "priorRepairSourceCustodySHA256": "49c72bb16d69412e7aa778fc259408e15f5d6e2668e38499ef906582d258ec92",
   "sqliteReferenceSourcePreparationOnly": true,
-  "currentCallMethodCorrectionSourceOnly": true
+  "currentCallMethodCorrectionSourceOnly": true,
+  "bunCodeCorrectionSourceOnly": true
 }

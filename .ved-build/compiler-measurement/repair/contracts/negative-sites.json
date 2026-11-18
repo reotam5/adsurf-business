@@ -155,7 +155,7 @@
       "path": "negative/sqlite-no-Bun-global.mts",
       "line": 2,
       "intendedCodes": [
-        2304
+        2868
       ],
       "semanticReason": "sqlite subpath does not introduce broad Bun namespace",
       "requiredDiagnostics": 1,

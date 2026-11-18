@@ -1,0 +1,61 @@
+{
+  "sourceOnly": true,
+  "priorSourceCONTROL_SHA256": "0fa99e4c2be4254de1499c9c6906e9b4c6ef48a7ed72aa65c35261776c9a9976",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "dbf5f748cf022b29e2cc1781a022d2c1bfdf7924679b537929449515015798c4",
+      "afterSHA256": "8636a8f54f6be8779106a97affc05335a3d7878693bf5a81f9081274067a0ee3"
+    },
+    {
+      "path": "bun-code-evidence/actual-failed-no-Bun-global.stdout",
+      "beforeSHA256": null,
+      "afterSHA256": "dd3450df0237c9cc0b27f5b251132afe079a23605180a42ba9181a27150be2c8"
+    },
+    {
+      "path": "bun-code-evidence/actual-failure-binding.json",
+      "beforeSHA256": null,
+      "afterSHA256": "982ff65032760ed1ac2ff6ce0460ca118698b0aa109062e3a8ff29e872305e5e"
+    },
+    {
+      "path": "bun-code-evidence/root-missing-name-source.txt",
+      "beforeSHA256": null,
+      "afterSHA256": "867a0082b18bcea941a72120de052fb76ee1a23a9fdc1b008393a5bd3e5efd96"
+    },
+    {
+      "path": "bun-code-evidence/source-reasoning.json",
+      "beforeSHA256": null,
+      "afterSHA256": "80ae8b03f9ed7675148bdaa76601bd4d783659c51cd96eaf42a220d253492de8"
+    },
+    {
+      "path": "bun-code-evidence/web-missing-name-source.txt",
+      "beforeSHA256": null,
+      "afterSHA256": "79ecc124fba5115bfa60557a88c748c236c6403516df6adc9bc450ef93c17f3c"
+    },
+    {
+      "path": "call-v4-REVIEW-historical.md",
+      "beforeSHA256": null,
+      "afterSHA256": "dbf5f748cf022b29e2cc1781a022d2c1bfdf7924679b537929449515015798c4"
+    },
+    {
+      "path": "call-v4-source-only-checks-historical.json",
+      "beforeSHA256": null,
+      "afterSHA256": "cb59b9ef3549ea261427d46248ab51731c9a97c14b447b22423cdf2c7f34e8a0"
+    },
+    {
+      "path": "repair-source-custody.json",
+      "beforeSHA256": "49c72bb16d69412e7aa778fc259408e15f5d6e2668e38499ef906582d258ec92",
+      "afterSHA256": "94dc61fae94d05022b7d8100c734af102136faf01df2faf7c32bac980da967fc"
+    },
+    {
+      "path": "repair/contracts/negative-sites.json",
+      "beforeSHA256": "fa0acac4f99fe625bf2f607c8566c09ed59fae5737b0fd31e0d8333ca4d6c2a7",
+      "afterSHA256": "687f817dd22ad58b8b5c38017e828e0900c0cb495c4d8431ca44b4e8da940365"
+    },
+    {
+      "path": "source-only-checks.json",
+      "beforeSHA256": "cb59b9ef3549ea261427d46248ab51731c9a97c14b447b22423cdf2c7f34e8a0",
+      "afterSHA256": "d03f7eaac724e29ee4d6184a8080e43d80f17266058200cdd9e06f0651d9e688"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "status": "SOURCE_ONLY_NOT_EXECUTED",
+  "compilerSources": [
+    {
+      "path": "node_modules/typescript/lib/_tsc.js",
+      "bytes": 6213092,
+      "sha256": "e8f349eabd48486bdb2bf9dc1a00c89d58297270c54b745838879e2859194419",
+      "reviewedLineSpans": [
+        [
+          6820,
+          6821
+        ],
+        [
+          69211,
+          69230
+        ]
+      ]
+    },
+    {
+      "path": "apps/web/node_modules/typescript/lib/_tsc.js",
+      "bytes": 6172356,
+      "sha256": "1f62c69e832fbbbd05a6dac950f152937f594a4d0b88087be5406ace348efcb5",
+      "reviewedLineSpans": [
+        [
+          6814,
+          6815
+        ],
+        [
+          68272,
+          68291
+        ]
+      ]
+    }
+  ],
+  "mechanism": "Both exact compilers switch escapedText Bun to Bun-specific missing-name diagnostic. compilerOptions.types is tested for truthiness, not length. Root types:[node] and web types:[] are both present arrays, so both choose2868, never generic2304 or absent-types2867 under these frozen configs.",
+  "sourceConfig": "compiler/semantic-entry.cjs options.types=web?[]:[node], actual positive-web showConfig confirms[], actual failed root confirms[node]",
+  "expectedSameSite": "negative/sqlite-no-Bun-global.mts line2, requiredDiagnostics1, messagePattern Cannot find name.*Bun",
+  "noBroadening": "onlyreplace2304with2868,noalternativecodes,noinstall/ambient/types/configchanges,nootherdiagnosticaccepted",
+  "futureActualEvidenceRequired": true
+}

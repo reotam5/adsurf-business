@@ -1,0 +1,78 @@
+{
+  "actualRunURL": "https://github.com/reotam5/adsurf-business/actions/runs/44303725756",
+  "artifactSHA256": "70f6c7138700246ea9a4246e26afe240461c663ef55060539096f58d3c906954",
+  "status": "FROZEN_CALLV4_CATALOGUE_FAILED_NOT_RETROACTIVELY_PASSED",
+  "actualRootConfig": {
+    "target": "es2022",
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "noCheck": false,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "types": [
+      "node"
+    ],
+    "jsx": "react-jsx",
+    "moduleDetection": "force",
+    "allowSyntheticDefaultImports": true,
+    "resolvePackageJsonExports": true,
+    "resolvePackageJsonImports": true,
+    "useDefineForClassFields": true,
+    "noImplicitAny": true,
+    "noImplicitThis": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "strictBuiltinIteratorReturn": true,
+    "alwaysStrict": true,
+    "useUnknownInCatchVariables": true
+  },
+  "actualPositiveWebConfig": {
+    "target": "es2022",
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "noCheck": false,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "types": [],
+    "jsx": "react-jsx",
+    "allowSyntheticDefaultImports": true,
+    "resolvePackageJsonExports": true,
+    "resolvePackageJsonImports": true,
+    "useDefineForClassFields": true,
+    "noImplicitAny": true,
+    "noImplicitThis": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "strictBuiltinIteratorReturn": true,
+    "alwaysStrict": true,
+    "useUnknownInCatchVariables": true
+  },
+  "actualSiteDiagnosticSHA256": "dd3450df0237c9cc0b27f5b251132afe079a23605180a42ba9181a27150be2c8",
+  "originalCatalogueCode": [
+    2304
+  ],
+  "proposedSoleCode": [
+    2868
+  ],
+  "webNegativeStatus": "UNRUN_SOURCE_GROUNDED_RENDERING_NOT_MEASURED"
+}
