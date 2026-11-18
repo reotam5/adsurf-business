@@ -1,0 +1,4 @@
+.qualification/contracts/negative/workflow-no-global-augmentation.mts(2,9): error TS2339: Property 'duplex' does not exist on type 'Request'.
+../product/node_modules/@workflow/core/dist/encryption.d.ts(18,32): error TS2307: Cannot find module 'node:crypto' or its corresponding type declarations.
+../product/node_modules/@workflow/core/dist/encryption.d.ts(40,115): error TS2307: Cannot find module 'crypto' or its corresponding type declarations.
+../product/node_modules/devalue/types/types.d.ts(6,98): error TS2304: Cannot find name 'Float16Array'.

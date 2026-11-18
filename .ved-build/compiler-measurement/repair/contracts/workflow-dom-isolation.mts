@@ -1,0 +1,21 @@
+// Contract-only DOM host compatibility witness. Never evaluate.
+export {};
+type Assert<T extends true> = T;
+type Equal<A,B> = (<T>()=>T extends A?1:2) extends (<T>()=>T extends B?1:2) ? true : false;
+type IsAny<T> = 0 extends (1&T) ? true : false;
+type NoDuplex=Assert<Equal<Extract<'duplex',keyof Request>,never>>;
+type RequestNotAny=Assert<Equal<IsAny<Request>,false>>;
+type MethodExact=Assert<Equal<Request['method'],string>>;
+type UrlExact=Assert<Equal<Request['url'],string>>;
+type HeadersExact=Assert<Equal<Request['headers'],Headers>>;
+type SignalExact=Assert<Equal<Request['signal'],AbortSignal>>;
+type CacheExact=Assert<Equal<Request['cache'],RequestCache>>;
+declare const domRequest:Request;
+const method:string=domRequest.method;
+const url:string=domRequest.url;
+const headers:Headers=domRequest.headers;
+const signal:AbortSignal=domRequest.signal;
+const body:ReadableStream<Uint8Array>|null=domRequest.body;
+const cloned:Request=domRequest.clone();
+const standard:Request=new Request('https://example.invalid/source-only',{method:'POST',body:'source-only'});
+void method;void url;void headers;void signal;void body;void cloned;void standard;

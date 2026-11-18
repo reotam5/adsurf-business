@@ -1,11 +1,11 @@
-# Exact Bun missing-name code binding v5
+# Workflow host compatibility and contract-only phase v6
 
-[x] Source preparation only, no install, resolver/compiler/typecheck, execution, commit/push or adoption. Carries actual callv4 FAILED result honestly: three positives and15negatives completed;19th job stopped at intended missing-Bun site because old generic expected2304 did not match actual specialized2868. No retroactive pass. Remaining jobs/product lanes unrun.
+[x] SOURCE ONLY. Actual bun-codev5 remains FAILED. No install/resolver/compiler execution, acquisition, commit/push, adoption or retry in preparation.
 
-[x] Sole semantic source change is intendedCodes [2304] -> [2868] at negative/sqlite-no-Bun-global.mts line2. Exact file, line, message pattern, required single diagnostic, strict configs, narrow readsets, source fixture and all other catalogue rows unchanged. No alternatives added, no other diagnostic widened, no suppression/ambient/install or types/config change. This corrects an unmeasured generic-code assumption, not the fixture's deliberate missing-global intent.
+[x] Dedicated four-job Workflow compatibility group uses exact authentic Node types and ESNext.Float16 with nested web compiler/Bundler/DOM strict/noEmit/no-skip. Absolute no-duplex and normal DOM shape positives run baseline WITHOUT Workflow and WITH unchanged genuine publicserialization positive; both have paired sole2339 negatives at the original unchanged site. Full Workflow/encryption/devalue graph required with Workflow, absent baseline. All ambient reads pinned. No shim, override, suppression, catalogue allowance or graph trimming. Exact Node DOM-onmessage branch evidence retained. Compatibility remains unmeasured.
 
-[x] Exact root compiler _tsc.js SHAe8f349eabd48486bdb2bf9dc1a00c89d58297270c54b745838879e2859194419 selects Bun-specific2868 when compilerOptions.types is present. Actual root types:[node] confirms that branch and actual2868 confirms rendering. Independently inspected exact web compiler source uses the same switch/condition. Its frozen types:[] is still a present truthy array, so selects2868 too. Actual positive-web showConfig confirms[], but web negative remains UNRUN; source-derived rendering is not measured success. Root/web source excerpts, exact hashes and actual failure binding retained.
+[x] Every original35contract jobs preserved with revised host only for Workflow globalcontrol, three additional controls make38jobs. All38unique catalogue sites unchanged; baseline repeats the same intended globalabsence site. Other strict positives/configs/readsets,19overlays/topology and full snapshot equality/caps unchanged. Product invocation removed from this contract phase. Contract completion is not product acceptance.
 
-[x] All19overlays, three positive fixtures,35jobs/38sites, narrow explicit sqlite declaration and validators, topology/source/snapshot vectors,78607files1,284,786,569B83links, failure-finally equality and caps remain. No cap increase/trimming, adoption, app/model/runtime/provider/paid calls. Full fit still unmeasured.
+[x] Separate source design requires independently reviewed immutable certificate/artifact/snapshot binding and fresh byte-equal snapshot for an independently admitted product-only phase. PhaseB is not implemented or automatically admitted.
 
-[ ] Independent source review and new finite admission required before any execution.
+[ ] Independent source review and explicit finite admission required before any diagnostic or full qualification execution.

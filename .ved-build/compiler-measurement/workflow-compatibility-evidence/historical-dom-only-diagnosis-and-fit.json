@@ -1,0 +1,119 @@
+{
+  "status": "SOURCE_ONLY_DIAGNOSIS_CRYPTO_ENVIRONMENT_BLOCKED_NO_COHERENT_REPAIR_SELECTED",
+  "actualRunURL": "https://github.com/reotam5/adsurf-business/actions/runs/44306963308",
+  "artifactSHA256": "821a20a8ecf789023d91732c5a676d5aee5cd9543e609391236188d392926656",
+  "actualFrozenSourceCONTROL": "1a9c929acfe6ed532a79765db18cfcc495f88be412326969686d9223a7186be3",
+  "actualFailure": "genuine public workflow serialization reachable positive imports encryption and devalue; DOM types[] ES2023 does not provide crypto ambient modules or Float16Array",
+  "intendedControl": "Request.duplex TS2339 is measured at unchanged line2col9 but cannot validate with three dependency diagnostics",
+  "limitedAuthenticCandidate": "Add exact built-in ESNext.Float16 lib only for this environment. Exact nested compiler file exists/pinned. This only solves Float16Array, not crypto, and is not a coherent executable repair. No source files modified.",
+  "cryptoBlocker": "Exact authentic @types/node/crypto.d.ts requires buffer/stream/tls plus NodeJS globals; selecting only it is not grounded as a complete environment. Broad Node prohibited, no synthetic shim/suppression/graph trimming/catalogue broadening permitted.",
+  "sourceDecisionNeeded": "Need source-owner/DQA-approved complete authentic crypto module environment preserving full public workflow positive reachability and DOM Request isolation. None established in this bounded static review.",
+  "remainingFixtures": [
+    {
+      "name": "negative-role-no-string",
+      "mode": "node",
+      "prerequisite": "roles-enum",
+      "negativeSite": "negative/role-no-string.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-getsql-0-wrong-return",
+      "mode": "node",
+      "prerequisite": "all-eight-getsql",
+      "negativeSite": "negative/getsql-0-wrong-return.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-getsql-1-wrong-return",
+      "mode": "node",
+      "prerequisite": "all-eight-getsql",
+      "negativeSite": "negative/getsql-1-wrong-return.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-getsql-2-wrong-return",
+      "mode": "node",
+      "prerequisite": "all-eight-getsql",
+      "negativeSite": "negative/getsql-2-wrong-return.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-getsql-3-wrong-return",
+      "mode": "node",
+      "prerequisite": "all-eight-getsql",
+      "negativeSite": "negative/getsql-3-wrong-return.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-getsql-4-wrong-return",
+      "mode": "node",
+      "prerequisite": "all-eight-getsql",
+      "negativeSite": "negative/getsql-4-wrong-return.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-getsql-5-wrong-return",
+      "mode": "node",
+      "prerequisite": "all-eight-getsql",
+      "negativeSite": "negative/getsql-5-wrong-return.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-getsql-6-wrong-return",
+      "mode": "node",
+      "prerequisite": "all-eight-getsql",
+      "negativeSite": "negative/getsql-6-wrong-return.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-getsql-7-wrong-return",
+      "mode": "node",
+      "prerequisite": "all-eight-getsql",
+      "negativeSite": "negative/getsql-7-wrong-return.mts",
+      "grounding": "same authentic prerequisite file already in actual zero-diagnostic positive-node, exact same root compiler/config family; negative-file expressions still unmeasured"
+    },
+    {
+      "name": "negative-web-sqlite-no-Bun-global",
+      "mode": "web",
+      "prerequisite": "auth-sqlite",
+      "negativeSite": "negative/sqlite-no-Bun-global.mts",
+      "grounding": "auth-sqlite actual positive-web zero diagnostics, same web compiler/Bundler/types[]; missing-Bun expected2868 source-grounded in exact web compiler but web rendering still unmeasured"
+    },
+    {
+      "name": "negative-web-sqlite-no-function-binding",
+      "mode": "web",
+      "prerequisite": "auth-sqlite",
+      "negativeSite": "negative/sqlite-no-function-binding.mts",
+      "grounding": "auth-sqlite actual positive-web zero diagnostics, same web compiler/Bundler/types[]; missing-Bun expected2868 source-grounded in exact web compiler but web rendering still unmeasured"
+    },
+    {
+      "name": "negative-core",
+      "mode": "core",
+      "prerequisite": "exact three actual zero-diagnostic positive-core originals",
+      "negativeSite": "core/negative-contracts.mts",
+      "grounding": "same root compiler/exact core options and original file, additional negative expressions import no new package beyond positive originals; diagnostics still unmeasured"
+    }
+  ],
+  "fit": {
+    "semanticCapSeconds": 510,
+    "actualCompilerWallSeconds": 278.446739237,
+    "actualSubprocessSeconds": 233.661,
+    "actualCompletedJobs": 22,
+    "failedAttemptJob": 23,
+    "remainingJobs": 12,
+    "historicalProductOnlySeconds": 80.522,
+    "historicalTimingCaveat": "Prior compiler-v1 packet older inputs and diagnostics, not current product completion or time guarantee",
+    "assessment": "Tight/unproven, roughly150s remaining-contract proxy plus older80.5s product proxy consumes remaining231.6s before extra workflow correction and final equality. No cap growth or weaker evidence proposed.",
+    "runtimeMemoryPeakBytes": "1189007360",
+    "memoryCaveat": "cgroup includes cache; remaining product peaks unmeasured"
+  },
+  "execution": {
+    "compiler": false,
+    "resolver": false,
+    "install": false,
+    "push": false,
+    "retry": false,
+    "sourceMutation": false,
+    "adoption": false
+  }
+}

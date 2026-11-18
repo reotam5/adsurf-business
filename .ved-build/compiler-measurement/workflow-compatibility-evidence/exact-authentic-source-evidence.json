@@ -1,0 +1,191 @@
+[
+  {
+    "path": "node_modules/@workflow/core/dist/serialization.d.ts",
+    "bytes": 32830,
+    "sha256": "5014b8545cd0927db4b4e3173b9b268bf29ea22a06bc04c4ac10f3c7b1c2e6e5",
+    "sourceExcerpts": [
+      {
+        "line": 1,
+        "text": "import { createFlushableState, type FlushableStreamState } from './flushable-stream.js';"
+      },
+      {
+        "line": 2,
+        "text": "import { type CompressionMode, compress, decompress } from './serialization/compression.js';"
+      },
+      {
+        "line": 3,
+        "text": "import { aesKeyOf, decrypt, deriveRunPayloadKeys, type EncryptionKeyParam, encrypt, isRunPayloadKeys, isSealTarget, type PayloadKey, type RunPayloadKeys, runPayloadKeys, type SealTarget, sealTo } from './serialization/encryption.js';"
+      },
+      {
+        "line": 4,
+        "text": "import { decodeFormatPrefix, encodeWithFormatPrefix, isEncrypted, peekFormatPrefix } from './serialization/format.js';"
+      },
+      {
+        "line": 5,
+        "text": "import { type GuestCodeStats } from './serialization/hardened.js';"
+      },
+      {
+        "line": 6,
+        "text": "import { type FormatPrefix, isFormatPrefix, SerializationFormat } from './serialization/types.js';"
+      },
+      {
+        "line": 121,
+        "text": "import type { ByteStreamFraming, Reducers, Revivers } from './serialization/types.js';"
+      },
+      {
+        "line": 257,
+        "text": "        duplex: Request[\"duplex\"];"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/@workflow/core/dist/encryption.d.ts",
+    "bytes": 4019,
+    "sha256": "5bd356615069f71f59cb55e8185fa6905f8703d4668eb94b0abd274ead8725b4",
+    "sourceExcerpts": [
+      {
+        "line": 10,
+        "text": " * `CryptoKey`, then pass that to `encrypt()`/`decrypt()` for all"
+      },
+      {
+        "line": 18,
+        "text": "export type CryptoKey = import('node:crypto').webcrypto.CryptoKey;"
+      },
+      {
+        "line": 26,
+        "text": " * Import a raw AES-256 key as a `CryptoKey` for use with `encrypt()`/`decrypt()`."
+      },
+      {
+        "line": 29,
+        "text": " * and pass the resulting `CryptoKey` to all subsequent encrypt/decrypt calls."
+      },
+      {
+        "line": 38,
+        "text": " * @returns CryptoKey ready for AES-GCM operations"
+      },
+      {
+        "line": 40,
+        "text": "export declare function importKey(raw: Uint8Array, usages?: ReadonlyArray<'encrypt' | 'decrypt'>): Promise<import(\"crypto\").webcrypto.CryptoKey>;"
+      },
+      {
+        "line": 44,
+        "text": " * @param key - CryptoKey from `importKey()`"
+      },
+      {
+        "line": 52,
+        "text": "export declare function encrypt(key: CryptoKey, data: Uint8Array, aad?: Uint8Array): Promise<Uint8Array>;"
+      },
+      {
+        "line": 71,
+        "text": " * @param key - CryptoKey from `importKey()`"
+      },
+      {
+        "line": 78,
+        "text": "export declare function decrypt(key: CryptoKey, data: Uint8Array, aad?: Uint8Array): Promise<Uint8Array>;"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/devalue/types/types.d.ts",
+    "bytes": 18504,
+    "sha256": "9d88e4fcf73ef9e3e6c0be31679fafa1bcd66e0c1578931a9182fe1d18485fd9",
+    "sourceExcerpts": [
+      {
+        "line": 5,
+        "text": "export type ViewTag = 'Int8Array' | 'Uint8Array' | 'Uint8ClampedArray' | 'Int16Array' | 'Uint16Array' | 'Float16Array' | 'Int32Array' | 'Uint32Array' | 'Float32Array' | 'Float64Array' | 'BigInt64Array' | 'BigUint64Array' | 'DataView';"
+      },
+      {
+        "line": 6,
+        "text": "export type TypedArray = Int8Array | Uint8Array | Uint8ClampedArray | Int16Array | Uint16Array | Float16Array | Int32Array | Uint32Array | Float32Array | Float64Array | BigInt64Array | BigUint64Array;"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/@types/node/index.d.ts",
+    "bytes": 4377,
+    "sha256": "d7e9ab1b0996639047c61c1e62f85c620e4382206b3abb430d9a21fb7bc23c77",
+    "sourceExcerpts": [
+      {
+        "line": 28,
+        "text": "/// <reference lib=\"es2020\" />"
+      },
+      {
+        "line": 29,
+        "text": "/// <reference lib=\"esnext.disposable\" />"
+      },
+      {
+        "line": 30,
+        "text": "/// <reference lib=\"esnext.float16\" />"
+      },
+      {
+        "line": 45,
+        "text": "/// <reference path=\"web-globals/fetch.d.ts\" />"
+      },
+      {
+        "line": 57,
+        "text": "/// <reference path=\"crypto.d.ts\" />"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/@types/node/crypto.d.ts",
+    "bytes": 228009,
+    "sha256": "3b909f9fa68b102e393d86d11f605ea14fe736d69374bd88a1c1e6fb6898f5d6",
+    "sourceExcerpts": [
+      {
+        "line": 20,
+        "text": "    import { NonSharedBuffer } from \"node:buffer\";"
+      },
+      {
+        "line": 21,
+        "text": "    import * as stream from \"node:stream\";"
+      },
+      {
+        "line": 22,
+        "text": "    import { PeerCertificate } from \"node:tls\";"
+      }
+    ]
+  },
+  {
+    "path": "node_modules/@types/node/web-globals/fetch.d.ts",
+    "bytes": 3112,
+    "sha256": "f724236417941ea77ec8d38c6b7021f5fb7f8521c7f8c1538e87661f2c6a0774",
+    "sourceExcerpts": [
+      {
+        "line": 13,
+        "text": "type _Request = typeof globalThis extends { onmessage: any } ? {} : undici.Request;"
+      },
+      {
+        "line": 14,
+        "text": "type _RequestInit = typeof globalThis extends { onmessage: any } ? {} : undici.RequestInit;"
+      },
+      {
+        "line": 48,
+        "text": "    interface Request extends _Request {}"
+      },
+      {
+        "line": 51,
+        "text": "    interface RequestInit extends _RequestInit {}"
+      }
+    ]
+  },
+  {
+    "path": "apps/web/node_modules/typescript/lib/lib.esnext.float16.d.ts",
+    "bytes": 20355,
+    "sha256": "4245fee526a7d1754529d19227ecbf3be066ff79ebb6a380d78e41648f2f224d",
+    "sourceExcerpts": [
+      {
+        "line": 26,
+        "text": "interface Float16Array<TArrayBuffer extends ArrayBufferLike = ArrayBufferLike> {"
+      },
+      {
+        "line": 372,
+        "text": "interface Float16ArrayConstructor {"
+      },
+      {
+        "line": 417,
+        "text": "declare var Float16Array: Float16ArrayConstructor;"
+      }
+    ]
+  }
+]

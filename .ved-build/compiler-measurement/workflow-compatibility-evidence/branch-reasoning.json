@@ -1,0 +1,13 @@
+{
+  "status": "SOURCE_GROUNDED_NOT_MEASURED_COMPATIBILITY",
+  "branch": "Exact installed @types/node/web-globals/fetch.d.ts defines _Request as empty object when globalThis has onmessage. Exact nested compiler DOM lib declares global onmessage. Request therefore has no imported undici duplex under this host branch by source reasoning, not yet compiler evidence.",
+  "dedicatedTypes": [
+    "node"
+  ],
+  "dedicatedAdditionalLib": "ESNext.Float16",
+  "requiredEvidence": "absolute no-duplex normal-DOM zero-diagnostic positives WITHOUT Workflow and WITH genuine full publicserialization, paired original sole2339 negatives, all canonical ambient reads pinned",
+  "scope": "Only four dedicated Workflow compatibility jobs. Other fixtures and all product configs unchanged.",
+  "priorActual": "bun-codev5 FAILED; intended2339 plus crypto/Float16 prerequisite errors, not retroactively passed",
+  "fullGraphRequired": true,
+  "noAutomaticExecution": true
+}

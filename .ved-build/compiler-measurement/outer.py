@@ -163,7 +163,7 @@ try:
         save()
     assert cs['Id']==owned and report['commands'][-1]['exit']==0 and report['commands'][-1]['guard']is None and not cs['State']['Running']and not cs['State']['OOMKilled']and cs['State']['ExitCode']==0
     assert report['snapshotTerminalEvidence']['status']=='FULL_FILES_HASHES_MODES_UID_SINGLELINK_CONTAINED_SYMLINKS_EQUAL';report['snapshotVerifiedAfterCompiler']=True
-    compiler=json.loads((E/'compiler/qualification.json').read_text());assert compiler['status']in ['CLEAN_STRICT_LANES_CAPTURED_PENDING_REVIEW','MEASURED_COMPILER_OUTPUTS_REVIEW_REQUIRED'];report['compilerStatus']=compiler['status'];report['status']='COMPILER_MEASUREMENT_PENDING_INDEPENDENT_REVIEW'
+    compiler=json.loads((E/'compiler/qualification.json').read_text());assert compiler['status']=='STRICT_CONTRACTS_CAPTURED_PENDING_INDEPENDENT_REVIEW'and compiler['scope']=='CONTRACTS_ONLY_NOT_PRODUCT_RUNTIME_OR_ADOPTION'and compiler['contractJobs']==38 and compiler['uniqueCataloguedSites']==38 and not compiler['projects']and compiler['productPhaseInvoked']is False;report['compilerStatus']=compiler['status'];report['status']='CONTRACTS_ONLY_PENDING_INDEPENDENT_REVIEW'
 except BaseException as error:
     report['status']='BLOCKED_NOT_COMPILER_OR_ADOPTION_ADMISSION';report['failure']={'name':type(error).__name__,'message':str(error)}
 finally:

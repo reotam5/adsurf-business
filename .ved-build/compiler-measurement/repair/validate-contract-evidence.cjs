@@ -5,6 +5,17 @@ const Q=__dirname,sites=JSON.parse(fs.readFileSync(Q+'/contracts/negative-sites.
 function parse(raw,cwd){assert(!raw.includes('\x1b'));let current=null;const out=[];for(const line of raw.replace(/\r\n/g,'\n').split('\n')){const m=/^(.*?)\((\d+),(\d+)\): error TS(\d+): (.*)$/.exec(line);if(m){current={path:path.resolve(cwd,m[1]),line:+m[2],column:+m[3],code:+m[4],message:m[5]};out.push(current);}else if(!line)continue;else if(current&&/^\s/.test(line))current.message+='\n'+line;else throw Error('unparsed/global/prerequisite diagnostic output');}assert.equal(out.length,(raw.match(/error TS\d+:/g)||[]).length);return out;}
 function check(row,staging){assert(!row.signal&&!row.error&&!row.stderr.trim(),'process failure/stderr is not an expected type failure');assert(row.effectiveConfig.noEmit===true&&row.effectiveConfig.skipLibCheck===false&&row.effectiveConfig.strict===true);assert(row.effectiveConfig.noCheck!==true);assert.equal(row.readsetExit,0);assert(!row.readsetStderr.trim());assert(row.readset.length>0&&row.readset.every(x=>x.sha256&&x.pinMatched===true),'every actual canonical read must bind to fresh staged/install/declaration/type compiler pins');
  const bun=row.readset.filter(x=>x.path.includes('/node_modules/bun-types/'));assert(bun.every(x=>x.path.endsWith('/node_modules/bun-types/sqlite.d.ts')),'broad Bun globals/types file entered actual readset');const needsSqlite=row.readset.some(x=>/\/(?:auth-sqlite|sqlite-no-function-binding|sqlite-no-Bun-global)\.mts$/.test(x.path));if(needsSqlite)assert.equal(bun.length,1,'required authentic narrow sqlite declaration absent or duplicated in actual readset');
+ const compatibility=['workflow-dom-baseline-positive','workflow-dom-with-public-positive','workflow-dom-baseline-negative','negative-workflow-no-global-augmentation'].includes(row.name);
+ if(compatibility){
+  assert.deepEqual(row.effectiveConfig.types,['node'],'dedicated authentic Node type environment');
+  assert(row.effectiveConfig.lib.includes('esnext.float16')&&row.effectiveConfig.lib.includes('dom'),'dedicated authentic Float16 and DOM libraries');
+  const has=suffix=>row.readset.some(x=>x.path.endsWith(suffix));
+  assert(has('/node_modules/@types/node/web-globals/fetch.d.ts')&&has('/lib/lib.esnext.float16.d.ts')&&has('/.qualification/contracts/workflow-dom-isolation.mts'),'pinned ambient branch/lib and absolute DOM witness required');
+  const withWorkflow=row.name==='workflow-dom-with-public-positive'||row.name==='negative-workflow-no-global-augmentation';
+  const workflowReads=row.readset.filter(x=>x.path.includes('/node_modules/@workflow/'));
+  if(withWorkflow){assert(has('/.qualification/contracts/workflow-duplex.mts')&&has('/node_modules/@workflow/core/dist/serialization.d.ts')&&has('/node_modules/@workflow/core/dist/serialization/types.d.ts')&&has('/node_modules/@workflow/core/dist/encryption.d.ts')&&has('/node_modules/devalue/types/types.d.ts'),'full authentic public Workflow/devalue graph required');}
+  else assert.equal(workflowReads.length,0,'baseline must not load Workflow declarations');
+ }
  const diagnostics=parse(row.stdout,row.cwd);const expected=row.negativeFiles.flatMap(relative=>sites.filter(s=>s.path===relative));assert(row.negativeFiles.every(f=>expected.some(s=>s.path===f)),'uncatalogued negative source');
  const destination=s=>s.path.startsWith('core/')?path.join(staging,'.qualification/mgpstr',s.path.slice(5)):path.join(staging,'.qualification/contracts',s.path);
  const matched=new Map(expected.map(s=>[s,[]]));

@@ -17,8 +17,10 @@ function stageFixtures(){for(const a of repairs.files){let rel;
  if(a.path.startsWith('core-v2/')&&['contracts.mts','negative-contracts.mts','worker-linkage.mts','Source-only-auto-residual.mts'].includes(path.basename(a.path)))rel='.qualification/mgpstr/'+path.basename(a.path);
  if(rel)fixtureRows.push(stageFile(Q+'/repair/'+a.path,rel,a));
 }staged=new Map([...source,...fixtureRows].map(a=>[fs.realpathSync(R+'/'+a.path),{...a,kind:'reviewed-staged-source-or-contract'}]));selected=new Map(pins.files.map(a=>[fs.realpathSync('/work/product/'+a.path),a]));vendor=vendorMap('/work/product',source);}
-function job(name,files,mode,negativeFiles=[]){gate();custody();const core=mode==='core',web=mode==='web',compiler=web?R+'/apps/web/node_modules/typescript/bin/tsc':R+'/node_modules/typescript/bin/tsc';assert.equal(fs.realpathSync(compiler),web?'/work/product/apps/web/node_modules/typescript/bin/tsc':'/work/product/node_modules/typescript/bin/tsc');const configRel='.qualification/configs/'+name+'.json',file=R+'/'+configRel;fs.mkdirSync(path.dirname(file),{recursive:true});
+function job(name,files,mode,negativeFiles=[]){gate();custody();const core=mode==='core',web=mode==='web'||mode==='workflow-web',compiler=web?R+'/apps/web/node_modules/typescript/bin/tsc':R+'/node_modules/typescript/bin/tsc';assert.equal(fs.realpathSync(compiler),web?'/work/product/apps/web/node_modules/typescript/bin/tsc':'/work/product/node_modules/typescript/bin/tsc');const configRel='.qualification/configs/'+name+'.json',file=R+'/'+configRel;fs.mkdirSync(path.dirname(file),{recursive:true});
 const options={target:'ES2022',lib:['ES2023','DOM','DOM.Iterable'],module:web?'ESNext':'NodeNext',moduleResolution:web?'Bundler':'NodeNext',strict:true,noEmit:true,skipLibCheck:false,noCheck:false,esModuleInterop:true,resolveJsonModule:true,types:web?[]:['node'],jsx:'react-jsx'};
+// Dedicated declaration-host compatibility only. Product and other fixture options stay unchanged.
+if(mode==='workflow-web'){options.types=['node'];options.lib.push('ESNext.Float16');}
 // Preserve actual core options, removing emit-specific path constraints only for noEmit fixtures.
 const actualCore=JSON.parse(fs.readFileSync(R+'/packages/opencut-core/tsconfig.json')).compilerOptions;if(core)Object.assign(options,actualCore,{noEmit:true,skipLibCheck:false,noCheck:false,types:['node']});delete options.outDir;delete options.rootDir;delete options.declaration;
 fs.writeFileSync(file,JSON.stringify({compilerOptions:options,files:files.map(p=>path.relative(path.dirname(file),R+'/'+p))},null,2));const cfgBytes=fs.readFileSync(file);staged.set(fs.realpathSync(file),{path:configRel,bytes:cfgBytes.length,sha256:H(cfgBytes),kind:'exact-generated-contract-config'});
@@ -38,12 +40,23 @@ try{containmentEvidence('startup');assert.equal(process.version,'v22.23.5');repo
 const positives=['roles-enum','mysql-select-state','postgres-upcast-residual','sqlite-select-state','all-eight-getsql','workflow-duplex','postgres-session','singlestore-select-state','json-schema','auth-sqlite'].map(n=>'.qualification/contracts/'+n+'.mts');job('positive-node',positives,'node');job('positive-web',['.qualification/contracts/fabric-known-surface.mts','.qualification/contracts/auth-sqlite.mts'],'web');const coreFiles=['contracts.mts','worker-linkage.mts','Source-only-auto-residual.mts'].map(n=>'.qualification/mgpstr/'+n);job('positive-core',coreFiles,'core');
 const negativeFiles=[...new Set(JSON.parse(fs.readFileSync(Q+'/repair/contracts/negative-sites.json')).sites.filter(a=>!a.path.startsWith('core/')).map(a=>a.path))];
 function prerequisite(rel){const n=path.basename(rel);let f;if(n.startsWith('getsql-'))f='all-eight-getsql';else if(n.startsWith('workflow-'))f='workflow-duplex';else if(n.startsWith('fabric-'))f='fabric-known-surface';else if(n.startsWith('mysql-'))f='mysql-select-state';else if(n.startsWith('singlestore-'))f='singlestore-select-state';else if(n.startsWith('sqlite-'))f=n.includes('where')||n.includes('inferred')?'sqlite-select-state':'auth-sqlite';else if(n.startsWith('role-'))f='roles-enum';else if(n.startsWith('json-schema-'))f='json-schema';else f='postgres-session';return '.qualification/contracts/'+f+'.mts';}
-for(const rel of negativeFiles){const isWeb=rel.includes('fabric-')||rel.includes('workflow-no-global');job('negative-'+path.basename(rel,'.mts'),[prerequisite(rel),'.qualification/contracts/'+rel],isWeb?'web':'node',[rel]);}
+for(const rel of negativeFiles){
+ if(rel==='negative/workflow-no-global-augmentation.mts'){
+  const dom='.qualification/contracts/workflow-dom-isolation.mts',workflow=prerequisite(rel),negative='.qualification/contracts/'+rel;
+  job('workflow-dom-baseline-positive',[dom],'workflow-web');
+  job('workflow-dom-with-public-positive',[dom,workflow],'workflow-web');
+  job('workflow-dom-baseline-negative',[dom,negative],'workflow-web',[rel]);
+  job('negative-workflow-no-global-augmentation',[dom,workflow,negative],'workflow-web',[rel]);
+ }else{const isWeb=rel.includes('fabric-');job('negative-'+path.basename(rel,'.mts'),[prerequisite(rel),'.qualification/contracts/'+rel],isWeb?'web':'node',[rel]);}
+}
 // Both consumer compiler modes cover narrow SQLite, including negative absence of Bun global.
 for(const rel of ['negative/sqlite-no-Bun-global.mts','negative/sqlite-no-function-binding.mts'])job('negative-web-'+path.basename(rel,'.mts'),['.qualification/contracts/auth-sqlite.mts','.qualification/contracts/'+rel],'web',[rel]);
 job('negative-core',[...coreFiles,'.qualification/mgpstr/negative-contracts.mts'],'core',['core/negative-contracts.mts']);report.status='CONTRACTS_CAPTURED_STRICT_SOURCE_INTENT_PENDING_INDEPENDENT_REVIEW';report.inputAfter=custody();report.snapshotAfter=rawSnapshot();assert.equal(report.snapshotBefore,report.snapshotAfter);save();
-// Source review only: shared total deadline remains510s, product compiler starts only if every contract passed.
-require('./qualify.cjs');report.postCompilerInput=custody();report.postCompilerSnapshot=rawSnapshot();assert.equal(report.snapshotBefore,report.postCompilerSnapshot);
+// Contract-only stage. Product phase requires independent packet review and separate finite admission.
+assert.equal(report.contracts.length,38,'all original35jobs plus three dedicated baseline/with compatibility jobs');
+report.scope='CONTRACTS_ONLY_NOT_PRODUCT_RUNTIME_OR_ADOPTION';
+report.productPhaseInvoked=false;
+fs.writeFileSync(O+'/qualification.json',JSON.stringify({status:'STRICT_CONTRACTS_CAPTURED_PENDING_INDEPENDENT_REVIEW',scope:report.scope,contractJobs:report.contracts.length,uniqueCataloguedSites:38,projects:[],productPhaseInvoked:false},null,2));
 }catch(e){report.status='SEMANTIC_QUALIFICATION_FAILED';report.failure={name:e.name,message:e.message,stack:e.stack};process.exitCode=1;const failed=O+'/qualification.json';if(!fs.existsSync(failed))fs.writeFileSync(failed,JSON.stringify({status:'COMPILER_MEASUREMENT_FAILED',failure:report.failure,projects:[]},null,2));}
 finally{
  // Evidence-only failure closeout uses the existing deadline, not a new allowance.

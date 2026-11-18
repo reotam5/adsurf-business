@@ -1,0 +1,91 @@
+{
+  "sourceOnly": true,
+  "priorSourceCONTROL_SHA256": "1a9c929acfe6ed532a79765db18cfcc495f88be412326969686d9223a7186be3",
+  "changes": [
+    {
+      "path": "REVIEW.md",
+      "beforeSHA256": "8636a8f54f6be8779106a97affc05335a3d7878693bf5a81f9081274067a0ee3",
+      "afterSHA256": "aa5c011cf886d4976c6276d0fc4f1b00fb5accdc5a39bce8e7ac5cd657530c3d"
+    },
+    {
+      "path": "bun-code-v5-REVIEW-historical.md",
+      "beforeSHA256": null,
+      "afterSHA256": "8636a8f54f6be8779106a97affc05335a3d7878693bf5a81f9081274067a0ee3"
+    },
+    {
+      "path": "bun-code-v5-source-only-checks-historical.json",
+      "beforeSHA256": null,
+      "afterSHA256": "d03f7eaac724e29ee4d6184a8080e43d80f17266058200cdd9e06f0651d9e688"
+    },
+    {
+      "path": "compiler/semantic-entry.cjs",
+      "beforeSHA256": "96a4a10699d6277ebc65538c0a61ae764c47cf2cefe949f3ea0268793f03a1a7",
+      "afterSHA256": "1dba47be4a41c02a3888a19ceb22b4d69137e16b7360224f84249b59cdad45b2"
+    },
+    {
+      "path": "outer.py",
+      "beforeSHA256": "43ea238b5fe2b4774db3cbecfac1e879fc68f02ff32a56b228f346164494a30b",
+      "afterSHA256": "e928cb3628ccd4f3d2f54a773eebaf7065d271722d99b6a6d107f27ef90f6663"
+    },
+    {
+      "path": "repair-source-custody.json",
+      "beforeSHA256": "94dc61fae94d05022b7d8100c734af102136faf01df2faf7c32bac980da967fc",
+      "afterSHA256": "e47e9312599a2fed3b710992cb055dd1ced3e21e5527bd76925c49677ca2231b"
+    },
+    {
+      "path": "repair/contracts/REVIEW.md",
+      "beforeSHA256": "892fde311e77ddf951f1878566685a7c3b307a620649b84404142e6c1fc1720d",
+      "afterSHA256": "50b8456d706b923aa1aad48a726b8604081509dc7a739f6c76dc3f19af7935fd"
+    },
+    {
+      "path": "repair/contracts/workflow-dom-isolation.mts",
+      "beforeSHA256": null,
+      "afterSHA256": "5abd18841bb75246a86da237e13d59f9b26ea3811d10a3b8f10563df6803b4cf"
+    },
+    {
+      "path": "repair/validate-contract-evidence.cjs",
+      "beforeSHA256": "6a7c65e289cde4e47dc17193aa930b1dbf0fdf6b7d2907b3f383e646e369bb47",
+      "afterSHA256": "d83c9e7eaecda8b174f43bd0dedbabb5f6bd2ef3a646a24464db20ccb6bf005c"
+    },
+    {
+      "path": "source-only-checks.json",
+      "beforeSHA256": "d03f7eaac724e29ee4d6184a8080e43d80f17266058200cdd9e06f0651d9e688",
+      "afterSHA256": "f38c55fb59bcf822a8a104af0dddbbd4fbbe674f1a48d1eb94ba0924a912dd92"
+    },
+    {
+      "path": "workflow-compatibility-evidence/actual-failed-dom-only.stdout",
+      "beforeSHA256": null,
+      "afterSHA256": "254e9ba31d18742327c73aee594cd66ccc26cff2fbac214a73c2184a997949de"
+    },
+    {
+      "path": "workflow-compatibility-evidence/branch-reasoning.json",
+      "beforeSHA256": null,
+      "afterSHA256": "957766d159b316479bdc5f259f4395c5e0d201c3f7b3b23ba348c5dc95915f53"
+    },
+    {
+      "path": "workflow-compatibility-evidence/exact-authentic-source-evidence.json",
+      "beforeSHA256": null,
+      "afterSHA256": "9f7a01bf8ef1046d877f39c168232f140335504e7dcd6bbb3788c61574a79403"
+    },
+    {
+      "path": "workflow-compatibility-evidence/exact-web-dom-onmessage-source.json",
+      "beforeSHA256": null,
+      "afterSHA256": "1ccf3c1bb166d0aff1943efe8189d49e5cfa11a9cb3c54a53a3e4bdf8487dfa1"
+    },
+    {
+      "path": "workflow-compatibility-evidence/historical-dom-only-diagnosis-and-fit.json",
+      "beforeSHA256": null,
+      "afterSHA256": "593eed395cb889b0917e2372c5e2a05cb8fa488757795aedbd21f17029e482fc"
+    },
+    {
+      "path": "workflow-compatibility-evidence/staged-qualification-design.md",
+      "beforeSHA256": null,
+      "afterSHA256": "d8e7be71664b6dce8dfd1b76522c9fae4c16b5e1f7ab0749d231e4852fddfa96"
+    }
+  ],
+  "contractJobsBefore": 35,
+  "contractJobsProposed": 38,
+  "uniqueCatalogueSitesUnchanged": 38,
+  "catalogueByteUnchanged": true,
+  "productExecutionProposed": false
+}
