@@ -9,7 +9,7 @@ for r in json.loads((P/'SOURCE-PINS.json').read_text()):
     p=P/r['path'];assert p.is_file()and not p.is_symlink()and p.stat().st_mode&511==r['mode']and p.stat().st_size==r['bytes']and hashlib.sha256(p.read_bytes()).hexdigest()==r['sha256']
 IMAGE='node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a'
 RUNNER=pathlib.Path(os.environ['RUNNER_TEMP']);BASE=RUNNER/('ved-mechanism-'+secrets.token_hex(8));BASE.mkdir(mode=0o700)
-started=time.monotonic();end=started+600;work_end=started+450;teardown=False;budget=runpy.run_path(str(P/'mechanism-budget.py'));report={'hostIdentity':{'uid':os.geteuid(),'gid':os.getegid(),'supplementaryGroups':os.getgroups()},'status':'RUNNING_SYNTHETIC_ONLY','deadline':end,'workDeadline':work_end,'reservedTeardownSeconds':150,'cases':[],'resources':[],'noRetry':True,'boundaryControls':'exact production helper predicate on bounded numeric fixtures, no deliberate residual trees','unsupportedNegatives':['foreign UID/device/nested mount replacements without extra capabilities']};ledger=BASE/'fixture-owner.json';current=None;watcher=None;old_temp=os.environ['RUNNER_TEMP'];controls=runpy.run_path(str(P/'durable-stage.py'));launched=0
+started=time.monotonic();end=started+600;work_end=started+450;teardown=False;deadline_policy=runpy.run_path(str(P/'mechanism-budget.py'));report={'hostIdentity':{'uid':os.geteuid(),'gid':os.getegid(),'supplementaryGroups':os.getgroups()},'status':'RUNNING_SYNTHETIC_ONLY','deadline':end,'workDeadline':work_end,'reservedTeardownSeconds':150,'cases':[],'resources':[],'noRetry':True,'boundaryControls':'exact production helper predicate on bounded numeric fixtures, no deliberate residual trees','unsupportedNegatives':['foreign UID/device/nested mount replacements without extra capabilities']};ledger=BASE/'fixture-owner.json';current=None;watcher=None;old_temp=os.environ['RUNNER_TEMP'];controls=runpy.run_path(str(P/'durable-stage.py'));launched=0
 
 def cancelled(signum,frame):raise InterruptedError('synthetic fixture cancellation '+str(signum))
 signal.signal(signal.SIGTERM,cancelled);signal.signal(signal.SIGINT,cancelled)
@@ -17,7 +17,7 @@ def save():
     with ledger.open('w')as f:f.write(json.dumps(report,indent=2));f.flush();os.fsync(f.fileno())
     fd=os.open(BASE,os.O_DIRECTORY);os.fsync(fd);os.close(fd)
 def remaining(seconds=5):
-    return budget['budget_left'](time.monotonic(),work_end,end,teardown,seconds)
+    return deadline_policy['budget_left'](time.monotonic(),work_end,end,teardown,seconds)
 def cli(args,key,accept=(0,),seconds=5):
     global launched
     assert all(isinstance(a,str)for a in args);out=BASE/(key+'.stdout');err=BASE/(key+'.stderr');x=None;began=time.monotonic();limit=began+remaining(seconds)
@@ -34,7 +34,7 @@ def cli(args,key,accept=(0,),seconds=5):
     finally:
         if x is not None and x.poll()is None:
             row['killSignal']='SIGKILL';row['killRequestedAt']=time.monotonic();os.killpg(x.pid,signal.SIGKILL)
-            try:x.wait(timeout=budget['budget_left'](time.monotonic(),end,end,True,.25))
+            try:x.wait(timeout=deadline_policy['budget_left'](time.monotonic(),end,end,True,.25))
             except subprocess.TimeoutExpired:row['unreapedPID']=x.pid
         row['cliReaped']=x is not None and x.poll()is not None;row['terminalReturnCode']=x.returncode if x is not None else None
         for p in [out,err]:
@@ -49,7 +49,7 @@ def exact_remove(resource,key):
     assert not cli(['docker','ps','-aq','--no-trunc','--filter','label=instinct.ved-candidate-compiler='+resource['nonce']],key+'-absence').strip();resource['absent']=True;save()
 def create(case,mode,group=False,entry=None,argv=None):
     global launched
-    assert not teardown and budget['case_admissible'](time.monotonic(),work_end),'no resource admission without100s work budget'
+    assert not teardown and deadline_policy['case_admissible'](time.monotonic(),work_end),'no resource admission without100s work budget'
     assert launched<12;launched+=1;nonce=case['owner']['nonce'];name=case['owner']['name']+'-compiler';root=case['root'];resource={'name':name,'nonce':nonce,'case':case['mode'],'intentBeforeCreate':True};report['resources'].append(resource);case['resource']=resource;save()
     args=['docker','create','--pull','never','--platform','linux/amd64','--name',name,'--label','instinct.ved-candidate-compiler='+nonce,'--network','none','--read-only','--user','1000:1000','--cap-drop','ALL','--security-opt','no-new-privileges=true','--memory','128m','--memory-swap','128m','--cpus','0.25','--pids-limit','32','--log-driver','none','--mount','type=bind,src='+str(root)+',dst=/stage,bind-propagation=rprivate','--mount','type=bind,src='+str(case['T'])+',dst=/private,readonly','--entrypoint','node']
     if group:args+=['--group-add','1001']
@@ -60,7 +60,7 @@ def create(case,mode,group=False,entry=None,argv=None):
     assert {(m['Source'],m['Destination'],m['RW'],m['Propagation'])for m in z['Mounts']}=={(str(root),'/stage',True,'rprivate'),(str(case['T']),'/private',False,'rprivate')};resource['settingsVerified']=True;save();return resource,z
 
 def newcase(mode):
-    assert budget['case_admissible'](time.monotonic(),work_end),'case admission requires100s remaining work'
+    assert deadline_policy['case_admissible'](time.monotonic(),work_end),'case admission requires100s remaining work'
     C=BASE/mode;C.mkdir(mode=0o700);os.environ['RUNNER_TEMP']=str(C);O=C/'ved-candidate-compiler-evidence';O.mkdir();T=C/('ved-candidate-compiler-input-'+secrets.token_hex(8));T.mkdir(mode=0o700);root=T/'stage';root.mkdir();root.chmod(0o757);nonce=secrets.token_hex(8)
     owner={'nonce':nonce,'name':'ved-candidate-compiler-'+nonce,'image':IMAGE,'sourceDirName':T.name,'tempIdentityWithGid':controls['ident'](T.lstat()),'tempIdentity':{k:v for k,v in controls['ident'](T.lstat()).items()if k!='gid'},'durableStage':{'name':'stage','identity':controls['ident'](root.lstat()),'links':{}},'storageRoots':{'stage':str(root),'evidence':str(O),'dockerData':report['dockerRootDir']}}
     (O/'owner.json').write_text(json.dumps(owner));case={'mode':mode,'status':'STARTED','O':O,'T':T,'root':root,'owner':owner};report['cases'].append({'mode':mode,'root':str(root),'owner':owner,'status':'STARTED'});save();return case
@@ -84,10 +84,10 @@ def finish(case,successful=False,expect_failure=False):
 save()
 try:
     # Numeric work-expiry control exercises the exact shared policy without waiting or resources.
-    try:budget['budget_left'](450,450,600,False,5)
+    try:deadline_policy['budget_left'](450,450,600,False,5)
     except AssertionError:pass
     else:raise AssertionError('expired work budget admitted')
-    assert not budget['case_admissible'](450,450)and budget['budget_left'](450,450,600,True,45)==45
+    assert not deadline_policy['case_admissible'](450,450)and deadline_policy['budget_left'](450,450,600,True,45)==45
     report['simulatedWorkExpiry']={'workRejected':True,'newCaseRejected':True,'teardownSecondsAvailable':150,'oneHelper45sStillAvailable':True};save()
     cli(['docker','pull','--platform','linux/amd64',IMAGE],'image-pull-pinned',seconds=60)
     image=json.loads(cli(['docker','image','inspect',IMAGE],'image-preflight'))[0];assert image['Os']=='linux'and image['Architecture']=='amd64'
@@ -129,7 +129,7 @@ try:
             else:
                 policy=None
                 if mode=='policy':
-                    source=(P/'stage-cleanup-helper.cjs').read_text();budget=next(line for line in source.splitlines()if line.startswith('function cleanupBudget('));policy=(P/'mechanism-policy.cjs').read_text().replace('__BUDGET_FUNCTION__',budget)
+                    source=(P/'stage-cleanup-helper.cjs').read_text();cleanup_predicate_source=next(line for line in source.splitlines()if line.startswith('function cleanupBudget('));policy=(P/'mechanism-policy.cjs').read_text().replace('__BUDGET_FUNCTION__',cleanup_predicate_source)
                 resource,z=create(current,mode,group=mode=='group',entry=policy);current['resource']=resource;output=cli(['docker','start','--attach',resource['id']],mode+'-run',seconds=40);terminal=inspect(resource['id'],mode+'-terminal');assert terminal['State']['ExitCode']==0 and not terminal['State']['OOMKilled'];current['treeResult']=output;exact_remove(resource,mode+'-tree')
                 if mode=='failed':
                     sparse=(root/'sparse').lstat();current['sparseLogicalBytes']=sparse.st_size;current['sparseAllocatedBytes']=sparse.st_blocks*512;assert sparse.st_size>256*1024**2 and sparse.st_blocks*512<=1024**2
@@ -176,19 +176,7 @@ finally:
         if root.exists():c['residualPath']=str(root);c['status']='STAGE_RESIDUAL_OR_UNVERIFIED';report['status']='FAILED_NOT_PACKAGING_ADMISSION'
     os.environ['RUNNER_TEMP']=old_temp;report['wallEnd']=time.monotonic();report['retainedDirectory']=str(BASE);report['noFullPackagingOrProductExecuted']=True;save()
     # Export only host evidence, never residual stage trees, private-temp contents or followed links.
-    transport=BASE/'transport';transport.mkdir();pins=[];total=0
-    candidates=[p for p in BASE.iterdir()if p.is_file()and not p.is_symlink()]
-    for c in report['cases']:
-        evidence=BASE/c['mode']/'ved-candidate-compiler-evidence'
-        if evidence.exists():
-            for folder,dirs,files in os.walk(evidence,followlinks=False):
-                remaining();dirs[:]=[d for d in dirs if not(pathlib.Path(folder)/d).is_symlink()]
-                assert len(dirs)<=100 and len(candidates)+len(files)<=4096
-                candidates.extend(pathlib.Path(folder)/f for f in files)
-    for src in candidates:
-        remaining();st=src.lstat();assert stat.S_ISREG(st.st_mode)and st.st_uid==1001 and st.st_nlink==1 and st.st_size<=8*1024**2;total+=st.st_size;assert total<=64*1024**2
-        relative=src.relative_to(BASE);dest=transport/relative;dest.parent.mkdir(parents=True,exist_ok=True);data=src.read_bytes();remaining();dest.write_bytes(data);remaining();pins.append({'path':str(relative),'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
-    (transport/'TRANSPORT-PINS.json').write_text(json.dumps(pins,indent=2))
+    runpy.run_path(str(P/'mechanism-transport.py'))['export_transport'](BASE,report['cases'],remaining)
 print(json.dumps({'status':report['status'],'receipt':str(ledger),'residualCases':[c['mode']for c in report['cases']if c.get('residualPath')]}))
 # Any unexpected residual is failure, never clean completion or a retry permission.
 raise SystemExit(1 if any(c.get('residualPath')for c in report['cases'])or report['status']=='FAILED_NOT_PACKAGING_ADMISSION'else 0)

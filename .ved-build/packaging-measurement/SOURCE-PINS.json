@@ -12,6 +12,12 @@
     "mode": 420
   },
   {
+    "path": "MECHANISM-ATTEMPT2-CORRECTION.md",
+    "bytes": 2609,
+    "sha256": "92983783516a9d74eee9a2919e304369a05ce148d0afdbce499dfd6915deab56",
+    "mode": 420
+  },
+  {
     "path": "MECHANISM-CHECK-PROPOSAL.md",
     "bytes": 2955,
     "sha256": "306ff3373e9e91a2154e5ad2d046fb04eeaa503c2aacef16806ef059cb33520d",
@@ -79,8 +85,8 @@
   },
   {
     "path": "control-only-tests.json",
-    "bytes": 1401,
-    "sha256": "d40fde82e54d7aba0e7fa0fff29dd087a341b63443903a1d80df8ce516b0a195",
+    "bytes": 1477,
+    "sha256": "eced414b1468274ec064e3e751b5f09c57fde2a68c9f552f2831c789d4d30b16",
     "mode": 420
   },
   {
@@ -174,6 +180,12 @@
     "mode": 420
   },
   {
+    "path": "mechanism-attempt2-correction.diff",
+    "bytes": 15702,
+    "sha256": "0e1d399b5f7e3c5e45ad49ab29217359cae5668491a94dcce6b7d7ea684c2423",
+    "mode": 420
+  },
+  {
     "path": "mechanism-budget.py",
     "bytes": 359,
     "sha256": "fcd0c5637d049872e1adcd129cbeed622997c1226e9262e7698f1bd68fd272d4",
@@ -186,15 +198,33 @@
     "mode": 420
   },
   {
+    "path": "mechanism-export-regression.json",
+    "bytes": 913,
+    "sha256": "d1047c26b693b9558b2ba44b9359501c1c219ca82c254fd79c5d83833fd03276",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-export-regression.py",
+    "bytes": 3538,
+    "sha256": "31a1b579d92871c6209b55462e18e59649e5e6a4100f93c935559aa2678d7df6",
+    "mode": 420
+  },
+  {
     "path": "mechanism-fixture.py",
-    "bytes": 21132,
-    "sha256": "3f563862dab5ddcb9036e49f22b60b517aa359f228c42eca114ed97964e0532b",
+    "bytes": 20203,
+    "sha256": "da737df50e0efee438fe28cf78aafddeda609f254be704bd0727e2b4e950751c",
     "mode": 420
   },
   {
     "path": "mechanism-policy.cjs",
     "bytes": 527,
     "sha256": "b76bda7801a93f7e8280392210383cbd64053b64fd4547ee1d9b27773a64f181",
+    "mode": 420
+  },
+  {
+    "path": "mechanism-transport.py",
+    "bytes": 1453,
+    "sha256": "99a6de669c9874541896051894dab8bbe93c34394db43ea4a763ca0006fa314a",
     "mode": 420
   },
   {

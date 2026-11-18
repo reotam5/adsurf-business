@@ -4,9 +4,11 @@
     "AST url-graph.py",
     "AST stage-cleanup-host.py",
     "AST durable-stage.py",
+    "AST mechanism-export-regression.py",
     "AST custody-gate.py",
     "AST cleanup-paused-only.py",
     "AST control-only-tests.py",
+    "AST mechanism-transport.py",
     "AST stage-watchdog.py",
     "AST host-terminal-source.py",
     "AST host-wrapper.py",
@@ -33,5 +35,5 @@
   ],
   "uid1000PositiveCrossUIDBehavior": "NOT_EXECUTED_LOCAL_UID1001",
   "helperProcFdMechanism": "SOURCE_AND_PARSE_ONLY_NOT_YET_MEASURED",
-  "checksPassed": 29
+  "checksPassed": 31
 }

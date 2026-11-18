@@ -1,0 +1,19 @@
+{
+  "scope": "LOCAL_SYNTHETIC_POLICY_THROUGH_PRODUCTION_EXPORT_NO_REMOTE_MECHANISM",
+  "checks": [
+    "policy extraction preserves shared deadline policy object",
+    "deadline policy has exactly one binding",
+    "exact extracted production numeric policy completes0",
+    "nine small numeric boundary controls",
+    "SYNTHETIC_SUCCESS_CONTROL transport exact two regulars",
+    "SYNTHETIC_SUCCESS_CONTROL budget callback still works after extraction",
+    "SYNTHETIC_SUCCESS_CONTROL failed/success ledger value preserved",
+    "FAILED_NOT_PACKAGING_ADMISSION transport exact two regulars",
+    "FAILED_NOT_PACKAGING_ADMISSION budget callback still works after extraction",
+    "FAILED_NOT_PACKAGING_ADMISSION failed/success ledger value preserved",
+    "export deadline failure is explicit no completed manifest"
+  ],
+  "checksPassed": 11,
+  "remoteMechanisms": "UNVERIFIED",
+  "cleanup": "REMOTE_UNVERIFIED"
+}
