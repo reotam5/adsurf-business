@@ -1,9 +1,9 @@
-# Lane A, review only, unrun
+# Core emit prerequisite measurement, review only
 
-- Actual17364 selected pins only, exact reviewed file SHA93a07902bf9020ae350f03bf7a6be7d60ad1f8721610a3dfcb739416929952f9. Empty accepted exceptions. Historical six core third-party errors and prior API heap exhaustion remain history.
-- Same-job digest-pinned Node base/npmci lifecycle unchanged, observed immutable input image ID captured before isolated no-network runtime, not an unknowable preselected image ID. Image/base and npmci build logs exported.
-- Product1860 outer and explicit1780 image subset bound. Copy1780 to1GiB /tmp tmpfs, link immutable installed dependencies, read-only root, nonroot,4GiB/noextra swap2CPU256PIDs,3072MiB heap. /evidence512MiB tmpfs included in memory cap.1000s shared build/runtime plus60s cleanup and20min CI.
-- Core then web then API. Every lane records ordinary resolution, exact no-skip argv/showConfig, listFilesOnly paths and hashes, and tmpfs usage/time. Unpinned or unclassified reads prevent that lane compiler and remain REVIEW_REQUIRED. Inputs/source reverified before/between/after. No auto-add reads/repin or six-error allowlist.
-- Only pinned TypeScript process executed beyond ordinary npm resolver/version. No Vite/assets/headless/browser/application/provider. Any normal nonempty compiler diagnostics retained REVIEW_REQUIRED. Capturing evidence is not qualification/readiness.
-- Stage packet at .ved-build/lane-a and replace private workflow only. Prior1877 tracked names retained, plus exact newcontrol set. No push/dispatch without fresh controls/tracked/commit+budget review.
-- Syntax checks only. Need reviewer source/runtime-control acceptance and offline read-set mismatch tests before execution. No live compiler invocation yet.
+- Same actual17364 selected pins, source1860/1780, Node digest, resource/bind/deadline/cleanup/workflow controls unchanged.
+- Vendor aliases admitted only from exact reviewed vendor source rows; every alias file rehashed in custody before/between/after. No directory/path allowlist.
+- Raw diagnostics parsed against actual lane cwd with lane+rawpath+absolute+canonical identity; ownsource/dependency/outside reported separately, no new accepted baseline.
+- Core pinned tsc uses skipLibCheckfalse/noEmitfalse with ordinary config emit semantics. Every resolved input must first be reviewed. Diagnostic exit2 may yield frozen outputs for measured dependent analysis, never a clean or accepted build. Core ownsource diagnostics remain separately recorded.
+- Freeze exact emitted dist file names/lengths/hashes, reject symlinks and any addition/deletion/mutation across dependentlanes. Retain actual emitted bytes in evidence for later reviewed Q1/Q2 selection, not automatic runtime acceptance.
+- Web/API noEmittrue/noskip and readsets limited to reviewed source/vendor/dependency inputs or frozen core outputs. API3072MiB/no memory increase. No assets/Vite/browser/runtime/provider.
+- Prior captures unchanged; one packet requires BQA review+fresh trackedcommit/budget gate before push. Current checkout has1892tracked files, all retained; new helper adds1control.
