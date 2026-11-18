@@ -1,0 +1,11 @@
+# Attempt1 narrow correction proposal, not admitted
+
+Actual terminal artifact7147B SHA25640dcb390de1b4c57f9103c9235dc3b1da21dc891a0e8a77cd40a7ab38c91c0d6 failed in ordinary-create at5.028333308s with empty streams. It establishes only that the5s CLI bound fired; it does not prove why the daemon did not answer. Exact nonce query completed0/empty afterward. No full container ID, writer or helper was acquired. Stage/root deletion was not recorded. All positive mechanism cases remain unmeasured.
+
+The proposed narrow correction:
+
+- Bind the fsynced pre-create resource intent into current case before docker-create, so ambiguous stdout/timeout still reaches exact nonce reconciliation and the existing one-attempt emergency stage cleanup. This fixes the early ownership gap; no broad search or recursive delete is added.
+- Propose create-only20s CLI timeout instead of default5s, still inside450s work/600s total,100s new-case admission and150s reserved teardown. This is an explicit per-command allowance change for review, not a guarantee20s will suffice. All other CLI, container, file/count/memory, work/overall/job and cleanup limits unchanged. No automatic retry or second helper.
+- Record explicit cliReaped boolean in every command row, rather than relying on the source path and absence of a propagated wait error.
+
+Stage finalization now verifies parent/root identity after exact nonce absence; an already-empty stage is removed by the runner without acquiring a helper. Nonempty stages use at most the existing single bounded helper. Every remaining stage is explicitly named as residual. A final exact-nonce query/remove/requery sweep covers a late daemon create without a second create call; absence is a checkpoint, not proof that an indefinitely delayed daemon can never finish later. Command failure rows retain deadline, observation/kill time, terminal return and reaped state. No execution/push or new attempt. Parent-error case remains a synthetic ordering control using the real watcher, not production-finally execution. Actual host supplemental groups differ from the full packaging candidate's strict singleton assumption; that is preserved as a separate later review gap, not silently changed here.

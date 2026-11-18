@@ -6,6 +6,12 @@
     "mode": 420
   },
   {
+    "path": "MECHANISM-ATTEMPT1-CORRECTION.md",
+    "bytes": 2224,
+    "sha256": "fcb24a68fe11a6bdaa111f0579a8ff38c43c6a7d353a33534631340c644c2eee",
+    "mode": 420
+  },
+  {
     "path": "MECHANISM-CHECK-PROPOSAL.md",
     "bytes": 2955,
     "sha256": "306ff3373e9e91a2154e5ad2d046fb04eeaa503c2aacef16806ef059cb33520d",
@@ -162,6 +168,12 @@
     "mode": 420
   },
   {
+    "path": "mechanism-attempt1-narrow-correction.diff",
+    "bytes": 8180,
+    "sha256": "bddeb7d491a26a1911ea31e174faff44614f0461afb2d804cb28373654fdfe53",
+    "mode": 420
+  },
+  {
     "path": "mechanism-budget.py",
     "bytes": 359,
     "sha256": "fcd0c5637d049872e1adcd129cbeed622997c1226e9262e7698f1bd68fd272d4",
@@ -175,8 +187,8 @@
   },
   {
     "path": "mechanism-fixture.py",
-    "bytes": 19030,
-    "sha256": "a60517c75a73f4efb06706fd2641a7bb03ea07ed1f95c110623417c6a04e946f",
+    "bytes": 21132,
+    "sha256": "3f563862dab5ddcb9036e49f22b60b517aa359f228c42eca114ed97964e0532b",
     "mode": 420
   },
   {

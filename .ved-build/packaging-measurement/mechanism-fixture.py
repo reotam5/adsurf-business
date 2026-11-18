@@ -29,11 +29,14 @@ def cli(args,key,accept=(0,),seconds=5):
                 assert time.monotonic()<limit and out.stat().st_size<=65536 and err.stat().st_size<=65536,'fixture CLI deadline/stream bound';time.sleep(.025)
             row['exit']=x.returncode;assert x.returncode in accept and out.stat().st_size<=65536 and err.stat().st_size<=65536
         return out.read_text()
+    except BaseException as e:
+        row['failure']={'name':type(e).__name__,'message':str(e),'observedAt':time.monotonic(),'commandDeadline':limit};raise
     finally:
         if x is not None and x.poll()is None:
-            os.killpg(x.pid,signal.SIGKILL)
+            row['killSignal']='SIGKILL';row['killRequestedAt']=time.monotonic();os.killpg(x.pid,signal.SIGKILL)
             try:x.wait(timeout=budget['budget_left'](time.monotonic(),end,end,True,.25))
             except subprocess.TimeoutExpired:row['unreapedPID']=x.pid
+        row['cliReaped']=x is not None and x.poll()is not None;row['terminalReturnCode']=x.returncode if x is not None else None
         for p in [out,err]:
             if p.exists()and p.stat().st_size>65536:
                 with p.open('r+b')as f:f.truncate(65536)
@@ -47,12 +50,12 @@ def exact_remove(resource,key):
 def create(case,mode,group=False,entry=None,argv=None):
     global launched
     assert not teardown and budget['case_admissible'](time.monotonic(),work_end),'no resource admission without100s work budget'
-    assert launched<12;launched+=1;nonce=case['owner']['nonce'];name=case['owner']['name']+'-compiler';root=case['root'];resource={'name':name,'nonce':nonce,'case':case['mode'],'intentBeforeCreate':True};report['resources'].append(resource);save()
+    assert launched<12;launched+=1;nonce=case['owner']['nonce'];name=case['owner']['name']+'-compiler';root=case['root'];resource={'name':name,'nonce':nonce,'case':case['mode'],'intentBeforeCreate':True};report['resources'].append(resource);case['resource']=resource;save()
     args=['docker','create','--pull','never','--platform','linux/amd64','--name',name,'--label','instinct.ved-candidate-compiler='+nonce,'--network','none','--read-only','--user','1000:1000','--cap-drop','ALL','--security-opt','no-new-privileges=true','--memory','128m','--memory-swap','128m','--cpus','0.25','--pids-limit','32','--log-driver','none','--mount','type=bind,src='+str(root)+',dst=/stage,bind-propagation=rprivate','--mount','type=bind,src='+str(case['T'])+',dst=/private,readonly','--entrypoint','node']
     if group:args+=['--group-add','1001']
     code=(P/'mechanism-tree.cjs').read_text()if entry is None else entry
     args += [IMAGE,'--max-old-space-size=64','-e',code]+([mode]if argv is None else argv)
-    cid=cli(args,case['mode']+'-create').strip();assert len(cid)==64 and all(c in '0123456789abcdef'for c in cid);resource['id']=cid;save();z=inspect(cid,case['mode']+'-inspect');h=z['HostConfig'];assert z['Name']=='/'+name and z['Config']['Image']==IMAGE and z['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and z['Config']['User']=='1000:1000'and z['Config']['Cmd']==args[args.index(IMAGE)+1:]and z['Config']['Entrypoint']==['node']
+    cid=cli(args,case['mode']+'-create',seconds=20).strip();assert len(cid)==64 and all(c in '0123456789abcdef'for c in cid);resource['id']=cid;save();z=inspect(cid,case['mode']+'-inspect');h=z['HostConfig'];assert z['Name']=='/'+name and z['Config']['Image']==IMAGE and z['Config']['Labels'].get('instinct.ved-candidate-compiler')==nonce and z['Config']['User']=='1000:1000'and z['Config']['Cmd']==args[args.index(IMAGE)+1:]and z['Config']['Entrypoint']==['node']
     assert h['Memory']==h['MemorySwap']==128*1024**2 and h['NanoCpus']==250000000 and h['PidsLimit']==32 and h['NetworkMode']=='none'and h['ReadonlyRootfs']and not h['Privileged']and h['CapDrop']==['ALL']and h['SecurityOpt']==['no-new-privileges=true']and not h['PortBindings']and not h['PidMode']and h['LogConfig']['Type']=='none'and h['GroupAdd']==(['1001']if group else None)
     assert {(m['Source'],m['Destination'],m['RW'],m['Propagation'])for m in z['Mounts']}=={(str(root),'/stage',True,'rprivate'),(str(case['T']),'/private',False,'rprivate')};resource['settingsVerified']=True;save();return resource,z
 
@@ -68,6 +71,10 @@ def finish(case,successful=False,expect_failure=False):
         m=controls['measure'](root,owner['durableStage']['identity'],{},min(work_end,time.monotonic()+5));(O/'container-output').mkdir();(O/'container-output/host-postabsence-complete-stage.json').write_text(json.dumps(m));owner['frozenCustodyEarned']=True;owner['postAbsenceStageVectorSHA256']=m['vectorSHA256']
     (O/'owner.json').write_text(json.dumps(owner))
     try:
+        assert case.get('resource',{}).get('absent'),'exact synthetic nonce absence required before stage finalization'
+        assert controls['ident'](case['T'].lstat())==owner['tempIdentityWithGid']and not case['T'].is_symlink();assert controls['ident'](root.lstat())==owner['durableStage']['identity']and not root.is_symlink()
+        if next(root.iterdir(),None)is None:
+            root.rmdir();assert not root.exists();case.update(status='EXACT_NONCE_ABSENT_SAME_EMPTY_ROOT_REMOVED_NO_HELPER',emptyStageFinalization={'rootIdentity':owner['durableStage']['identity'],'emptyObserved':True,'runnerRmdir':True,'helperAcquired':False});report['cases'][-1].update({k:v for k,v in case.items()if k not in ['O','T','root','owner']});save();return
         result=runpy.run_path(str(P/'stage-cleanup-host.py'))['clean'](case['T'],O,P,owner,deadline);assert not expect_failure;case['status']='NORMAL0_CLEAN';case['cleanup']=result
     except BaseException as e:
         case['status']='RESIDUAL_EXPECTED'if expect_failure else'FAILED_RESIDUAL';case['failure']=type(e).__name__+': '+str(e);case['residualPath']=str(root);report['cases'][-1].update(status=case['status'],residualPath=str(root),failure=case['failure']);save();assert expect_failure
@@ -138,7 +145,7 @@ finally:
     teardown=True;report['teardownBegan']=time.monotonic();report['teardownRemainingSeconds']=max(0,end-time.monotonic());save()
     signal.signal(signal.SIGTERM,signal.SIG_IGN);signal.signal(signal.SIGINT,signal.SIG_IGN)
     # Keep independent monitoring through exact writer absence. Never retry a cleanup helper.
-    if current and current.get('resource')and not current['resource'].get('absent'):
+    if current and current.get('resource',{}).get('id')and not current['resource'].get('absent'):
         try:exact_remove(current['resource'],'emergency-final')
         except BaseException as e:report['writerRemovalUnverified']=str(e)
     if watcher is not None:
@@ -157,6 +164,16 @@ finally:
     if current and not current.get('cleanupAttempted')and current['root'].exists()and current.get('resource',{}).get('absent'):
         try:finish(current)
         except BaseException as e:report['emergencyStageResidual']={'path':str(current['root']),'failure':str(e),'noRetry':True}
+    # Final exact-nonce reconciliation catches a daemon create completing after its killed CLI. No second create.
+    for i,r in enumerate(report['resources']):
+        try:
+            ids=cli(['docker','ps','-aq','--no-trunc','--filter','label=instinct.ved-candidate-compiler='+r['nonce']],'final-nonce-'+str(i)).split();assert len(ids)<=1
+            for cid in ids:r['id']=cid;r['absent']=False;exact_remove(r,'late-create-'+str(i))
+            assert not cli(['docker','ps','-aq','--no-trunc','--filter','label=instinct.ved-candidate-compiler='+r['nonce']],'final-absence-'+str(i)).strip();r['finalNonceAbsent']=True
+        except BaseException as e:r['finalNonceUnverified']=str(e);report['status']='FAILED_NOT_PACKAGING_ADMISSION'
+    for c in report['cases']:
+        root=pathlib.Path(c['root'])
+        if root.exists():c['residualPath']=str(root);c['status']='STAGE_RESIDUAL_OR_UNVERIFIED';report['status']='FAILED_NOT_PACKAGING_ADMISSION'
     os.environ['RUNNER_TEMP']=old_temp;report['wallEnd']=time.monotonic();report['retainedDirectory']=str(BASE);report['noFullPackagingOrProductExecuted']=True;save()
     # Export only host evidence, never residual stage trees, private-temp contents or followed links.
     transport=BASE/'transport';transport.mkdir();pins=[];total=0
