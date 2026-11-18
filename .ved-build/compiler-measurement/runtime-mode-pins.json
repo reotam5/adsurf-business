@@ -1,0 +1,6530 @@
+[
+  {
+    "path": "npm/.npmrc",
+    "mode": 420
+  },
+  {
+    "path": "npm/bin/node-gyp-bin/node-gyp",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/node-gyp-bin/node-gyp.cmd",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/npm",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/npm-cli.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/npm-prefix.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/npm.cmd",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/npm.ps1",
+    "mode": 420
+  },
+  {
+    "path": "npm/bin/npx",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/npx-cli.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/npx.cmd",
+    "mode": 493
+  },
+  {
+    "path": "npm/bin/npx.ps1",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-access.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-adduser.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-audit.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-bugs.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-cache.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-ci.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-completion.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-config.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-dedupe.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-deprecate.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-diff.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-dist-tag.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-docs.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-doctor.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-edit.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-exec.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-explain.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-explore.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-find-dupes.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-fund.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-help-search.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-help.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-hook.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-init.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-install-ci-test.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-install-test.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-install.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-link.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-login.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-logout.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-ls.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-org.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-outdated.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-owner.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-pack.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-ping.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-pkg.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-prefix.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-profile.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-prune.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-publish.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-query.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-rebuild.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-repo.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-restart.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-root.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-run-script.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-sbom.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-search.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-shrinkwrap.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-star.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-stars.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-start.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-stop.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-team.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-test.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-token.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-uninstall.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-unpublish.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-unstar.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-update.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-version.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-view.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm-whoami.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npm.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/commands/npx.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/configuring-npm/folders.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/configuring-npm/install.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/configuring-npm/npm-global.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/configuring-npm/npm-json.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/configuring-npm/npm-shrinkwrap-json.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/configuring-npm/npmrc.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/configuring-npm/package-json.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/configuring-npm/package-lock-json.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/config.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/dependency-selectors.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/developers.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/logging.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/orgs.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/package-spec.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/registry.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/removal.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/scope.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/scripts.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/docs/output/using-npm/workspaces.html",
+    "mode": 420
+  },
+  {
+    "path": "npm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/arborist-cmd.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/base-cmd.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/cli/entry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/cli/exit-handler.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/cli/update-notifier.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/cli/validate-engines.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/cli.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/access.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/adduser.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/audit.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/bugs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/cache.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/ci.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/completion.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/config.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/dedupe.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/deprecate.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/diff.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/dist-tag.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/docs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/doctor.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/edit.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/exec.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/explain.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/explore.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/find-dupes.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/fund.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/get.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/help-search.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/help.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/hook.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/init.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/install-ci-test.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/install-test.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/install.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/link.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/ll.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/login.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/logout.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/ls.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/org.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/outdated.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/owner.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/pack.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/ping.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/pkg.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/prefix.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/profile.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/prune.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/publish.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/query.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/rebuild.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/repo.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/restart.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/root.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/run-script.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/sbom.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/search.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/set.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/shrinkwrap.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/star.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/stars.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/start.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/stop.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/team.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/test.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/token.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/uninstall.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/unpublish.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/unstar.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/update.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/version.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/view.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/commands/whoami.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/lifecycle-cmd.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/npm.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/package-url-cmd.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/audit-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/auth.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/cmd-list.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/completion.fish",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/completion.sh",
+    "mode": 493
+  },
+  {
+    "path": "npm/lib/utils/did-you-mean.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/display.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/error-message.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/explain-dep.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/explain-eresolve.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/format-bytes.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/format-search-stream.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/format.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/get-identity.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/get-workspaces.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/installed-deep.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/installed-shallow.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/is-windows.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/log-file.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/npm-usage.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/open-url.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/output-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/ping.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/queryable.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/read-user-info.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/reify-finish.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/reify-output.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/sbom-cyclonedx.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/sbom-spdx.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/tar.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/timers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/update-workspaces.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/validate-lockfile.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/lib/utils/verify-signatures.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-access.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-adduser.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-audit.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-bugs.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-cache.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-ci.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-completion.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-config.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-dedupe.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-deprecate.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-diff.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-dist-tag.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-docs.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-doctor.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-edit.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-exec.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-explain.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-explore.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-find-dupes.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-fund.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-help-search.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-help.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-hook.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-init.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-install-ci-test.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-install-test.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-install.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-link.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-login.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-logout.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-ls.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-org.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-outdated.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-owner.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-pack.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-ping.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-pkg.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-prefix.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-profile.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-prune.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-publish.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-query.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-rebuild.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-repo.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-restart.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-root.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-run-script.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-sbom.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-search.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-shrinkwrap.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-star.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-stars.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-start.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-stop.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-team.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-test.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-token.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-uninstall.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-unpublish.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-unstar.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-update.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-version.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-view.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm-whoami.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npm.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man1/npx.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man5/folders.5",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man5/install.5",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man5/npm-global.5",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man5/npm-json.5",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man5/npm-shrinkwrap-json.5",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man5/npmrc.5",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man5/package-json.5",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man5/package-lock-json.5",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/config.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/dependency-selectors.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/developers.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/logging.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/orgs.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/package-spec.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/registry.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/removal.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/scope.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/scripts.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/man/man7/workspaces.7",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/build/index.cjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/build/index.d.cts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/build/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/index.mjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/ansi-regex/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/ansi-regex/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/ansi-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/emoji-regex/RGI_Emoji.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/emoji-regex/es2015/RGI_Emoji.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/emoji-regex/es2015/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/emoji-regex/es2015/text.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/emoji-regex/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/emoji-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/emoji-regex/text.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/string-width/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/string-width/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/string-width/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/strip-ansi/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/strip-ansi/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/node_modules/strip-ansi/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/cliui/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/fs-minipass/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/fs-minipass/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/fs-minipass/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/fs-minipass/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/fs-minipass/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/string-locale-compare/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@isaacs/string-locale-compare/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/agent/lib/agents.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/agent/lib/dns.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/agent/lib/errors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/agent/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/agent/lib/options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/agent/lib/proxy.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/agent/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/actual.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/audit.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/funding.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/ideal.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/index.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/lib/logging.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/lib/options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/lib/print-tree.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/lib/timers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/license.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/prune.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/reify.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/shrinkwrap.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/bin/virtual.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/add-rm-pkg-deps.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/arborist/build-ideal-tree.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/arborist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/arborist/isolated-reifier.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/arborist/load-actual.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/arborist/load-virtual.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/arborist/rebuild.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/arborist/reify.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/audit-report.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/calc-dep-flags.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/can-place-dep.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/case-insensitive-map.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/consistent-resolve.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/debug.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/deepest-nesting-target.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/dep-valid.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/diff.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/edge.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/from-path.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/gather-dep-set.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/inventory.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/isolated-classes.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/link.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/node.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/optional-set.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/override-resolves.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/override-set.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/packument-cache.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/peer-entry-sets.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/place-dep.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/printable.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/query-selector-all.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/realpath.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/relpath.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/reset-dep-flags.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/retire-path.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/shrinkwrap.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/signal-handling.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/signals.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/spec-from-lock.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/tracker.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/tree-check.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/version-from-tgz.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/vuln.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/lib/yarn-lock.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/arborist/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/definitions/definition.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/definitions/definitions.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/definitions/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/env-replace.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/errors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/nerf-dart.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/parse-field.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/set-envs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/type-defs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/type-description.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/lib/umask.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/config/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/common/get-options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/common/node.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/cp/errors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/cp/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/cp/polyfill.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/move-file.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/readdir-scoped.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/lib/with-temp-dir.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/fs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/clone.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/errors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/find.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/is-clean.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/is.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/lines-to-revs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/make-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/opts.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/revs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/spawn.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/utils.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/lib/which.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/git/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/installed-package-contents/bin/index.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/@npmcli/installed-package-contents/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/installed-package-contents/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/map-workspaces/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/map-workspaces/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/lib/advisory.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/lib/get-dep-spec.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/lib/hash.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/bin/index.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/dir.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/fetcher.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/file.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/git.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/registry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/remote.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/util/add-git-sha.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/util/cache-dir.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/util/is-package-bin.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/util/npm.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/util/protected.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/util/tar-create-options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/lib/util/trailing-slashes.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/metavuln-calculator/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/name-from-folder/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/name-from-folder/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/node-gyp/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/node-gyp/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/lib/normalize-data.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/lib/normalize.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/lib/read-package.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/lib/sort.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/lib/update-dependencies.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/lib/update-scripts.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/lib/update-workspaces.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/package-json/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/promise-spawn/lib/escape.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/promise-spawn/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/promise-spawn/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/query/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/query/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/redact/lib/deep-map.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/redact/lib/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/redact/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/redact/lib/matchers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/redact/lib/server.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/redact/lib/utils.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/redact/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/is-server-package.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/make-spawn-args.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/node-gyp-bin/node-gyp",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/node-gyp-bin/node-gyp.cmd",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/package-envs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/run-script-pkg.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/run-script.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/set-path.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/signal-manager.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/lib/validate-options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@npmcli/run-script/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/examples/is-default-value.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/examples/limit-long-syntax.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/examples/negate.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/examples/no-repeated-options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/examples/ordered-options.mjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/examples/simple-hard-coded.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/internal/errors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/internal/primordials.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/internal/util.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/internal/validators.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@pkgjs/parseargs/utils.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/bundle/dist/build.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/bundle/dist/bundle.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/bundle/dist/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/bundle/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/bundle/dist/serialized.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/bundle/dist/utility.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/bundle/dist/validate.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/bundle/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/asn1/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/asn1/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/asn1/length.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/asn1/obj.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/asn1/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/asn1/tag.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/crypto.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/dsse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/encoding.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/json.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/oid.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/pem.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/rfc3161/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/rfc3161/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/rfc3161/timestamp.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/rfc3161/tstinfo.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/stream.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/x509/cert.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/x509/ext.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/x509/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/dist/x509/sct.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/core/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/envelope.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/events.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/google/api/field_behavior.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/google/protobuf/any.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/google/protobuf/descriptor.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/google/protobuf/timestamp.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/rekor/v2/dsse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/rekor/v2/entry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/rekor/v2/hashedrekord.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/rekor/v2/verifier.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/sigstore_bundle.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/sigstore_common.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/sigstore_rekor.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/sigstore_trustroot.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/sigstore_verification.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/protobuf-specs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/bundler/base.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/bundler/bundle.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/bundler/dsse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/bundler/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/bundler/message.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/external/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/external/fetch.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/external/fulcio.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/external/rekor.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/external/tsa.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/identity/ci.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/identity/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/identity/provider.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/signer/fulcio/ca.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/signer/fulcio/ephemeral.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/signer/fulcio/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/signer/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/signer/signer.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/types/fetch.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/util/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/util/oidc.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/util/ua.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/witness/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/witness/tlog/client.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/witness/tlog/entry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/witness/tlog/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/witness/tsa/client.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/witness/tsa/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/dist/witness/witness.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/sign/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/tuf/dist/appdata.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/tuf/dist/client.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/tuf/dist/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/tuf/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/tuf/dist/target.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/tuf/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/tuf/seeds.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/bundle/dsse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/bundle/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/bundle/message.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/key/certificate.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/key/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/key/sct.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/policy.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/shared.types.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/timestamp/checkpoint.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/timestamp/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/timestamp/merkle.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/timestamp/set.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/timestamp/tsa.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/tlog/dsse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/tlog/hashedrekord.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/tlog/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/tlog/intoto.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/trust/filter.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/trust/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/trust/trust.types.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/dist/verifier.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@sigstore/verify/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@tufjs/canonical-json/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/@tufjs/canonical-json/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/abbrev/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/abbrev/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/agent-base/dist/helpers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/agent-base/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/agent-base/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ansi-regex/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ansi-regex/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ansi-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ansi-styles/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ansi-styles/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ansi-styles/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/aproba/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/aproba/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/archy/examples/beep.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/archy/examples/multi_line.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/archy/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/archy/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/balanced-match/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/balanced-match/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/bin-target.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/check-bin.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/check-bins.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/fix-bin.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/get-node-modules.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/get-paths.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/get-prefix.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/is-windows.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/link-bin.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/link-bins.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/link-gently.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/link-mans.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/man-target.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/lib/shim-bin.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/bin-links/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/binary-extensions/binary-extensions.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/binary-extensions/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/binary-extensions/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/binary-extensions/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/brace-expansion/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/brace-expansion/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/content/path.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/content/read.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/content/rm.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/content/write.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/entry-index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/get.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/memoization.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/put.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/rm.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/util/glob.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/util/hash-to-segments.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/util/tmp.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/lib/verify.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cacache/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chalk/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chalk/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chalk/source/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chalk/source/utilities.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chalk/source/vendor/ansi-styles/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chalk/source/vendor/supports-color/browser.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chalk/source/vendor/supports-color/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chownr/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chownr/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chownr/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chownr/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/chownr/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ci-info/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ci-info/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ci-info/vendors.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cidr-regex/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cidr-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cli-columns/color.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cli-columns/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cli-columns/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cli-columns/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cli-columns/test.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cmd-shim/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cmd-shim/lib/to-batch-syntax.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cmd-shim/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/color-convert/conversions.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/color-convert/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/color-convert/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/color-convert/route.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/color-name/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/color-name/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/common-ancestor-path/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/common-ancestor-path/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/lib/enoent.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/lib/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/lib/util/escape.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/lib/util/readShebang.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/lib/util/resolveCommand.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/node_modules/which/bin/node-which",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/node_modules/which/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/node_modules/which/which.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cross-spawn/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cssesc/bin/cssesc",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/cssesc/cssesc.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cssesc/man/cssesc.1",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/cssesc/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/debug/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/debug/src/browser.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/debug/src/common.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/debug/src/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/debug/src/node.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/dist/diff.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/dist/diff.min.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/convert/dmp.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/convert/xml.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/diff/array.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/diff/base.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/diff/character.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/diff/css.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/diff/json.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/diff/line.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/diff/sentence.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/diff/word.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/index.es6.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/index.mjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/patch/apply.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/patch/create.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/patch/merge.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/patch/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/patch/reverse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/util/array.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/util/distance-iterator.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/lib/util/params.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/diff/runtime.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/eastasianwidth/eastasianwidth.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/eastasianwidth/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/emoji-regex/es2015/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/emoji-regex/es2015/text.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/emoji-regex/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/emoji-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/emoji-regex/text.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/encoding/lib/encoding.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/encoding/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/env-paths/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/env-paths/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/env-paths/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/err-code/bower.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/err-code/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/err-code/index.umd.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/err-code/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/backoff.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/delay/always/always.delay.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/delay/delay.base.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/delay/delay.factory.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/delay/delay.interface.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/delay/skip-first/skip-first.delay.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/jitter/full/full.jitter.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/jitter/jitter.factory.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/jitter/no/no.jitter.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/dist/options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/exponential-backoff/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fastest-levenshtein/bench.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fastest-levenshtein/esm/mod.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fastest-levenshtein/mod.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fastest-levenshtein/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fastest-levenshtein/test.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fdir/dist/index.cjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fdir/dist/index.d.cts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fdir/dist/index.d.mts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fdir/dist/index.mjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fdir/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/commonjs/all-signals.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/commonjs/proxy-signals.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/commonjs/watchdog.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/esm/all-signals.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/esm/proxy-signals.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/dist/esm/watchdog.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/foreground-child/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fs-minipass/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/fs-minipass/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/glob.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/glob.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/has-magic.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/has-magic.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/ignore.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/ignore.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/index.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/pattern.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/pattern.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/processor.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/processor.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/walker.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/commonjs/walker.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/bin.d.mts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/bin.mjs",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/glob.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/glob.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/has-magic.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/has-magic.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/ignore.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/ignore.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/index.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/pattern.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/pattern.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/processor.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/processor.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/walker.d.ts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/dist/esm/walker.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/glob/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/graceful-fs/clone.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/graceful-fs/graceful-fs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/graceful-fs/legacy-streams.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/graceful-fs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/graceful-fs/polyfills.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/hosted-git-info/lib/from-url.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/hosted-git-info/lib/hosts.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/hosted-git-info/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/hosted-git-info/lib/parse-url.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/hosted-git-info/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/http-cache-semantics/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/http-cache-semantics/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/http-proxy-agent/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/http-proxy-agent/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/https-proxy-agent/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/https-proxy-agent/dist/parse-proxy-response.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/https-proxy-agent/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/dbcs-codec.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/dbcs-data.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/internal.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/sbcs-codec.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/sbcs-data-generated.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/sbcs-data.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/tables/big5-added.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/tables/cp936.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/tables/cp949.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/tables/cp950.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/tables/eucjp.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/tables/gb18030-ranges.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/tables/gbk-added.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/tables/shiftjis.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/utf16.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/utf32.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/encodings/utf7.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/lib/bom-handling.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/lib/streams.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/iconv-lite/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ignore-walk/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ignore-walk/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/imurmurhash/imurmurhash.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/imurmurhash/imurmurhash.min.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/imurmurhash/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ini/lib/ini.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ini/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/init-package-json/lib/default-input.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/init-package-json/lib/init-package-json.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/init-package-json/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/address-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/common.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/ip-address.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/ipv4.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/ipv6.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/v4/constants.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/v6/constants.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/v6/helpers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/dist/v6/regular-expressions.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-address/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-regex/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-regex/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ip-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/is-cidr/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/is-cidr/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/is-fullwidth-code-point/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/is-fullwidth-code-point/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/is-fullwidth-code-point/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/isexe/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/isexe/mode.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/isexe/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/isexe/windows.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jackspeak/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jackspeak/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jackspeak/dist/commonjs/parse-args.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jackspeak/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jackspeak/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jackspeak/dist/esm/parse-args.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jackspeak/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/json-parse-even-better-errors/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/json-parse-even-better-errors/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/json-stringify-nice/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/json-stringify-nice/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jsonparse/bench.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jsonparse/examples/twitterfeed.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jsonparse/jsonparse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jsonparse/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jsonparse/samplejson/basic.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/jsonparse/samplejson/basic2.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/just-diff/index.cjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/just-diff/index.mjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/just-diff/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/just-diff/rollup.config.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/just-diff-apply/index.cjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/just-diff-apply/index.mjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/just-diff-apply/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/just-diff-apply/rollup.config.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmaccess/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmaccess/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmdiff/lib/format-diff.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmdiff/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmdiff/lib/should-print-patch.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmdiff/lib/tarball.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmdiff/lib/untar.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmdiff/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmexec/lib/file-exists.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmexec/lib/get-bin-from-manifest.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmexec/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmexec/lib/is-windows.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmexec/lib/no-tty.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmexec/lib/run-script.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmexec/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmfund/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmfund/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmhook/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmhook/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmorg/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmorg/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmpack/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmpack/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmpublish/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmpublish/lib/provenance.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmpublish/lib/publish.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmpublish/lib/unpublish.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmpublish/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmsearch/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmsearch/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmteam/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmteam/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/lib/commit.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/lib/enforce-clean.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/lib/read-json.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/lib/retrieve-tag.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/lib/tag.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/lib/version.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/lib/write-json.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/libnpmversion/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/lru-cache/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/lru-cache/dist/commonjs/index.min.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/lru-cache/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/lru-cache/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/lru-cache/dist/esm/index.min.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/lru-cache/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/lru-cache/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/cache/entry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/cache/errors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/cache/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/cache/key.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/cache/policy.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/fetch.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/pipeline.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/lib/remote.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/make-fetch-happen/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/commonjs/assert-valid-pattern.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/commonjs/ast.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/commonjs/brace-expressions.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/commonjs/escape.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/commonjs/unescape.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/esm/assert-valid-pattern.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/esm/ast.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/esm/brace-expressions.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/esm/escape.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/dist/esm/unescape.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minimatch/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-collect/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-collect/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/lib/abort-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/lib/blob.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/lib/body.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/lib/fetch-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/lib/headers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/lib/request.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/lib/response.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-fetch/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-flush/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-flush/node_modules/minipass/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-flush/node_modules/minipass/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-flush/node_modules/yallist/iterator.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-flush/node_modules/yallist/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-flush/node_modules/yallist/yallist.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-flush/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-pipeline/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-pipeline/node_modules/minipass/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-pipeline/node_modules/minipass/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-pipeline/node_modules/yallist/iterator.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-pipeline/node_modules/yallist/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-pipeline/node_modules/yallist/yallist.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-pipeline/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-sized/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-sized/node_modules/minipass/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-sized/node_modules/minipass/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-sized/node_modules/yallist/iterator.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-sized/node_modules/yallist/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-sized/node_modules/yallist/yallist.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minipass-sized/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minizlib/dist/commonjs/constants.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minizlib/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minizlib/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minizlib/dist/esm/constants.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minizlib/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minizlib/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/minizlib/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ms/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ms/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/mute-stream/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/mute-stream/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/negotiator/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/negotiator/lib/charset.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/negotiator/lib/encoding.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/negotiator/lib/language.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/negotiator/lib/mediaType.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/negotiator/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/.release-please-manifest.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/addon.gypi",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/bin/node-gyp.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/eslint.config.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/.release-please-manifest.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/data/ninja/build.ninja",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/data/win/large-pdb-shim.cc",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/gyp",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/gyp.bat",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/gyp_main.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/MSVSNew.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/MSVSProject.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/MSVSSettings.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/MSVSSettings_test.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/MSVSToolFile.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/MSVSUserFile.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/MSVSUtil.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/MSVSVersion.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/__init__.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/common.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/common_test.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/easy_xml.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/easy_xml_test.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/flock_tool.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/__init__.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/analyzer.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/android.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/cmake.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/compile_commands_json.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/dump_dependency_json.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/eclipse.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/gypd.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/gypsh.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/make.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/msvs.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/msvs_test.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/ninja.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/ninja_test.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/xcode.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/generator/xcode_test.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/input.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/input_test.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/mac_tool.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/msvs_emulation.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/ninja_syntax.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/simple_copy.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/win_tool.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/xcode_emulation.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/xcode_emulation_test.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/xcode_ninja.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/xcodeproj_file.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/gyp/xml_fix.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/__init__.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/_elffile.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/_manylinux.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/_musllinux.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/_parser.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/_structures.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/_tokenizer.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/markers.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/metadata.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/py.typed",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/requirements.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/specifiers.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/tags.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/utils.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pylib/packaging/version.py",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/pyproject.toml",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/release-please-config.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/gyp/test_gyp.py",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/Find-VisualStudio.cs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/build.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/clean.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/configure.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/create-config-gypi.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/download.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/find-node-directory.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/find-python.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/find-visualstudio.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/install.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/list.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/log.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/node-gyp.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/process-release.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/rebuild.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/remove.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/lib/util.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/macOS_Catalina_acid_test.sh",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/release-please-config.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/node-gyp/src/win_delay_load_hook.cc",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/nopt/bin/nopt.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/nopt/lib/debug.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/nopt/lib/nopt-lib.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/nopt/lib/nopt.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/nopt/lib/type-defs.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/nopt/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/normalize-package-data/lib/extract_description.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/normalize-package-data/lib/fixer.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/normalize-package-data/lib/make_warning.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/normalize-package-data/lib/normalize.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/normalize-package-data/lib/safe_format.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/normalize-package-data/lib/typos.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/normalize-package-data/lib/warning_messages.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/normalize-package-data/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-audit-report/lib/colors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-audit-report/lib/exit-code.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-audit-report/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-audit-report/lib/reporters/detail.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-audit-report/lib/reporters/install.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-audit-report/lib/reporters/json.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-audit-report/lib/reporters/quiet.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-audit-report/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-bundled/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-bundled/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-install-checks/lib/current-env.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-install-checks/lib/dev-engines.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-install-checks/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-install-checks/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-normalize-package-bin/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-normalize-package-bin/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-package-arg/lib/npa.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-package-arg/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-packlist/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-packlist/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-pick-manifest/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-pick-manifest/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-profile/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-profile/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-registry-fetch/lib/auth.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-registry-fetch/lib/check-response.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-registry-fetch/lib/default-opts.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-registry-fetch/lib/errors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-registry-fetch/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-registry-fetch/lib/json-stream.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-registry-fetch/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-user-validate/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/npm-user-validate/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/p-map/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/p-map/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/p-map/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/package-json-from-dist/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/package-json-from-dist/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/package-json-from-dist/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/package-json-from-dist/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/package-json-from-dist/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/bin/index.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/dir.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/fetcher.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/file.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/git.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/registry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/remote.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/util/add-git-sha.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/util/cache-dir.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/util/is-package-bin.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/util/npm.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/util/protected.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/util/tar-create-options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/lib/util/trailing-slashes.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/pacote/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/parse-conflict-json/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/parse-conflict-json/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/path-key/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/path-key/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/path-key/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/path-scurry/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/path-scurry/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/path-scurry/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/path-scurry/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/path-scurry/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/picomatch/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/picomatch/lib/constants.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/picomatch/lib/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/picomatch/lib/picomatch.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/picomatch/lib/scan.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/picomatch/lib/utils.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/picomatch/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/picomatch/posix.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/parser.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/processor.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/attribute.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/className.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/combinator.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/comment.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/constructors.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/container.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/guards.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/id.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/namespace.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/nesting.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/node.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/pseudo.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/root.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/selector.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/string.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/tag.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/types.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/selectors/universal.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/sortAscending.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/tokenTypes.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/tokenize.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/util/ensureObject.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/util/getProp.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/util/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/util/stripComments.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/dist/util/unesc.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/postcss-selector-parser/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/proc-log/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/proc-log/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/proggy/lib/client.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/proggy/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/proggy/lib/tracker.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/proggy/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-all-reject-late/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-all-reject-late/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-call-limit/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-call-limit/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-call-limit/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-call-limit/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-call-limit/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-retry/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promise-retry/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promzard/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/promzard/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/.travis.yml",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/bin/qrcode-terminal.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/example/basic.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/example/basic.png",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/example/callback.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/example/small-qrcode.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/lib/main.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QR8bitByte.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QRBitBuffer.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QRMaskPattern.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QRMath.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QRMode.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QRPolynomial.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QRRSBlock.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/QRUtil.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/qrcode-terminal/vendor/QRCode/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read/dist/commonjs/read.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read/dist/esm/read.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read-cmd-shim/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read-cmd-shim/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read-package-json-fast/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/read-package-json-fast/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/License",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/Makefile",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/equation.gif",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/example/dns.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/example/stop.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/lib/retry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/lib/retry_operation.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/retry/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/safer-buffer/dangerous.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/safer-buffer/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/safer-buffer/safer.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/safer-buffer/tests.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/bin/semver.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/semver/classes/comparator.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/classes/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/classes/range.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/classes/semver.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/clean.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/cmp.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/coerce.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/compare-build.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/compare-loose.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/compare.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/diff.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/eq.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/gt.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/gte.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/inc.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/lt.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/lte.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/major.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/minor.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/neq.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/patch.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/prerelease.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/rcompare.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/rsort.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/satisfies.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/sort.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/functions/valid.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/internal/constants.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/internal/debug.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/internal/identifiers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/internal/lrucache.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/internal/parse-options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/internal/re.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/preload.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/range.bnf",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/gtr.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/intersects.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/ltr.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/max-satisfying.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/min-satisfying.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/min-version.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/outside.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/simplify.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/subset.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/to-comparators.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/semver/ranges/valid.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/shebang-command/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/shebang-command/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/shebang-command/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/shebang-regex/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/shebang-regex/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/shebang-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/dist/cjs/browser.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/dist/cjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/dist/cjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/dist/cjs/signals.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/dist/mjs/browser.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/dist/mjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/dist/mjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/dist/mjs/signals.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/signal-exit/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/sigstore/dist/config.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/sigstore/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/sigstore/dist/sigstore.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/sigstore/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/smart-buffer/build/smartbuffer.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/smart-buffer/build/utils.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/smart-buffer/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks/build/client/socksclient.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks/build/common/constants.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks/build/common/helpers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks/build/common/receivebuffer.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks/build/common/util.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks/build/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks-proxy-agent/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/socks-proxy-agent/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-correct/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-correct/node_modules/spdx-expression-parse/AUTHORS",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-correct/node_modules/spdx-expression-parse/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-correct/node_modules/spdx-expression-parse/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-correct/node_modules/spdx-expression-parse/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-correct/node_modules/spdx-expression-parse/scan.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-correct/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-exceptions/deprecated.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-exceptions/index.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-exceptions/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-expression-parse/AUTHORS",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-expression-parse/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-expression-parse/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-expression-parse/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-expression-parse/scan.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-license-ids/deprecated.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-license-ids/index.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/spdx-license-ids/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ssri/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/ssri/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/string-width/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/string-width/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/string-width/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/string-width-cjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/string-width-cjs/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/string-width-cjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/strip-ansi/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/strip-ansi/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/strip-ansi/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/strip-ansi-cjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/strip-ansi-cjs/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/strip-ansi-cjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/supports-color/browser.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/supports-color/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/supports-color/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/supports-color/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/create.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/cwd-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/extract.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/get-write-flag.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/header.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/index.min.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/large-numbers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/list.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/make-command.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/mkdir.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/mode-fix.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/normalize-unicode.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/normalize-windows-path.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/pack.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/path-reservations.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/pax.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/process-umask.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/read-entry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/replace.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/strip-absolute-path.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/strip-trailing-slashes.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/symlink-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/types.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/unpack.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/update.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/warn-method.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/winchars.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/commonjs/write-entry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/create.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/cwd-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/extract.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/get-write-flag.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/header.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/index.min.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/large-numbers.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/list.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/make-command.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/mkdir.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/mode-fix.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/normalize-unicode.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/normalize-windows-path.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/pack.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/path-reservations.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/pax.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/process-umask.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/read-entry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/replace.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/strip-absolute-path.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/strip-trailing-slashes.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/symlink-error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/types.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/unpack.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/update.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/warn-method.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/winchars.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/dist/esm/write-entry.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tar/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/text-table/example/align.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/text-table/example/center.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/text-table/example/dotalign.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/text-table/example/doubledot.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/text-table/example/table.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/text-table/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/text-table/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/lib/factory.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/src/factory.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/src/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/translations/da.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/translations/de.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/translations/en-short.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/translations/en.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tiny-relative-date/translations/es.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tinyglobby/dist/index.cjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tinyglobby/dist/index.d.cts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tinyglobby/dist/index.d.mts",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tinyglobby/dist/index.mjs",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tinyglobby/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/treeverse/lib/breadth.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/treeverse/lib/depth-descent.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/treeverse/lib/depth.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/treeverse/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/treeverse/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/dist/config.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/dist/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/dist/fetcher.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/dist/store.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/dist/updater.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/dist/utils/tmpfile.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/dist/utils/url.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/base.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/delegations.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/error.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/file.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/key.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/metadata.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/role.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/root.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/signature.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/snapshot.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/targets.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/timestamp.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/utils/guard.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/utils/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/utils/key.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/utils/oid.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/utils/types.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/dist/utils/verify.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/node_modules/@tufjs/models/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/tuf-js/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/unique-filename/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/unique-filename/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/unique-slug/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/unique-slug/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/util-deprecate/browser.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/util-deprecate/node.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/util-deprecate/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-license/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-license/node_modules/spdx-expression-parse/AUTHORS",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-license/node_modules/spdx-expression-parse/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-license/node_modules/spdx-expression-parse/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-license/node_modules/spdx-expression-parse/parse.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-license/node_modules/spdx-expression-parse/scan.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-license/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-name/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/validate-npm-package-name/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/walk-up-path/dist/cjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/walk-up-path/dist/cjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/walk-up-path/dist/mjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/walk-up-path/dist/mjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/walk-up-path/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/bin/which.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/which/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/commonjs/index.min.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/commonjs/options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/commonjs/posix.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/commonjs/win32.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/esm/index.min.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/esm/options.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/esm/posix.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/dist/esm/win32.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/node_modules/isexe/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/which/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/index.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/ansi-regex/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/ansi-regex/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/ansi-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/emoji-regex/RGI_Emoji.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/emoji-regex/es2015/RGI_Emoji.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/emoji-regex/es2015/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/emoji-regex/es2015/text.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/emoji-regex/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/emoji-regex/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/emoji-regex/text.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/string-width/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/string-width/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/string-width/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/strip-ansi/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/strip-ansi/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/node_modules/strip-ansi/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi-cjs/index.js",
+    "mode": 493
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi-cjs/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi-cjs/node_modules/ansi-styles/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi-cjs/node_modules/ansi-styles/license",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi-cjs/node_modules/ansi-styles/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/wrap-ansi-cjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/write-file-atomic/lib/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/write-file-atomic/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/yallist/dist/commonjs/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/yallist/dist/commonjs/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/yallist/dist/esm/index.js",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/yallist/dist/esm/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/node_modules/yallist/package.json",
+    "mode": 420
+  },
+  {
+    "path": "npm/package.json",
+    "mode": 420
+  }
+]

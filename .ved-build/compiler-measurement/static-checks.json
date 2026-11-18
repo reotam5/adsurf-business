@@ -1,0 +1,35 @@
+{
+  "sourceOnly": true,
+  "executed": false,
+  "repositoryEdited": false,
+  "preparedFromCommit": "f6966b525a801e10ae9b18e6d2d295226cd35518",
+  "baselineTracked": 2160,
+  "pythonAST": [
+    "outer.py",
+    "cleanup-only.py",
+    "prefetch.py"
+  ],
+  "nodeSyntax": [
+    "install-and-inventory.cjs",
+    "npm-guard.cjs",
+    "compiler/*.cjs"
+  ],
+  "compilerSources": 1780,
+  "acceptedSelectedPins": 19810,
+  "snapshotRegulars": 76675,
+  "snapshotBytes": 1276764232,
+  "snapshotLinks": 80,
+  "allInstallPolicyInputsUnchanged": true,
+  "twoPhaseMemoryHeadroomMeasured": false,
+  "sourceOnlyHostFixtureChecks": [
+    "valid-regular-contained-relative-link",
+    "modified-bytes",
+    "wrong-mode",
+    "unexpected-file",
+    "hardlink",
+    "escaping-link",
+    "same-filesystem-ordinal-rename-preserves-inode"
+  ],
+  "deterministicProcessLocalUmask": "022; temporary parent explicit0700",
+  "compilerWebDependencyRoot": "/work/product/apps/web/node_modules"
+}
