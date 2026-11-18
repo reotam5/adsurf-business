@@ -1,0 +1,20 @@
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS base
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY vendor ./vendor
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+# VED (HIS v10 point 8): the opencut-core workspace package must be present
+# before npm ci - a workspace listed in the root manifest without its
+# package.json makes npm ci fail.
+COPY packages/opencut-core/package.json packages/opencut-core/package.json
+# Skip only optional native CUDA downloads; browser providers are unchanged.
+RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+COPY apps ./apps
+COPY scripts ./scripts
+COPY packages ./packages
+
+
+FROM base AS compiler-input
+COPY .ved-build/nested-inventory /qualification
+ENTRYPOINT ["node", "/qualification/qualify.cjs"]
