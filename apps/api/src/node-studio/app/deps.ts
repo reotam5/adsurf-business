@@ -8,6 +8,9 @@ import type { ContainedMediaProbe } from "../media-metadata.js";
 import type { ContainedMediaConverter } from "../media-convert.js";
 
 export type StudioAppDeps = {
+  // Set only by a qualified contained ASR worker deployment. Absence fails
+  // start503 before enqueue; never downloads/selects a model implicitly.
+  vedTranscriptionRuntime?: {qualificationId:string;modelIdentity:string;multilingual:true;sampleRate:16000;maxDurationSeconds:number;maxRunSeconds:number};
   billing: BillingService;
   // Cash checkout capability for sale DTOs (node-billing owns the policy/env
   // facts). Absent = fail closed unavailable. Same contract as NodeStudioDeps.

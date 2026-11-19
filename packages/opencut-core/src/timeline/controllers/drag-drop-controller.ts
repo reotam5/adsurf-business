@@ -49,6 +49,7 @@ export interface DragDropConfig {
 		projectId: string;
 		asset: ProcessedMediaAsset;
 	}) => Promise<MediaAsset | null>;
+    importMediaAssets?: (args:{projectId:string;assets:ProcessedMediaAsset[];onAsset:(asset:MediaAsset)=>void})=>Promise<MediaAsset[]>;
 	executeCommand: (command: Command) => void;
 	insertElement: (args: {
 		placement: { mode: "explicit"; trackId: string };
@@ -490,33 +491,7 @@ export class DragDropController {
 		this.insertAtTarget({ element, target, trackType: "effect" });
 	}
 
-	private async executeFileDrop({
-		files,
-		mouseX,
-		mouseY,
-	}: {
-		files: File[];
-		mouseX: number;
-		mouseY: number;
-	}): Promise<void> {
-		const projectId = this.config.getActiveProjectId();
-		if (!projectId) return;
-
-		await showMediaUploadToast({
-			filesCount: files.length,
-			promise: async () => {
-				const processedAssets = await processMediaAssets({ files });
-
-				// Sequential on purpose: each iteration reads getSceneTracks()
-				// to decide placement (reuse empty main vs new track) and that
-				// decision depends on the effects of prior inserts.
-				for (const asset of processedAssets) {
-					const createdAsset = await this.config.addMediaAsset({
-						projectId,
-						asset,
-					});
-					if (!createdAsset) continue;
-
+    private insertImportedAsset(createdAsset:MediaAsset,mouseX:number,mouseY:number):void {
 					const duration = toElementDurationTicks({
 						seconds: createdAsset.duration,
 					});
@@ -543,7 +518,7 @@ export class DragDropController {
 								startTime: currentTime,
 							}),
 						});
-						continue;
+						return;
 					}
 
 					const dropTarget = computeDropTarget({
@@ -571,7 +546,31 @@ export class DragDropController {
 						target: dropTarget,
 						trackType,
 					});
-				}
+    }
+
+	private async executeFileDrop({
+		files,
+		mouseX,
+		mouseY,
+	}: {
+		files: File[];
+		mouseX: number;
+		mouseY: number;
+	}): Promise<void> {
+		const projectId = this.config.getActiveProjectId();
+		if (!projectId) return;
+
+		await showMediaUploadToast({
+			filesCount: files.length,
+			promise: async () => {
+				const processedAssets = await processMediaAssets({ files });
+
+                if(this.config.importMediaAssets){
+                    await this.config.importMediaAssets({projectId,assets:processedAssets,onAsset:asset=>this.insertImportedAsset(asset,mouseX,mouseY)});
+                } else {
+                    // Non-host callers keep their existing asynchronous API.
+                    for(const asset of processedAssets){const created=await this.config.addMediaAsset({projectId,asset});if(created)this.insertImportedAsset(created,mouseX,mouseY);}
+                }
 
 				return {
 					uploadedCount: processedAssets.length,

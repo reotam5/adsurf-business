@@ -1,3 +1,6 @@
+import {PendingLayoutProjection} from "../subtitles/pending-layout-projection.js";
+import {VedPendingActions, VedHistoryBackpressureError, type VedHistoryAction, type VedHistoryState} from "./history-client.js";
+import {computeDocumentDelta, applyFragments, canonicalClone, MAX_HISTORY_ENVELOPE_BYTES} from "./history-fragments.js";
 // entity-projects-adapter.ts - StorageAdapter<SerializedProject> backed by
 // the AdSurf video-edit entity (platform/persistence-client.ts).
 //
@@ -29,7 +32,6 @@ import {
 	type VedProjectRef,
 } from "./persistence-client.js";
 import {
-	buildEmptyVedDocument,
 	joinVedDocument,
 	splitVedDocument,
 	type VedMediaAssetRef,
@@ -43,8 +45,100 @@ let nextSessionId = 1;
 
 export class EntityProjectsAdapter implements StorageAdapter<SerializedProject> {
 	private readonly client: ReturnType<typeof vedPersistence>;
+ private readonly layoutProjection = new PendingLayoutProjection();
+ resolvePendingTextLayout(project: SerializedProject, layout:()=>Promise<unknown>):Promise<void> {return this.layoutProjection.resolve(project,layout);}
 	readonly sessionId: string;
 	private version = 0;
+ private history: VedHistoryState = {historyHead:0,historyCursor:0,retainedFromSeq:0,canUndo:false,canRedo:false};
+ private authoritativeDocument: unknown = null;
+ private resolvedMedia: NonNullable<import("./persistence-client.js").VedProjectEnvelope["resolvedMedia"]> = {};
+ getResolvedMedia(){return structuredClone(this.resolvedMedia);}
+ private logicalDocument: unknown = null;
+ private readonly pendingActions = new VedPendingActions();
+ private historyRun: Promise<void> | null = null;
+ private wireTail: Promise<unknown> = Promise.resolve();
+ private withWire<T>(fn:()=>Promise<T>):Promise<T>{
+  const run=this.wireTail.then(async()=>{
+   if(this.disposed) throw new Error("VED adapter session is disposed");
+   if(this.frozen) throw new VedVersionConflictError(this.version);
+   try{return await fn();}
+   catch(error){
+    // Every mutation lane (logical actions, undo/redo, legacy save) shares
+    // this queue. A conflict freezes the session without dropping pending
+    // edits; only the owning editor may explicitly reload/discard them.
+    if(error instanceof VedVersionConflictError && !this.disposed){
+     this.frozen=true;
+     if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("ved-version-conflict",{
+      detail:{key:this.key,sessionId:this.sessionId,currentVersion:error.currentVersion},
+     }));
+    }
+    throw error;
+   }
+  });
+  this.wireTail=run.catch(()=>{});
+  return run;
+ }
+
+ private attempts = new Map<string,{document: unknown; version: number; head: number}>();
+ private historyFailure: unknown = null;
+ historyState(): VedHistoryState {return {...this.history};}
+ pendingActionCount(): number {return this.pendingActions.count;}
+ assertActionAdmission():void {
+  if(this.disposed || this.closing || this.frozen) throw new Error("History session is unavailable");
+  if(this.historyFailure) throw new Error("Saving failed. Retry saving before editing further.");
+  // Reserve the maximum admitted wire envelope BEFORE mutation. Actual entries
+  // normally use less; this conservative check never admits an oversized queue.
+  if(!this.pendingActions.canAdmit(MAX_HISTORY_ENVELOPE_BYTES)) throw new VedHistoryBackpressureError();
+ }
+ private acceptEnvelope(envelope: import("./persistence-client.js").VedProjectEnvelope): void {
+  this.version=envelope.version;this.editRevision=envelope.editRevision;
+  this.authoritativeDocument=canonicalClone(envelope.document);
+  if(envelope.resolvedMedia) this.resolvedMedia=structuredClone(envelope.resolvedMedia);
+  this.history={historyHead:envelope.historyHead,historyCursor:envelope.historyCursor,retainedFromSeq:envelope.retainedFromSeq,canUndo:envelope.canUndo,canRedo:envelope.canRedo};
+ }
+ composeDocument(value: SerializedProject): unknown {return joinVedDocument(value,this.mediaAssets,this.mergedFontFaces(),this.autoAppendedAssetIds);}
+ captureLogicalAction(value: SerializedProject, label: string): void {
+  const document=this.composeDocument(this.layoutProjection.serialize(value,true));
+  const afterFragments=computeDocumentDelta(this.logicalDocument ?? this.authoritativeDocument,document);
+  if(!afterFragments.length){this.logicalDocument=canonicalClone(document);return;}
+  const action: VedHistoryAction={actionId:crypto.randomUUID(),kind:"edit",label:label.slice(0,120) || "Edit",afterFragments};
+  this.pendingActions.enqueue(action,document);
+  this.logicalDocument=canonicalClone(document);
+ }
+ async flushHistory(): Promise<void> {
+  if(this.historyRun) return this.historyRun;
+  this.historyFailure=null;
+  const run=(async()=>{
+   while(this.pendingActions.count){
+    if(this.disposed) throw new Error("VED adapter session is disposed");
+    const entry=this.pendingActions.peek()!;
+    await this.withWire(async()=>{
+    let attempt=this.attempts.get(entry.action.actionId);
+    if(!attempt){
+     const document=applyFragments(this.authoritativeDocument,entry.action.afterFragments) as Record<string,unknown>;
+     const view=entry.document as Record<string,unknown>;
+     document.currentSceneId=view.currentSceneId;
+     if(view.timelineViewState!==undefined) document.timelineViewState=canonicalClone(view.timelineViewState);
+     attempt={document,version:this.version,head:this.history.historyHead};this.attempts.set(entry.action.actionId,attempt);
+    }
+    try {
+     const result=await this.client.save(this.ref,attempt.document,attempt.version,{expectedHistoryHead:attempt.head,action:entry.action});
+     if(this.disposed) throw new Error("VED adapter session is disposed");
+     this.acceptEnvelope(result);this.pendingActions.acknowledge(entry.action.actionId);this.attempts.delete(entry.action.actionId);
+    } catch(error){this.historyFailure=error;throw error;}
+    });
+   }
+  })();
+  this.historyRun=run;
+  try {await run;} finally {if(this.historyRun===run)this.historyRun=null;}
+ }
+ async navigateHistory(direction:"undo"|"redo"):Promise<void> {
+  await this.flushHistory();
+  if(this.disposed || this.frozen) throw new Error("History session is unavailable");
+  const envelope=await this.withWire(()=>this.client.applyOps(this.ref,[{op:`document.${direction}`}],this.version,undefined,undefined,this.history.historyHead));
+  this.acceptEnvelope(envelope);this.logicalDocument=canonicalClone(envelope.document);
+ }
+
 	private mediaAssets: VedMediaAssetRef[] = [];
 	private autoAppendedAssetIds: string[] = [];
 	// Declared font faces: held from the server document, UNIONED with the
@@ -72,6 +166,12 @@ export class EntityProjectsAdapter implements StorageAdapter<SerializedProject> 
 		this.sessionId = `ved-session-${nextSessionId++}`;
 	}
 
+ savedRevision():{version:number;editRevision:string;sceneId:string}{
+  const document=this.authoritativeDocument as {currentSceneId?:string}|null;
+  if(!this.editRevision || !document?.currentSceneId)throw new Error("Save this project before transcription");
+  return {version:this.version,editRevision:this.editRevision,sceneId:document.currentSceneId};
+ }
+ private editRevision="";
 	currentVersion(): number {
 		return this.version;
 	}
@@ -100,18 +200,12 @@ export class EntityProjectsAdapter implements StorageAdapter<SerializedProject> 
 		if (key !== this.key) return null;
 		if (this.disposed) return Promise.reject(new Error("VED adapter session is disposed"));
 		const envelope = await this.client.load(this.ref);
-		this.version = envelope.version;
+		this.acceptEnvelope(envelope);
+        this.logicalDocument=canonicalClone(envelope.document);
 		const { project, mediaAssets, fonts, autoAppendedAssetIds } = splitVedDocument(envelope.document);
 		this.autoAppendedAssetIds = autoAppendedAssetIds;
 		this.mediaAssets = mediaAssets;
 		this.fonts = fonts;
-		if (envelope.version === 0) {
-			// No row yet: return the shared empty document (full SerializedProject
-			// shape) so the editor loads an empty project BOUND TO THIS ENTITY
-			// instead of creating a fresh local project (3156 blocker 2). First
-			// save materializes version 1 server-side (expectedVersion 0).
-			return splitVedDocument(buildEmptyVedDocument({ id: this.key })).project;
-		}
 		// Bind identity (HIS v5 review point 1): MCP/older rows can carry a
 		// stale metadata.id; StorageService.saveProject keys by it, so every
 		// loaded project is rebound to THIS entity key before the editor sees it.
@@ -130,7 +224,8 @@ export class EntityProjectsAdapter implements StorageAdapter<SerializedProject> 
 		// settled version; concurrent set() calls can never share an
 		// expectedVersion.
 		this.queueError = null; // a new explicit save supersedes the previous failure (retry must be closable)
-		const run = this.queue.then(() => this.saveNow(value));
+		const ownedValue = this.layoutProjection.serialize(value);
+		const run = this.queue.then(() => this.saveNow(ownedValue));
 		// Capture the first failure: flush() must REJECT with it instead of
 		// always resolving (HIS v5 review point 2).
 		this.queue = run.catch((e) => {
@@ -142,29 +237,16 @@ export class EntityProjectsAdapter implements StorageAdapter<SerializedProject> 
 	private async saveNow(value: SerializedProject): Promise<void> {
 		if (this.disposed) throw new Error("VED adapter session is disposed"); // queued saves from a torn-down session never write (HIS v6 blocker 6)
 		if (this.frozen) throw new VedVersionConflictError(this.version);
-		const document = joinVedDocument(value, this.mediaAssets, this.mergedFontFaces(), this.autoAppendedAssetIds);
-		try {
-			const envelope = await this.client.save(this.ref, document, this.version);
-			this.version = envelope.version;
-			// Server is authoritative: re-split so server-side ops that changed
-			// the media map (intake bridge, MCP) are picked up on the next save.
-			const split = splitVedDocument(envelope.document);
-			this.mediaAssets = split.mediaAssets;
-			this.autoAppendedAssetIds = split.autoAppendedAssetIds;
-			this.fonts = split.fonts;
-		} catch (e) {
-			if (e instanceof VedVersionConflictError) {
-				this.frozen = true; // conflict freeze: no further writes from this session
-				if (typeof window !== "undefined") {
-					window.dispatchEvent(
-						new CustomEvent("ved-version-conflict", {
-							detail: { key: this.key, sessionId: this.sessionId, currentVersion: e.currentVersion },
-						}),
-					);
-				}
-			}
-			throw e;
-		}
+		await this.flushHistory();
+        const document = joinVedDocument(value, this.mediaAssets, this.mergedFontFaces(), this.autoAppendedAssetIds);
+		const envelope = await this.withWire(()=>this.client.save(this.ref, document, this.version, {expectedHistoryHead:this.history.historyHead}));
+		this.acceptEnvelope(envelope);
+		// Server is authoritative: re-split so server-side ops that changed
+		// the media map (intake bridge, MCP) are picked up on the next save.
+		const split = splitVedDocument(envelope.document);
+		this.mediaAssets = split.mediaAssets;
+		this.autoAppendedAssetIds = split.autoAppendedAssetIds;
+		this.fonts = split.fonts;
 	}
 
 	/** The document's declared font faces (exact pinned assets) - the editor
@@ -201,6 +283,7 @@ export class EntityProjectsAdapter implements StorageAdapter<SerializedProject> 
 
 	// Await every queued save. Rejects with the first queued failure.
 	async flush(): Promise<void> {
+        await this.flushHistory();
 		await this.queue;
 		if (this.queueError) throw this.queueError;
 	}

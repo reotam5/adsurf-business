@@ -1,3 +1,5 @@
+import { AddMaskCommand } from "../commands/timeline/element/masks/add-mask.js";
+import { UpdateMaskParamsCommand } from "../commands/timeline/element/masks/update-mask-params.js";
 import { ToggleClipFilterCommand } from "../commands/timeline/element/filters/toggle-filter.js";
 // Seam: the shared command-op vocabulary (UI = MCP parity core).
 //
@@ -124,6 +126,8 @@ export const COMMAND_OPS = {
 	"keyframe.upsert_effect_param": { status: "fork", factory: (p) => new UpsertEffectParamKeyframeCommand(p as never) },
 	"keyframe.remove_effect_param": { status: "fork", factory: (p) => new RemoveEffectParamKeyframeCommand(p as never) },
 	// masks
+	"mask.add": { status: "build", factory: (p) => new AddMaskCommand(p as never) },
+	"mask.update_params": { status: "build", factory: (p) => new UpdateMaskParamsCommand(p as never) },
 	"mask.insert_freeform_point": { status: "fork", factory: (p) => new InsertFreeformPathMaskPointCommand(p as never) },
 	"mask.delete_freeform_points": { status: "fork", factory: (p) => new DeleteFreeformPathMaskPointsCommand(p as never) },
 	"mask.remove": { status: "fork", factory: (p) => new RemoveMaskCommand(p as never) },

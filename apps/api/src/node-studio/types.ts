@@ -51,5 +51,7 @@ export class StudioError extends Error {
 // canonical serializer stripped it; surface it only when genuinely present.
 export const studioErrorBody = (e: StudioError) => {
   const currentVersion = (e as { currentVersion?: unknown }).currentVersion;
-  return { error: { code: e.code, message: e.message, ...(typeof currentVersion === "number" ? { currentVersion } : {}) } };
+  const currentEditRevision=(e as {currentEditRevision?:unknown}).currentEditRevision;
+  const currentHistoryHead = (e as { currentHistoryHead?: unknown }).currentHistoryHead;
+  return { error: { code: e.code, message: e.message,...(typeof currentEditRevision === "string" ? {currentEditRevision}:{}), ...(typeof currentVersion === "number" ? { currentVersion } : {}), ...(typeof currentHistoryHead === "number" ? { currentHistoryHead } : {}) } };
 };

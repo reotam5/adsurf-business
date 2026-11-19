@@ -12,7 +12,11 @@ import { frameRatesEqual, getHighestImportedVideoFps } from "../../fps/utils.js"
 import { UpdateProjectSettingsCommand } from "../project/index.js";
 
 export class AddMediaAssetCommand extends Command {
-	private assetId: string;
+	private failed=false;
+ isObsolete():boolean{return this.failed;}
+ private persistence:Promise<void>=Promise.resolve();
+ settled():Promise<void>{return this.persistence;}
+ private assetId: string;
 	private savedAssets: MediaAsset[] | null = null;
 	private createdAsset: MediaAsset | null = null;
 	private previousProjectFps: FrameRate | null = null;
@@ -47,8 +51,10 @@ export class AddMediaAssetCommand extends Command {
 	// and assets even after undo).
 	private undone = false;
 	private attempt = 0;
+	private capturedSessionOwnership: (() => boolean) | null = null;
+	private ownsSession(): boolean { return this.capturedSessionOwnership?.() ?? true; }
 	private isLive(): boolean {
-		if (this.undone) return false;
+		if (this.undone || !this.ownsSession()) return false;
 		const editor = EditorCore.getInstance();
 		return (
 			this.createdAsset !== null &&
@@ -63,6 +69,8 @@ export class AddMediaAssetCommand extends Command {
 		this.undone = false;
 		this.attempt++;
 		const editor = EditorCore.getInstance();
+		this.capturedSessionOwnership = editor.media.captureSessionOwnership();
+		if (!this.ownsSession()) throw new Error("Media session ownership expired");
 		this.savedAssets = [...editor.media.getAssets()];
 
 		this.createdAsset = {
@@ -82,7 +90,7 @@ export class AddMediaAssetCommand extends Command {
 		this.capturedOverride = storageService.getMediaPersistenceOverride();
 		const persistence: MediaPersistenceOverride | typeof storageService =
 			this.capturedOverride ?? storageService;
-		persistence
+		this.persistence = persistence
 			.saveMediaAsset({
 				projectId: this.projectId,
 				mediaAsset: this.createdAsset,
@@ -91,8 +99,8 @@ export class AddMediaAssetCommand extends Command {
 				// Fenced: an undo (or a save failure already rolled back elsewhere)
 				// makes this late failure a no-op - and a superseded attempt's
 				// failure never rolls back a NEWER attempt (HIS arch A).
-				if (attemptAtSave !== this.attempt) return;
-				if (!this.isLive()) return;
+                if (attemptAtSave !== this.attempt || !this.isLive()) throw error;
+                this.failed=true;
 				console.error("Failed to save media item:", error);
 
 				const currentAssets = editor.media.getAssets();
@@ -135,12 +143,15 @@ export class AddMediaAssetCommand extends Command {
 						description: error instanceof Error ? error.message : undefined,
 					});
 				}
+                throw error;
 			});
+        void this.persistence.catch(()=>{}); // Batch callers surface via host drain.
 
 		return undefined;
 	}
 
 	undo(): void {
+        if(this.failed || !this.ownsSession())return;
 		// Fence every in-flight upload continuation first (HIS v13 area 4):
 		// the per-id chain inside the VED override serializes this delete
 		// after the pending upload, so the late binding cannot reappear.
@@ -148,6 +159,7 @@ export class AddMediaAssetCommand extends Command {
 		if (this.savedAssets) {
 			const editor = EditorCore.getInstance();
 			editor.media.setAssets({ assets: this.savedAssets });
+            this.restoreProjectFpsAfterFailedSave({editor});
 
 			if (this.createdAsset) {
 				// Route through the override captured at execute() (HIS arch A):
@@ -164,6 +176,7 @@ export class AddMediaAssetCommand extends Command {
 		}
 	}
 
+    redo():CommandResult|undefined {if(this.failed || !this.ownsSession())return;return this.execute();}
 	getAssetId(): string {
 		return this.assetId;
 	}

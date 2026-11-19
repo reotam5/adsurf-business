@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {mono16kWavStream} from "../../packages/opencut-core/src/platform/transcription-pcm.js";
+const buffer={sampleRate:16000,length:160,numberOfChannels:2,getChannelData:(index:number)=>new Float32Array(160).fill(index===0?1:0)};
+const result=mono16kWavStream(buffer,{durationSeconds:0.01,maxBytes:1000});const bytes=new Uint8Array(await new Response(result.stream).arrayBuffer());const view=new DataView(bytes.buffer);assert.equal(result.byteLength,364);assert.equal(bytes.length,364);assert.equal(view.getUint16(22,true),1);assert.equal(view.getUint32(24,true),16000);assert.equal(view.getUint32(40,true),320);assert.equal(view.getInt16(44,true),16384);
+assert.throws(()=>mono16kWavStream({...buffer,sampleRate:44100},{durationSeconds:0.01,maxBytes:1000}));assert.throws(()=>mono16kWavStream(buffer,{durationSeconds:0.01,maxBytes:100}));
+assert.throws(()=>mono16kWavStream({...buffer,length:80,getChannelData:()=>new Float32Array(80)},{durationSeconds:0.01,maxBytes:1000}),/Unexpected transcription mixer output/);
+const silence=mono16kWavStream(null,{durationSeconds:0.01,maxBytes:1000});assert.equal(new Uint8Array(await new Response(silence.stream).arrayBuffer()).slice(44).every(value=>value===0),true);
+const controller=new AbortController();const canceled=mono16kWavStream(buffer,{durationSeconds:0.01,maxBytes:1000,signal:controller.signal});controller.abort();await assert.rejects(()=>new Response(canceled.stream).arrayBuffer(),/canceled/);
+const bad=mono16kWavStream({...buffer,getChannelData:()=>new Float32Array(160).fill(NaN)},{durationSeconds:0.01,maxBytes:1000});await assert.rejects(()=>new Response(bad.stream).arrayBuffer(),/Nonfinite/);
+console.log("TRANSCRIPTION_PCM_ACTUAL_SOURCE_PASS: mono16k header/length/stereo-average, bound/rate rejection, silence, cancel, nonfinite rejection; no mixer/browser/model runtime");

@@ -1,3 +1,4 @@
+import {fenceVedAccountMutation} from "./ved-account-deletion-fence.js";
 // ved-render-authorization.ts - ONE complete VED render authorization guard
 // (HIS v9 point 6), shared by the API (enqueue) and the worker (claim and
 // publish). The caller holds the house entity fence (user advisory + sorted
@@ -110,6 +111,8 @@ export async function lockVedRenderEntitlement(
   deps: { billing: BillingService },
   args: { userId: string; workflowId: string },
 ): Promise<string | null> {
+  // Account admission precedes entitlement, quota, workflow and job locks.
+  await fenceVedAccountMutation(tx,args.userId);
   // Global lock order (HIS v11 area 7), identical to editVideoEdit /
   // saveWorkflow: LICENSE advisory first, then the per-user advisory and the
   // sorted workflow locks. The license key comes from an unlocked pre-read
