@@ -6,6 +6,7 @@ import json,pathlib,uuid,subprocess,datetime
 from generation_shutdown import persist
 JOBS={
  'install':('/app/scripts/install-del-release-schema.mjs',['--database=adsurf_current'],{'STUDIO_DEL_SCHEMA_APPLY':'1'}),
+ 'ved-upgrade':('/app/scripts/install-ved-upgrade-schema.mjs',['--database=adsurf_current'],{'STUDIO_VED_UPGRADE_APPLY':'1'}),
  'recovery':('/app/apps/api/dist/recovery-only.js',[],{'STUDIO_RECOVERY_ONLY':'1','STUDIO_BACKGROUND_ENABLED':'0','STUDIO_BILLING_EFFECTS_ENABLED':'false'}),
 }
 
