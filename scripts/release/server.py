@@ -147,7 +147,7 @@ def cleanup_old_images(commit):
   call(['docker','image','rm','--no-prune',image_id]);removed+=1
  # No volumes, containers, networks, build cache, or parent-image prune is used.
  print('RELEASE_CLEANUP_COMPLETE '+str(removed),flush=True)
-FAILURE_PHASES={'old_close','install','schema_verify','recovery','candidate_start','candidate_readiness','public_health','close_pending','candidate_close','restore','rollback_health'}
+FAILURE_PHASES={'old_close','install','ved_upgrade','schema_verify','recovery','candidate_start','candidate_readiness','public_health','close_pending','candidate_close','restore','rollback_health'}
 READINESS_CODES={'STARTUP_MALFORMED','STARTUP_MISSING','STARTUP_DUPLICATE','STARTUP_ROLE_MISMATCH','GENERATION_MISMATCH','GENERATION_CHANGED','STARTUP_RELEASE_MISMATCH','STARTUP_TIMEOUT','STARTUP_DISAPPEARED','STARTUP_CHANGED'}
 class PhaseFailure(ValueError):
  def __init__(self,code):super().__init__(code);self.code=code
@@ -263,6 +263,11 @@ def main():
     phase='install'
     raw,owned=release_job(call,candidate,release/'jobs','install',commit,runtime_ids['api'],BASE.parent)
     if not any(line in ['DEL_SCHEMA_INSTALLED','DEL_SCHEMA_ALREADY_INSTALLED'] for line in raw.splitlines()):raise PhaseFailure('INSTALL_RESULT_MISSING')
+    # Pending VED migrations must land BEFORE the candidate's startup gate
+    # (assertVedIncrementalSchemaReady) can pass: PR #35 crash-looped here.
+    phase='ved_upgrade'
+    raw,owned=release_job(call,candidate,release/'jobs','ved-upgrade',commit,runtime_ids['api'],BASE.parent)
+    if not any(line in ['VED_UPGRADE_INSTALLED','VED_UPGRADE_ALREADY_INSTALLED'] for line in raw.splitlines()):raise PhaseFailure('INSTALL_RESULT_MISSING')
     phase='schema_verify'
     schema_check(include_del=True)
     phase='recovery'

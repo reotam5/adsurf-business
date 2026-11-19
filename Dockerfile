@@ -91,7 +91,9 @@ COPY --from=studio-build /app/packages/opencut-core/LICENSE-OPENCUT ./packages/o
 COPY apps/api/data ./apps/api/data
 COPY --from=studio-build /app/apps/api/dist ./apps/api/dist
 COPY scripts/install-del-release-schema.mjs scripts/del-schema-contract.mjs /app/scripts/
+COPY scripts/install-ved-upgrade-schema.mjs /app/scripts/
 COPY apps/api/src/node-billing/release-migrations/20261115-account-deletion-v1.sql /app/apps/api/src/node-billing/release-migrations/
+COPY apps/api/src/node-studio/ved-migrations /app/apps/api/src/node-studio/ved-migrations
 WORKDIR /app/apps/api
 ENV PORT=3000
 EXPOSE 3000
