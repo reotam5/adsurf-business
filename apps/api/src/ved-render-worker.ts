@@ -1,3 +1,6 @@
+import {assertVedIncrementalSchemaReady} from "./node-studio/ved-schema-readiness.js";
+import {fenceVedAccountMutation} from "./node-studio/ved-account-deletion-fence.js";
+import {prepareSpoolRoot,checkSpoolSpace,createSpoolReserveGuard,VED_SPOOL_ADMISSION_BYTES,VED_SPOOL_RESERVE_BYTES} from "./ved-spool-safety.js";
 /**
  * apps/api/src/ved-render-worker.ts
  *
@@ -847,6 +850,7 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 		destroyConnections();
 	};
 
+	const reserveGuard=createSpoolReserveGuard(()=>checkSpoolSpace(SPOOL_DIR,VED_SPOOL_RESERVE_BYTES),()=>{stopIo();void context?.close().catch(()=>{});});
 	const heartbeatTimer = setInterval(() => {
 		// Errors are handled (review point 2: no unhandled async interval).
 		void heartbeat(job.id, claimToken)
@@ -883,6 +887,7 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 	cancelTimer.unref?.();
 
 	try {
+		await reserveGuard.verify();
 		context = await chromium.launchPersistentContext(profilePath, {
 			executablePath: CHROMIUM_PATH,
 			args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-crash-reporter", "--disk-cache-size=67108864"],
@@ -939,6 +944,7 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 			await failOrRetry(job, claimToken, "render output exceeded the worker output bound");
 			return;
 		}
+		await reserveGuard.verify();
 		await outputSpool.finalize(); // idempotent; disk errors fail this attempt
 		const outputSize = outputSpool.bytesWritten;
 		if (outputSize === 0) {
@@ -979,6 +985,7 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 		// house order, review point 4).
 		const sha = outputSpool.sha256Hex;
 		const { run, objectKey } = await db.transaction(async (tx: any) => {
+            await fenceVedAccountMutation(tx,job.userId);
 			const [locked] = await tx.select().from(studioVedRenderJobs).where(and(eq(studioVedRenderJobs.id, job.id), eq(studioVedRenderJobs.claimToken, claimToken), sql`${studioVedRenderJobs.leaseExpiresAt} > clock_timestamp()`)).for("update");
 			if (!locked) throw new Error("lease_lost_before_upload");
 			const [run] = await tx.insert(studioNodeRuns).values({ workflowId: job.workflowId, nodeId: job.nodeId, userId: job.userId, nodeType: "video_edit", status: "running", idempotencyKey: `ved-render:${job.workflowId}:${job.nodeId}:${randomUUID()}` }).returning({ id: studioNodeRuns.id });
@@ -997,6 +1004,7 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 		await db.transaction(async (tx: any) => {
 			const [attempt] = await tx.select().from(studioVedObjectAttempts).where(eq(studioVedObjectAttempts.objectKey, objectKey)).for("update");
 			if (!attempt || attempt.sweptAt || attempt.claimToken !== claimToken) throw new Error("attempt_not_uploadable");
+			await reserveGuard.verify();
 			await putStream(objectKey, createReadStream(outputSpool.filePath), outputSize, contentType,
 				AbortSignal.any([jobAbort.signal, AbortSignal.timeout(10 * 60_000)]));
 		});
@@ -1004,7 +1012,9 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 		let committed = false;
 		let prelocked: { entitlement: string | null } | undefined;
 		try {
+			await reserveGuard.verify();
 			await withStorageQuota(billing, job.userId, outputSize, async (tx: any) => {
+				reserveGuard.assertHealthy();
 				// Publish runs the SAME fenced protocol as enqueue and claim
 				// (HIS v10 point 5): user advisory + sorted workflow locks
 				// (source workflows included - quota alone never serialized
@@ -1019,6 +1029,7 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 				const [lockedJob] = await tx.select().from(studioVedRenderJobs).where(and(eq(studioVedRenderJobs.id, job.id), eq(studioVedRenderJobs.claimToken, claimToken), sql`${studioVedRenderJobs.leaseExpiresAt} > clock_timestamp()`)).for("update");
 				const [attempt] = await tx.select().from(studioVedObjectAttempts).where(eq(studioVedObjectAttempts.objectKey, objectKey)).for("update");
 				if (!lockedJob || !attempt || attempt.sweptAt || attempt.claimToken !== claimToken) throw new Error("lease_lost_at_publish");
+				reserveGuard.assertHealthy();
 				const [asset] = await tx
 					.insert(studioAssets)
 					.values({
@@ -1062,6 +1073,7 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 						),
 					)
 					.returning({ id: studioVedRenderJobs.id });
+				reserveGuard.assertHealthy();
 				if (settled.length !== 1) {
 					// Lease lost inside the publish tx: roll back the asset insert
 					// with the job update; orphan recovery owns the row.
@@ -1107,6 +1119,7 @@ async function runJob(job: JobRow, claimToken: string): Promise<void> {
 		}
 		if (!committed) return;
 	} finally {
+		await reserveGuard.stop();
 		clearInterval(heartbeatTimer);
 		clearInterval(cancelTimer);
 		stopIo();
@@ -1255,20 +1268,12 @@ async function main(): Promise<void> {
 		setInterval(() => {}, 60_000);
 		return;
 	}
+	await assertVedIncrementalSchemaReady(db);
 	console.info(`ved-render worker ${WORKER_ID}: starting (concurrency 1).`);
 
 	// The service uses an exclusive, size-limited disk mount. No other
 	// replica may share it. Remove prior process crash leftovers before claim.
-	await mkdir(SPOOL_DIR, { recursive: true });
-	const fs = await statfs(SPOOL_DIR);
-	// Headroom (HIS v12 area 5): 4GiB OPFS inputs + 1GiB OPFS output + 1GiB
-	// Node spool is 6GiB BEFORE Chromium profile/cache/write temporaries, so
-	// 8GiB is the floor; an upper bound keeps the volume small by design.
-	// Fail closed on tmpfs or an unbounded/default Docker volume.
-	const spoolBytes = fs.blocks * fs.bsize;
-	if (fs.type === 0x01021994 || spoolBytes < 7.5 * 1024 ** 3 || spoolBytes > 16 * 1024 ** 3) {
-		throw new Error("VED spool requires an exclusive disk filesystem of 8-16GiB (tmpfs and host root rejected)");
-	}
+
 	// Exclusive ownership BEFORE any destructive cleanup (HIS arch D rev2):
 	// the wrapper holds the lifetime flock on the stable lock inode via the
 	// descriptor this process INHERITED. Verification proves descriptor ==
@@ -1276,11 +1281,10 @@ async function main(): Promise<void> {
 	// closed in-process, so the kernel releases the lock exactly with this
 	// worker's death. Any verification failure aborts BEFORE the sweep.
 	verifyInheritedSpoolLock(SPOOL_DIR);
-	for (const name of await readdir(SPOOL_DIR)) {
-		if (name.startsWith("out-") || name.startsWith("profile-")) {
-			await rm(join(SPOOL_DIR, name), { recursive: true, force: true });
-		}
-	}
+	await prepareSpoolRoot(SPOOL_DIR);
+	await checkSpoolSpace(SPOOL_DIR,VED_SPOOL_ADMISSION_BYTES);
+	// Preserve unknown and prior-attempt files. Prefix alone is not ownership.
+
 
 	const sweepTimer = setInterval(() => void (async () => {
 		await sweepOrphans().catch((e) => console.error("orphan sweep failed:", e));
@@ -1292,9 +1296,10 @@ async function main(): Promise<void> {
 	while (!stopping) {
 		let claimed: ClaimedJob | null = null;
 		try {
+			await checkSpoolSpace(SPOOL_DIR,VED_SPOOL_ADMISSION_BYTES);
 			claimed = await claimNextJob();
 		} catch (error) {
-			console.error("claim failed:", error);
+			console.error("VED claim blocked: verify owned spool, available space and preserved leftovers; no automatic deletion:", error);
 		}
 		if (!claimed) {
 			await new Promise((r) => setTimeout(r, CLAIM_POLL_MS));

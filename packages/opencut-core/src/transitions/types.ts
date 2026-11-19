@@ -52,6 +52,7 @@ export const IDENTITY_BLEND: TransitionBlend = {
 /** Renderer-side annotation carried on a visual node's params. Duration is
  *  in the same integer-tick MediaTime units as element timing. */
 export interface TransitionRenderRef {
+	pairId?: string;
 	role: TransitionRole;
 	type: string;
 	duration: MediaTime;

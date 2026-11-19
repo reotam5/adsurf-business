@@ -21,6 +21,8 @@ export interface VisualNodeParams {
 	/** Set by the scene builder when this element transitions with its
 	 *  adjacent neighbour; extends/blends the node's render window. */
 	transition?: TransitionRenderRef;
+	/** Separate tail role so an intermediate clip retains its incoming seam. */
+	transitionOut?: TransitionRenderRef;
 	filters?: Filter[];
 }
 
@@ -32,6 +34,7 @@ export interface ResolvedVisualNodeState {
 	/** CSS filter chain applied when the source texture is rasterized
 	 *  (color filters/grading; NOT WASM effect passes). */
 	cssFilters: string[];
+	dissolve?: { pairId: string; role: "outgoing" | "incoming"; progress: number };
 }
 
 export interface ResolvedVisualSourceNodeState extends ResolvedVisualNodeState {

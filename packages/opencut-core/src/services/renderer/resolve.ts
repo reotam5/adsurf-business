@@ -66,6 +66,22 @@ export async function resolveRenderTree({
 	renderer: CanvasRenderer;
 	time: number;
 }): Promise<void> {
+	// Dispose consumers outside this frame before opening new decoders. Outgoing
+	// transition tails remain active; blur sources keep their own clip window.
+	const activeConsumers: Array<{ mediaId: string; consumerId?: string }> = [];
+	function collectActive(current: AnyBaseNode): void {
+		if (current instanceof VideoNode) {
+			const window = resolveTransitionWindow({ clipTime: mediaTime({ ticks: time - current.params.timeOffset }),
+				duration: mediaTime({ ticks: current.params.duration }), transition: current.params.transition, transitionOut: current.params.transitionOut });
+			if (!window.expired) activeConsumers.push({ mediaId: current.params.mediaId, consumerId: current.params.cacheConsumerId });
+		} else if (current instanceof BlurBackgroundNode && current.params.mediaType === "video") {
+			const clipTime = time - current.params.timeOffset;
+			if (clipTime >= 0 && clipTime < current.params.duration) activeConsumers.push({ mediaId: current.params.mediaId, consumerId: current.params.cacheConsumerId });
+		}
+		for (const child of current.children) collectActive(child);
+	}
+	collectActive(node);
+	videoCache.retainConsumers(activeConsumers);
 	await resolveNode({
 		node,
 		context: {
@@ -151,6 +167,7 @@ function resolveVisualState({
 		clipTime: mediaTime({ ticks: clipTime }),
 		duration: mediaTime({ ticks: params.duration }),
 		transition: params.transition,
+		transitionOut: params.transitionOut,
 	});
 	if (clipWindow.expired) {
 		return null;
@@ -212,11 +229,16 @@ function resolveVisualState({
 		}),
 	};
 
-	if (clipWindow.blend && params.transition) {
+	const transition = clipWindow.blend?.role === "outgoing" ? (params.transitionOut ?? params.transition) : params.transition;
+	if (clipWindow.blend && transition) {
+		if (transition.type === "crossfade") {
+			if (!transition.pairId) throw new Error("Crossfade pair identity is missing");
+			return { ...state, dissolve: { pairId: transition.pairId, ...clipWindow.blend } };
+		}
 		return applyTransitionBlend({
 			state,
 			blend: transitionBlendAt({
-				transition: params.transition,
+				transition,
 				role: clipWindow.blend.role,
 				progress: clipWindow.blend.progress,
 			}),
@@ -239,6 +261,7 @@ async function resolveVideoNode({
 		clipTime: mediaTime({ ticks: rawClipTime }),
 		duration: mediaTime({ ticks: node.params.duration }),
 		transition: node.params.transition,
+		transitionOut: node.params.transitionOut,
 	});
 	if (clipWindow.expired) {
 		return null;
@@ -253,6 +276,7 @@ async function resolveVideoNode({
 		});
 	const frame = await videoCache.getFrameAt({
 		mediaId: node.params.mediaId,
+			consumerId: node.params.cacheConsumerId,
 		file: node.params.file,
 		time: mediaTimeToSeconds({ time: roundMediaTime({ time: sourceTimeTicks }) }),
 	});
@@ -368,21 +392,12 @@ function resolveTextNode({
 	node: TextNode;
 	context: ResolveContext;
 }): ResolvedTextNodeState | null {
-	if (
-		context.time < node.params.startTime ||
-		context.time >= node.params.startTime + node.params.duration
-	) {
-		return null;
-	}
-
-	const localTime = getElementLocalTime({
-		timelineTime: context.time,
-		elementStartTime: node.params.startTime,
-		elementDuration: node.params.duration,
-	});
+	const clipWindow = resolveTransitionWindow({clipTime: mediaTime({ticks: context.time-node.params.startTime}),duration: mediaTime({ticks:node.params.duration}),transitionOut:node.params.transitionOut});
+	if(clipWindow.expired)return null;
+	const localTime = getElementLocalTime({timelineTime:node.params.startTime+clipWindow.effectiveClipTime,elementStartTime:node.params.startTime,elementDuration:node.params.duration});
 	const background = buildTextBackgroundFromElement({ element: node.params });
 
-	return {
+	const state: ResolvedTextNodeState = {
 		transform: resolveTransformAtTime({
 			baseTransform: node.params.transform,
 			animations: node.params.animations,
@@ -422,6 +437,15 @@ function resolveTextNode({
 			ctx: getTextMeasurementContext(),
 		}),
 	};
+	const transition=node.params.transitionOut;
+	if(clipWindow.blend&&transition){
+	 if(transition.type==='crossfade'){
+	  if(!transition.pairId)throw Error('Crossfade pair identity is missing');
+	  return {...state,dissolve:{pairId:transition.pairId,...clipWindow.blend}};
+	 }
+	 return applyTransitionBlend({state,blend:transitionBlendAt({transition,role:clipWindow.blend.role,progress:clipWindow.blend.progress}),canvasWidth:context.renderer.width,canvasHeight:context.renderer.height});
+	}
+	return state;
 }
 
 async function resolveBlurBackgroundNode({
@@ -474,6 +498,7 @@ async function resolveBackdropSource({
 			});
 		const frame = await videoCache.getFrameAt({
 			mediaId: node.params.mediaId,
+			consumerId: node.params.cacheConsumerId,
 			file: node.params.file,
 			time: mediaTimeToSeconds({ time: roundMediaTime({ time: sourceTimeTicks }) }),
 		});

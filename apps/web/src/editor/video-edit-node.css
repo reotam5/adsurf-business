@@ -26,7 +26,7 @@
 .ved-editor-assets { border-right:1px solid var(--border); }
 .ved-editor-properties { border-left:1px solid var(--border); }
 .ved-editor-timeline { flex:0 0 34%; min-height:180px; max-height:50%; min-width:0; overflow:hidden; border-top:1px solid var(--border); }
-.ved-editor-conflict { display:flex; gap:8px; align-items:center; color:var(--caution); font-size:12px; }
+.ved-editor-conflict { display:flex; gap:8px; align-items:center; color:var(--ved-warning-text,#92400e); font-size:12px; }
 .ved-editor-conflict button { padding:4px 8px; border:1px solid currentColor; border-radius:4px; background:transparent; }
 @media(max-width:900px) { .ved-editor-veil { padding:0; } .ved-editor-shell { border-radius:0; } .ved-editor-body { grid-template-columns:190px minmax(0,1fr) 190px; } }
 
@@ -102,3 +102,15 @@
   .ved-compact-head { grid-template-columns:minmax(0,1fr); }
   .ved-compact-head .ved-compact-open { width:100%; }
 }
+
+/* Keep every editor action visible and labels readable on narrow screens. */
+@media (max-width: 700px) {
+  .ved-editor-header { flex-wrap: wrap; }
+  .ved-editor-export { order: 1; flex: 0 0 100%; justify-content: flex-end; min-width: 0; gap: 6px; }
+  .ved-editor-export button { white-space: nowrap; flex-shrink: 0; }
+  .ved-editor-header .ved-editor-conflict { flex-basis: 100%; order: 2; flex-wrap: wrap; }
+}
+
+/* Warning copy must contrast with the editor surface, not use a fill token. */
+.ved-editor-veil { --ved-warning-text: #92400e; }
+html[data-theme="dark"] .ved-editor-veil { --ved-warning-text: #fcd34d; }

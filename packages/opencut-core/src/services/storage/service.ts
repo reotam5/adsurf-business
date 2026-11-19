@@ -63,6 +63,56 @@ export interface MediaPersistenceOverride {
 	deleteMediaAsset(args: { projectId: string; id: string }): Promise<void>;
 }
 
+/** VED seam (issue #5 parity): while a VED editor session is open, saved
+ *  (favorite) sounds persist SERVER-SIDE per account - never browser-only
+ *  IndexedDB rows that vanish off-device and that MCP cannot reach. The host
+ *  installs this override with the same session scope as the media override
+ *  and clears it on teardown. The override talks to the host API; catalog
+ *  metadata/provenance stays server-derived (never client-stored). */
+export interface SavedSoundsPersistenceOverride {
+	loadSavedSounds(): Promise<SavedSoundsData>;
+	saveSoundEffect(args: { soundEffect: SoundEffect }): Promise<void>;
+	removeSavedSound(args: { soundId: number }): Promise<void>;
+	clearSavedSounds(): Promise<void>;
+}
+
+/** Thrown when AdSurf requires the account-scoped backend but no live
+ *  session is attached (before install, after teardown, or a disposed
+ *  handle). There is NO silent fallback to the device-local collection:
+ *  local favorites are a separate browser-owned set (see
+ *  loadLocalSavedSounds), never an implicit stand-in for an account's. */
+export class SavedSoundsUnavailableError extends Error {
+	constructor() {
+		super("Saved sounds are unavailable - no account session is attached.");
+		this.name = "SavedSoundsUnavailableError";
+	}
+}
+
+/** Thrown to a caller whose response landed after its session was released
+ *  or replaced, so a stale async load/toggle can never overwrite a later
+ *  session's state. */
+export class SavedSoundsStaleSessionError extends Error {
+	constructor() {
+		super("Saved sounds session changed while the request was in flight.");
+		this.name = "SavedSoundsStaleSessionError";
+	}
+}
+
+/** Owned session handle: release() clears the installed override ONLY when
+ *  this exact handle is still current, so teardown of one session can never
+ *  null another live session's override. */
+export interface SavedSoundsSessionHandle {
+	readonly id: number;
+	readonly accountId: string;
+}
+
+interface SavedSoundsSessionRecord {
+	handle: SavedSoundsSessionHandle;
+	override: SavedSoundsPersistenceOverride;
+	accountLabel: string;
+	disposed: boolean;
+}
+
 class StorageService {
 	// VED seam: the host swaps in an entity-backed projects adapter while a
 	// VED editor session is open; media/sounds stay local.
@@ -70,6 +120,11 @@ class StorageService {
 	private mediaPersistenceOverride: MediaPersistenceOverride | null = null;
 	private defaultProjectsAdapter!: StorageAdapter<SerializedProject>;
 	private savedSoundsAdapter: IndexedDBAdapter<SavedSoundsData>;
+	private savedSoundsSession: SavedSoundsSessionRecord | null = null;
+	// Sticky: once a host declares the account backend, the local IndexedDB
+	// collection is never used implicitly again in this app lifetime.
+	private savedSoundsBackendRequired = false;
+	private nextSavedSoundsSessionId = 1;
 	private config: StorageConfig;
 	private migrationsPromise: Promise<void> | null = null;
 
@@ -119,6 +174,92 @@ class StorageService {
 	 *  installed when the late call lands. */
 	getMediaPersistenceOverride(): MediaPersistenceOverride | null {
 		return this.mediaPersistenceOverride;
+	}
+
+	/** VED seam: declare (idempotently) that this host persists saved sounds
+	 *  per account on the server. From this point, calling a saved-sounds
+	 *  method with no live session rejects SavedSoundsUnavailableError instead
+	 *  of silently reading/writing the browser-local collection. */
+	requireSavedSoundsBackend(): void {
+		this.savedSoundsBackendRequired = true;
+	}
+
+	/** VED seam: install the account-scoped server session (last-wins: any
+	 *  previous record is disposed). Returns the owned handle for teardown.
+	 *  VED editor sessions are already a serialized singleton
+	 *  (claimVedEditorSession + vedSessionChain), so last-wins plus the
+	 *  handle-checked release below covers the multi-editor lifecycle without
+	 *  a refcount: a stale teardown finds its handle superseded and no-ops. */
+	acquireSavedSoundsSession({
+		override,
+		accountId,
+		accountLabel,
+	}: {
+		override: SavedSoundsPersistenceOverride;
+		accountId: string;
+		accountLabel: string;
+	}): SavedSoundsSessionHandle {
+		this.savedSoundsBackendRequired = true;
+		if (this.savedSoundsSession) this.savedSoundsSession.disposed = true;
+		const handle: SavedSoundsSessionHandle = {
+			id: this.nextSavedSoundsSessionId++,
+			accountId,
+		};
+		this.savedSoundsSession = { handle, override, accountLabel, disposed: false };
+		return handle;
+	}
+
+	/** Release the session OWNED by this handle. No-op when a newer session
+	 *  already replaced it - never nulls another live session's override. */
+	releaseSavedSoundsSession(handle: SavedSoundsSessionHandle): void {
+		const current = this.savedSoundsSession;
+		if (!current || current.handle.id !== handle.id) return;
+		current.disposed = true;
+		this.savedSoundsSession = null;
+	}
+
+	/** Current backend state for honest UI (account label for the import
+	 *  review, explicit unavailable, or standalone-local). */
+	getSavedSoundsBackendInfo():
+		| { kind: "account"; accountId: string; accountLabel: string }
+		| { kind: "local" }
+		| { kind: "unavailable" } {
+		const session = this.savedSoundsSession;
+		if (session && !session.disposed) {
+			return {
+				kind: "account",
+				accountId: session.handle.accountId,
+				accountLabel: session.accountLabel,
+			};
+		}
+		return this.savedSoundsBackendRequired
+			? { kind: "unavailable" }
+			: { kind: "local" };
+	}
+
+	/** Route one call through the CURRENT session with generation fencing:
+	 *  the call is issued only while the record is live, and its result is
+	 *  rejected (SavedSoundsStaleSessionError) when the session was released
+	 *  or replaced mid-flight - late responses are ignored and a disposed
+	 *  session admits no new writes. Returns null when no live session
+	 *  exists. */
+	private withSavedSoundsSession<T>(
+		call: (override: SavedSoundsPersistenceOverride) => Promise<T>,
+	): Promise<T> | null {
+		const record = this.savedSoundsSession;
+		if (!record || record.disposed) return null;
+		let result: Promise<T>;
+		try {
+			result = call(record.override);
+		} catch (error) {
+			return Promise.reject(error);
+		}
+		return result.then((value) => {
+			if (this.savedSoundsSession !== record || record.disposed) {
+				throw new SavedSoundsStaleSessionError();
+			}
+			return value;
+		});
 	}
 
 	private async ensureMigrations(): Promise<void> {
@@ -175,7 +316,7 @@ class StorageService {
 		};
 	}
 
-	async saveProject({ project }: { project: TProject }): Promise<void> {
+	serializeProject({ project }: { project: TProject }): SerializedProject {
 		const duration =
 			project.metadata.duration ??
 			getProjectDurationFromScenes({ scenes: project.scenes });
@@ -205,10 +346,11 @@ class StorageService {
 			timelineViewState: project.timelineViewState,
 		};
 
-		await this.projectsAdapter.set({
-			key: project.metadata.id,
-			value: serializedProject,
-		});
+        return serializedProject;
+    }
+
+    async saveProject({project}: {project: TProject}): Promise<void> {
+        await this.projectsAdapter.set({key: project.metadata.id, value: this.serializeProject({project})});
 	}
 
 	async loadProject({
@@ -519,7 +661,10 @@ class StorageService {
 		};
 	}
 
-	async loadSavedSounds(): Promise<SavedSoundsData> {
+	/** The BROWSER-LOCAL collection, read directly from IndexedDB regardless
+	 *  of any account session. Used by the explicit "Saved on this browser"
+	 *  review section only; account sessions never fall back to this. */
+	async loadLocalSavedSounds(): Promise<SavedSoundsData> {
 		try {
 			const savedSoundsData = await this.savedSoundsAdapter.get("user-sounds");
 			return (
@@ -534,13 +679,31 @@ class StorageService {
 		}
 	}
 
+	async loadSavedSounds(): Promise<SavedSoundsData> {
+		const viaSession = this.withSavedSoundsSession((override) =>
+			override.loadSavedSounds(),
+		);
+		if (viaSession) return viaSession;
+		if (this.savedSoundsBackendRequired) {
+			throw new SavedSoundsUnavailableError();
+		}
+		return this.loadLocalSavedSounds();
+	}
+
 	async saveSoundEffect({
 		soundEffect,
 	}: {
 		soundEffect: SoundEffect;
 	}): Promise<void> {
+		const viaSession = this.withSavedSoundsSession((override) =>
+			override.saveSoundEffect({ soundEffect }),
+		);
+		if (viaSession) return viaSession;
+		if (this.savedSoundsBackendRequired) {
+			throw new SavedSoundsUnavailableError();
+		}
 		try {
-			const currentData = await this.loadSavedSounds();
+			const currentData = await this.loadLocalSavedSounds();
 
 			if (currentData.sounds.some((sound) => sound.id === soundEffect.id)) {
 				return; // Already saved
@@ -574,8 +737,15 @@ class StorageService {
 	}
 
 	async removeSavedSound({ soundId }: { soundId: number }): Promise<void> {
+		const viaSession = this.withSavedSoundsSession((override) =>
+			override.removeSavedSound({ soundId }),
+		);
+		if (viaSession) return viaSession;
+		if (this.savedSoundsBackendRequired) {
+			throw new SavedSoundsUnavailableError();
+		}
 		try {
-			const currentData = await this.loadSavedSounds();
+			const currentData = await this.loadLocalSavedSounds();
 
 			const updatedData: SavedSoundsData = {
 				sounds: currentData.sounds.filter((sound) => sound.id !== soundId),
@@ -603,6 +773,13 @@ class StorageService {
 	}
 
 	async clearSavedSounds(): Promise<void> {
+		const viaSession = this.withSavedSoundsSession((override) =>
+			override.clearSavedSounds(),
+		);
+		if (viaSession) return viaSession;
+		if (this.savedSoundsBackendRequired) {
+			throw new SavedSoundsUnavailableError();
+		}
 		try {
 			await this.savedSoundsAdapter.remove("user-sounds");
 		} catch (error) {

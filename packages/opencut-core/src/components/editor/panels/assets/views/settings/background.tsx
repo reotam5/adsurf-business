@@ -188,6 +188,7 @@ const COLOR_SECTIONS = [
 export function BackgroundContent() {
 	const editor = useEditor();
 	const activeProject = useEditor((e) => e.project.getActive());
+ useEffect(()=>()=>editor.project.cancelSettingsPreview(),[editor.project]);
 
 	const handleBlurSelect = useCallback(
 		async (blurIntensity: number) => {
@@ -200,20 +201,14 @@ export function BackgroundContent() {
 
 	const previewBackgroundColor = useCallback(
 		async (color: string) => {
-			await editor.project.updateSettings({
-				settings: { background: { type: "color", color } },
-				pushHistory: false,
-			});
+            editor.project.previewSettings({settings:{background:{type:"color",color}}});
 		},
 		[editor.project],
 	);
 
 	const commitBackgroundColor = useCallback(
 		async (color: string) => {
-			await editor.project.updateSettings({
-				settings: { background: { type: "color", color } },
-				pushHistory: true,
-			});
+            await editor.project.commitSettingsPreview({settings:{background:{type:"color",color}}});
 		},
 		[editor.project],
 	);

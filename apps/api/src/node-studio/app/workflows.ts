@@ -1,3 +1,4 @@
+import {fenceVedAccountMutation} from "../ved-account-deletion-fence.js";
 // Shared workflow application functions - the SAME logic both interfaces call.
 // Bodies MOVED verbatim from registerNodeStudioRoutes in the CURRENT regular
 // routes.ts (SHA ff106c4d, regular-1558 tree). The only mechanical changes:
@@ -9,7 +10,7 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { db } from "../../db/index.js";
-import { studioAssets, studioMarketplacePublications, studioNodeRuns, studioReports, studioVideoEditProjects, studioWorkflows, studioWorkflowViews , studioVedFontContents, studioVedFontPublicationPins, studioVedRenderJobs } from "../../db/node-studio-schema.js";
+import { studioAssets, studioMarketplacePublications, studioNodeRuns, studioReports, studioVideoEditProjects, studioWorkflows, studioWorkflowViews , studioVedFontContents, studioVedFontPublicationPins, studioVedRenderJobs, studioVedTranscriptionJobs } from "../../db/node-studio-schema.js";
 import {
   accessError, accessFor, canRun, canView, ensureShareId, isAdminUser, loadWorkflow,
   requireNotSuspended, toWorkflowFull, toWorkflowRestricted, workflowRequiresPurchase,
@@ -154,6 +155,11 @@ export async function saveWorkflow(user: SessionUser, deps: StudioAppDeps, id: s
     await validateAssetVersionIds(tx,user.id,workflow.id,graph.nodes);
     const oldGraph = await lockWorkflowForOutput(tx, workflow.id);
     await guardGraphAssetReferences(tx,user.id,graph,oldGraph);
+    // Same user/workflow fence as enqueue/apply: no new pending job can
+    // appear between the inventory check and the node-removal commit.
+    const pendingTranscriptions=await tx.select({nodeId:studioVedTranscriptionJobs.nodeId}).from(studioVedTranscriptionJobs).where(and(eq(studioVedTranscriptionJobs.workflowId,workflow.id),eq(studioVedTranscriptionJobs.userId,user.id),eq(studioVedTranscriptionJobs.resultDisposition,"pending")));
+    if(pendingTranscriptions.some(job=>!graph.nodes.some(node=>node.id===job.nodeId&&node.data?.kind==="video_edit")))throw new StudioError(409,"transcription_results_pending","削除する動画編集ノードの「字幕」を開き、処理をキャンセルしてから結果を適用または破棄してください。字幕処理と結果は保持されています。");
+
     // VED output-selection fence (HIS v16 mutation-contract reconciliation):
     // the canonical expectedVersion guard observes only WORKFLOW state; a
     // VED document save bumps studio_video_edit_projects.version on an
@@ -232,6 +238,8 @@ export async function deleteWorkflow(user: SessionUser, deps: StudioAppDeps, id:
   // nothing can add a durable VED/graph ref between inventory and delete.
   const deletable = await db.transaction(async (tx: any) => {
     await lockGraphAssetReferences(tx, user.id, workflow.id, []);
+    const [pendingTranscription]=await tx.select({id:studioVedTranscriptionJobs.id}).from(studioVedTranscriptionJobs).where(and(eq(studioVedTranscriptionJobs.workflowId,workflow.id),eq(studioVedTranscriptionJobs.userId,user.id),eq(studioVedTranscriptionJobs.resultDisposition,"pending"))).limit(1);
+    if(pendingTranscription)throw new StudioError(409,"transcription_results_pending","動画編集ノードの「字幕」を開き、実行中の処理をキャンセルしてから結果を適用または破棄してください。その後ワークフローを削除できます。");
     const activeRuns = await tx.select({ id: studioNodeRuns.id, blocked: studioNodeRuns.reconcileBlocked, reason: studioNodeRuns.reconcileReason, status: studioNodeRuns.status }).from(studioNodeRuns)
       .where(and(eq(studioNodeRuns.workflowId, workflow.id), inArray(studioNodeRuns.status, ["queued", "running", "recovery_required"])));
     if (activeRuns.some((r: any) => r.status === "recovery_required" || r.blocked && (r.reason?.startsWith("llm_finalization_blocked:") || r.reason?.startsWith("llm_outcome_unknown:")))) throw new StudioError(409, "workflow_running", "実行結果と料金の確認が必要なため削除できません。確認が終わるまで結果と記録を保持しています。");
@@ -378,6 +386,9 @@ export async function copyWorkflow(user: SessionUser, deps: StudioAppDeps, id: s
     const duplicateCopyObjects: string[] = []; // winner-reuse duplicates: deleted post-commit (HIS v16 group 4)
     let copyCallbackRejected = false;
     const copyInTransaction = async (tx: any) => {
+      // For quota copies these locks were already taken by beforeUserLock.
+      // For no-quota copies this is the outermost admission boundary.
+      await fenceVedAccountMutation(tx,user.id);
       // License fence FIRST (restored v7 behavior): the entitlement advisory
       // serializes this copy against revocation (HIS v8 blocker 3).
       if (licenseId) {
@@ -597,7 +608,10 @@ export async function copyWorkflow(user: SessionUser, deps: StudioAppDeps, id: s
       // the per-user advisory serialization is not optional for any branch
       // that stages font objects.
       row = (est.toClone.length || est.fontsToClone.length)
-        ? await withStorageQuota(deps.billing, user.id, est.bytes, checkedCopy)
+        ? await withStorageQuota(deps.billing, user.id, est.bytes, checkedCopy, {beforeUserLock:async(tx:any)=>{
+            await fenceVedAccountMutation(tx,user.id);
+            if(licenseId)await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${user.id + ":" + licenseId},0))`);
+          }})
         : await db.transaction(checkedCopy);
       // Winner-reuse duplicates (below) are unreferenced after a successful
       // commit: delete them now, best-effort; the fenced orphan reconciler
@@ -690,6 +704,7 @@ export async function publishWorkflow(user: SessionUser, deps: StudioAppDeps, id
     const est = await estimatePublish();
     const estRefSet = new Set(est.refs);
     const publishTransaction = async (tx: any) => {
+      await fenceVedAccountMutation(tx,user.id);
       // House lock order (HIS v7 blocker 1): user advisory FIRST, then
       // workflow rows in ASCENDING id order - identical to saveWorkflow /
       // guardAdmissionAssets. Re-entrant when withStorageQuota already holds
@@ -829,7 +844,7 @@ export async function publishWorkflow(user: SessionUser, deps: StudioAppDeps, id
     const checkedPublish = async (tx: any) => { try { return await publishTransaction(tx); } catch (error) { callbackRejected = true; throw error; } };
     try {
       rows = est.generated.length
-        ? await withStorageQuota(deps.billing, user.id, est.bytes, checkedPublish)
+        ? await withStorageQuota(deps.billing, user.id, est.bytes, checkedPublish, {beforeUserLock:async(tx:any)=>{await fenceVedAccountMutation(tx,user.id);}})
         : await db.transaction(checkedPublish);
     } catch (error) {
       if (error instanceof PublishEstimateRetry) continue; // no bytes copied yet: the recheck precedes all pinning

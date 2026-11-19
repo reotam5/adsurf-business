@@ -753,10 +753,9 @@ export class TimelineManager {
 			before: committedTracks,
 			after: afterTracks,
 		});
-		this.editor.command.push({ command });
+		this.editor.command.execute({ command });
 		this.previewOverlay.clear();
 		this.previewTracks = null;
-		this.updateTracks(afterTracks);
 	}
 
 	discardPreview(): void {

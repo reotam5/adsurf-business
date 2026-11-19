@@ -11,7 +11,8 @@ import type { SceneTracks } from "../../timeline/index.js";
 
 export class RemoveMediaAssetCommand extends Command {
 	private savedAssets: MediaAsset[] | null = null;
-	private savedTracks: SceneTracks | null = null;
+	private savedScenes: ReturnType<EditorCore["scenes"]["getScenes"]> | null = null;
+	private savedActiveSceneId: string | undefined;
 	private removedAsset: MediaAsset | null = null;
 
 	constructor({
@@ -39,7 +40,8 @@ export class RemoveMediaAssetCommand extends Command {
 		const assets = editor.media.getAssets();
 
 		this.savedAssets = [...assets];
-		this.savedTracks = editor.scenes.getActiveScene().tracks;
+		this.savedScenes = structuredClone(editor.scenes.getScenes());
+		this.savedActiveSceneId = editor.scenes.getActiveScene().id;
 
 		this.removedAsset =
 			assets.find((media) => media.id === this.assetId) ?? null;
@@ -68,23 +70,11 @@ export class RemoveMediaAssetCommand extends Command {
 			assets: assets.filter((media) => media.id !== this.assetId),
 		});
 
-		const elementsToRemove: Array<{ trackId: string; elementId: string }> = [];
-
-		for (const track of [
-			...this.savedTracks.overlay,
-			this.savedTracks.main,
-			...this.savedTracks.audio,
-		]) {
-			for (const element of track.elements) {
-				if (hasMediaId(element) && element.mediaId === this.assetId) {
-					elementsToRemove.push({ trackId: track.id, elementId: element.id });
-				}
-			}
-		}
-
-		if (elementsToRemove.length > 0) {
-			editor.timeline.deleteElements({ elements: elementsToRemove });
-		}
+		// Remove references in every scene atomically. The outer command owns
+		// all scene before-states; undo cannot depend on nested history entries.
+		const removeFromTrack = <T extends SceneTracks["main"] | SceneTracks["overlay"][number] | SceneTracks["audio"][number]>(track: T): T => ({...track, elements: track.elements.filter((element) => !hasMediaId(element) || element.mediaId !== this.assetId)}) as T;
+		editor.scenes.setScenes({scenes: editor.scenes.getScenes().map((scene) => ({...scene, tracks: {...scene.tracks, main: removeFromTrack(scene.tracks.main), overlay: scene.tracks.overlay.map(removeFromTrack), audio: scene.tracks.audio.map(removeFromTrack)}})), activeSceneId: this.savedActiveSceneId});
+		editor.save.markDirty();
 
 		this.capturedOverride = storageService.getMediaPersistenceOverride();
 		storageService
@@ -121,8 +111,9 @@ export class RemoveMediaAssetCommand extends Command {
 				});
 		}
 
-		if (this.savedTracks) {
-			editor.timeline.updateTracks(this.savedTracks);
+		if (this.savedScenes) {
+			editor.scenes.setScenes({scenes: structuredClone(this.savedScenes), activeSceneId: this.savedActiveSceneId});
+			editor.save.markDirty();
 		}
 	}
 }

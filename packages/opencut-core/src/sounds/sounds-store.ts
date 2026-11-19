@@ -1,8 +1,13 @@
+import i18n from "i18next";
 import { create } from "zustand";
 import type { SoundEffect, SavedSound } from "./types.js";
 import { storageService } from "../services/storage/service.js";
 import { toast } from "sonner";
-import { importStarterSound } from "./starter-catalog.js";
+import { importStarterSound, starterSoundById, starterSoundEffect } from "./starter-catalog.js";
+import {
+	planLocalSavedSoundsImport,
+	runLocalSavedSoundsImport,
+} from "../services/storage/saved-sounds-migration.js";
 
 interface SoundsStore {
 	topSoundEffects: SoundEffect[];
@@ -25,6 +30,22 @@ interface SoundsStore {
 	isSavedSoundsLoaded: boolean;
 	isLoadingSavedSounds: boolean;
 	savedSoundsError: string | null;
+	// Account-session fencing (issue #5 parity review): the store is a module
+	// singleton, so saved-sounds state must never leak across account
+	// sessions. begin/end bump savedSoundsSessionNonce; every async action
+	// captures the nonce and applies results only while it is unchanged, so a
+	// stale load/toggle from a previous account/session can never overwrite
+	// the current one.
+	savedSoundsBackend: "unknown" | "account" | "unavailable";
+	savedSoundsAccountId: string | null;
+	savedSoundsAccountLabel: string | null;
+	savedSoundsSessionNonce: number;
+	// Browser-local (IndexedDB) collection shown as the explicit "Saved on
+	// this browser (account unknown)" review section. Never auto-imported and
+	// never used as an implicit backend.
+	browserSavedSounds: SavedSound[] | null;
+	browserSavedDismissed: boolean;
+	isImportingBrowserSaved: boolean;
 
 	addSoundToTimeline: ({ sound }: { sound: SoundEffect }) => Promise<boolean>;
 	setTopSoundEffects: ({ sounds }: { sounds: SoundEffect[] }) => void;
@@ -58,6 +79,17 @@ interface SoundsStore {
 		soundEffect: SoundEffect;
 	}) => Promise<void>;
 	clearSavedSounds: () => Promise<void>;
+	beginSavedSoundsSession: ({
+		accountId,
+		accountLabel,
+	}: {
+		accountId: string;
+		accountLabel: string;
+	}) => void;
+	endSavedSoundsSession: () => void;
+	loadBrowserSavedSounds: () => Promise<void>;
+	dismissBrowserSavedSounds: () => void;
+	importBrowserSavedSounds: () => Promise<void>;
 }
 
 export const useSoundsStore = create<SoundsStore>((set, get) => ({
@@ -85,6 +117,13 @@ export const useSoundsStore = create<SoundsStore>((set, get) => ({
 	isSavedSoundsLoaded: false,
 	isLoadingSavedSounds: false,
 	savedSoundsError: null,
+	savedSoundsBackend: "unknown",
+	savedSoundsAccountId: null,
+	savedSoundsAccountLabel: null,
+	savedSoundsSessionNonce: 0,
+	browserSavedSounds: null,
+	browserSavedDismissed: false,
+	isImportingBrowserSaved: false,
 
 	setTopSoundEffects: ({ sounds }) => set({ topSoundEffects: sounds }),
 	setLoading: ({ loading }) => set({ isLoading: loading }),
@@ -122,16 +161,19 @@ export const useSoundsStore = create<SoundsStore>((set, get) => ({
 
 	loadSavedSounds: async () => {
 		if (get().isSavedSoundsLoaded) return;
+		const nonce = get().savedSoundsSessionNonce;
 
 		try {
 			set({ isLoadingSavedSounds: true, savedSoundsError: null });
 			const savedSoundsData = await storageService.loadSavedSounds();
+			if (get().savedSoundsSessionNonce !== nonce) return; // stale: a newer session owns the store
 			set({
 				savedSounds: savedSoundsData.sounds,
 				isSavedSoundsLoaded: true,
 				isLoadingSavedSounds: false,
 			});
 		} catch (error) {
+			if (get().savedSoundsSessionNonce !== nonce) return; // never write a stale error into a newer session
 			const errorMessage =
 				error instanceof Error ? error.message : "Failed to load saved sounds";
 			set({
@@ -142,13 +184,122 @@ export const useSoundsStore = create<SoundsStore>((set, get) => ({
 		}
 	},
 
+	beginSavedSoundsSession: ({ accountId, accountLabel }) => {
+		const accountChanged = get().savedSoundsAccountId !== accountId;
+		set({
+			savedSoundsSessionNonce: get().savedSoundsSessionNonce + 1,
+			savedSoundsBackend: "account",
+			savedSoundsAccountId: accountId,
+			savedSoundsAccountLabel: accountLabel,
+			// A different account never inherits the previous account's cache.
+			...(accountChanged
+				? { savedSounds: [], isSavedSoundsLoaded: false, savedSoundsError: null }
+				: {}),
+			browserSavedSounds: null,
+			browserSavedDismissed: false,
+			isImportingBrowserSaved: false,
+		});
+		void get().loadSavedSounds();
+		void get().loadBrowserSavedSounds();
+	},
+
+	endSavedSoundsSession: () => {
+		set({
+			savedSoundsSessionNonce: get().savedSoundsSessionNonce + 1,
+			savedSoundsBackend: "unavailable",
+			savedSoundsAccountId: null,
+			savedSoundsAccountLabel: null,
+			savedSounds: [],
+			isSavedSoundsLoaded: false,
+			savedSoundsError: null,
+			browserSavedSounds: null,
+			browserSavedDismissed: false,
+			isImportingBrowserSaved: false,
+		});
+	},
+
+	loadBrowserSavedSounds: async () => {
+		const { savedSoundsBackend, savedSoundsAccountId } = get();
+		if (savedSoundsBackend !== "account" || !savedSoundsAccountId) {
+			set({ browserSavedSounds: null });
+			return;
+		}
+		const nonce = get().savedSoundsSessionNonce;
+		let dismissed = false;
+		try {
+			dismissed =
+				typeof localStorage !== "undefined" &&
+				localStorage.getItem(
+					`ved-browser-saved-dismissed:${savedSoundsAccountId}`,
+				) === "1";
+		} catch {
+			dismissed = false;
+		}
+		const data = await storageService.loadLocalSavedSounds();
+		if (get().savedSoundsSessionNonce !== nonce) return;
+		set({ browserSavedSounds: data.sounds, browserSavedDismissed: dismissed });
+	},
+
+	dismissBrowserSavedSounds: () => {
+		const { savedSoundsAccountId } = get();
+		if (savedSoundsAccountId) {
+			try {
+				localStorage.setItem(
+					`ved-browser-saved-dismissed:${savedSoundsAccountId}`,
+					"1",
+				);
+			} catch {
+				// dismissal persistence is best-effort; the section simply returns
+			}
+		}
+		set({ browserSavedDismissed: true });
+	},
+
+	importBrowserSavedSounds: async () => {
+		const { browserSavedSounds, savedSounds } = get();
+		if (!browserSavedSounds || browserSavedSounds.length === 0) return;
+		const nonce = get().savedSoundsSessionNonce;
+		const plan = planLocalSavedSoundsImport({
+			localSounds: browserSavedSounds,
+			accountSounds: savedSounds,
+			isCatalogId: (soundId) => starterSoundById(soundId) !== undefined,
+		});
+		if (plan.candidates.length === 0) return;
+		set({ isImportingBrowserSaved: true });
+		const result = await runLocalSavedSoundsImport({
+			plan,
+			importOne: async (soundId) => {
+				const item = starterSoundById(soundId);
+				if (!item) throw new Error("Sound is no longer in the catalog");
+				await storageService.saveSoundEffect({
+					soundEffect: starterSoundEffect(item),
+				});
+			},
+		});
+		if (get().savedSoundsSessionNonce !== nonce) return; // stale session
+		set({ isImportingBrowserSaved: false, isSavedSoundsLoaded: false });
+		await get().loadSavedSounds();
+		if (get().savedSoundsSessionNonce !== nonce) return;
+		await get().loadBrowserSavedSounds();
+		if (result.failed.length > 0) {
+			toast.error(
+				i18n.t("{{imported}}件をインポートし、{{failed}}件に失敗しました。再試行してください", { imported: result.importedIds.length, failed: result.failed.length }),
+			);
+		} else {
+			toast.success(i18n.t("{{count}}件のサウンドをこのアカウントにインポートしました", { count: result.importedIds.length }));
+		}
+	},
+
 	saveSoundEffect: async ({ soundEffect }) => {
+		const nonce = get().savedSoundsSessionNonce;
 		try {
 			await storageService.saveSoundEffect({ soundEffect });
 
 			const savedSoundsData = await storageService.loadSavedSounds();
+			if (get().savedSoundsSessionNonce !== nonce) return;
 			set({ savedSounds: savedSoundsData.sounds });
 		} catch (error) {
+			if (get().savedSoundsSessionNonce !== nonce) return;
 			const errorMessage =
 				error instanceof Error ? error.message : "Failed to save sound";
 			set({ savedSoundsError: errorMessage });
@@ -158,17 +309,20 @@ export const useSoundsStore = create<SoundsStore>((set, get) => ({
 	},
 
 	removeSavedSound: async ({ soundId }) => {
+		const nonce = get().savedSoundsSessionNonce;
 		try {
 			await storageService.removeSavedSound({ soundId });
 
+			if (get().savedSoundsSessionNonce !== nonce) return;
 			set((state) => ({
 				savedSounds: state.savedSounds.filter((sound) => sound.id !== soundId),
 			}));
 		} catch (error) {
+			if (get().savedSoundsSessionNonce !== nonce) return;
 			const errorMessage =
 				error instanceof Error ? error.message : "Failed to remove sound";
 			set({ savedSoundsError: errorMessage });
-			toast.error("Failed to remove sound");
+			toast.error(i18n.t("サウンドを保存から削除できませんでした"));
 			console.error("Failed to remove sound:", error);
 		}
 	},
@@ -189,13 +343,16 @@ export const useSoundsStore = create<SoundsStore>((set, get) => ({
 	},
 
 	clearSavedSounds: async () => {
+		const nonce = get().savedSoundsSessionNonce;
 		try {
 			await storageService.clearSavedSounds();
+			if (get().savedSoundsSessionNonce !== nonce) return;
 			set({
 				savedSounds: [],
 				savedSoundsError: null,
 			});
 		} catch (error) {
+			if (get().savedSoundsSessionNonce !== nonce) return;
 			const errorMessage =
 				error instanceof Error ? error.message : "Failed to clear saved sounds";
 			set({ savedSoundsError: errorMessage });
