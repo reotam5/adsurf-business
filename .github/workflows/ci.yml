@@ -16,6 +16,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Install exact dependency set
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Cache VED local caption model assets
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: apps/web/public/ved-local-models
+          key: ved-local-models-${{ hashFiles('docs/ved-local-models-manifest.json') }}
+      - name: Provision VED local caption assets (fail closed)
+        run: node scripts/release/provision-ved-local-assets.mjs
       - name: Release safety tests
         run: |
           python3 -m venv "$RUNNER_TEMP/release-tests"
