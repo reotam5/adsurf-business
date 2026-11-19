@@ -12,6 +12,9 @@ export class UpdateProjectSettingsCommand extends Command {
 
 	execute(): CommandResult | undefined {
 		const editor = EditorCore.getInstance();
+        // A real settings command supersedes a visual-only preview. Cancel
+        // before reading/snapshotting so preview state cannot mask or enter it.
+        editor.project.cancelSettingsPreview();
 		const activeProject = editor.project.getActive();
 		if (!activeProject) return;
 
@@ -31,6 +34,7 @@ export class UpdateProjectSettingsCommand extends Command {
 	undo(): void {
 		if (!this.savedSettings || !this.savedUpdatedAt) return;
 		const editor = EditorCore.getInstance();
+        editor.project.cancelSettingsPreview();
 		const activeProject = editor.project.getActive();
 		if (!activeProject) return;
 

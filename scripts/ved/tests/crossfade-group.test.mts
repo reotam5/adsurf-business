@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {collectCrossfadeGroup} from '../../../packages/opencut-core/src/services/renderer/compositor/crossfade-group.js';
+import {resolveTransitionWindow} from '../../../packages/opencut-core/src/transitions/index.js';
+const layer=(id:string,role?:'outgoing'|'incoming',pairId='p')=>({type:'layer' as const,textureId:id,transform:{} as any,opacity:1,blendMode:'normal' as const,effectPassGroups:[],mask:null,...role?{dissolve:{pairId,role,progress:.4}}:{}});
+const rows=[layer('out','outgoing'),layer('stroke-out','outgoing'),layer('middle'),layer('in','incoming'),layer('stroke-in','incoming'),layer('above')];
+const g=collectCrossfadeGroup(rows,0)!;assert.equal(g.end,4);assert.deepEqual(g.outgoing.map((x:any)=>x.textureId),['out','stroke-out','middle']);assert.deepEqual(g.incoming.map((x:any)=>x.textureId),['middle','in','stroke-in']);assert.ok(g.outgoing.every(x=>!('dissolve'in x)));assert.equal(collectCrossfadeGroup(rows,5),null);
+assert.equal(collectCrossfadeGroup([layer('out','outgoing')],0)!.incoming.length,0);
+assert.equal(collectCrossfadeGroup([layer('in','incoming')],0)!.outgoing.length,0);
+const head={role:'incoming' as const,type:'crossfade',pairId:'head',duration:30000 as any,params:{}};const tail={...head,role:'outgoing' as const,pairId:'tail'};
+const atHead=resolveTransitionWindow({clipTime:12000 as any,duration:240000 as any,transition:head,transitionOut:tail});assert.ok(!atHead.expired&&atHead.blend?.role==='incoming'&&atHead.blend.progress===.4);
+const atTail=resolveTransitionWindow({clipTime:252000 as any,duration:240000 as any,transition:head,transitionOut:tail});assert.ok(!atTail.expired&&atTail.blend?.role==='outgoing'&&atTail.blend.progress===.4);
+assert.equal(resolveTransitionWindow({clipTime:270000 as any,duration:240000 as any,transition:head,transitionOut:tail}).expired,true);
+console.log('PASS mask-stroke groups, intervening layers, single missing endpoint, independent head/tail transition windows');

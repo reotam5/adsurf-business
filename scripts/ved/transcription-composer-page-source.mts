@@ -1,0 +1,8 @@
+import assert from "node:assert/strict";
+import {composePinnedTranscriptionAudio} from "../../apps/api/src/node-studio/ved-transcription-composer-page.js";
+let events:string[]=[];let loaded:any;let bounds:any;const abort=new AbortController();let abortOnLoad=false;
+const page:any={addInitScript:async()=>{events.push("token");},goto:async(url:string)=>{assert.equal(url,"http://127.0.0.1:8123/render.html");events.push("goto");},waitForFunction:async()=>{events.push("ready");},evaluate:async(fn:Function,arg:any)=>{const text=fn.toString();if(text.includes("renderTranscriptionAudio")){events.push("shared-audio");bounds=arg;return {success:true};}if(text.includes("load")){events.push("shared-load");loaded=arg;if(abortOnLoad)abort.abort();}return undefined;}};
+const input={document:{pinned:"exact"},sceneId:"scene",assets:[{assetId:"a/b",fileName:"audio.wav",contentType:"audio/wav",mediaMetadata:{}}],maxDurationSeconds:1,maxBytes:1000};
+await composePinnedTranscriptionAudio(page,input,"a".repeat(64),abort.signal);assert.deepEqual(events,["token","goto","ready","shared-load","shared-audio"]);assert.equal(loaded.document,input.document);assert.equal(loaded.assets[0].url,"http://127.0.0.1:8123/media/a%2Fb");assert.equal(loaded.outputUrl,"http://127.0.0.1:8123/transcription-audio");assert.equal(bounds.sceneId,input.sceneId);
+events=[];abortOnLoad=true;await assert.rejects(()=>composePinnedTranscriptionAudio(page,input,"a".repeat(64),abort.signal),/closed/);assert.ok(!events.includes("shared-audio"));
+console.log("TRANSCRIPTION_COMPOSER_PAGE_ACTUAL_SOURCE_SYNTHETIC_PASS: same sharedload/audio method, exactpinneddoc, fixedcontainerloopback asset/sink paths, tokeninjection, abortafterload blockscomposition; fakePage no browser/network/runtime");

@@ -287,7 +287,7 @@ export const VideoEditNodePanel = memo(function VideoEditNodePanel({
 		async (ops: VedEditOp[]) => {
 			if (!envelope) return;
 			try {
-				const next = await vedEntity.applyOps(reference, ops, envelope.version);
+				const next = await vedEntity.applyOps(reference, ops, envelope.version, undefined, undefined, envelope.historyHead);
 				setEnvelope(next);
 				setLoadError(null);
 			} catch (e) {
@@ -326,7 +326,7 @@ export const VideoEditNodePanel = memo(function VideoEditNodePanel({
 					const ops = buildConnectedAppendOps(current.document, sources);
 					if (!ops.length) { setEnvelope(current); setLoadError(null); return; }
 					try {
-						const next = await vedEntity.applyOps(reference, ops, current.version, snapshot.workflowVersion, sources.map((source) => { if (!source.appendSelection) throw new Error("Connected source identity is unavailable"); return source.appendSelection; }));
+						const next = await vedEntity.applyOps(reference, ops, current.version, snapshot.workflowVersion, sources.map((source) => { if (!source.appendSelection) throw new Error("Connected source identity is unavailable"); return source.appendSelection; }), current.historyHead);
 						if (alive()) { setEnvelope(next); setLoadError(null); }
 						return;
 					} catch (error) {

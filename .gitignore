@@ -14,3 +14,10 @@ coverage/
 __pycache__/
 *.pyc
 release-output/
+
+# VED local transcription provisioned assets (never committed; see docs/ved-local-captions-provisioning.md)
+apps/web/public/ved-local-models/
+apps/web/src/editor/ved-local-runtime/
+
+# Nitro build output
+.output/

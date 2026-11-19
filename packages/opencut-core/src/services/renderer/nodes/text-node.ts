@@ -1,4 +1,5 @@
 import { BaseNode } from "./base-node.js";
+import type { TransitionRenderRef } from "../../../transitions/types.js";
 import type { TextElement } from "../../../timeline/index.js";
 import type { EffectPass } from "../../../effects/types.js";
 import type { BlendMode, Transform } from "../../../rendering/index.js";
@@ -12,6 +13,7 @@ export type TextNodeParams = TextElement & {
 	canvasCenter: { x: number; y: number };
 	canvasHeight: number;
 	textBaseline?: CanvasTextBaseline;
+	transitionOut?: TransitionRenderRef;
 };
 
 export interface ResolvedTextNodeState {
@@ -21,6 +23,7 @@ export interface ResolvedTextNodeState {
 	backgroundColor: string;
 	effectPasses: EffectPass[][];
 	measuredText: MeasuredTextElement;
+	dissolve?: { pairId: string; role: "outgoing" | "incoming"; progress: number };
 }
 
 export class TextNode extends BaseNode<TextNodeParams, ResolvedTextNodeState> {}

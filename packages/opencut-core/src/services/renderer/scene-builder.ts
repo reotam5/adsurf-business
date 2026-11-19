@@ -18,6 +18,8 @@ import {
 	readOpacityFromParams,
 } from "../../rendering/index.js";
 
+import { findTransitionPredecessor, unavailableTransitionMediaType, TransitionMediaUnavailableError } from "../../transitions/index.js";
+
 const PREVIEW_MAX_IMAGE_SIZE = 2048;
 
 function getVisibleSortedElements({ track }: { track: TimelineTrack }) {
@@ -45,12 +47,15 @@ function buildTrackNodes({
 
 	for (const track of tracks) {
 		const elements = getVisibleSortedElements({ track });
+
+		const emittedNodes = new Map<string, AnyBaseNode>();
 		const visualPairs: Array<{
 			element: (typeof elements)[number];
 			node: AnyBaseNode;
 		}> = [];
 
 		for (const element of elements) {
+			const firstNodeIndex = nodes.length;
 			if (element.type === "effect") {
 				nodes.push(
 					new EffectLayerNode({
@@ -60,6 +65,7 @@ function buildTrackNodes({
 						duration: element.duration,
 					}),
 				);
+				emittedNodes.set(element.id, nodes[nodes.length - 1]);
 				continue;
 			}
 
@@ -72,6 +78,7 @@ function buildTrackNodes({
 				if (element.type === "video" && mediaAsset.type === "video") {
 					const videoNode = new VideoNode({
 							mediaId: mediaAsset.id,
+							cacheConsumerId: JSON.stringify(["visual", element.id]),
 							url: mediaAsset.url,
 							file: mediaAsset.file,
 							duration: element.duration,
@@ -84,6 +91,7 @@ function buildTrackNodes({
 							opacity: readOpacityFromParams({ params: element.params }),
 							blendMode: readBlendModeFromParams({ params: element.params }),
 							effects: element.effects ?? [],
+							filters: element.filters ?? [],
 							masks: element.masks ?? [],
 						});
 					nodes.push(videoNode);
@@ -101,6 +109,7 @@ function buildTrackNodes({
 							opacity: readOpacityFromParams({ params: element.params }),
 							blendMode: readBlendModeFromParams({ params: element.params }),
 							effects: element.effects ?? [],
+							filters: element.filters ?? [],
 							masks: element.masks ?? [],
 							...(isPreview && {
 								maxSourceSize: PREVIEW_MAX_IMAGE_SIZE,
@@ -163,33 +172,27 @@ function buildTrackNodes({
 					}),
 				);
 			}
+			if (nodes.length > firstNodeIndex) emittedNodes.set(element.id, nodes[firstNodeIndex]);
 		}
 
 		// Transition pairing: an element with transitionIn whose predecessor
 		// ends exactly at its start renders the transition window; the
 		// predecessor holds its final frame (handle-less model).
-		const byId = new Map(visualPairs.map((p) => [p.element.id, p]));
 		for (const { element, node } of visualPairs) {
 			const transitionIn = (element as { transitionIn?: import("../../transitions/types.js").TransitionInstance }).transitionIn;
 			if (!transitionIn) continue;
-			const prev = visualPairs
-				.map((p) => p.element)
-				.filter(
-					(e) =>
-						e.id !== element.id &&
-						e.startTime + e.duration === element.startTime,
-				)
-				.sort((a, b) => b.startTime - a.startTime)[0];
+			const prev = findTransitionPredecessor({ elements, elementId: element.id });
 			if (!prev) continue;
-			const prevPair = byId.get(prev.id);
-			if (!prevPair) continue;
+			const predecessorNode = emittedNodes.get(prev.id);
+			if (!predecessorNode) continue;
 			const ref = {
+				pairId: JSON.stringify([track.id, element.id]),
 				type: transitionIn.type,
 				duration: transitionIn.duration,
 				params: transitionIn.params,
 			};
 			(node.params as { transition?: object }).transition = { role: "incoming", ...ref };
-			(prevPair.node.params as { transition?: object }).transition = { role: "outgoing", ...ref };
+			(predecessorNode.params as { transitionOut?: object }).transitionOut = { role: "outgoing", ...ref };
 		}
 	}
 
@@ -229,6 +232,7 @@ function buildBlurBackgroundNodes({
 		nodes.push(
 			new BlurBackgroundNode({
 				mediaId: mediaAsset.id,
+				cacheConsumerId: JSON.stringify(["blur-background", element.id]),
 				url: mediaAsset.url,
 				file: mediaAsset.file,
 				mediaType: mediaAsset.type,
@@ -243,6 +247,21 @@ function buildBlurBackgroundNodes({
 	}
 
 	return nodes;
+}
+
+/** Shared readiness check for nonpreview renders, including snapshots that
+ * otherwise reuse the editable preview tree. Does not modify document state. */
+export function assertTransitionMediaAvailable(tracks:SceneTracks,mediaAssets:MediaAsset[]):void {
+ const visible=[...tracks.overlay,tracks.main].filter(t=>!('hidden'in t&&t.hidden));
+ for(const track of visible){const elements=getVisibleSortedElements({track});
+  for(const element of elements){
+   if(!('transitionIn'in element)||!element.transitionIn)continue;
+   const previous=findTransitionPredecessor({elements,elementId:element.id});
+   if(!previous)continue;
+   const type=unavailableTransitionMediaType([previous,element],mediaAssets);
+   if(type)throw new TransitionMediaUnavailableError(track.id,element.id,type);
+  }
+ }
 }
 
 export type BuildSceneParams = {
@@ -262,6 +281,7 @@ export function buildScene({
 	background,
 	isPreview,
 }: BuildSceneParams) {
+	if(!isPreview)assertTransitionMediaAvailable(tracks,mediaAssets);
 	const rootNode = new RootNode({ duration });
 	const mediaMap = new Map(mediaAssets.map((m) => [m.id, m]));
 

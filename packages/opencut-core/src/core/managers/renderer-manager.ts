@@ -4,7 +4,7 @@ import type { ExportOptions, ExportResult } from "../../export/index.js";
 import { CanvasRenderer } from "../../services/renderer/canvas-renderer.js";
 import { SceneExporter } from "../../services/renderer/scene-exporter.js";
 import type { Target } from "mediabunny";
-import { buildScene } from "../../services/renderer/scene-builder.js";
+import { buildScene, assertTransitionMediaAvailable } from "../../services/renderer/scene-builder.js";
 import { createTimelineAudioBuffer } from "../../media/audio.js";
 import { ensureFontsReady } from "../../fonts/bundled-fonts.js";
 import { getElementFontFamilies } from "../../timeline/element-utils.js";
@@ -95,6 +95,7 @@ export class RendererManager {
 				return { success: false, error: "Project is empty" };
 			}
 
+            assertTransitionMediaAvailable(this.editor.scenes.getActiveScene().tracks,this.editor.media.getAssets());
 			const { canvasSize, fps } = activeProject.settings;
 			const renderTime = Math.min(
 				this.editor.playback.getCurrentTime(),

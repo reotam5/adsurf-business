@@ -1,3 +1,4 @@
+import {fenceVedAccountMutation} from "../ved-account-deletion-fence.js";
 // app/ved-fonts.ts - VED owned declared-font application functions (HIS arch B,
 // checkpoint5 resolution). Bounded SERVER-SIDE acquisition through the actual
 // family resolver surface (Google CSS2), persisted as immutable verified bytes
@@ -48,6 +49,7 @@ import { lockWorkflowForOutput, withStorageQuota } from "../execution.js";
 import { putBytes, deleteObject, studioStorage } from "../storage.js";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { StudioError } from "../types.js";
+import { vedHistoryFontContentHeld } from "../ved-history.js";
 import type { StudioAppDeps } from "./deps.js";
 
 // Explicit policy constants: SINGLE SOURCE is opencut-core/platform/
@@ -533,8 +535,11 @@ export async function acquireVedFont(
     // Durable attempt manifest (HIS v16 group 3): registered BEFORE the
     // upload so the orphan reconciler never has to infer attempt state from
     // object age. Pending = the reconciler must not touch this key.
-    await db.insert(studioVedFontAcquireAttempts).values({
-      attemptId, userId: user.id, objectKey, status: "pending",
+    await db.transaction(async(tx:any)=>{
+      await fenceVedAccountMutation(tx,user.id);
+      await tx.insert(studioVedFontAcquireAttempts).values({
+        attemptId, userId: user.id, objectKey, status: "pending",
+      });
     });
     let staged = false;
     let contentId = "";
@@ -640,7 +645,7 @@ export async function acquireVedFont(
         // outcome - an ambiguous transport failure leaves BOTH committed
         // or BOTH rolled back.
         return { cid, fresh, rowLicense };
-      });
+      },{beforeUserLock:async(tx:any)=>{await fenceVedAccountMutation(tx,user.id);}});
       contentId = committed.cid;
       assetLicense = committed.rowLicense;
       if (!committed.fresh) {
@@ -868,6 +873,7 @@ export async function deleteVedFontRef(
   let reclaimed = false;
   let objectKeyToDelete: string | null = null;
   await db.transaction(async (tx) => {
+    await fenceVedAccountMutation(tx,user.id);
     // Lock order user advisory -> workflow, the SAME order acquire/quota
     // uses (HIS v15: the reverse order was an inversion).
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`);
@@ -913,6 +919,9 @@ export async function deleteVedFontRef(
     const remainingPubPins = await tx.select({ publicationId: studioVedFontPublicationPins.publicationId }).from(studioVedFontPublicationPins)
       .where(eq(studioVedFontPublicationPins.contentId, ref.contentId)).limit(1);
     if (remainingPubPins.length > 0) return;
+    // History retention (issue #5): retained undo/redo records may still
+    // name the font declaration; their holds forbid reclamation.
+    if (await vedHistoryFontContentHeld(tx, ref.contentId)) return;
     const updated = await tx.update(studioVedFontContents).set({ state: "tombstoned" })
       .where(and(eq(studioVedFontContents.id, ref.contentId), eq(studioVedFontContents.state, "active")))
       .returning({ objectKey: studioVedFontContents.objectKey });
@@ -1192,6 +1201,9 @@ export async function syncSavedVedFontRefs(
     const remainingPubPins = await tx.select({ publicationId: studioVedFontPublicationPins.publicationId }).from(studioVedFontPublicationPins)
       .where(eq(studioVedFontPublicationPins.contentId, contentId)).limit(1);
     if (remainingPubPins.length > 0) continue;
+    // History retention (issue #5): retained undo/redo records may still
+    // name the font declaration; their holds forbid reclamation.
+    if (await vedHistoryFontContentHeld(tx, contentId)) continue;
     await tx.update(studioVedFontContents).set({ state: "tombstoned" })
       .where(and(eq(studioVedFontContents.id, contentId), eq(studioVedFontContents.state, "active")));
   }

@@ -1,3 +1,4 @@
+import { renderCrossfadeFrame } from "./render-crossfade.js";
 import {
 	getCompositorCanvas,
 	getLastFrameProfile,
@@ -88,11 +89,15 @@ class WasmCompositor {
 	}
 
 	render(frame: FrameDescriptor) {
-		renderFrame(frame);
+		renderCrossfadeFrame(frame, {
+			render: (items) => renderFrame({ ...frame, items }),
+			source: () => this.getCanvas(),
+			createCanvas: () => createBackingCanvas({ width: frame.width, height: frame.height }),
+			upload: (id, source) => uploadTexture({ id, source, width: frame.width, height: frame.height }),
+			release: (id) => releaseTexture(id),
+		});
 		if (isRenderPerfEnabled()) {
-			recordWasmFrameProfile(
-				getLastFrameProfile() as Array<{ name: string; durationMs: number }>,
-			);
+			recordWasmFrameProfile(getLastFrameProfile() as Array<{ name: string; durationMs: number }>);
 		}
 	}
 

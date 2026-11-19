@@ -501,7 +501,9 @@ function Canvas() {
       } catch (e: any) {
         saveOkRef.current = false;
         if (!pendingSnap.current) setSaveState("error");
-        if (e instanceof StudioError && e.status === 409) {
+        if(e instanceof StudioError && e.code==="transcription_results_pending"){
+          toast(t("字幕の処理または結果が残っています。ノードを削除した場合は「元に戻す」で戻し、「字幕」でキャンセルして結果を適用または破棄してください。他の未保存の変更は保持しています。"),true);
+        } else if (e instanceof StudioError && e.status === 409) {
           toast(t("他の変更と競合しました。最新の状態を読み込み直してください。"), true);
         } else {
           toast(e.message ?? t("保存に失敗しました"), true);
@@ -1264,7 +1266,11 @@ function Canvas() {
   }, []);
 
   // Single graph/history transaction after the user confirms in the dialog.
-  const performDelete = useCallback((removedNodes: Node[], removedEdges: Edge[]) => {
+  const performDelete = useCallback(async(removedNodes: Node[], removedEdges: Edge[]) => {
+    // Resolve before LOCAL mutation so the pending-result recovery node stays
+    // on canvas. The server repeats this under its fence to close the race.
+    try{for(const node of removedNodes){if(node.data.kind!=="video_edit")continue;const result=await api<{jobs:unknown[]}>(`/api/studio/workflows/${workflowId}/video-edit/${encodeURIComponent(node.id)}/transcription`);if(result.jobs.length){toast(t("このノードの「字幕」を開き、実行中の処理をキャンセルして結果を適用または破棄してから削除してください。"),true);return;}}}catch(error){toast(error instanceof Error?error.message:t("字幕処理を確認できませんでした。ノードは削除していません。"),true);return;}
+
     const ids = new Set(removedNodes.map((n) => n.id)), edgeIds = new Set(removedEdges.map((e) => e.id));
     let ns = nodesRef.current;
     for (const id of ids) ns = markDownstreamStale(id, ns, edgesRef.current);
@@ -1275,7 +1281,7 @@ function Canvas() {
     // Publish the deleted graph to those callbacks before the React render.
     nodesRef.current = ns; edgesRef.current = es;
     commit(ns, es);
-  }, [commit, markDownstreamStale, markSelfAndDownstreamStale]);
+  }, [commit, markDownstreamStale, markSelfAndDownstreamStale,workflowId,t]);
 
   // ---- run execution: fresh quotes -> immediate sequential topo runs (no pre-run dialog) ----
   const setNodeRun = useCallback((id: string, patch: Record<string, unknown>) => {

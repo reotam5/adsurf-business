@@ -1,3 +1,5 @@
+import {createTimelineAudioBuffer} from "opencut-core/media/audio.js";
+import {mono16kWavStream} from "opencut-core/platform/transcription-pcm.js";
 import {
 	ensureAllBundledFontsReady,
 	clearDeclaredFontFaces,
@@ -139,7 +141,7 @@ async function load(payload: HeadlessPayload): Promise<void> {
 	// upstream and verifies the pin too). Identity comes from the durable
 	// document - never the mutable css2 path.
 	clearDeclaredFontFaces(); // this render session starts with a clean registry (HIS v13 area 1)
-	const bridgeBase = payload.outputUrl.slice(0, payload.outputUrl.length - "/output".length);
+	const bridgeBase = new URL(payload.outputUrl).origin;
 	await ensureDeclaredFontsReady({
 		faces: declaredFonts,
 		source: {
@@ -298,7 +300,7 @@ async function readSpooledOutput(): Promise<File> {
 	const handle = await dir.getFileHandle(OUTPUT_SPOOL_NAME);
 	const file = await handle.getFile();
 	if (file.size === 0) throw new Error("export produced no output bytes");
-	await dir.removeEntry(OUTPUT_SPOOL_NAME).catch(() => {});
+	// Keep the OPFS entry alive until fetch has read its File snapshot.
 	return file;
 }
 
@@ -342,6 +344,7 @@ async function renderProject(options: ExportOptions): Promise<{
 			duplex: "half",
 		});
 		if (!res.ok) throw new Error(`output post failed: ${res.status}`);
+		await removeOpfsSpoolFile({fileName:OUTPUT_SPOOL_NAME});
 	} catch (error) {
 		return { success: false, error: error instanceof Error ? error.message : String(error) };
 	}
@@ -390,7 +393,9 @@ async function renderFrame({
 			canvasSize,
 			background: activeProject.settings.background,
 		});
-		const renderer = new CanvasRenderer({ width: w, height: h, fps: activeProject.settings.fps });
+		// Scene coordinates use the project canvas. Composite at that size, then
+		// renderToCanvas downsamples into the requested inspection target.
+		const renderer = new CanvasRenderer({ width: canvasSize.width, height: canvasSize.height, fps: activeProject.settings.fps });
 		const target = document.createElement("canvas");
 		target.width = w;
 		target.height = h;
@@ -403,6 +408,43 @@ async function renderFrame({
 	} catch (error) {
 		return { success: false, error: error instanceof Error ? error.message : "Unknown frame render error" };
 	}
+}
+
+/** Audio-only composition for the separately gated ASR adapter. Uses the
+ * actual final timeline mix (trim/speed/mute/volume/mastering), never a second
+ * ffmpeg timeline interpretation. No model/ASR runs inside this page. */
+const TRANSCRIPTION_OUTPUT_SPOOL_NAME = "ved-transcription.wav";
+let transcriptionInProgress = false;
+async function renderTranscriptionAudio({sceneId,maxDurationSeconds,maxBytes}:{sceneId:string;maxDurationSeconds:number;maxBytes:number}):Promise<{success:boolean;byteLength?:number;error?:string}>{
+ if(!loaded||!currentOutputUrl)return {success:false,error:"Pinned input must load before audio composition"};
+ if(!Number.isFinite(maxDurationSeconds)||maxDurationSeconds<=0||maxDurationSeconds>1800)return {success:false,error:"Unqualified audio duration bound"};
+ if(transcriptionInProgress)return {success:false,error:"Transcription audio composition is already running"};
+ transcriptionInProgress=true;
+ let context:AudioContext|undefined;
+ try{
+  context=new AudioContext({sampleRate:16000});
+  const editor=EditorCore.getInstance();const scene=editor.scenes.getActiveScene();const duration=editor.timeline.getTotalDuration();
+  if(scene.id!==sceneId||duration<=0||duration>mediaTimeFromSeconds({seconds:maxDurationSeconds}))throw new Error("Pinned transcription scene/duration mismatch");
+  if(context.sampleRate!==16000)throw new Error("Audio context does not support qualified16k output");
+  const mixed=await createTimelineAudioBuffer({tracks:scene.tracks,mediaAssets:editor.media.getAssets(),duration,sampleRate:16000,audioContext:context,onCancel:()=>cancelled||jobAbort.signal.aborted});
+  if(cancelled||jobAbort.signal.aborted)throw new DOMException("Audio canceled","AbortError");
+  // Compare in media-time without inventing a timebase. Silence is bounded
+  // by the same scene duration, not an empty/unqualified output shortcut.
+  const seconds=duration/mediaTimeFromSeconds({seconds:1});
+  const {stream,byteLength}=mono16kWavStream(mixed,{durationSeconds:seconds,maxBytes,signal:jobAbort.signal});
+  // Chromium cannot POST a ReadableStream to the worker's HTTP/1 loopback
+  // sink. Finish the bounded WAV to OPFS, then POST its disk-backed File,
+  // exactly as renderProject does. Keep the entry until fetch is finished.
+  const file=await spoolResponseToOpfsFile({response:new Response(stream),fileName:TRANSCRIPTION_OUTPUT_SPOOL_NAME,contentType:"audio/wav",maxBytes:byteLength,signal:jobAbort.signal});
+  if(file.size!==byteLength)throw new Error("Transcription PCM spool length mismatch");
+  const response=await fetch(currentOutputUrl,{method:"POST",headers:{...tokenHeaders(),"content-type":"audio/wav","x-ved-output-bytes":String(byteLength)},body:file,signal:jobAbort.signal});
+  if(!response.ok)throw new Error(`Audio output rejected (${response.status})`);
+  return {success:true,byteLength};
+ }catch(error){return {success:false,error:error instanceof Error?error.message:"Audio composition failed"};}
+ finally{
+  await removeOpfsSpoolFile({fileName:TRANSCRIPTION_OUTPUT_SPOOL_NAME});
+  try{await context?.close();}finally{transcriptionInProgress=false;}
+ }
 }
 
 /** Release OPFS input spool files (HIS v11 area 9). Called on cancel AND
@@ -428,6 +470,7 @@ const loadAfterSweep: typeof load = async (payload) => {
 	load: loadAfterSweep,
 	renderProject,
 	renderFrame,
+ renderTranscriptionAudio,
 	cancel: () => {
 		cancelled = true;
 		jobAbort.abort();

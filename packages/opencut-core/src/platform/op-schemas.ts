@@ -33,11 +33,15 @@ const elementShape = z.object({
 	sourceDuration: time.optional(),
 	params: params.optional(),
 	mediaId: id.optional(),
+ definitionId: id.optional(),
 	hidden: z.boolean().optional(),
 	isSourceAudioEnabled: z.boolean().optional(),
 	sourceType: z.enum(["upload", "library"]).optional(),
 	sourceUrl: z.string().max(2048).optional(),
-}).strict();
+}).strict().superRefine((element,ctx)=>{
+ if (element.type === "graphic" ? !element.definitionId : element.definitionId !== undefined)
+  ctx.addIssue({code:"custom",message:"definitionId is required only for graphic elements",path:["definitionId"]});
+});
 
 const ref = { trackId: id, elementId: id } as const;
 
@@ -48,6 +52,8 @@ const PAYLOAD_SCHEMAS: Record<string, z.ZodTypeAny> = {
 	"keyframe.update_curve": z.object({ op: z.literal("keyframe.update_curve"), ...ref, propertyPath: z.string().min(1).max(256), componentKey: z.string().min(1).max(128), keyframeId: id, patch: params }).strict(),
 	"keyframe.upsert_effect_param": z.object({ op: z.literal("keyframe.upsert_effect_param"), ...ref, effectId: id, paramKey: z.string().min(1).max(128), time: time.int(), value: z.unknown(), interpolation: z.string().max(64).optional(), keyframeId: id.optional() }).strict(),
 	"keyframe.remove_effect_param": z.object({ op: z.literal("keyframe.remove_effect_param"), ...ref, effectId: id, paramKey: z.string().min(1).max(128), keyframeId: id }).strict(),
+	"mask.add": z.object({ op: z.literal("mask.add"), ...ref, maskType: z.enum(["split", "cinematic-bars", "rectangle", "ellipse", "heart", "diamond", "star", "text", "freeform"]), elementSize: z.object({ width: z.number().finite().positive(), height: z.number().finite().positive() }).strict(), maskId: id.optional(), params: params.optional() }).strict(),
+	"mask.update_params": z.object({ op: z.literal("mask.update_params"), ...ref, maskId: id, patch: params }).strict(),
 	"mask.remove": z.object({ op: z.literal("mask.remove"), ...ref, maskId: id }).strict(),
 	"mask.toggle_inverted": z.object({ op: z.literal("mask.toggle_inverted"), ...ref, maskId: id }).strict(),
 	"mask.insert_freeform_point": z.object({ op: z.literal("mask.insert_freeform_point"), ...ref, maskId: id, segmentIndex: z.number().int().nonnegative(), canvasPoint: z.object({ x: z.number().finite(), y: z.number().finite() }).strict(), bounds: z.object({ cx: z.number().finite(), cy: z.number().finite(), width: z.number().finite(), height: z.number().finite(), rotation: z.number().finite() }).strict() }).strict(),
@@ -126,7 +132,7 @@ const PAYLOAD_SCHEMAS: Record<string, z.ZodTypeAny> = {
 		}).strict(),
 	}).strict(),
 	"media.add_asset": z.object({ op: z.literal("media.add_asset"), assetId: z.string().uuid(), kind: z.enum(["video", "image", "audio"]).optional(), name: z.string().max(500).optional(), id: id.optional(), autoAppend: z.literal(true).optional() }).strict(),
-	"media.remove_asset": z.object({ op: z.literal("media.remove_asset"), id }).strict(),
+	"media.remove_asset": z.object({ op: z.literal("media.remove_asset"), id, cascade: z.boolean().optional() }).strict(),
 	"subtitle.update_cue": z.object({ op: z.literal("subtitle.update_cue"), ...ref, content: z.string().max(10_000).optional(), startTime: time.optional(), duration: time.positive().optional() }).strict(),
 };
 
@@ -146,7 +152,7 @@ const IMPLEMENTED = new Set([
 	"subtitle.update_cue",
 	"keyframe.upsert", "keyframe.remove", "keyframe.retime", "keyframe.update_curve",
 	"keyframe.upsert_effect_param", "keyframe.remove_effect_param",
-	"mask.remove", "mask.toggle_inverted", "mask.insert_freeform_point", "mask.delete_freeform_points",
+	"mask.add", "mask.update_params", "mask.remove", "mask.toggle_inverted", "mask.insert_freeform_point", "mask.delete_freeform_points",
 	"clip.toggle_source_audio_separation", "subtitle.import",
 	"timeline.paste", "timeline.paste_keyframes",
 ]);

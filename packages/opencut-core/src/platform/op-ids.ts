@@ -35,6 +35,8 @@ export const OP_IDS = [
 	"keyframe.update_curve",
 	"keyframe.upsert_effect_param",
 	"keyframe.remove_effect_param",
+	"mask.add",
+	"mask.update_params",
 	"mask.insert_freeform_point",
 	"mask.delete_freeform_points",
 	"mask.remove",

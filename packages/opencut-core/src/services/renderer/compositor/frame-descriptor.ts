@@ -290,12 +290,13 @@ async function collectVisualSourceNode({
 		textureId,
 		transform,
 		opacity: node.resolved.opacity,
+		dissolve: node.resolved.dissolve,
 		blendMode: node.params.blendMode ?? "normal",
 		effectPassGroups: node.resolved.effectPasses,
 		mask,
 	});
 	if (strokeLayer) {
-		items.push(strokeLayer);
+		items.push(strokeLayer.type === "layer" ? { ...strokeLayer, dissolve: node.resolved.dissolve } : strokeLayer);
 	}
 }
 
@@ -341,6 +342,7 @@ function collectTextNode({
 		textureId,
 		transform: fullCanvasTransform(renderer),
 		opacity: node.resolved.opacity,
+		dissolve: node.resolved.dissolve,
 		blendMode: node.params.blendMode ?? "normal",
 		effectPassGroups: node.resolved.effectPasses,
 		mask: null,

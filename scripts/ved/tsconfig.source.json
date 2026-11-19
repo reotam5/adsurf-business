@@ -1,0 +1,1 @@
+{"compilerOptions":{"baseUrl":"../..","paths":{"opencut-core/*":["packages/opencut-core/src/*"]}}}

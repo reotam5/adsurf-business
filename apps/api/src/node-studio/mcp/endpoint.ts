@@ -18,7 +18,7 @@ import * as z from "zod";
 import sharp from "sharp";
 import { auth } from "../../auth.js";
 import { BillingError } from "../../node-billing/errors.js";
-import { StudioError, type StudioGraph } from "../types.js";
+import { StudioError, studioErrorBody, type StudioGraph } from "../types.js";
 import { studioModel } from "../catalog.js";
 import { fillMissingPositions, findOverlaps } from "./layout.js";
 import { requireStudioPrincipal, resolveMeMcpUser, type SessionUser } from "../app/context.js";
@@ -30,8 +30,10 @@ import * as annotations from "../app/annotations.js";
 import * as account from "../app/account.js";
 import * as billing from "../app/billing.js";
 import * as preflight from "../app/preflight.js";
+import * as transcription from "../app/ved-transcription.js";
 import * as videoEdit from "../app/video-edit.js"; // VED (HIS v10 point 9)
 import * as vedFonts from "../app/ved-fonts.js"; // VED owned declared fonts (HIS arch B)
+import * as soundFavorites from "../app/ved-sound-favorites.js"; // VED sound favorites (issue #5 parity)
 import * as adminOps from "../app/admin.js";
 import type { StudioAppDeps } from "../app/deps.js";
 import type { NodeBillingDeps } from "../app/billing.js";
@@ -45,7 +47,7 @@ const fail = (e: unknown) => {
   }
   if (e instanceof StudioError || e instanceof BillingError) {
     const status = (e as { statusCode?: number }).statusCode;
-    return { content: [{ type: "text" as const, text: JSON.stringify({ error: { code: (e as any).code, status, message: (e as Error).message } }) }], isError: true as const };
+    return { content: [{ type: "text" as const, text: JSON.stringify({ error: {...(e instanceof StudioError?studioErrorBody(e).error:{code:(e as any).code,message:(e as Error).message}),status} }) }], isError: true as const };
   }
   return { content: [{ type: "text" as const, text: JSON.stringify({ error: { code: "internal_error", status: 500, message: "処理に失敗しました。時間をおいてお試しください。" } }) }], isError: true as const };
 };
@@ -444,11 +446,13 @@ export function createAdsurfMcpHandler(deps: McpEndpointDeps, resource: string) 
       // inside the app functions stay in force either way.
       const requestContext = ctx.authInfo as unknown as { sub: string; ip: string };
       // MCP-wide plan entitlement (VAL benefit: current Pro/Max plan only) applies to
-      // EVERY tool including get_me; identity rules above are unchanged. hasMcpAccess
+      // normal tools including get_me. Only the explicit nonexecuting recovery allowlist is exempt. hasMcpAccess
       // reads the canonical plan state; a lapsed or non-Pro/Max plan gets 403 here.
       const principalFor = async (name: string): Promise<SessionUser> => {
-        const user = name === "get_me" ? await resolveMeMcpUser({ sub: requestContext.sub }) : await requireStudioPrincipal(requestContext.sub);
-        if (!await hasMcpAccess(user.id)) throw new StudioError(403, "mcp_access_required", "MCPはPro/Maxプランで利用できます。");
+        // Exact nonexecuting recovery allowlist. Normal reads/start/apply retain studio moderation.
+        const recoveryTool=name==="list_account_video_edit_transcription_recovery" || name==="cancel_video_edit_transcription" || name==="discard_video_edit_transcription";
+        const user = name === "get_me" || recoveryTool ? await resolveMeMcpUser({ sub: requestContext.sub }) : await requireStudioPrincipal(requestContext.sub);
+        if (!recoveryTool && !await hasMcpAccess(user.id)) throw new StudioError(403, "mcp_access_required", "MCPはPro/Maxプランで利用できます。");
         return user;
       };
       // Preserve shared structured business errors, rather than the SDK's
@@ -604,12 +608,12 @@ export function createAdsurfMcpHandler(deps: McpEndpointDeps, resource: string) 
       // render_video_edit queues a render job on the render worker and
       // requires an active subscription (no per-render credit charge).
       registerTool("get_video_edit", {
-        description: "Get the video-edit document for a video_edit node: full edit document (tracks/clips/text/subtitles), optimistic-concurrency version, edit revision, server-resolved media URLs, and shared editor catalog (op ids, effects/filters/transitions and parameter metadata). Read this FIRST before edit_video_edit. Free read, never charges credits.",
+        description: "Get the video-edit document for a video_edit node: full edit document (tracks/clips/text/subtitles), optimistic-concurrency version, edit revision, server-resolved media URLs, and shared editor catalog (op ids, effects/filters/transitions and parameter metadata). Also returns the node's undo/redo history window: historyHead (retained history tip seq), historyCursor (currently applied seq), retainedFromSeq (oldest retained seq), canUndo/canRedo, and historyActions (retained action summaries: seq, actionId, label, kind, createdAt). Read this FIRST before edit_video_edit. Free read, never charges credits.",
         inputSchema: z.object({ workflowId: uuid, nodeId: z.string() }),
       }, async (a, principal, ip) => ok(await videoEdit.getVideoEdit(principal, deps, a.workflowId, a.nodeId)));
       registerTool("edit_video_edit", {
-        description: "Edit a video_edit node's document. Pass EXACTLY ONE of ops (an array of shared-vocabulary document ops - the same op ids the web editor issues) or document (full document replacement), plus expectedVersion from a fresh get_video_edit (optimistic concurrency; 409 version_conflict on a stale version). Free, never charges credits.",
-        inputSchema: z.object({ workflowId: uuid, nodeId: z.string(), ops: z.array(z.unknown()).optional(), document: z.unknown().optional(), expectedVersion: z.number().int().nonnegative(), expectedWorkflowVersion: z.number().int().nonnegative().optional(), expectedConnectedSources: z.array(z.object({ edgeId: z.string(), sourceNodeId: z.string(), runId: uuid.optional(), assetId: uuid }).strict()).max(500).optional() }),
+        description: "Edit a video_edit node's document. Pass EXACTLY ONE of ops (an array of shared-vocabulary document ops - the same op ids the web editor issues) or document (full document replacement), plus expectedVersion from a fresh get_video_edit (optimistic concurrency; 409 version_conflict on a stale version). HISTORY: when the node has history or you pass action/undo-redo, expectedHistoryHead (from a fresh get_video_edit; 0 = empty history) is REQUIRED and fences the retained history tip in the same save (409 history_head_conflict on staleness, currentHistoryHead on the error body). Undo/redo: ops must be EXACTLY ONE op, {op: \"document.undo\"} or {op: \"document.redo\"} - single-op only, never combined with other ops/document, and it always bumps version. Ordinary saves: PREFER passing a stable action envelope - a fresh actionId per logical edit, reused VERBATIM across transport retries of the same edit - so a retry acknowledges the settled action instead of risking a duplicate after an uncertain response; for ops-mode you may omit action and the server derives the recorded action from your ops (no retry identity); for document-mode, action is REQUIRED ({actionId: a fresh uuid for idempotent retry, label, kind, afterFragments describing the delta}) - the server verifies afterFragments exactly cover the accepted delta (409 history_fragment_mismatch) and stores its own server-derived before/after fragments. Re-sending the same actionId with identical content returns the settled acknowledgement (replayed:true); a different action reusing a retained actionId is 409 action_id_conflict. Undo/redo applies the server's retained inverse/forward fragments to the current document - never a client-supplied historical replacement - and runs through the identical full-save admission. A new save after undo truncates redo descendants. Free, never charges credits.",
+        inputSchema: z.object({ workflowId: uuid, nodeId: z.string(), ops: z.array(z.unknown()).optional(), document: z.unknown().optional(), expectedVersion: z.number().int().nonnegative(), expectedWorkflowVersion: z.number().int().nonnegative().optional(), expectedHistoryHead: z.number().int().nonnegative().optional(), action: z.object({ actionId: uuid, label: z.string().min(1).max(200), kind: z.string().min(1).max(32), afterFragments: z.array(z.unknown()).max(2048) }).strict().optional(), expectedConnectedSources: z.array(z.object({ edgeId: z.string(), sourceNodeId: z.string(), runId: uuid.optional(), assetId: uuid }).strict()).max(500).optional() }),
       }, async (a, principal, ip) => ok(await videoEdit.editVideoEdit(principal, deps, a.workflowId, a.nodeId, a)));
       registerTool("get_video_edit_frame", {
         description: "Inspect the rendered result of a video_edit node: pass timeSeconds (and optional width/height) to queue a single-frame render, or pass a jobId from a previous call to poll it. Use this to VERIFY edits visually instead of guessing from the document.",
@@ -637,6 +641,13 @@ export function createAdsurfMcpHandler(deps: McpEndpointDeps, resource: string) 
         description: "Cancel a video_edit render job you own. Queued jobs cancel immediately; running jobs become cancel_requested and the worker acknowledges on its cancel poll.",
         inputSchema: z.object({ workflowId: uuid, nodeId: z.string(), jobId: z.string() }),
       }, async (a, principal, ip) => ok(await videoEdit.cancelVideoEditRender(principal, deps, a.workflowId, a.nodeId, a.jobId)));
+      registerTool("start_video_edit_transcription",{description:"Transcribe the saved active scene as original-language captions (never translates). Provide fresh version/editRevision from get_video_edit and a stable requestId reused for retries. Pins immutable owned inputs. One active job/node; 409 job_in_flight otherwise. Unqualified runtime returns503 without downloads or changes. Does NOT insert captions. Poll get_video_edit_transcription; explicitly apply or discard finished results.",inputSchema:z.object({workflowId:uuid,nodeId:z.string(),requestId:uuid,expectedVersion:z.number().int().nonnegative(),expectedEditRevision:z.string(),sceneId:z.string(),language:z.string().optional()})},async(a,principal)=>ok(await transcription.startVedTranscription(principal,deps,a.workflowId,a.nodeId,a)));
+      registerTool("list_account_video_edit_transcription_recovery",{description:"List only your unresolved transcription job/workflow/node IDs, state and disposition for nonexecuting recovery, including when studio moderation blocks editing. No transcript, assets or document access. Cancel active jobs and explicitly discard terminal results; processing pins release only after contained stopped proof. Use returned nextCursor as afterJobId to continue, including past unknown rows.",inputSchema:z.object({afterJobId:uuid.optional()})},async(a,principal)=>ok(await transcription.listAccountVedTranscriptionRecovery(principal,a)));
+      registerTool("list_video_edit_transcriptions",{description:"Recover owned pending transcription jobs/results for a node after reopening, including finished results not yet applied/discarded.",inputSchema:z.object({workflowId:uuid,nodeId:z.string()})},async(a,principal)=>ok(await transcription.listVedTranscriptions(principal,deps,a.workflowId,a.nodeId)));
+      registerTool("get_video_edit_transcription",{description:"Poll the same owned transcription job contract as the web UI. States queued/running/cancel_requested/succeeded/failed/canceled. Successful results contain timed segments, requestedLanguage and nullable detectedLanguage. No automatic caption insertion.",inputSchema:z.object({workflowId:uuid,nodeId:z.string(),jobId:uuid})},async(a,principal)=>ok(await transcription.getVedTranscription(principal,deps,a.workflowId,a.nodeId,a.jobId)));
+      registerTool("cancel_video_edit_transcription",{description:"Cancel an owned queued/running transcription. Queued cancels immediately; running becomes cancel_requested until contained worker acknowledgment. Terminal/repeated cancel returns actual state and never discards a completed result.",inputSchema:z.object({workflowId:uuid,nodeId:z.string(),jobId:uuid})},async(a,principal)=>ok(transcription.minimalVedTranscriptionRecovery(await transcription.cancelVedTranscription(principal,deps,a.workflowId,a.nodeId,a.jobId))));
+      registerTool("discard_video_edit_transcription",{description:"Explicitly discard a terminal owned transcription result and release its input pins atomically. Active jobs must first finish cancellation. Does not change the editor document.",inputSchema:z.object({workflowId:uuid,nodeId:z.string(),jobId:uuid})},async(a,principal)=>ok(transcription.minimalVedTranscriptionRecovery(await transcription.discardVedTranscription(principal,deps,a.workflowId,a.nodeId,a.jobId))));
+      registerTool("apply_video_edit_transcription",{description:"Explicitly insert a succeeded pending transcription via existing subtitle.import as ONE history action through full edit admission. Requires current expectedVersion/historyHead AND exact pinned input revision/scene; drift409 preserves result, no silent rebase. Applied retries never duplicate captions. Mutation and result disposition/pin release commit together.",inputSchema:z.object({workflowId:uuid,nodeId:z.string(),jobId:uuid,expectedVersion:z.number().int().nonnegative(),expectedHistoryHead:z.number().int().nonnegative()})},async(a,principal)=>ok(await transcription.applyVedTranscription(principal,deps,a.workflowId,a.nodeId,a.jobId,a)));
       // Owned declared fonts (HIS arch B): SAME application functions the
       // HTTP font routes call - MCP is a translation layer only. Acquisition
       // is server-owned (bounded CSS2 resolution + WOFF2 validation + owned
@@ -654,6 +665,31 @@ export function createAdsurfMcpHandler(deps: McpEndpointDeps, resource: string) 
         description: "Remove one declared font face from a video_edit node by refId (from list_video_edit_fonts). Refused while a render is queued/running for the node; the owned bytes are reclaimed only when no declaration, render pin, retained snapshot or marketplace publication still names them.",
         inputSchema: z.object({ workflowId: uuid, nodeId: z.string(), refId: z.string() }),
       }, async (a, principal, ip) => ok(await vedFonts.deleteVedFontRef(principal, deps, a.workflowId, a.nodeId, a.refId)));
+      // Account-scoped sound favorites (issue #5 parity scope): SAME
+      // application functions the web editor's sound routes call - MCP is a
+      // translation layer only. Favorites are account-level bookmarks into
+      // the pinned CC0 starter catalog; catalog metadata is server-derived,
+      // never taken from the request. Free, never charges credits.
+      registerTool("search_sound_catalog", {
+        description: "Search the pinned CC0 starter sound catalog (the same catalog the web editor's Sounds tab searches locally): filter by name/category/tag words and get each sound's numeric soundId (for favorite_sound and timeline import), name, creator, duration, tags, license and preview/download path. Free read.",
+        inputSchema: z.object({ query: z.string().max(200).optional() }),
+      }, async (a, principal, ip) => ok(soundFavorites.searchSoundCatalog(a)));
+      registerTool("list_sound_favorites", {
+        description: "List your saved (favorite) catalog sounds for the video editor: name, creator, duration, tags, license URL, preview/download path and when each was saved. Account-scoped, shared with the web editor's Saved sounds tab. Free read.",
+        inputSchema: z.object({}),
+      }, async (_a, principal, ip) => ok(await soundFavorites.listSoundFavorites(principal, { expectedAccountId: principal.id })));
+      registerTool("favorite_sound", {
+        description: "Save a catalog sound as a favorite (the web editor's heart action). soundId is the numeric id from the sound catalog/search results. Idempotent: favoriting an already-saved sound succeeds unchanged. Free.",
+        inputSchema: z.object({ soundId: z.number().int() }),
+      }, async (a, principal, ip) => ok(await soundFavorites.addSoundFavorite(principal, { ...a, expectedAccountId: principal.id })));
+      registerTool("unfavorite_sound", {
+        description: "Remove one saved sound from your favorites by soundId (the web editor's heart toggle off). Idempotent: removing a sound that is not saved succeeds unchanged. Only the favorite bookmark is removed; timeline clips already using the sound are untouched. Free.",
+        inputSchema: z.object({ soundId: z.number().int() }),
+      }, async (a, principal, ip) => ok(await soundFavorites.removeSoundFavorite(principal, { ...a, expectedAccountId: principal.id })));
+      registerTool("clear_sound_favorites", {
+        description: "Remove ALL of your saved sounds at once (the web editor's Clear all, which confirms in a dialog). Requires confirm: true. Only favorite bookmarks are removed; timeline clips already using the sounds are untouched. Free.",
+        inputSchema: z.object({ confirm: z.literal(true) }),
+      }, async (a, principal, ip) => ok(await soundFavorites.clearSoundFavorites(principal, { ...a, expectedAccountId: principal.id })));
       registerTool("list_node_runs", {
         description: "List the version history of one node in a workflow (all its runs, newest first).",
         inputSchema: z.object({ workflowId: uuid, nodeId: z.string() }),
