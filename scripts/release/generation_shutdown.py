@@ -194,6 +194,15 @@ def close_partial_group(call,directory,expected_images,old_generations):
    closed[role]={'state':'prior_terminal','containerId':r['Id']};continue
   g=inventory(call,role,ids[0])
   if g['imageId']!=expected_images[role]:raise ValueError('Unknown partial startup image')
+  try:
+   startup(records(logs(call,g),g['startedAt']),role);activated=True
+  except ReadinessError:
+   activated=False
+  if not activated:
+   # Never-activated candidate (crash loop before its startup receipt): a
+   # graceful drain can never be proven, so the receipt-only path would keep
+   # the interlock forever and block the restore. Force-close with proof.
+   closed[role]={'state':'new_terminated_ungraceful','proof':force_close_candidate(call,g)};continue
   if g['state'].get('Running'):running.append(role);continue
   # Even an exited candidate must prove its drain. Exit 0 is not a receipt.
   proof=verify_shutdown(g,g,logs(call,g));closed[role]={'state':'new_terminal','proof':proof}
@@ -201,6 +210,25 @@ def close_partial_group(call,directory,expected_images,old_generations):
   closed['runningDrain']=drain_group(call,directory/'running',expected_images,roles=tuple(running))
  persist(directory/'partial-closure.json',closed)
  return closed
+
+
+def force_close_candidate(call,g):
+ """Bounded force-close of a never-activated crash-looping CANDIDATE only.
+ This deliberately bends the never-escalate doctrine for candidates: with no
+ startup receipt nothing the container ran can belong to a served generation,
+ and leaving it alive blocks restoring the previous images (the PR #35
+ outage: candidate_close raised INVARIANT_FAILED and rollback never ran).
+ 'docker stop' bounds the SIGTERM/SIGKILL escalation itself and suppresses
+ the restart policy. Old generations and activated candidates keep the
+ receipt-only path; anything unexpected still refuses and retains the
+ interlock. Never applied to an old/served generation."""
+ raw=logs(call,g)
+ call(['docker','container','stop','--time','30',g['containerId']],timeout=45)
+ after=inventory(call,g['role'],g['containerId'])
+ if any(after[k]!=g[k]for k in ['containerId','imageId','startedAt']):raise ValueError('Candidate generation changed during force-close')
+ state=after['state']
+ if state.get('Running')or state.get('Restarting'):raise ValueError('Candidate force-close not terminal')
+ return {'graceful':False,'mechanism':'docker stop --time 30','containerId':g['containerId'],'imageId':g['imageId'],'startedAt':g['startedAt'],'finishedAt':state.get('FinishedAt'),'exitCode':state.get('ExitCode'),'oomKilled':bool(state.get('OOMKilled')),'logSHA256':hashlib.sha256(raw.encode()).hexdigest()}
 
 
 def assert_executable_config(r):

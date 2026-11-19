@@ -1,5 +1,5 @@
 """Whole receiver with fake Docker/health/OIDC, concrete receipt parsers."""
-import hashlib,importlib.util,io,json,os,pathlib,sys,tarfile,tempfile,unittest,copy
+import contextlib,hashlib,importlib.util,io,json,os,pathlib,subprocess,sys,tarfile,tempfile,unittest,copy
 import yaml,owned_release_job,generation_shutdown
 from unittest.mock import patch
 HERE=pathlib.Path(__file__).parent;sys.path.insert(0,str(HERE))
@@ -43,7 +43,10 @@ class Flow(unittest.TestCase):
     if args[:3]==['docker','container','wait']:return '0'
     if args[:2]==['docker','logs']:
      if failure=='missing-receipt':return ''
-     x=find(args[-1]);role=x['Config']['Labels']['com.docker.compose.service'];boot={'type':'adsurf_shutdown_v1','event':'startup','signal':None,'role':role,'bootId':'11111111-2222-4333-8444-555555555555','release':NEW if x['Image']==IMAGE else OLD,'lanes':['executor']if role=='worker'else['executor','invoice','http_and_registered_timers']};rows=[boot]
+     x=find(args[-1])
+     # A crash-looping candidate dies before writing any startup receipt.
+     if failure=='candidate-crashloop'and x['Image']==IMAGE:return ''
+     role=x['Config']['Labels']['com.docker.compose.service'];boot={'type':'adsurf_shutdown_v1','event':'startup','signal':None,'role':role,'bootId':'11111111-2222-4333-8444-555555555555','release':NEW if x['Image']==IMAGE else OLD,'lanes':['executor']if role=='worker'else['executor','invoice','http_and_registered_timers']};rows=[boot]
      if not x['State']['Running']:rows.append({**boot,'event':'shutdown','signal':'SIGTERM','drained':True,'pending':[],'failed':[]})
      return '\n'.join(DATE+' '+json.dumps(x)for x in rows)
     if args[:3]==['docker','container','rm']:jobs.pop(next(k for k,v in jobs.items()if v['Id']==args[-1]));return ''
@@ -56,8 +59,12 @@ class Flow(unittest.TestCase):
      if 'up'in args:
       cfg=yaml.safe_load(base.read_text());group(cfg['services']['api']['image']==IMAGE);return ''
      if 'run'in args:
-      name=args[args.index('--name')+1];entry=args[-1]if not args[-1].startswith('--database=')else args[-2];jobs[name]={'Id':'e'*64,'Name':'/'+name,'Image':IMAGE,'Created':'2099-01-01T00:00:00Z','Config':{'Labels':{'adsurf.release-job':args[args.index('--label')+1].split('=',1)[1]},'Entrypoint':['node'],'Cmd':[entry]+(['--database=adsurf_current']if entry.endswith('install-del-release-schema.mjs')else[])},'State':{'Running':False,'Status':'exited','ExitCode':0,'OOMKilled':False}}
+      name=args[args.index('--name')+1];entry=args[-1]if not args[-1].startswith('--database=')else args[-2]
+      jobs[name]={'Id':'e'*64,'Name':'/'+name,'Image':IMAGE,'Created':'2099-01-01T00:00:00Z','Config':{'Labels':{'adsurf.release-job':args[args.index('--label')+1].split('=',1)[1]},'Entrypoint':['node'],'Cmd':[entry]+(['--database=adsurf_current']if entry.endswith(('install-del-release-schema.mjs','install-ved-upgrade-schema.mjs'))else[])},'State':{'Running':False,'Status':'exited','ExitCode':0,'OOMKilled':False}}
       if entry.endswith('install-del-release-schema.mjs'):return 'DEL_SCHEMA_INSTALLED\n'
+      if entry.endswith('install-ved-upgrade-schema.mjs'):
+       if failure=='ved-upgrade':raise subprocess.CalledProcessError(1,args)
+       return 'VED_UPGRADE_INSTALLED\n'
       return json.dumps({'type':'adsurf_recovery_v1','release':NEW,'cap':10,'blocked':False,'lanes':{r:{'attempted':0,'completed':0,'failed':0,'integrityConflicts':0,'remainingEligible':0,'unknownRetained':1}for r in ['llm','uncertain','invoice']}})
     raise AssertionError(args)
    inp=type('Input',(),{'buffer':io.BytesIO(b'token\n'+body)})();allow=copy.deepcopy(legacy_transition.LEGACY)
@@ -67,7 +74,10 @@ class Flow(unittest.TestCase):
    def persist(path,value):
     if pathlib.Path(path).name==metadata_failure:raise OSError('SECRET IO FAILURE')
     return original_persist(path,value)
-   with patch.object(generation_shutdown,'persist',side_effect=persist),patch.object(owned_release_job,'close_pending',side_effect=ValueError('SECRET')if rollback_failure else owned_release_job.close_pending),patch.object(receiver,'ROOT',state),patch.object(receiver,'BASE',base),patch.object(receiver,'call',side_effect=call),patch.object(receiver,'verify_oidc',return_value='123-1'),patch.object(receiver,'schema_check',side_effect=ValueError('predecessor mismatch')if failure=='schema'else None),patch.object(receiver,'cleanup_old_images'),patch.object(receiver,'healthy',side_effect=[False,True]if failed_health else[True]),patch.object(receiver.shutil,'disk_usage',return_value=type('Disk',(),{'free':10*1024**3})()),patch('archive.identity',side_effect=identity),patch.object(legacy_transition,'LEGACY',allow),patch.object(sys,'stdin',inp),patch.dict(os.environ,{'SSH_ORIGINAL_COMMAND':'deploy '+NEW+' '+digest}):
+   patches=[patch.object(generation_shutdown,'persist',side_effect=persist),patch.object(owned_release_job,'close_pending',side_effect=ValueError('SECRET')if rollback_failure else owned_release_job.close_pending),patch.object(receiver,'ROOT',state),patch.object(receiver,'BASE',base),patch.object(receiver,'call',side_effect=call),patch.object(receiver,'verify_oidc',return_value='123-1'),patch.object(receiver,'schema_check',side_effect=ValueError('predecessor mismatch')if failure=='schema'else None),patch.object(receiver,'cleanup_old_images'),patch.object(receiver,'healthy',side_effect=[False,True]if failed_health else[True]),patch.object(receiver.shutil,'disk_usage',return_value=type('Disk',(),{'free':10*1024**3})()),patch('archive.identity',side_effect=identity),patch.object(legacy_transition,'LEGACY',allow),patch.object(sys,'stdin',inp),patch.dict(os.environ,{'SSH_ORIGINAL_COMMAND':'deploy '+NEW+' '+digest})]
+   if failure=='candidate-crashloop':patches.append(patch.object(generation_shutdown,'ready_group',side_effect=generation_shutdown.ReadinessError('GENERATION_CHANGED','api')))
+   with contextlib.ExitStack()as stack:
+    for patcher in patches:stack.enter_context(patcher)
     if failed_health or failure:
      with self.assertRaises((RuntimeError,ValueError)):receiver.main()
     else:receiver.main()
@@ -83,9 +93,20 @@ class Flow(unittest.TestCase):
     self.assertEqual(json.loads((transactions[0]/'rollback.json').read_text())['result'],'RESTORED')
    if failure=='partial-drain':
     self.assertEqual(json.loads((transactions[0]/'failure.json').read_text())['phase'],'old_close')
+   if failure=='ved-upgrade':
+    transaction=transactions[0];self.assertEqual(json.loads((transaction/'failure.json').read_text())['phase'],'ved_upgrade')
+    self.assertEqual((transaction/'result').read_text(),'ROLLED_BACK\n');self.assertEqual(current['api']['Image'],OLDIMAGE)
+    self.assertFalse((state/'WORKER_ACTIVATION_STOP').exists());return calls
+   if failure=='candidate-crashloop':
+    transaction=transactions[0];self.assertEqual(json.loads((transaction/'failure.json').read_text())['phase'],'candidate_readiness')
+    closure=json.loads((transaction/'new-before-rollback'/'partial-closure.json').read_text())
+    for role in ['api','worker']:
+     self.assertEqual(closure[role]['state'],'new_terminated_ungraceful');self.assertIs(closure[role]['proof']['graceful'],False)
+    self.assertEqual((transaction/'result').read_text(),'ROLLED_BACK\n');self.assertEqual(current['api']['Image'],OLDIMAGE)
+    self.assertTrue(current['api']['State']['Running']);self.assertFalse((state/'WORKER_ACTIVATION_STOP').exists());return calls
    if failure:
     self.assertFalse(any('up'in x or 'run'in x for x in calls));return calls
-   self.assertFalse((state/'WORKER_ACTIVATION_STOP').exists());run=[x for x in calls if 'run'in x and x[:2]==['docker','compose']];self.assertEqual(len(run),2);self.assertFalse(jobs)
+   self.assertFalse((state/'WORKER_ACTIVATION_STOP').exists());run=[x for x in calls if 'run'in x and x[:2]==['docker','compose']];self.assertEqual(len(run),3);self.assertFalse(jobs)
    return calls
  def test_rollback_failure_diagnostic_io_keeps_primary_and_interlock(self):self.exercise(failed_health=True,rollback_failure=True,metadata_failure='rollback-failure.json')
  def test_primary_diagnostic_io_does_not_bypass_rollback(self):self.exercise(failed_health=True,metadata_failure='failure.json')
@@ -100,4 +121,6 @@ class Flow(unittest.TestCase):
  def test_new_to_new(self):self.exercise()
  def test_legacy_to_new(self):self.exercise(legacy=True)
  def test_new_health_failure_drains_then_rollback(self):self.exercise(failed_health=True)
+ def test_ved_upgrade_failure_rolls_back_before_candidate(self):self.exercise(failure='ved-upgrade')
+ def test_crash_looping_candidate_force_closed_then_restored(self):self.exercise(failure='candidate-crashloop')
 if __name__=='__main__':unittest.main()
