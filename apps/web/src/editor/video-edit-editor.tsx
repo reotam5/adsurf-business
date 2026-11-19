@@ -1,3 +1,8 @@
+import {installVedTranscriptionHost} from "opencut-core/platform/transcription-host.js";
+import {createLocalCaptionController,type LocalCaptionSnapshot} from './video-edit-local-transcription.js';
+import {vedPersistence,VedApiError} from 'opencut-core/platform/persistence-client.js';
+import type {VedTranscriptionJob,VedTranscriptionLanguage} from "opencut-core/platform/transcription-jobs.js";
+import {VedHistorySession} from "opencut-core/platform/history-session.js";
 import "../ved-generated/fork.css";
 import "./video-edit-node.css";
 import { ensureAllBundledFontsReady, ensureDeclaredFontsReady, clearDeclaredFontFaces, setDeclaredFontAcquisition } from "opencut-core/fonts/bundled-fonts.js";
@@ -50,6 +55,9 @@ import type { StorageAdapter, SerializedProject } from "opencut-core/services/st
 import { EditorCore } from "opencut-core/core/index.js";
 import { storageService } from "opencut-core/services/storage/service.js";
 import { createVedMediaPersistenceOverride, type VedMediaPersistenceHandle } from "./video-edit-media-upload.js";
+import { createVedSoundFavoritesOverride, resolveVedAccount } from "./video-edit-sound-favorites.js";
+import { useSoundsStore } from "opencut-core/sounds/sounds-store.js";
+import type { SavedSoundsSessionHandle } from "opencut-core/services/storage/service.js";
 import { EntityProjectsAdapter, VedVersionConflictError } from "opencut-core/platform/entity-projects-adapter.js";
 import { Timeline } from "opencut-core/timeline/components/index.js";
 import { AssetsPanel } from "opencut-core/components/editor/panels/assets/index.js";
@@ -57,7 +65,7 @@ import { usePropertiesStore } from "opencut-core/components/editor/panels/proper
 import { PropertiesPanel } from "opencut-core/components/editor/panels/properties/index.js";
 import { PreviewPanel } from "opencut-core/preview/components/index.js";
 import { vedProjectKey, type VedProjectRef } from "./video-edit-entity.js";
-import { intakeVedSources, type VedIntakeSource } from "./video-edit-intake.js";
+import { collectVedIntakeSources, intakeVedSources, type VedIntakeSource } from "./video-edit-intake.js";
 import { setStarterSoundImporter, loadStarterSoundFile } from "opencut-core/sounds/starter-catalog.js";
 import { AddMediaAssetCommand } from "opencut-core/commands/media/add-media-asset.js";
 import { InsertElementCommand } from "opencut-core/commands/timeline/element/insert-element.js";
@@ -127,7 +135,9 @@ export function VideoEditEditor({
 	const [ready, setReady] = useState(false);
 	const [conflict, setConflict] = useState<number | null>(null);
 	const [saveError, setSaveError] = useState<string | null>(null);
-	const [closing, setClosing] = useState(false); // close-drain UI admission freeze (HIS arch A rev3)
+	const [historyBlocked, setHistoryBlocked] = useState(false);
+ const historySessionRef = useRef<VedHistorySession | null>(null);
+ const [closing, setClosing] = useState(false); // close-drain UI admission freeze (HIS arch A rev3)
 	const closingRef = useRef(false); // command/admission freeze read by gates (HIS v15)
 	// SETUP errors (project load / intake / pending-layout) are NOT save
 	// failures (HIS v10 point 4): their retry must RERUN setup, not flush a
@@ -136,6 +146,7 @@ export function VideoEditEditor({
 	const [reloadNonce, setReloadNonce] = useState(0);
 	const adapterRef = useRef<EntityProjectsAdapter | null>(null);
 	const mediaOverrideRef = useRef<VedMediaPersistenceHandle | null>(null);
+	const soundFavoritesHandleRef = useRef<SavedSoundsSessionHandle | null>(null);
 	// Server render state (HIS v14 arch C): the job record is owned by the
 	// node-keyed module store; the overlay only subscribes. Config parity
 	// with the export contract: format/quality/includeAudio are user choices
@@ -192,7 +203,9 @@ export function VideoEditEditor({
 	useEffect(() => {
 		if (!claimed) return;
 		let cancelled = false;
+		let restoringHistory = false;
 		let installed = false; // set only after this session owns the globals
+		let unregisterTranscription:(()=>void)|null=null;
 		let unregisterStarterImporter: (() => void) | null = null;
 		let unregisterImportBarrier: (() => void) | null = null; // this session's serialize barrier (HIS arch A)
 		const token = ++vedLiveSessionToken;
@@ -323,12 +336,18 @@ export function VideoEditEditor({
 			// at draw time). The FIRST font-capable open converges them with the
 			// same helpers a UI import uses; the atlas MUST be loaded before
 			// measuring. The laid-out params enter the editor state at load and
-			// persist on the next save; the marker stays until then, so a
-			// doc that is never edited simply re-lays-out on every open.
+			// remain a session-only projection. Both logical capture and autosave
+			// restore unchanged caption params to their durable pending form; only
+			// a real caption-param action commits resolution, without phantom edits.
 			const layoutAdapter: StorageAdapter<SerializedProject> = {
 				get: async (k) => {
 					const project = await adapter.get(k);
 					if (project && alive()) {
+                        if(restoringHistory){
+                            clearDeclaredFontFaces();
+                            await ensureDeclaredFontsReady({faces:adapter.getDeclaredFaces(),source:{assetUrlFor:(_fi,ai,face)=>resolveDeclaredAssetUrl(face.assets[ai]?.url ?? "")}});
+                            if(!alive()) throw new Error("History restore was disposed");
+                        }
 						// FAIL CLOSED (HIS v10 points 2-3): the pass confirms real
 						// font readiness and THROWS with markers intact when it
 						// cannot measure with the actual faces. Letting the doc
@@ -336,11 +355,11 @@ export function VideoEditEditor({
 						// fallback-measured captions - so a layout failure is a
 						// LOAD failure (setup error, not-ready, retry = reload),
 						// never a degraded ready state.
-						await applyPendingTextLayout({
+						await adapter.resolvePendingTextLayout(project, () => applyPendingTextLayout({
 							scenes: project.scenes,
 							canvasSize: project.settings.canvasSize,
 							ctx: getTextMeasurementContext(),
-						});
+						}));
 						// Liveness AFTER the slow font/layout await (HIS v10 point 4):
 						// a torn-down session never hands its project to the editor.
 						if (!alive()) throw new Error("VED session disposed during font/layout readiness");
@@ -366,6 +385,30 @@ export function VideoEditEditor({
 			});
 			mediaOverrideRef.current = mediaOverride;
 			storageService.setMediaPersistenceOverride({ override: mediaOverride });
+			// Account-scoped sound favorites (issue #5 parity): the Saved sounds
+			// tab / heart toggles / Clear all persist per account on the server
+			// (MCP parity). The sticky backend requirement means favorites NEVER
+			// fall back to this browser's local collection in AdSurf - absent a
+			// live session they are explicitly unavailable. An identity failure
+			// leaves favorites unavailable without blocking editor open.
+			storageService.requireSavedSoundsBackend();
+			try {
+				const hostCfg = { apiBase, fetchFn };
+				const account = await resolveVedAccount(hostCfg);
+				if (!alive()) throw new Error("VED session disposed during sound favorites setup");
+				const override = createVedSoundFavoritesOverride({ ...hostCfg, accountId: account.accountId });
+				soundFavoritesHandleRef.current = storageService.acquireSavedSoundsSession({
+					override,
+					accountId: account.accountId,
+					accountLabel: account.accountLabel,
+				});
+				useSoundsStore.getState().beginSavedSoundsSession({
+					accountId: account.accountId,
+					accountLabel: account.accountLabel,
+				});
+			} catch (error) {
+				console.error("Sound favorites account session unavailable:", error);
+			}
             unregisterStarterImporter = setStarterSoundImporter(async (item) => {
               const admit = () => alive() && !closingRef.current && !mediaOverride.isDisposed() && !adapter.isDisposed();
               if (!admit()) throw new Error("Sound import session is unavailable");
@@ -386,12 +429,13 @@ export function VideoEditEditor({
 			// and the command manager's execute/undo/redo all check THIS
 			// session's liveness + closing state, not membership/UI inertness.
 			editor.media.setSessionGate({ gate: () => alive() && !closingRef.current });
+			editor.media.setSessionOwnershipGate({ gate: () => alive() && !mediaOverride.isDisposed() && !adapter.isDisposed() });
 			editor.command.setSessionFreeze({ freeze: () => alive() && !closingRef.current });
 			// Import barrier (HIS arch A): every save - autosave, flush, close -
 			// awaits pending import transactions BEFORE serializing, so the
 			// persisted document never references unbound media. Covers paste
 			// BatchCommand imports too: they share this override's queue.
-			unregisterImportBarrier = editor.save.registerSerializeBarrier(() => mediaOverride.drain());
+			unregisterImportBarrier = editor.save.registerSerializeBarrier(async () => {await mediaOverride.drain();await historySessionRef.current?.flush();});
 			window.addEventListener("ved-version-conflict", onConflict);
 			if (!alive()) return;
 			// HYDRATE FIRST, intake second (HIS v7 blocker 6): the provider is
@@ -433,6 +477,66 @@ export function VideoEditEditor({
 			}
 			if (!alive()) return;
 			void loadFontAtlas(); // warm the text atlas; failure is non-fatal (provider idiom)
+			const historySession = new VedHistorySession({
+                editor, adapter, settleMedia:()=>mediaOverride.drain(),
+                restore:async()=>{
+                    restoringHistory=true;
+                    try {
+                        await editor.project.loadProject({id:key});
+                        if(!alive()) throw new Error("History restore was disposed");
+                        const sources=collectVedIntakeSources({graph:{nodes:[],edges:[]},nodeId:reference.nodeId,uploadAssets:{},documentRefs:adapter.getMediaAssets(),resolvedMedia:adapter.getResolvedMedia()});
+                        await intakeVedSources({sources,workflowId:reference.workflowId,adapter,editor,fetchFn,alive});
+                        mediaOverride.seed(adapter.getMediaAssets());
+                    } finally {restoringHistory=false;}
+                },
+                isLive:()=>alive(), isAdmitted:()=>!closingRef.current,
+                onState:(blocked)=>{if(alive())setHistoryBlocked(blocked);},
+                onError:(error)=>{if(alive())setSaveError(error instanceof Error ? error.message : t("保存を完了できませんでした。再試行してください。"));},
+            });
+            historySessionRef.current=historySession;
+            editor.command.setSharedHistory(historySession);
+            const transcriptionBase=`${apiBase}/api/studio/workflows/${reference.workflowId}/video-edit/${encodeURIComponent(reference.nodeId)}/transcription`;
+            const transcriptionRequest=async<T,>(path:string,body?:unknown):Promise<T>=>{
+                if(!alive())throw new Error("Editor session closed");
+                const response=await fetchFn(transcriptionBase+path,body===undefined?{}:{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+                const value=await response.json();
+                if(!response.ok){const error=new Error(t(value?.error?.message??value?.message??"字幕生成に失敗しました"));(error as Error&{safeNoMutation:boolean}).safeNoMutation=response.status>=400&&response.status<500;throw error;}
+                if(!alive())throw new Error("Editor session closed; transcription result remains available when reopened");
+                return value;
+            };
+            let startAttempt:{requestId:string;expectedVersion:number;expectedEditRevision:string;sceneId:string;language:VedTranscriptionLanguage}|null=null;
+            const localClient=vedPersistence({apiBase,fetchFn});
+            const localSnapshot=():LocalCaptionSnapshot=>{const state=adapter.historyState();return {...adapter.savedRevision(),sessionId:adapter.sessionId,historyHead:state.historyHead,historyCursor:state.historyCursor};};
+            const staleLocal=()=>{const error=new Error('local_caption_stale');(error as Error&{safeNoMutation:boolean}).safeNoMutation=true;return error;};
+            const sameSnapshot=(a:LocalCaptionSnapshot,b:LocalCaptionSnapshot)=>a.sessionId===b.sessionId&&a.version===b.version&&a.editRevision===b.editRevision&&a.sceneId===b.sceneId&&a.historyHead===b.historyHead&&a.historyCursor===b.historyCursor;
+            const localController=createLocalCaptionController({
+                alive:()=>alive()&&!closingRef.current&&!adapter.isDisposed(),
+                capture:run=>historySession.remoteAction(async()=>{const snapshot=localSnapshot();return run({editor,snapshot});},false,false),
+                apply:async(snapshot,content)=>{await historySession.remoteAction(async()=>{
+                    if(!sameSnapshot(snapshot,localSnapshot()))throw staleLocal();
+                    const current=await localClient.load(reference);
+                    if(!alive()||closingRef.current||!sameSnapshot(snapshot,localSnapshot())||current.version!==snapshot.version||current.editRevision!==snapshot.editRevision||(current.document as {currentSceneId?:string}).currentSceneId!==snapshot.sceneId)throw staleLocal();
+                    // Ordinary canonical subtitle op. The server derives its one
+                    // history action; an empty client fragment envelope is invalid.
+                    try{await localClient.applyOps(reference,[{op:'subtitle.import',content,format:'srt'}],snapshot.version,undefined,undefined,snapshot.historyHead);}
+                    catch(error){if (error instanceof VedVersionConflictError) throw staleLocal();if(error instanceof VedApiError&&error.status>=400&&error.status<500)(error as VedApiError&{safeNoMutation:boolean}).safeNoMutation=true;throw error;}
+                },true,false);},
+            });
+            const unregisterHost=installVedTranscriptionHost({
+                local:localController,
+                list:async()=>(await transcriptionRequest<{jobs:VedTranscriptionJob[]}>("")).jobs,
+                start:language=>historySession.remoteAction(async()=>{
+                    const saved=adapter.savedRevision();
+                    if(!startAttempt || startAttempt.language!==language || startAttempt.expectedVersion!==saved.version)startAttempt={requestId:crypto.randomUUID(),expectedVersion:saved.version,expectedEditRevision:saved.editRevision,sceneId:saved.sceneId,language};
+                    const result=await transcriptionRequest<VedTranscriptionJob>("",startAttempt);startAttempt=null;return result;
+                },false),
+                cancel:jobId=>transcriptionRequest<VedTranscriptionJob>(`/${jobId}/cancel`,{}),
+                discard:jobId=>transcriptionRequest<VedTranscriptionJob>(`/${jobId}/discard`,{}),
+                apply:async jobId=>{await historySession.remoteAction(()=>transcriptionRequest(`/${jobId}/apply`,{expectedVersion:adapter.currentVersion(),expectedHistoryHead:adapter.historyState().historyHead}),true);},
+            });
+            unregisterTranscription=()=>{localController.dispose();unregisterHost();};
+
+            setHistoryBlocked(false);
 			editor.save.start();
 			setSetupError(null); // cleared only AFTER a successful intake+setup (HIS v7 blocker 6), never to mask a failure
 			setSaveError(null);
@@ -440,6 +544,7 @@ export function VideoEditEditor({
 		})();
 		return () => {
 			cancelled = true;
+            unregisterTranscription?.();unregisterTranscription=null;
 			if (vedLiveSessionToken === token) vedLiveSessionToken++; // invalidate every in-flight stage
 			if (!installed) {
 				// Setup never took ownership: do NOT stop/drain/dispose the
@@ -447,6 +552,9 @@ export function VideoEditEditor({
 				return;
 			}
 			const editor = EditorCore.getInstance();
+            historySessionRef.current?.dispose();
+            historySessionRef.current=null;
+            editor.command.setSharedHistory(null);
 			editor.save.stop(); // sync fence: no new dirty/timer from this session
 			editor.project.cancelLoads();
 			window.removeEventListener("ved-version-conflict", onConflict);
@@ -480,8 +588,15 @@ export function VideoEditEditor({
 				clearDeclaredFontFaces(); // the session's registry dies with it
 				setDeclaredFontAcquisition(null); // and so does the acquisition hook
 				editor.media.setSessionGate({ gate: null });
+				editor.media.setSessionOwnershipGate({ gate: null });
 				editor.command.setSessionFreeze({ freeze: null });
 				storageService.setMediaPersistenceOverride({ override: null });
+				// Handle-checked release: never nulls a NEWER session's override.
+				if (soundFavoritesHandleRef.current) {
+					storageService.releaseSavedSoundsSession(soundFavoritesHandleRef.current);
+					soundFavoritesHandleRef.current = null;
+				}
+				useSoundsStore.getState().endSavedSoundsSession();
 				storageService.setProjectsAdapter(null);
 			});
 		};
@@ -766,7 +881,8 @@ export function VideoEditEditor({
 						    close snapshot serializes, the editing surfaces are inert
 						    so nothing mutates in memory mid-drain. */}
 						<fieldset disabled={closing} style={{ display: "contents", border: 0, margin: 0, padding: 0 }}>
-						<div className="ved-editor-body" inert={closing ? true : undefined}>
+						{historyBlocked && saveError === null && <div role="status" className="px-3 py-2 text-xs">{t("この編集を確定しています。しばらくお待ちください。")}</div>}
+						<div className="ved-editor-body" inert={closing || historyBlocked ? true : undefined}>
 							<aside className={`ved-editor-assets${assetsOpen ? " open" : ""}`}><AssetsPanel /></aside>
 							<main className="ved-editor-preview" onClick={() => { setAssetsOpen(false); setPropertiesOpen(false); }}>
 								<PreviewPanel
@@ -777,7 +893,7 @@ export function VideoEditEditor({
 							</main>
 							<aside className={`ved-editor-properties${propertiesOpen ? " open" : ""}`}><PropertiesPanel /></aside>
 						</div>
-						<footer className="ved-editor-timeline" inert={closing ? true : undefined}><Timeline /></footer>
+						<footer className="ved-editor-timeline" inert={closing || historyBlocked ? true : undefined}><Timeline /></footer>
 						</fieldset>
 					</TooltipProvider>
 					</EditorProvider>

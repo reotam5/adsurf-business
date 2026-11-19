@@ -21,8 +21,8 @@ import { useInfiniteScroll } from "../../hooks/use-infinite-scroll.js";
 import { useSoundSearch } from "../use-sound-search.js";
 import { soundSearchPath } from "../search-request.js";
 import { useSoundsStore } from "../sounds-store.js";
+import { BrowserSavedSoundsSection } from "./browser-saved-section.js";
 import type { SavedSound, SoundEffect } from "../types.js";
-import { cn } from "../../utils/ui.js";
 import {
 	FavouriteIcon,
 	PauseIcon,
@@ -292,6 +292,7 @@ function SoundEffectsView() {
 }
 
 function SavedSoundsView() {
+ const { t } = useTranslation();
 	const {
 		savedSounds,
 		isLoadingSavedSounds,
@@ -371,7 +372,7 @@ function SavedSoundsView() {
 		return (
 			<div className="flex h-full items-center justify-center">
 				<div className="text-muted-foreground text-sm">
-					Loading saved sounds...
+					{t("保存済みサウンドを読み込み中…")}
 				</div>
 			</div>
 		);
@@ -379,27 +380,29 @@ function SavedSoundsView() {
 
 	if (savedSoundsError) {
 		return (
-			<div className="flex h-full items-center justify-center">
-				<div className="text-destructive text-sm">
-					Error: {savedSoundsError}
+			<div className="flex h-full min-w-0 flex-col gap-3 overflow-y-auto p-4">
+				<div className="text-destructive break-words text-sm">
+					{t("エラー: {{message}}", { message: savedSoundsError })}
 				</div>
+				<BrowserSavedSoundsSection />
 			</div>
 		);
 	}
 
 	if (savedSounds.length === 0) {
 		return (
-			<div className="bg-background flex h-full flex-col items-center justify-center gap-3 p-4">
+			<div className="bg-background flex h-full min-w-0 flex-col items-center gap-3 overflow-y-auto p-4">
 				<HugeiconsIcon
 					icon={FavouriteIcon}
 					className="text-muted-foreground size-10"
 				/>
 				<div className="flex flex-col gap-2 text-center">
-					<p className="text-lg font-medium">No saved sounds</p>
+					<p className="text-lg font-medium">{t("保存済みサウンドはありません")}</p>
 					<p className="text-muted-foreground text-sm text-balance">
-						Click the heart icon on any sound to save it here
+						{t("サウンドのハートをクリックすると、ここに保存できます")}
 					</p>
 				</div>
+				<BrowserSavedSoundsSection />
 			</div>
 		);
 	}
@@ -408,8 +411,7 @@ function SavedSoundsView() {
 		<div className="mt-1 flex min-h-0 flex-1 flex-col gap-5">
 			<div className="flex items-center justify-between">
 				<p className="text-muted-foreground text-sm">
-					{savedSounds.length} saved{" "}
-					{savedSounds.length === 1 ? "sound" : "sounds"}
+					{t("{{count}}件の保存済みサウンド", { count: savedSounds.length })}
 				</p>
 				<Dialog open={showClearDialog} onOpenChange={setShowClearDialog}>
 					<DialogTrigger asChild>
@@ -418,37 +420,36 @@ function SavedSoundsView() {
 							size="sm"
 							className="text-muted-foreground hover:text-destructive h-auto !opacity-100"
 						>
-							Clear all
+							{t("すべてクリア")}
 						</Button>
 					</DialogTrigger>
 					<DialogContent>
 						<DialogHeader>
-							<DialogTitle>Clear all saved sounds?</DialogTitle>
+							<DialogTitle>{t("保存済みサウンドをすべてクリアしますか？")}</DialogTitle>
 							<DialogDescription>
-								This will permanently remove all {savedSounds.length} saved
-								sounds from your collection. This action cannot be undone.
+								{t("保存済みの{{count}}件のサウンドをコレクションから完全に削除します。この操作は取り消せません。", { count: savedSounds.length })}
 							</DialogDescription>
 						</DialogHeader>
 						<DialogFooter>
 							<Button variant="text" onClick={() => setShowClearDialog(false)}>
-								Cancel
+								{t("キャンセル")}
 							</Button>
 							<Button
 								variant="destructive"
-								onClick={async ({
-									stopPropagation,
-								}: React.MouseEvent<HTMLButtonElement>) => {
-									stopPropagation();
+								onClick={async (event: React.MouseEvent<HTMLButtonElement>) => {
+									event.stopPropagation();
 									await clearSavedSounds();
 									setShowClearDialog(false);
 								}}
 							>
-								Clear all sounds
+								{t("すべてのサウンドをクリア")}
 							</Button>
 						</DialogFooter>
 					</DialogContent>
 				</Dialog>
 			</div>
+
+			<BrowserSavedSoundsSection />
 
 			<div className="relative min-h-0 flex-1 overflow-hidden">
 				<ScrollArea className="h-full flex-1">
@@ -486,17 +487,13 @@ function AudioItem({ sound, isPlaying, onPlay }: AudioItemProps) {
 		onPlay({ sound });
 	};
 
-	const handleSaveClick = ({
-		stopPropagation,
-	}: React.MouseEvent<HTMLButtonElement>) => {
-		stopPropagation();
+	const handleSaveClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+		event.stopPropagation();
 		toggleSavedSound({ soundEffect: sound });
 	};
 
-	const handleAddToTimeline = async ({
-		stopPropagation,
-	}: React.MouseEvent<HTMLButtonElement>) => {
-		stopPropagation();
+	const handleAddToTimeline = async (event: React.MouseEvent<HTMLButtonElement>) => {
+		event.stopPropagation();
 		if (importing) return;
   setImporting(true);
   try { await addSoundToTimeline({ sound }); } finally { setImporting(false); }

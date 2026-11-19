@@ -1,4 +1,4 @@
-import { mediaTime, mediaTimeFromSeconds, TICKS_PER_SECOND } from "../wasm/index.js";
+import { mediaTime, mediaTimeFromSeconds, TICKS_PER_SECOND } from "../platform/time-core.js";
 
 export const DEFAULT_NEW_ELEMENT_DURATION = mediaTime({
 	ticks: 5 * TICKS_PER_SECOND,

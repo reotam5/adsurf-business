@@ -9,8 +9,11 @@ import {
 import {
 	parseGraphicParamPath,
 } from "../animation/graphic-param-channel.js";
-import { effectsRegistry, registerDefaultEffects } from "../effects/index.js";
-import { getGraphicDefinition } from "../graphics/index.js";
+import { effectsRegistry } from "../effects/registry.js";
+import { registerDefaultEffects } from "../effects/definitions/index.js";
+import { graphicsRegistry } from "../graphics/registry.js";
+import { registerDefaultGraphics } from "../graphics/definitions/index.js";
+function getGraphicDefinition({definitionId}: {definitionId: string}) { registerDefaultGraphics(); return graphicsRegistry.get(definitionId); }
 import {
 	coerceParamValue,
 	getParamDefaultInterpolation,

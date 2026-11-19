@@ -19,6 +19,10 @@ export function createElementSelectionResult(
 }
 
 export abstract class Command {
+ historyLabel():string{return this.constructor.name.replace(/Command$/," ").trim() || "Edit";}
+ isObsolete():boolean{return false;}
+ settled():Promise<void>{return Promise.resolve();}
+
 	abstract execute(): CommandResult | undefined;
 
 	undo(): void {

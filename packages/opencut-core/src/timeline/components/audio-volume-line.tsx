@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import { useEditor } from "../../editor/use-editor.js";
 import {
@@ -57,6 +58,7 @@ export function AudioVolumeLine({
 	trackId: string;
 }) {
 	const editor = useEditor();
+	const { t } = useTranslation();
 	const surfaceRef = useRef<HTMLDivElement>(null);
 	const activePointerIdRef = useRef<number | null>(null);
 	const startVolumeRef = useRef(getElementVolume({ element }));
@@ -250,7 +252,7 @@ export function AudioVolumeLine({
 					onPointerUp={handlePointerUp}
 					onPointerCancel={handlePointerCancel}
 					onLostPointerCapture={handleLostPointerCapture}
-					title="Drag to adjust clip volume"
+					title={t("ドラッグで音量を調整 (dB)。0 dBは元の音量です。") }
 				/>
 				{isDragging &&
 					tooltipClientPos &&

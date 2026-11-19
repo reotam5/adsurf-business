@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {parseVedTranscriptionLanguage,validateVedTranscriptionResult,transcriptionResultToSubtitleOp,VED_TRANSCRIPTION_LANGUAGES} from "../../packages/opencut-core/src/platform/transcription-jobs.js";
+for(const language of ["auto","ja","en","es","it","fr","de","pt","ru","zh"])assert.equal(parseVedTranscriptionLanguage(language),language);
+assert.equal(VED_TRANSCRIPTION_LANGUAGES.length,10);
+assert.throws(()=>parseVedTranscriptionLanguage("xx"));
+const result={text:"こんにちは Hello",segments:[{text:"こんにちは",start:0,end:1.2},{text:"Hello\n\nworld",start:2,end:3}],requestedLanguage:"auto" as const,detectedLanguage:null};
+assert.equal(validateVedTranscriptionResult(result,3),true);
+assert.equal(validateVedTranscriptionResult(result,2),false);
+assert.equal(validateVedTranscriptionResult({...result,segments:[{text:"invalid",start:NaN,end:1}]},3),false);
+const op=transcriptionResultToSubtitleOp(result);
+assert.equal(op.op,"subtitle.import");assert.match(op.content,/00:00:00,000 --> 00:00:01,200/);assert.match(op.content,/Hello world/);
+assert.throws(()=>transcriptionResultToSubtitleOp({...result,segments:[]}));
+console.log("TRANSCRIPTION_CONTRACT_SOURCE_PASS: all existing languages, bounds, nonfinite rejection, existing typed op, multiline sanitation; no engine/network/database");

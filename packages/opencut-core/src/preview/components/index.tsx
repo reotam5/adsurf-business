@@ -172,9 +172,9 @@ function PreviewCanvas({
 		});
 	}, [nativeWidth, nativeHeight, activeProject.settings.fps]);
 
-	// Mount the compositor's output canvas directly into the preview. wgpu
-	// renders straight into this element, so there is no intermediate copy —
-	// the container div owns positioning/styling, the canvas itself fills it.
+	// Mount this renderer's captured output. The shared compositor is copied
+	// into it before each global frame transaction releases.
+
 	useEffect(() => {
 		const mount = canvasMountRef.current;
 		if (!mount) return;
@@ -214,7 +214,11 @@ function PreviewCanvas({
 		lastFrameRef.current = frame;
 		renderer
 			.render({ node: renderTree, time: renderTime })
-			.then(() => {
+			.catch((error: unknown) => {
+				lastFrameRef.current = -1;
+				console.warn("Preview frame failed:", error);
+			})
+			.finally(() => {
 				renderingRef.current = false;
 			});
 	}, [renderer, renderTree, editor.playback, editor.timeline]);

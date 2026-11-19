@@ -1,3 +1,4 @@
+import type { VedHistoryAction, VedHistoryState } from "./history-client.js";
 // Seam: VED project persistence client for the AdSurf host.
 //
 // The fork's StorageService persists projects + media blobs to
@@ -23,7 +24,10 @@ export type VedProjectRef = {
 };
 
 // Server DTO (app/video-edit.ts v2): the per-node edit entity.
-export type VedProjectEnvelope = {
+export type VedProjectEnvelope = VedHistoryState & {
+ replayed?: boolean;
+ resolvedMedia?: Record<string,{id:string;kind:string;name:string;mimeType:string;url?:string;mediaUrl?:string;mediaMetadata?:{durationSeconds?:number|null;duration?:number;width?:number|null;height?:number|null}}>;
+
 	// SerializedProject from "../services/storage/types.js" - the fork's own
 	// project document shape, stored verbatim so local load/save round-trips.
 	document: unknown;
@@ -42,6 +46,10 @@ export class VedVersionConflictError extends Error {
 	constructor(public readonly currentVersion: number) {
 		super("version_conflict");
 	}
+}
+
+export class VedHistoryConflictError extends VedVersionConflictError {
+ constructor(currentVersion: number, public readonly currentHistoryHead: number) {super(currentVersion);this.message="history_head_conflict";}
 }
 
 export class VedApiError extends Error {
@@ -72,9 +80,11 @@ async function request<T>(
 	});
 	if (res.status === 409) {
 		const body = (await res.json().catch(() => null)) as {
-			error?: { currentVersion?: number };
+			error?: { currentVersion?: number; currentHistoryHead?: number; code?: string; message?: string };
 		} | null;
-		throw new VedVersionConflictError(body?.error?.currentVersion ?? -1);
+		if (body?.error?.code === "history_head_conflict") throw new VedHistoryConflictError(body.error.currentVersion ?? -1, body.error.currentHistoryHead ?? -1);
+		if (!body?.error?.code || body.error.code === "version_conflict") throw new VedVersionConflictError(body?.error?.currentVersion ?? -1);
+		throw new VedApiError(409, body.error.code, body.error.message ?? "History request failed");
 	}
 	if (!res.ok) {
 		const body = (await res.json().catch(() => null)) as {
@@ -109,15 +119,15 @@ export function vedPersistence(cfg: VedPersistenceConfig) {
 		// Full-document replace (saveWorkflow idiom: whole-document save with
 		// optimistic version). Used by the storage adapter's debounced save and
 		// for hydration; granular editing goes through applyOps.
-		save: (ref: VedProjectRef, document: unknown, expectedVersion: number) =>
+		save: (ref: VedProjectRef, document: unknown, expectedVersion: number, history: {expectedHistoryHead: number; action?: VedHistoryAction}) =>
 			request<VedProjectEnvelope>(cfg, base(ref), {
 				method: "PUT",
-				body: JSON.stringify({ document, expectedVersion }),
+				body: JSON.stringify({ document, expectedVersion, ...history }),
 			}),
-		applyOps: (ref: VedProjectRef, ops: VedEditOp[], expectedVersion: number, expectedWorkflowVersion?: number, expectedConnectedSources?: Array<{ edgeId: string; sourceNodeId: string; runId?: string; assetId: string }>) =>
+		applyOps: (ref: VedProjectRef, ops: VedEditOp[], expectedVersion: number, expectedWorkflowVersion?: number, expectedConnectedSources?: Array<{ edgeId: string; sourceNodeId: string; runId?: string; assetId: string }>, expectedHistoryHead?: number, action?: VedHistoryAction) =>
 			request<VedProjectEnvelope>(cfg, base(ref), {
 				method: "PUT",
-				body: JSON.stringify({ ops, expectedVersion, ...(expectedWorkflowVersion !== undefined ? { expectedWorkflowVersion } : {}), ...(expectedConnectedSources !== undefined ? { expectedConnectedSources } : {}) }),
+				body: JSON.stringify({ ops, expectedVersion, ...(expectedHistoryHead !== undefined ? {expectedHistoryHead} : {}), ...(action ? {action} : {}), ...(expectedWorkflowVersion !== undefined ? { expectedWorkflowVersion } : {}), ...(expectedConnectedSources !== undefined ? { expectedConnectedSources } : {}) }),
 			}),
 		render: (ref: VedProjectRef, params: { format?: string; quality?: string; fps?: number; includeAudio?: boolean }) =>
 			request<{ jobId: string; status: string; projectVersion: number }>(cfg, `${base(ref)}/render`, {

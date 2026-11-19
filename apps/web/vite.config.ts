@@ -1,9 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { workspaceCoreVitePlugin } from "../../scripts/ved/workspace-core.mjs";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [workspaceCoreVitePlugin(), react()],
   resolve: {
     alias: [
       // VED wasm bootstrap (HIS visual-capture blocker): the opencut-wasm

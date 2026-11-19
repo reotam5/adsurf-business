@@ -1,3 +1,4 @@
+import {assertVedIncrementalSchemaReady} from "../node-studio/ved-schema-readiness.js";
 import {prepareAndAssertPaymentCleanup,paymentRemovalAttempted,runPaymentCleanupForUser,sweepAccountPaymentCleanup} from './payment-method-cleanup.js';
 // Combined cancellation/account deletion with locked request identity,
 // explicit financial retention and source-specific storage cleanup.
@@ -46,6 +47,7 @@ export type AccountDeletionFacts = {
     payoutInFlight: boolean;         // studio_creator_payouts pending_commit|processing|unknown
     runsInFlight: boolean;           // queued/running/recovery_required node runs
     renderJobsInFlight: boolean;     // VED render jobs queued|leased|running|cancel_requested
+    transcriptionJobsInFlight: boolean; // Includes terminal pending results and unknown state.
     fontAcquisitionInFlight: boolean;// studio_ved_font_acquire_attempts status 'pending'
   };
   earnings: {
@@ -58,6 +60,7 @@ export type AccountDeletionFacts = {
 };
 
 async function readDeletionBlockers(executor: any, userId: string): Promise<AccountDeletionFacts["blockers"]> {
+  await assertVedIncrementalSchemaReady(executor);
   const planChange = (await executor.execute(sql`
     SELECT 1 AS one FROM studio_plan_change_requests
     WHERE user_id = ${userId} AND status NOT IN ('finalized','expired') LIMIT 1`)) as any[];
@@ -79,7 +82,12 @@ async function readDeletionBlockers(executor: any, userId: string): Promise<Acco
   const fontFlight = (await executor.execute(sql`
     SELECT 1 AS one FROM studio_ved_font_acquire_attempts
     WHERE user_id = ${userId} AND status = 'pending' LIMIT 1`)) as any[];
+  const transcriptionFlight = (await executor.execute(sql`
+    SELECT 1 AS one FROM studio_ved_transcription_jobs WHERE user_id=${userId}
+    AND (status IS NULL OR status NOT IN ('succeeded','failed','canceled')
+      OR result_disposition IS NULL OR result_disposition NOT IN ('applied','discarded')) LIMIT 1`)) as any[];
   return {
+    transcriptionJobsInFlight: transcriptionFlight.length > 0,
     planChangeInFlight: planChange.length > 0,
     payoutInFlight: payoutFlight.length > 0,
     runsInFlight: runsFlight.length > 0,
@@ -100,6 +108,9 @@ function throwIfBlocked(blockers: AccountDeletionFacts["blockers"]): void {
   }
   if (blockers.renderJobsInFlight) {
     throw new BillingError("delete_render_jobs_in_progress", "動画の書き出し処理中のため、現在アカウントを削除できません。完了してから削除してください。", 409);
+  }
+  if (blockers.transcriptionJobsInFlight) {
+    throw new BillingError("delete_transcription_pending", "字幕処理または未処理の字幕結果があるため、適用または破棄してからアカウントを削除してください。", 409);
   }
   if (blockers.fontAcquisitionInFlight) {
     throw new BillingError("delete_font_acquire_in_progress", "フォントの取得処理中のため、現在アカウントを削除できません。しばらくしてからもう一度お試しください。", 409);
@@ -390,6 +401,10 @@ async function deleteUserContentTx(tx: any, userId: string): Promise<string[]> {
       DELETE FROM studio_compose_object_attempts
       WHERE run_id IN (SELECT id FROM studio_node_runs WHERE user_id = ${userId})`);
   }
+  // Locked blockers have proved every ASR row terminal and explicitly resolved.
+  // Remove jobs/pins before workflow/project cascades and resource reclamation.
+  await tx.execute(sql`DELETE FROM studio_ved_transcription_jobs WHERE user_id=${userId}`);
+  await tx.execute(sql`DELETE FROM studio_sound_favorites WHERE owner_id=${userId}`);
   // Font refs: content_id -> contents is RESTRICT; refs also cascade from
   // workflows - explicit delete keeps ordering deterministic.
   await tx.delete(studioVedFontRefs).where(eq(studioVedFontRefs.userId, userId));
@@ -404,6 +419,14 @@ async function deleteUserContentTx(tx: any, userId: string): Promise<string[]> {
   await tx.execute(sql`DELETE FROM studio_ved_object_attempts WHERE user_id = ${userId}`);
   await tx.delete(studioVideoEditProjects).where(eq(studioVideoEditProjects.ownerId, userId));
   await tx.delete(studioNodeRuns).where(eq(studioNodeRuns.userId, userId));
+  // Polymorphic holds/pins have no resource FK: surviving foreign/orphan
+  // references must refuse deletion before any owned asset key is queued.
+  for(const a of assets){
+    const held=(await tx.execute(sql`SELECT 1 AS one WHERE
+      EXISTS(SELECT 1 FROM studio_ved_history_holds WHERE kind='asset' AND ref_id=${a.id}::uuid)
+      OR EXISTS(SELECT 1 FROM studio_ved_transcription_pins WHERE kind='asset' AND ref_id=${a.id}::uuid)`)) as any[];
+    if(held.length)throw new BillingError("delete_assets_referenced","保持中のコンテンツから参照されているため、現在アカウントを削除できません。",409);
+  }
   // Remaining assets: uploads (workflow_id NULL) survive the workflow
   // cascade; delete all owned rows explicitly.
   for (const a of assets) await queueKey(uuidId(String(a.id)), String(a.object_key));
@@ -416,8 +439,10 @@ async function deleteUserContentTx(tx: any, userId: string): Promise<string[]> {
       SELECT
         (SELECT 1 FROM studio_ved_font_refs WHERE content_id = ${c.id}::uuid LIMIT 1) AS ref,
         (SELECT 1 FROM studio_ved_font_publication_pins WHERE content_id = ${c.id}::uuid LIMIT 1) AS pub_pin,
-        (SELECT 1 FROM studio_ved_font_job_pins WHERE content_id = ${c.id}::uuid LIMIT 1) AS job_pin`)) as any[];
-    if (referenced[0]?.ref || referenced[0]?.pub_pin || referenced[0]?.job_pin) {
+        (SELECT 1 FROM studio_ved_font_job_pins WHERE content_id = ${c.id}::uuid LIMIT 1) AS job_pin,
+        (SELECT 1 FROM studio_ved_history_holds WHERE kind='font' AND ref_id=${c.id}::uuid LIMIT 1) AS history_pin,
+        (SELECT 1 FROM studio_ved_transcription_pins WHERE kind='font' AND ref_id=${c.id}::uuid LIMIT 1) AS transcription_pin`)) as any[];
+    if (referenced[0]?.ref || referenced[0]?.pub_pin || referenced[0]?.job_pin || referenced[0]?.history_pin || referenced[0]?.transcription_pin) {
       // Retained by a live reference: tombstone, KEEP the bytes, and exclude
       // this key from the acquire-attempt outbox below.
       await tx.execute(sql`UPDATE studio_ved_font_contents SET state = 'tombstoned' WHERE id = ${c.id}::uuid`);

@@ -9,6 +9,8 @@ import { DraggableItem } from "../../components/editor/panels/assets/draggable-i
 import { resolveClipApplyTarget } from "../../components/editor/panels/assets/apply-target.js";
 import {
 	findTransitionPredecessor,
+	transitionPredecessorMessageKey, unavailableTransitionMediaType, TRANSITION_MEDIA_UNAVAILABLE_MESSAGE, TRANSITION_PREDECESSOR_ERROR_CODE, transitionPredecessorTypeLabel,
+	transitionPredecessorType,
 	transitionsRegistry,
 	type TransitionDefinition,
 } from "../index.js";
@@ -93,15 +95,19 @@ function TransitionItem({ transition }: { transition: TransitionDefinition }) {
 				startTime: MediaTime;
 				duration: MediaTime;
 				hidden?: boolean;
+				type: string;
+                mediaId?: string;
 			}>,
 			elementId: target.elementId,
 		});
 		if (!predecessor) {
 			toast.error(
-				"A transition needs a clip that ends exactly where the selected clip starts.",
+				t(transitionPredecessorMessageKey(transitionPredecessorType(target.track.elements as any[],target.elementId)),{type:t(transitionPredecessorTypeLabel(transitionPredecessorType(target.track.elements as Array<{id:string;startTime:MediaTime;type?:string;hidden?:boolean}>,target.elementId)))}),
 			);
 			return;
 		}
+  const unavailableType=unavailableTransitionMediaType([predecessor,target.element],editor.media.getAssets());
+  if(unavailableType){toast.error(t(TRANSITION_MEDIA_UNAVAILABLE_MESSAGE,{type:t(transitionPredecessorTypeLabel(unavailableType))}));return;}
 		const duration = Math.min(
 			mediaTimeFromSeconds({ seconds: DEFAULT_TRANSITION_SECONDS }),
 			target.element.duration,
@@ -117,7 +123,7 @@ function TransitionItem({ transition }: { transition: TransitionDefinition }) {
 			});
 		} catch (error) {
 			toast.error(
-				error instanceof Error ? error.message : "Could not apply the transition.",
+				(error as {code?:string})?.code === TRANSITION_PREDECESSOR_ERROR_CODE ? t(transitionPredecessorMessageKey(transitionPredecessorType(target.track.elements as any[],target.elementId)),{type:t(transitionPredecessorTypeLabel(transitionPredecessorType(target.track.elements as Array<{id:string;startTime:MediaTime;type?:string;hidden?:boolean}>,target.elementId)))}) : error instanceof Error ? error.message : "Could not apply the transition.",
 			);
 		}
 	}, [editor, transition.type]);

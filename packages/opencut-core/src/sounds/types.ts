@@ -35,5 +35,6 @@ export interface SavedSound {
 
 export interface SavedSoundsData {
 	sounds: SavedSound[];
-	lastModified: string;
+	// null for an empty collection; local writes use a real timestamp.
+	lastModified: string | null;
 }

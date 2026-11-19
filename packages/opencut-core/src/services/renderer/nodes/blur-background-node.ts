@@ -4,6 +4,7 @@ import { BaseNode } from "./base-node.js";
 
 export type BlurBackgroundNodeParams = {
 	mediaId: string;
+	cacheConsumerId?: string;
 	url: string;
 	file: File;
 	mediaType: "video" | "image";

@@ -16,6 +16,9 @@ import { studioStorage } from "./storage.js";
 import { accessFor, canRun, canView, isAdminUser, loadWorkflow, requireNotSuspended, requireUser } from "./access.js";
 import type { SessionUser,WorkflowRow } from "./access.js";
 import {publishedWorkflow} from "./marketplace-publications.js";
+import { requireStudioPrincipal } from "./app/context.js";
+import { requireSurvey } from "./onboarding-state.js";
+import { requireAppSubscription } from "./subscription-access.js";
 import {graphAssetIds,currentGeneratedReferences,vedSnapshotAssetIds,vedWorkflowAssetIds} from "./graph-asset-references.js";
 
 export const UPLOAD_KEY = /^studio-(uploads|publications)\/([A-Za-z0-9_-]+)\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -81,7 +84,20 @@ export async function canReadKey(user: SessionUser, billing: any, key: string, v
 
 export function registerAssetMediaRoutes(app: FastifyInstance, billing: any): void {
   app.get("/api/studio/media/*", async (req: any, reply: any) => {
-    const user = await requireUser(req);
+    // The entrypoint alone verifies Bearer and attaches this principal.
+    // A Bearer request must never borrow an ambient cookie's identity.
+    const bearerRequested = /^Bearer\s+/i.test(String(req.headers.authorization ?? "").trim());
+    let user: SessionUser;
+    if (bearerRequested) {
+      if (!req.mcpBearerUser?.id) {
+        return reply.code(401).send({ error: { code: "unauthorized", message: "ログインが必要です。" } });
+      }
+      user = await requireStudioPrincipal(req.mcpBearerUser.id);
+      await requireSurvey(user.id);
+      await requireAppSubscription(billing, user.id);
+    } else {
+      user = await requireUser(req);
+    }
     await requireNotSuspended(user.id);
     const key = String(req.params?.["*"] ?? "");
     if (!UPLOAD_KEY.test(key) && !GENERATED_KEY.test(key)) {

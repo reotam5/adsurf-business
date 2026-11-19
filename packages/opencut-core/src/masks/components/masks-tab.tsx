@@ -1,5 +1,10 @@
+import { useTranslation } from "react-i18next";
+import { BatchCommand } from "../../commands/batch-command.js";
 "use client";
 
+import { AddMaskCommand } from "../../commands/timeline/element/masks/add-mask.js";
+import { UpdateMaskParamsCommand } from "../../commands/timeline/element/masks/update-mask-params.js";
+import type { ParamValues } from "../../params/index.js";
 import type { MaskableElement } from "../../timeline/index.js";
 import type { Mask, MaskType, TextMask } from "../types.js";
 import type { NumberParamDefinition, SelectParamDefinition } from "../../params/index.js";
@@ -83,6 +88,7 @@ type MaskItemProps = {
 
 type EmptyViewProps = {
 	onAddMask: () => void;
+	disabled?: boolean;
 };
 
 type PreviewParamHandler = (
@@ -127,8 +133,9 @@ function withPreviewedMaskParam({
 }
 
 export function MasksTab({ element, trackId }: MasksTabProps) {
+	const { t } = useTranslation();
 	const editor = useEditor();
-	const { renderElement, previewUpdates, commit } =
+	const { renderElement, previewUpdates } =
 		useElementPreview<MaskableElement>({
 			trackId,
 			elementId: element.id,
@@ -182,6 +189,7 @@ export function MasksTab({ element, trackId }: MasksTabProps) {
 	};
 
 	const previewMask = ({ maskType }: { maskType: MaskType }) => {
+		if (!elementBounds || elementBounds.width <= 0 || elementBounds.height <= 0) return;
 		editor.timeline.previewElements({
 			updates: [
 				{
@@ -206,33 +214,36 @@ export function MasksTab({ element, trackId }: MasksTabProps) {
 	};
 
 	const commitMask = ({ maskType }: { maskType: MaskType }) => {
-		if (editor.timeline.isPreviewActive()) {
-			editor.timeline.commitPreview();
-		} else {
-			editor.timeline.updateElements({
-				updates: [
-					{
-						trackId,
-						elementId: element.id,
-						patch: {
-							masks: [
-								buildDefaultMaskInstance({
-									maskType,
-									elementSize: elementBounds
-										? {
-												width: elementBounds.width,
-												height: elementBounds.height,
-											}
-										: undefined,
-								}),
-							],
-						} as Partial<MaskableElement>,
-					},
-				],
-			});
+		if (!elementBounds || elementBounds.width <= 0 || elementBounds.height <= 0) return;
+		// A menu preview can carry real parameter changes. Keep those when
+		// replacing the temporary preview with the typed shared command.
+		const preview = (renderElement.masks ?? []).find((mask) => mask.type === maskType);
+		const definition = getMaskDefinition(maskType);
+		const params: ParamValues = {};
+		if (preview) for (const param of definition.params) {
+			const value = (preview.params as unknown as Record<string, unknown>)[param.key];
+			if (typeof value === "number" || typeof value === "string" || typeof value === "boolean") params[param.key] = value;
 		}
+		editor.timeline.discardPreview();
+		editor.command.execute({command: new AddMaskCommand({trackId, elementId: element.id, maskType, elementSize: {width: elementBounds.width, height: elementBounds.height}, ...(preview ? {params} : {})})});
 		markCommitted();
 		setIsDropdownOpen(false);
+	};
+
+	const commitMaskParams = () => {
+		const previewed = renderElement.masks ?? [];
+		const changes = masks.flatMap((mask) => {
+			const next = previewed.find((candidate) => candidate.id === mask.id);
+			if (!next) return [];
+			const patch: ParamValues = {};
+			for (const [key, value] of Object.entries(next.params)) {
+				if (typeof value !== "number" && typeof value !== "string" && typeof value !== "boolean") continue;
+				if (!Object.is(value, (mask.params as unknown as Record<string, unknown>)[key])) patch[key] = value;
+			}
+			return Object.keys(patch).length ? [{maskId: mask.id, patch}] : [];
+		});
+		editor.timeline.discardPreview();
+		if (changes.length) editor.command.execute({command: new BatchCommand(changes.map((change) => new UpdateMaskParamsCommand({trackId, elementId: element.id, ...change})))});
 	};
 
 	const previewMaskParam =
@@ -280,7 +291,7 @@ export function MasksTab({ element, trackId }: MasksTabProps) {
 						</Tooltip>
 					) : (
 						<DropdownMenuTrigger asChild>
-							<Button variant="ghost" size="icon" aria-label="Add mask">
+							<Button variant="ghost" size="icon" aria-label="Add mask" disabled={!elementBounds || elementBounds.width <= 0 || elementBounds.height <= 0} title={!elementBounds ? t("マスクを追加するには、メディアを読み込んだ表示中の要素を選択してください。") : undefined}>
 								<HugeiconsIcon icon={PlusSignIcon} className="size-3.5!" />
 							</Button>
 						</DropdownMenuTrigger>
@@ -303,7 +314,7 @@ export function MasksTab({ element, trackId }: MasksTabProps) {
 			</div>
 
 			{masks.length === 0 ? (
-				<EmptyView onAddMask={() => setIsDropdownOpen(true)} />
+				<><EmptyView disabled={!elementBounds || elementBounds.width <= 0 || elementBounds.height <= 0} onAddMask={() => { if (elementBounds && elementBounds.width > 0 && elementBounds.height > 0) setIsDropdownOpen(true); }} />{!elementBounds && <p role="status" className="px-3.5 text-sm text-muted-foreground">{t("マスクを追加するには、メディアを読み込んだ表示中の要素を選択してください。")}</p>}</>
 			) : (
 				masks.map((mask, index) => (
 					<MaskItem
@@ -314,7 +325,7 @@ export function MasksTab({ element, trackId }: MasksTabProps) {
 						previewParam={(paramKey) =>
 							previewMaskParam({ index, key: paramKey })
 						}
-						onCommit={commit}
+						onCommit={commitMaskParams}
 					/>
 				))
 			)}
@@ -834,7 +845,7 @@ function MaskNumberField({
 	);
 }
 
-function EmptyView({ onAddMask }: EmptyViewProps) {
+function EmptyView({ onAddMask, disabled }: EmptyViewProps) {
 	return (
 		<div className="flex flex-col h-full items-center justify-center gap-4 text-center">
 			<OcShapesIcon className="size-10 text-muted-foreground" strokeWidth={1} />
@@ -844,7 +855,7 @@ function EmptyView({ onAddMask }: EmptyViewProps) {
 					Add a mask to hide or reveal parts of this layer.
 				</p>
 			</div>
-			<Button variant="default" size="sm" onClick={onAddMask}>
+			<Button variant="default" size="sm" disabled={disabled} onClick={onAddMask}>
 				Add mask
 			</Button>
 		</div>

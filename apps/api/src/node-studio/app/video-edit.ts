@@ -1,3 +1,4 @@
+import {fenceVedAccountMutation} from "../ved-account-deletion-fence.js";
 // app/video-edit.ts - video-edit node application functions (DSN spec v3 sec.7).
 // v3 (2026-11-15 3:40): applies HIS's v2 source review.
 //   1. Node kind is read from node.data.kind (the actual graph field), same
@@ -26,7 +27,7 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
-import { studioAssets, studioNodeRuns, studioVedRenderJobs, studioVideoEditProjects, studioWorkflows, type StudioVideoEditProject } from "../../db/node-studio-schema.js";
+import { studioAssets, studioNodeRuns, studioVedHistoryHolds, studioVedHistoryStates, studioVedRenderJobs, studioVideoEditProjects, studioWorkflows, type StudioVideoEditProject, type StudioVedHistoryState } from "../../db/node-studio-schema.js";
 import {
   accessError, accessFor, canRun, canView, isAdminUser, loadWorkflow, requireNotSuspended,
   type SessionUser, type WorkflowRow,
@@ -50,6 +51,17 @@ import { VIDEO_EDIT_OPS, validateOpPayload } from "opencut-core/platform/op-sche
 import { buildEmptyVedDocument } from "opencut-core/platform/project-document";
 import { fencedVedRenderAuthorization, vedRenderBoundViolation, vedEffectiveFpsOf, normalizeVedDocumentFps } from "../ved-render-authorization.js";
 import { vedDocumentAssetIds as scanDocumentAssetIds, vedProjectKeyOf, type VedNodeDocument } from "../ved-document-refs.js";
+// VED logical history (issue #5): settled-action admission, undo/redo steps,
+// window reads. Lock order unchanged: user advisory -> workflow -> project
+// row -> history state row, all inside the one save transaction.
+import {
+  HISTORY_OPS, MAX_HISTORY_ENVELOPE_BYTES,
+  admitSettledAction, findRetainedActionByActionId, historyActionsSummary, historyConflict,
+  historyHeadOf, historyWindowOf, loadCursorNeighborhood, lockHistoryState,
+  parseExpectedHistoryHead, parseSuppliedAction, normalizeFormatVersion, readHistoryState, repairCurrentSceneId, requestDigest, selectHistoryStep,
+  historyUnavailable, unknownDocumentRootKeys,
+  type SuppliedAction,
+} from "../ved-history.js";
 import { publishedWorkflow } from "../marketplace-publications.js";
 
 // The graph node kind literal; MUST equal the frontend VideoEditNodeDefinition
@@ -86,8 +98,19 @@ export function editRevisionOf(document: unknown): string {
 // keying and clone identity (HIS v5 review point 1).
 const EMPTY_DOCUMENT_BASE = buildEmptyVedDocument({ id: "ved-empty" });
 function emptyDocumentFor(workflowId: string, nodeId: string): unknown {
-  const doc = JSON.parse(JSON.stringify(EMPTY_DOCUMENT_BASE)) as { metadata?: { id?: unknown } };
-  doc.metadata = { ...(doc.metadata ?? {}), id: vedProjectKeyOf(workflowId, nodeId) };
+  // Canonical server-only no-row seed. Shared/local project creation stays random.
+  // JSON tuple avoids separator ambiguity; domains keep scene/track distinct.
+  const entity=vedProjectKeyOf(workflowId,nodeId);
+  const seed=(domain:string)=>createHash("sha256").update(JSON.stringify(["ved-empty-v1",domain,workflowId,nodeId])).digest("hex");
+  const sceneId=`scene-${seed("scene")}`;
+  const trackId=`track-${seed("main-track")}`;
+  const doc = JSON.parse(JSON.stringify(EMPTY_DOCUMENT_BASE)) as any;
+  doc.metadata = { ...(doc.metadata ?? {}), id: entity, name: "Untitled Project" };
+  doc.scenes[0].id=sceneId;
+  doc.scenes[0].name="メインシーン";
+  doc.scenes[0].tracks.main.id=trackId;
+  doc.scenes[0].tracks.main.name="Main Track";
+  doc.currentSceneId=sceneId;
   return doc;
 }
 function bindDocumentIdentity(doc: unknown, workflowId: string, nodeId: string): unknown {
@@ -103,6 +126,7 @@ function bindDocumentIdentity(doc: unknown, workflowId: string, nodeId: string):
 // element mediaId is never assumed to be an AdSurf asset id.
 // ---------------------------------------------------------------------------
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MEDIA_ASSET_KINDS = new Set(["video", "image", "audio"]);
 type MediaAssetRef = { id: string; assetId: string; kind?: string; name?: string };
 
 // Strict: the mediaAssets list itself is validated (array of well-formed
@@ -120,7 +144,7 @@ function mediaAssetMapOf(doc: unknown): Map<string, string> {
     if (!e || typeof e !== "object") bad("メディア参照が不正です。");
     if (!isId(e.id) || map.has(e.id)) bad("メディア参照IDが不正です。");
     if (typeof e.assetId !== "string" || !UUID_RE.test(e.assetId) || boundAssets.has(e.assetId)) bad("メディア参照のアセットが不正です。");
-    if (e.kind !== undefined && (typeof e.kind !== "string" || !TRACK_TYPES.has(e.kind))) bad("メディア参照の種別が不正です。");
+    if (e.kind !== undefined && (typeof e.kind !== "string" || !MEDIA_ASSET_KINDS.has(e.kind))) bad("メディア参照の種別が不正です。");
     map.set(e.id, e.assetId);
     boundAssets.add(e.assetId);
   }
@@ -316,6 +340,17 @@ export function validateDocument(doc: unknown): void {
     sceneIds.add(sid);
   }
   if (d.currentSceneId !== undefined && (typeof d.currentSceneId !== "string" || !sceneIds.has(d.currentSceneId))) bad("カレントシーンが不正です。");
+  // View-only state (issue #5 closed root policy): timelineViewState is a
+  // legitimate serializer field (TTimelineViewState), persisted verbatim,
+  // excluded from history - validate its exact shape, never prune it.
+  const tvs = (d as { timelineViewState?: unknown }).timelineViewState;
+  if (tvs !== undefined) {
+    const v = tvs as { zoomLevel?: unknown; scrollLeft?: unknown; playheadTime?: unknown };
+    if (!v || typeof v !== "object" || Array.isArray(v)) bad("タイムラインビュー状態が不正です。");
+    for (const k of ["zoomLevel", "scrollLeft", "playheadTime"] as const) {
+      if (typeof v[k] !== "number" || !Number.isFinite(v[k])) bad("タイムラインビュー状態が不正です。");
+    }
+  }
   let tracks = 0;
   let elements = 0;
   const seenTrackIds = new Set<string>();
@@ -361,7 +396,9 @@ function readOps(raw: unknown): Array<{ op: string } & Record<string, unknown>> 
   for (const op of list) {
     if (!op || typeof op !== "object" || typeof (op as { op?: unknown }).op !== "string") bad("ops が不正です。");
     const name = (op as { op: string }).op;
-    if (!VIDEO_EDIT_OPS.has(name)) {
+    // document.undo/document.redo are server-route history ops (not in the
+    // shared client vocabulary); exclusivity is enforced by editVideoEdit.
+    if (!VIDEO_EDIT_OPS.has(name) && !HISTORY_OPS.has(name)) {
       throw new StudioError(400, "unsupported_op", `未対応の編集操作です: ${name}`);
     }
     const issue = validateOpPayload(name, op as Record<string, unknown>);
@@ -380,7 +417,7 @@ function readOps(raw: unknown): Array<{ op: string } & Record<string, unknown>> 
 // the node's current lifecycle too. Writes additionally fence entitlement:
 // same discipline as saveWorkflow (pre-tx purchase check; the tx re-checks
 // under the advisory lock, see editVideoEdit).
-async function gateVideoEdit(user: SessionUser, deps: StudioAppDeps, workflowId: string, nodeId: string, forWrite: boolean): Promise<WorkflowRow> {
+export async function gateVideoEdit(user: SessionUser, deps: StudioAppDeps, workflowId: string, nodeId: string, forWrite: boolean): Promise<WorkflowRow> {
   const workflow = await loadWorkflow(workflowId);
   if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
   if (forWrite) {
@@ -499,8 +536,14 @@ export async function getVideoEdit(user: SessionUser, deps: StudioAppDeps, workf
     return { catalog: getVideoEditorCatalog(), document: snap, version: 0, editRevision: editRevisionOf(snap), resolvedMedia: await resolveDocumentMedia(user, deps, workflow, snap) }; // snapshot is read-only: version 0 = not editable
   }
   const row = await getRow(workflowId, nodeId);
-  if (!row) { const empty = emptyDocumentFor(workflowId, nodeId); return { catalog: getVideoEditorCatalog(), document: empty, version: 0, editRevision: editRevisionOf(empty), resolvedMedia: {} }; }
-  return { catalog: getVideoEditorCatalog(), document: row.document, version: row.version, editRevision: row.editRevision, resolvedMedia: await resolveDocumentMedia(user, deps, workflow, row.document) };
+  if (!row) {
+    const empty = emptyDocumentFor(workflowId, nodeId);
+    return { catalog: getVideoEditorCatalog(), document: empty, version: 0, editRevision: editRevisionOf(empty), resolvedMedia: {}, historyHead: 0, historyCursor: 0, retainedFromSeq: 0, canUndo: false, canRedo: false, historyActions: [] };
+  }
+  const state = await readHistoryState(db, row.id);
+  const window = await historyWindowOf(db, row.id, state);
+  const historyActions = await historyActionsSummary(db, row.id);
+  return { catalog: getVideoEditorCatalog(), document: row.document, version: row.version, editRevision: row.editRevision, resolvedMedia: await resolveDocumentMedia(user, deps, workflow, row.document), ...window, historyActions };
 }
 
 // --- edit_video_edit -------------------------------------------------------
@@ -512,15 +555,36 @@ export async function editVideoEdit(
   deps: StudioAppDeps,
   workflowId: string,
   nodeId: string,
-  body: { ops?: unknown; document?: unknown; expectedVersion?: unknown; expectedWorkflowVersion?: unknown; expectedConnectedSources?: unknown },
+  body: { ops?: unknown; document?: unknown; expectedVersion?: unknown; expectedWorkflowVersion?: unknown; expectedConnectedSources?: unknown; expectedHistoryHead?: unknown; action?: unknown; expectedEditRevision?:unknown },
+  transactionHooks?:{before:(tx:any,row:StudioVideoEditProject|null)=>Promise<void>;after:(tx:any)=>Promise<void>},
 ) {
   await requireAppSubscription(deps.billing, user.id);
+  // History save envelope (issue #5): 10 MiB including bounded metadata,
+  // BELOW the existing 12 MiB ordinary transport; checked pre-mutation.
+  if (Buffer.byteLength(JSON.stringify(body ?? {}), "utf8") > MAX_HISTORY_ENVELOPE_BYTES) {
+    throw new StudioError(400, "history_envelope_too_large", "保存内容が大きすぎます。変更を小分けにしてください。");
+  }
   // Exactly one payload property, regardless of either payload's validity.
   const hasOps = body?.ops !== undefined;
   const hasDoc = body?.document !== undefined;
   if (hasOps === hasDoc) bad("ops または document のどちらか一方を指定してください。");
   const replaceMode = hasDoc;
   const ops = replaceMode ? null : readOps(body?.ops);
+  // document.undo/document.redo are EXCLUSIVE single-operation history
+  // requests through this same route: never mixed with other ops, a
+  // document, or an action envelope (issue #5 command boundaries).
+  const historyOp = !replaceMode && ops!.length === 1 && HISTORY_OPS.has(ops![0].op)
+    ? (ops![0].op === "document.undo" ? "undo" as const : "redo" as const)
+    : null;
+  if (!replaceMode && ops!.some((op) => HISTORY_OPS.has(op.op)) && !historyOp) {
+    bad("document.undo/redo は単独でのみ指定できます。");
+  }
+  const suppliedAction: SuppliedAction | null = body?.action !== undefined ? parseSuppliedAction(body.action) : null;
+  if (historyOp && suppliedAction) bad("document.undo/redo に action は指定できません。");
+  // Shape-validated now; whether the fence is REQUIRED is decided under the
+  // project-row lock (required for action/undo/redo or whenever the node
+  // already has a history state row).
+  const expectedHistoryHead = parseExpectedHistoryHead(body?.expectedHistoryHead, false);
   if (typeof body?.expectedVersion !== "number" || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0) {
     bad("expectedVersion が不正です。");
   }
@@ -538,9 +602,18 @@ export async function editVideoEdit(
     if (replaceMode) {
       // Validate the incoming shape before iterating its history field.
       validateDocument(body.document);
-      return { ...(body.document as Record<string, unknown>), autoAppendedAssetIds: [...new Set([
+      // Closed root coverage (issue #5): every persisted root key must be a
+      // classified one, so no omitted root bypasses history delta coverage.
+      // Unknown roots REJECT with an explicit diagnostic (never silent
+      // erasure of what a newer client serializer may have written).
+      const unknownRoots = unknownDocumentRootKeys(body.document);
+      if (unknownRoots.length > 0) {
+        throw new StudioError(400, "unknown_document_root", `未対応のドキュメントルートキーです: ${unknownRoots.join(", ")}`);
+      }
+      const admitted = normalizeFormatVersion(body.document) as Record<string, unknown>;
+      return { ...admitted, autoAppendedAssetIds: [...new Set([
       ...((base as { autoAppendedAssetIds?: string[] })?.autoAppendedAssetIds ?? []),
-      ...((body.document as { autoAppendedAssetIds?: string[] })?.autoAppendedAssetIds ?? []),
+      ...(admitted.autoAppendedAssetIds as string[] ?? []),
     ])] }; }
     try {
       return applyVideoEditOps(base, ops!);
@@ -555,13 +628,33 @@ export async function editVideoEdit(
   // UNION of current + next references (the reducer is deterministic, so the
   // locked recompute below yields the same set when the version matches).
   const baseRow = await getRow(workflowId, nodeId);
-  const candidate = bindDocumentIdentity(computeNext(baseRow?.document ?? emptyDocumentFor(workflowId, nodeId)), workflowId, nodeId);
-  const fenceIds = [...new Set([
-    ...collectDocumentAssetIds(baseRow?.document ?? emptyDocumentFor(workflowId, nodeId)),
-    ...collectDocumentAssetIds(candidate),
-  ])];
+  let candidate: unknown = null;
+  let fenceIds: string[];
+  if (historyOp) {
+    // Undo/redo fragments come from authoritative retained rows under the
+    // lock, so no pre-tx candidate exists. Fence the current document's ids
+    // PLUS every asset id the retained history still holds: any record an
+    // undo/redo could restore is hold-protected, and the locked admission
+    // below re-guards the exact restored set.
+    const heldRows = baseRow
+      ? await db.select({ refId: studioVedHistoryHolds.refId }).from(studioVedHistoryHolds)
+          .where(and(eq(studioVedHistoryHolds.projectId, baseRow.id), eq(studioVedHistoryHolds.kind, "asset")))
+      : [];
+    const held = heldRows.map((r) => r.refId);
+    fenceIds = [...new Set([
+      ...collectDocumentAssetIds(baseRow?.document ?? emptyDocumentFor(workflowId, nodeId)),
+      ...held,
+    ])];
+  } else {
+    candidate = bindDocumentIdentity(computeNext(baseRow?.document ?? emptyDocumentFor(workflowId, nodeId)), workflowId, nodeId);
+    fenceIds = [...new Set([
+      ...collectDocumentAssetIds(baseRow?.document ?? emptyDocumentFor(workflowId, nodeId)),
+      ...collectDocumentAssetIds(candidate),
+    ])];
+  }
 
   return await db.transaction(async (tx) => {
+    await fenceVedAccountMutation(tx,user.id);
     // House order (saveWorkflow): entitlement advisory fence, then the
     // per-user asset fence, THEN the workflow row lock. The asset fence is
     // UNCONDITIONAL (HIS finding relayed by main agent_message 3:49 with the
@@ -635,11 +728,71 @@ export async function editVideoEdit(
       .where(and(eq(studioVideoEditProjects.workflowId, workflowId), eq(studioVideoEditProjects.nodeId, nodeId)))
       .for("update");
     const row = rows[0] ?? null;
+
+    // Idempotent replay BEFORE the fences: a byte-identical retry of a
+    // settled action returns its settled acknowledgement despite the
+    // now-stale expectedVersion/expectedHistoryHead (issue #5); changed
+    // reuse of a retained actionId rejects; an evicted actionId falls
+    // through to the fences and fails closed there.
+    if (row && suppliedAction) {
+      const prior = await findRetainedActionByActionId(tx, row.id, suppliedAction.actionId);
+      if (prior) {
+        const digest = requestDigest({
+          actionId: suppliedAction.actionId,
+          kind: suppliedAction.kind,
+          afterFragments: suppliedAction.afterFragments,
+          payload: replaceMode ? body.document : ops,
+        });
+        if (digest !== prior.requestDigest) {
+          throw new StudioError(409, "action_id_conflict", "この actionId は別の内容で使用されています。");
+        }
+        const state = await readHistoryState(tx, row.id);
+        const window = await historyWindowOf(tx, row.id, state);
+        // Identity acknowledgement: the CURRENT document with the CURRENT
+        // scalars and window (coherent response; replayed:true marks the
+        // idempotent retry). Never pair a current document with a
+        // historical version label. When this settled action was the latest
+        // action (the normal retry), current scalars ARE its result.
+        return { document: row.document, version: row.version, editRevision: row.editRevision, ...window, replayed: true };
+      }
+    }
+
     const currentVersion = row?.version ?? 0;
     if (currentVersion !== expectedVersion) conflict(currentVersion);
+    if(body.expectedEditRevision!==undefined && (typeof body.expectedEditRevision!=="string" || body.expectedEditRevision!==row?.editRevision)){
+      const error=new StudioError(409,"transcription_revision_drift","編集が更新されています。結果を保持したまま再実行するか破棄してください。");
+      Object.assign(error,{currentVersion,currentEditRevision:row?.editRevision});throw error;
+    }
+
+    await transactionHooks?.before(tx,row);
+
+    // History tip fence inside the same lock/tx as the version fence.
+    // Required for action/undo/redo requests and whenever the node already
+    // has history; 0 = empty history on a never-historied node.
+    const historyRequired = !!suppliedAction || !!historyOp;
+    let historyState: StudioVedHistoryState | null = row ? await readHistoryState(tx, row.id) : null;
+    if (historyRequired || historyState) {
+      if (expectedHistoryHead === null) bad("expectedHistoryHead が必要です。");
+      const head = historyState ? await historyHeadOf(tx, row!.id) : 0;
+      if (expectedHistoryHead !== head) historyConflict(head);
+    }
+    if (historyRequired && row) historyState = await lockHistoryState(tx, row);
 
     // Recompute under the lock (identical to candidate when the row held).
-    const nextDocument = bindDocumentIdentity(computeNext(row?.document ?? emptyDocumentFor(workflowId, nodeId)), workflowId, nodeId);
+    // Undo/redo instead select the authoritative retained record under the
+    // same lock and apply its inverse/forward fragments to the CURRENT
+    // document - never a client-supplied historical replacement.
+    let historyStepCursor: number | null = null;
+    let nextDocument: unknown;
+    if (historyOp) {
+      if (!row || !historyState) historyUnavailable("このノードには履歴がありません。");
+      const neighborhood = await loadCursorNeighborhood(tx, row.id, historyState);
+      const step = selectHistoryStep(historyState, neighborhood, historyOp, row.document);
+      historyStepCursor = step.nextCursor;
+      nextDocument = bindDocumentIdentity(repairCurrentSceneId(step.nextDocument), workflowId, nodeId);
+    } else {
+      nextDocument = bindDocumentIdentity(computeNext(row?.document ?? emptyDocumentFor(workflowId, nodeId)), workflowId, nodeId);
+    }
     validateDocument(nextDocument);
     // Owned font pins resolve against the saver's ACTIVE owned contents
     // under this same lock - a forged contentId/digest never persists.
@@ -695,6 +848,8 @@ export async function editVideoEdit(
     validateDocument(normalizedDocument);
 
     const editRevision = editRevisionOf(normalizedDocument);
+    const beforeDocument = row?.document ?? emptyDocumentFor(workflowId, nodeId);
+    let saved: StudioVideoEditProject;
     if (!row) {
       const [created] = await tx.insert(studioVideoEditProjects).values({
         ownerId: user.id,
@@ -705,20 +860,51 @@ export async function editVideoEdit(
         editRevision,
       }).onConflictDoNothing().returning();
       if (!created) conflict(0); // concurrent first-write won
-      return { document: created.document, version: created.version, editRevision: created.editRevision };
+      saved = created;
+    } else {
+      const [updated] = await tx.update(studioVideoEditProjects)
+        .set({ document: normalizedDocument, editRevision, version: row.version + 1, updatedAt: new Date() })
+        .where(and(
+          eq(studioVideoEditProjects.id, row.id),
+          eq(studioVideoEditProjects.version, row.version),
+          eq(studioVideoEditProjects.ownerId, user.id),
+          eq(studioVideoEditProjects.workflowId, workflowId),
+          eq(studioVideoEditProjects.nodeId, nodeId),
+        ))
+        .returning();
+      if (!updated) conflict(row.version);
+      saved = updated;
     }
-    const [updated] = await tx.update(studioVideoEditProjects)
-      .set({ document: normalizedDocument, editRevision, version: row.version + 1, updatedAt: new Date() })
-      .where(and(
-        eq(studioVideoEditProjects.id, row.id),
-        eq(studioVideoEditProjects.version, row.version),
-        eq(studioVideoEditProjects.ownerId, user.id),
-        eq(studioVideoEditProjects.workflowId, workflowId),
-        eq(studioVideoEditProjects.nodeId, nodeId),
-      ))
-      .returning();
-    if (!updated) conflict(row.version);
-    return { document: updated.document, version: updated.version, editRevision: updated.editRevision };
+
+    // History commit in the SAME transaction: undo/redo move only the
+    // cursor (no action row, version already bumped); saves admit exactly
+    // one settled action (supplied envelope, or server-derived for
+    // ops-mode callers) with truncation/holds/eviction atomically.
+    if (historyStepCursor !== null) {
+      await tx.update(studioVedHistoryStates)
+        .set({ cursorSeq: historyStepCursor, updatedAt: new Date() })
+        .where(eq(studioVedHistoryStates.projectId, saved.id));
+    } else {
+      const state = historyState ?? await lockHistoryState(tx, saved);
+      await admitSettledAction(tx, {
+        project: saved,
+        state,
+        mode: replaceMode ? "document" : "ops",
+        beforeDoc: beforeDocument,
+        candidateDoc: candidate,
+        finalDoc: normalizedDocument,
+        supplied: suppliedAction,
+        ops,
+        payloadForDigest: replaceMode ? body.document : ops,
+        resultVersion: saved.version,
+        resultEditRevision: saved.editRevision,
+      });
+    }
+
+    await transactionHooks?.after(tx);
+    const finalState = await readHistoryState(tx, saved.id);
+    const window = await historyWindowOf(tx, saved.id, finalState);
+    return { document: saved.document, version: saved.version, editRevision: saved.editRevision, ...window };
   });
 }
 
@@ -782,7 +968,7 @@ type VedRenderJobRow = typeof studioVedRenderJobs.$inferSelect;
  *  asset are read, so the snapshot can never be assembled from rows a
  *  concurrent edit is already replacing. Fail-closed: a referenced asset row
  *  that vanished aborts the enqueue. */
-async function buildRenderSnapshot(tx: any, user: SessionUser, row: StudioVideoEditProject) {
+export async function buildRenderSnapshot(tx: any, user: SessionUser, row: StudioVideoEditProject) {
   const assetIds = collectDocumentAssetIds(row.document);
   const assets = assetIds.length
     ? await tx.select().from(studioAssets).where(inArray(studioAssets.id, assetIds))

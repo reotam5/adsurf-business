@@ -8,10 +8,10 @@ import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRightDoubleIcon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { useEditor } from "../../editor/use-editor.js";
-import type { VideoElement, ImageElement } from "../../timeline/index.js";
+import type { VideoElement, ImageElement, TimelineElement } from "../../timeline/index.js";
 import type { ParamValue, ParamValues } from "../../params/index.js";
 import { mediaTimeFromSeconds, mediaTimeToSeconds, type MediaTime, TICKS_PER_SECOND } from "../../platform/time-core.js";
-import { findTransitionPredecessor, transitionsRegistry } from "../index.js";
+import { transitionDurationLimit, findTransitionPredecessor, transitionPredecessorMessageKey, unavailableTransitionMediaType, TRANSITION_MEDIA_UNAVAILABLE_MESSAGE, TRANSITION_MEDIA_UNAVAILABLE_ERROR_CODE, transitionPredecessorTypeLabel, TRANSITION_PREDECESSOR_ERROR_CODE, transitionPredecessorType, transitionsRegistry } from "../index.js";
 import { UpdateTransitionCommand } from "../../commands/timeline/element/transitions/update-transition.js";
 import { RemoveTransitionCommand } from "../../commands/timeline/element/transitions/remove-transition.js";
 import { useElementPreview } from "../../timeline/hooks/use-element-preview.js";
@@ -38,7 +38,7 @@ export function ClipTransitionTab({ element, trackId }: { element: Clip; trackId
  const transition = renderElement.transitionIn;
  const run = (command: UpdateTransitionCommand | RemoveTransitionCommand) => {
    try { editor.command.execute({ command }); }
-   catch (error) { toast.error(error instanceof Error ? error.message : t("トランジションを更新できませんでした。")); }
+   catch (error) { toast.error((error as {code?:string})?.code===TRANSITION_PREDECESSOR_ERROR_CODE?invalidMessage:error instanceof Error ? error.message : t("トランジションを更新できませんでした。")); }
  };
  const commit = () => {
    const patch = pending.current;
@@ -47,9 +47,16 @@ export function ClipTransitionTab({ element, trackId }: { element: Clip; trackId
    editor.timeline.discardPreview();
    run(new UpdateTransitionCommand({ trackId, elementId: element.id, patch }));
  };
- const track = editor.timeline.getElementsWithTracks({ elements: [{ trackId, elementId: element.id }] })[0]?.track;
- const predecessor = track ? findTransitionPredecessor<{ id: string; startTime: MediaTime; duration: MediaTime; hidden?: boolean }>({ elements: track.elements, elementId: element.id }) : null;
- const maxDuration = Math.max(1, Math.min(element.duration, predecessor?.duration ?? element.duration));
+ const track=useEditor(e=>e.timeline.getElementsWithTracks({elements:[{trackId,elementId:element.id}]})[0]?.track);
+ const predecessor=track?findTransitionPredecessor({elements:track.elements as TimelineElement[],elementId:element.id}):null;
+ const mediaAssets=useEditor(e=>e.media.getAssets());
+ const unavailableType=predecessor?unavailableTransitionMediaType([predecessor,element],mediaAssets):null;
+ const predecessorValid=!!predecessor&&!unavailableType;
+ const previousType=track?transitionPredecessorType(track.elements as TimelineElement[],element.id):'none';
+ const invalidCode=unavailableType?TRANSITION_MEDIA_UNAVAILABLE_ERROR_CODE:TRANSITION_PREDECESSOR_ERROR_CODE;
+ const invalidMessage=unavailableType?t(TRANSITION_MEDIA_UNAVAILABLE_MESSAGE,{type:t(transitionPredecessorTypeLabel(unavailableType))}):t(transitionPredecessorMessageKey(previousType),{type:t(transitionPredecessorTypeLabel(previousType))});
+
+ const maxDuration = transitionDurationLimit(element.duration);
  const previewParam = (key: string) => (value: ParamValue) => {
    if (!transition) return;
    const params = { ...transition.params, [key]: value };
@@ -62,7 +69,8 @@ export function ClipTransitionTab({ element, trackId }: { element: Clip; trackId
      <SectionTitle>{t("トランジション")}</SectionTitle>
      {transition && <Button variant="ghost" size="icon" aria-label={t("トランジションを削除")} onClick={() => { pending.current = null; editor.timeline.discardPreview(); run(new RemoveTransitionCommand({ trackId, elementId: element.id })); }}><HugeiconsIcon icon={Delete02Icon} /></Button>}
    </div>
-   {!transition || !definition ? <div className="flex flex-1 flex-col items-center justify-center gap-4 p-4 text-center">
+   {transition && !predecessorValid && <p role="alert" data-error-code={invalidCode} className="p-4 text-sm text-destructive">{invalidMessage}</p>}
+   {transition && !predecessorValid ? null : !transition || !definition ? <div className="flex flex-1 flex-col items-center justify-center gap-4 p-4 text-center">
      <HugeiconsIcon icon={ArrowRightDoubleIcon} className="size-10 text-muted-foreground" />
      <h3 className="font-medium">{t("トランジションなし")}</h3>
      <p className="text-muted-foreground text-sm text-balance">{t("アセットパネルからこのクリップにトランジションを追加します。")}</p>

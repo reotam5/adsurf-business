@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { studioAssets, studioMarketplacePublications, studioNodeRuns, studioVideoEditProjects, studioWorkflows } from '../db/node-studio-schema.js';
+import { studioAssets, studioMarketplacePublications, studioNodeRuns, studioVedHistoryHolds, studioVedTranscriptionJobs, studioVedTranscriptionPins, studioVideoEditProjects, studioWorkflows } from '../db/node-studio-schema.js';
 import { guardOwnedAssetReferences, type ReferenceAsset } from './asset-reference-guard.js';
 import { StudioError, type StudioGraph } from './types.js';
 import {inspectStoredCapabilityInputs} from './capability-inputs.js';
@@ -38,6 +38,19 @@ export async function vedOwnerAssetIdsByWorkflow(q:any, ownerId:string):Promise<
   const active=await activeVideoEditNodeIds(q,[...new Set<string>(rows.map((r:any)=>r.workflowId as string))]);
   const map=new Map<string,Set<string>>();
   for(const r of rows){if(!active.get(r.workflowId)?.has(r.nodeId))continue;const set=map.get(r.workflowId)??new Set<string>();for(const id of vedDocumentAssetIds(r.document as any))set.add(id);if(set.size)map.set(r.workflowId,set);}
+  // Issue #5 history retention: retained undo/redo records hold media asset
+  // ids (studio_ved_history_holds) so undo/redo targets stay alive after the
+  // CURRENT document drops them. Union those holds for ACTIVE video_edit
+  // nodes, same as document refs above; asset delete routes, the app/assets
+  // delete path and value-storage eviction all funnel through this scan.
+  const holdRows=await q.select({workflowId:studioVideoEditProjects.workflowId,nodeId:studioVideoEditProjects.nodeId,refId:studioVedHistoryHolds.refId})
+    .from(studioVedHistoryHolds)
+    .innerJoin(studioVideoEditProjects,eq(studioVedHistoryHolds.projectId,studioVideoEditProjects.id))
+    .where(and(eq(studioVideoEditProjects.ownerId,ownerId),eq(studioVedHistoryHolds.kind,'asset')));
+  for(const r of holdRows){if(!active.get(r.workflowId)?.has(r.nodeId))continue;const set=map.get(r.workflowId)??new Set<string>();set.add(r.refId);map.set(r.workflowId,set);}
+  // ASR snapshots hold their exact input even when the live document drops it.
+  const asr=await q.select({workflowId:studioVedTranscriptionJobs.workflowId,nodeId:studioVedTranscriptionJobs.nodeId,refId:studioVedTranscriptionPins.refId}).from(studioVedTranscriptionPins).innerJoin(studioVedTranscriptionJobs,eq(studioVedTranscriptionPins.jobId,studioVedTranscriptionJobs.id)).where(and(eq(studioVedTranscriptionJobs.userId,ownerId),eq(studioVedTranscriptionPins.kind,'asset')));
+  for(const r of asr){const set=map.get(r.workflowId)??new Set<string>();set.add(r.refId);map.set(r.workflowId,set);}
   return map;
 }
 const unavailable=()=>new StudioError(400,'bad_reference','参照アセットが利用できません。');

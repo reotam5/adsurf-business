@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {VedPendingActions,VedHistoryBackpressureError} from '../../packages/opencut-core/src/platform/history-client.ts';
+const q=new VedPendingActions();
+const doc:any={settings:{fps:30}};
+for(let i=0;i<8;i++)q.enqueue({actionId:`id-${i}`,label:'Edit',kind:'edit',afterFragments:[{scope:'settings',value:{fps:30+i}}]},doc);
+doc.settings.fps=99;assert.equal((q.peek()!.document as any).settings.fps,30);
+assert.equal(q.count,8);assert.throws(()=>q.enqueue({actionId:'overflow',label:'Edit',kind:'edit',afterFragments:[]},{}),VedHistoryBackpressureError);
+assert.throws(()=>q.acknowledge('id-1'));assert.equal(q.count,8);
+q.acknowledge('id-0');assert.equal(q.count,7);assert.equal(q.peek()!.action.actionId,'id-1');
+const peek=q.peek()!;peek.action.label='tampered';assert.equal(q.peek()!.action.label,'Edit');
+assert.throws(()=>q.enqueue({actionId:'large',label:'Edit',kind:'edit',afterFragments:[]},{data:'x'.repeat(32*1024*1024)}),VedHistoryBackpressureError);assert.equal(q.count,7);
+console.log('PASS client queue owns snapshots, 8-action/32MiB backpressure, FIFO acknowledgement, no failed-admission loss. Transport/journal wiring not tested.');
