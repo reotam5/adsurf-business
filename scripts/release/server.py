@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Root-owned forced command. Install only after review. Never run from upload."""
-import contextlib,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tarfile,tempfile,time,urllib.request,signal
+import contextlib,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tarfile,tempfile,time,urllib.request,signal,threading
 ROOT=pathlib.Path('/var/lib/adsurf-release-pipeline')
 BASE=pathlib.Path('/opt/adsurf-releases/current2655/compose.yml')
 COMMAND=re.compile(r'(validate|deploy) ([0-9a-f]{40}) ([0-9a-f]{64})')
@@ -148,6 +148,27 @@ def cleanup_old_images(commit):
  # No volumes, containers, networks, build cache, or parent-image prune is used.
  print('RELEASE_CLEANUP_COMPLETE '+str(removed),flush=True)
 FAILURE_PHASES={'old_close','install','ved_upgrade','schema_verify','recovery','candidate_start','candidate_readiness','public_health','close_pending','candidate_close','restore','rollback_health'}
+PHASE_KEEPALIVE_SECONDS=20
+# Fixed single-token vocabulary; anything else degrades to 'working'.
+KEEPALIVE_PHASES=FAILURE_PHASES|{'unpack','verify','docker_load','working'}
+_KEEPALIVE={'state':['working'],'stop':None}
+def _phase_keepalive(state,stop):
+ # The bundle receive has its own progress line, but the post-receive phases
+ # (unpack, verify, docker load, owned release jobs, recovery, candidate
+ # bring-up, rollback) are silent for minutes at a time. An idle cut on the
+ # tunnel path can then drop the ssh client while the receiver keeps working,
+ # which the workflow reads as a false failure (run 44555628848 attempt 3).
+ # Emit one fixed-vocabulary line on stderr every tick; never dynamic text.
+ while not stop.wait(PHASE_KEEPALIVE_SECONDS):
+  phase=state[0] if state[0] in KEEPALIVE_PHASES else 'working'
+  os.write(2,('RELEASE_PHASE '+phase+'\n').encode())
+def start_phase_keepalive():
+ stop=threading.Event();_KEEPALIVE['stop']=stop
+ worker=threading.Thread(target=_phase_keepalive,args=(_KEEPALIVE['state'],stop),daemon=True)
+ worker.start();return worker
+def stop_phase_keepalive():
+ stop=_KEEPALIVE['stop']
+ if stop is not None:stop.set()
 READINESS_CODES={'STARTUP_MALFORMED','STARTUP_MISSING','STARTUP_DUPLICATE','STARTUP_ROLE_MISMATCH','GENERATION_MISMATCH','GENERATION_CHANGED','STARTUP_RELEASE_MISMATCH','STARTUP_TIMEOUT','STARTUP_DISAPPEARED','STARTUP_CHANGED'}
 class PhaseFailure(ValueError):
  def __init__(self,code):super().__init__(code);self.code=code
@@ -200,7 +221,10 @@ def main():
   if free<7*1024**3:raise ValueError('Insufficient safe release disk budget')
   with tempfile.TemporaryDirectory(prefix='incoming-',dir=ROOT) as temp:
    stage=pathlib.Path(temp)
-   receive(sys.stdin.buffer,stage/'bundle.tar',checksum);unpack(stage/'bundle.tar',stage)
+   receive(sys.stdin.buffer,stage/'bundle.tar',checksum)
+   state=_KEEPALIVE['state'];state[0]='unpack';start_phase_keepalive()
+   unpack(stage/'bundle.tar',stage)
+   state[0]='verify'
    # Import verifier ONLY from the root-owned installed directory.
    sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent));from manifest import verify
    m=verify(stage)
@@ -212,12 +236,13 @@ def main():
    for name,image in m['images'].items():
     tag,allowed,config=identity(stage/image['file'],name,commit,image['id'])
     if not load_images:continue
+    state[0]='docker_load'
     call(['docker','load','-i',str(stage/image['file'])])
     actual=json.loads(call(['docker','image','inspect',tag]))[0]
     if actual['Id'] not in allowed or actual.get('RootFS',{}).get('Layers')!=config['rootfs']['diff_ids']:raise ValueError('Loaded image identity mismatch')
     runtime_ids[name]=actual['Id']
     if actual['Architecture']!='amd64' or actual['Config'].get('Labels',{}).get('org.opencontainers.image.revision')!=commit:raise ValueError('Loaded image provenance mismatch')
-   if mode=='validate':print('VALIDATED_NO_DEPLOY '+commit);return
+   if mode=='validate':stop_phase_keepalive();print('VALIDATED_NO_DEPLOY '+commit);return
    if not (ROOT/'ENABLED').is_file():raise ValueError('Deployment is not enabled')
    import yaml
    original=BASE.read_bytes();config=yaml.safe_load(original)
@@ -253,34 +278,34 @@ def main():
    command=['docker','compose','-p','adsurf-current','-f',str(BASE),'up','-d','--no-deps','api','web','worker']
    new_started=False
    old_quiesced=False
-   phase='old_close'
+   phase=state[0]='old_close'
    try:
     if legacy:
      old_proof=terminate_known_legacy(call,release/'old-generations');old_generations=old_proof['roles']
     else:
      old_proof=drain_group(call,release/'old-generations');old_generations=old_proof['generations']
     old_quiesced=True
-    phase='install'
+    phase=state[0]='install'
     raw,owned=release_job(call,candidate,release/'jobs','install',commit,runtime_ids['api'],BASE.parent)
     if not any(line in ['DEL_SCHEMA_INSTALLED','DEL_SCHEMA_ALREADY_INSTALLED'] for line in raw.splitlines()):raise PhaseFailure('INSTALL_RESULT_MISSING')
     # Pending VED migrations must land BEFORE the candidate's startup gate
     # (assertVedIncrementalSchemaReady) can pass: PR #35 crash-looped here.
-    phase='ved_upgrade'
+    phase=state[0]='ved_upgrade'
     raw,owned=release_job(call,candidate,release/'jobs','ved-upgrade',commit,runtime_ids['api'],BASE.parent)
     if not any(line in ['VED_UPGRADE_INSTALLED','VED_UPGRADE_ALREADY_INSTALLED'] for line in raw.splitlines()):raise PhaseFailure('INSTALL_RESULT_MISSING')
-    phase='schema_verify'
+    phase=state[0]='schema_verify'
     schema_check(include_del=True)
-    phase='recovery'
+    phase=state[0]='recovery'
     recovery=recover_until_ready(call,candidate,release/'jobs',commit,runtime_ids['api'],BASE.parent)
     persist(release/'recovery.json',recovery)
-    phase='candidate_start'
+    phase=state[0]='candidate_start'
     atomic_write(BASE,candidate.read_bytes())
     new_started=True
     call(command)
-    phase='candidate_readiness'
+    phase=state[0]='candidate_readiness'
     ready=ready_group(call,{'api':runtime_ids['api'],'worker':runtime_ids['api']},commit)
     persist(release/'readiness.json',ready)
-    phase='public_health'
+    phase=state[0]='public_health'
     if not healthy():raise PhaseFailure('PUBLIC_HEALTH_FAILED')
    except Exception as primary:
     # Durable primary diagnosis precedes cleanup. Never replace it with rollback
@@ -289,13 +314,13 @@ def main():
     if not old_quiesced:raise RuntimeError('Old generation closure unresolved; transaction retained')from None
     try:
      from owned_release_job import close_pending
-     phase='close_pending';close_pending(call,release/'jobs')
+     phase=state[0]='close_pending';close_pending(call,release/'jobs')
      if new_started:
-      phase='candidate_close'
+      phase=state[0]='candidate_close'
       close_partial_group(call,release/'new-before-rollback',{'api':runtime_ids['api'],'worker':runtime_ids['api']},old_generations)
-     phase='restore';atomic_write(BASE,rollback);call(command)
+     phase=state[0]='restore';atomic_write(BASE,rollback);call(command)
      (release/'result').write_text('ROLLED_BACK\n')
-     phase='rollback_health'
+     phase=state[0]='rollback_health'
      if not healthy():raise PhaseFailure('ROLLBACK_HEALTH_FAILED')
      rollback_recorded=diagnostic_write(persist,release/'rollback.json',{'type':'adsurf_release_rollback_v1','result':'RESTORED','release':commit,'run':run})
      diagnostic_ok=diagnostic_ok and rollback_recorded
@@ -307,9 +332,11 @@ def main():
     raise RuntimeError('Release failed and previous API/web/worker group restored')from None
    durable_unlink(ROOT/'WORKER_ACTIVATION_STOP')
    (release/'result').write_text('DEPLOYED\n');(ROOT/'current.json').write_text(json.dumps(m)+'\n')
+   stop_phase_keepalive()
    print('DEPLOYED '+commit)
 if __name__=='__main__':
  try:main()
  except Exception as error:
+  stop_phase_keepalive()
   # Never print subprocess output: compose can echo credentials on failure.
   print('RELEASE_FAILED '+type(error).__name__,file=sys.stderr);sys.exit(1)
