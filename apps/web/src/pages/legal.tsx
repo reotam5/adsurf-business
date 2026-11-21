@@ -33,14 +33,25 @@ export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
   const key: PageKey = requested === "tokusho" || requested === "privacy" ? requested : "terms";
   const lang: "ja" | "en" = i18n.language?.toLowerCase().startsWith("ja") ? "ja" : "en";
   const [offers, setOffers] = useState<PublicBillingOffers | null>(null);
+  const [offersState, setOffersState] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => {
     let alive = true;
     setOffers(null);
+    setOffersState("loading");
     if (key !== "tokusho") return () => { alive = false; };
-    void billing.publicOffers().then((result) => { if (alive) setOffers(result); }).catch(() => { if (alive) setOffers(null); });
+    void billing.publicOffers().then((result) => {
+      if (alive) { setOffers(result); setOffersState("ready"); }
+    }).catch(() => {
+      if (alive) { setOffers(null); setOffersState("error"); }
+    });
     return () => { alive = false; };
   }, [key]);
   const publicPrices = tokushoPriceText(offers, lang);
+  const unavailablePrices = offersState === "loading"
+    ? (lang === "ja" ? "公開料金を読み込み中です。" : "Loading current published prices…")
+    : offersState === "error"
+      ? (lang === "ja" ? "料金を確認できません。再読み込みしてください。" : "Current prices could not be verified. Please reload.")
+      : (lang === "ja" ? "現在、公開中のプランはありません。" : "No plans are currently published.");
   return (
     <main className="legal-body" style={{maxWidth:800,margin:"40px auto",padding:"0 24px",lineHeight:1.8}}>
       <a href="/">AdSurf</a>
@@ -52,7 +63,9 @@ export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
             {LEGAL_CONTENT.tokusho[lang].map(([label, value]) => (
               <tr key={label}>
                 <th scope="row" style={{textAlign:"left",verticalAlign:"top",padding:"8px 12px 8px 0",whiteSpace:"nowrap"}}>{label}</th>
-                <td style={{padding:"8px 0"}}>{(label === "販売価格" || label === "Prices") ? publicPrices ?? value : value}</td>
+                <td style={{padding:"8px 0"}}>{(label === "販売価格" || label === "Prices")
+                  ? <span role="status">{publicPrices ?? unavailablePrices}</span>
+                  : value}</td>
               </tr>
             ))}
           </tbody>
