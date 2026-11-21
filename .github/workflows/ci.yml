@@ -25,6 +25,10 @@ jobs:
           key: ved-local-models-${{ hashFiles('docs/ved-local-models-manifest.json') }}
       - name: Provision VED local caption assets (fail closed)
         run: node scripts/release/provision-ved-local-assets.mjs
+      - name: MCP protocol compatibility regression
+        run: |
+          npm run build -w opencut-core
+          node --import tsx scripts/test-mcp-protocol.mts
       - name: Release safety tests
         run: |
           python3 -m venv "$RUNNER_TEMP/release-tests"
