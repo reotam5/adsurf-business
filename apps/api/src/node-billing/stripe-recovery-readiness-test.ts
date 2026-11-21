@@ -92,6 +92,9 @@ async function waitDisputeEvent(stripe:Stripe,type:string,disputeId:string):Prom
 export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
   const {stripe,db,pg,qaRunId,midSaleId,signedWebhook,ok}=input;
   let clockId:string|null=null;
+  let recoverySaleId:string|null=null;
+  let recoveryPublicationStarted=false;
+  const recoveryPriceIds:string[]=[];
   const cleanupSubscriptions:string[]=[];
   try{
     const clock=await stripe.testHelpers.testClocks.create({frozen_time:Math.floor(Date.now()/1000)-120,name:`AdSurf BIL payment recovery ${qaRunId}`});
@@ -146,7 +149,10 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
     // prices are verified in the checkout/upgrade runs.
     const {savePlanSaleDraft,publishPlanSale}=await import('./plan-sales.js');
     const recoveryDraft=await savePlanSaleDraft('plan_pro',{currency:'usd',monthlyPriceCents:250000,annualMonthlyPriceCents:7900,monthlyCompareCents:null,annualMonthlyCompareCents:null,monthlyCredits:2400,annualMonthlyCredits:2400});
-    const recoveryPublication=await publishPlanSale(stripe,'plan_pro',String(recoveryDraft.id));
+    recoverySaleId=String(recoveryDraft.id);
+    recoveryPublicationStarted=true;
+    const recoveryPublication=await publishPlanSale(stripe,'plan_pro',recoverySaleId);
+    for(const priceId of [(recoveryPublication.sale as any).monthly_stripe_price_id,(recoveryPublication.sale as any).annual_stripe_price_id])if(priceId)recoveryPriceIds.push(String(priceId));
     const recoveryProMonthPriceId=String((recoveryPublication.sale as any).monthly_stripe_price_id??'');
     const recoveryPrice=await stripe.prices.retrieve(recoveryProMonthPriceId);
     if(!recoveryProMonthPriceId||recoveryPrice.livemode!==false||recoveryPrice.currency!=='usd'||recoveryPrice.unit_amount!==250000||recoveryPrice.recurring?.interval!=='month')throw new Error('Temporary Pro recovery price is not the exact isolated TEST fixture');
@@ -313,6 +319,45 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
         if(clock.status==='advancing')clock=await readyClock(stripe,clockId);
         if(clock.status==='ready')await stripe.testHelpers.testClocks.del(clockId);
       }catch(error){console.warn(`Stripe TEST recovery clock cleanup needs review for ${clockId}: ${String(error)}`)}
+    }
+    if(recoverySaleId){
+      try{
+        const productsById=new Map<string,any>();
+        for(const priceId of recoveryPriceIds){
+          const price=await stripe.prices.retrieve(priceId);
+          if(price.livemode!==false||price.metadata?.sale_id!==recoverySaleId||price.metadata?.plan_key!=='plan_pro')throw new Error(`Refusing to clean unrelated recovery price ${priceId}`);
+          const productId=id(price.product);
+          if(productId)productsById.set(productId,await stripe.products.retrieve(productId));
+        }
+        if(recoveryPublicationStarted){
+          for(let attempt=0;attempt<5;attempt++){
+            const page=await stripe.products.search({query:`metadata['sale_id']:'${recoverySaleId}' AND metadata['plan_key']:'plan_pro'`,limit:100});
+            for(const product of page.data)productsById.set(product.id,product);
+            if(productsById.size||page.data.length)break;
+            await sleep(1000);
+          }
+        }
+        for(const product of productsById.values()){
+          if(product.livemode!==false||product.metadata?.sale_id!==recoverySaleId||product.metadata?.plan_key!=='plan_pro')throw new Error(`Refusing to clean unrelated recovery product ${product.id}`);
+          const prices=await stripe.prices.list({product:product.id,limit:100});
+          for(const price of prices.data){
+            if(price.metadata?.sale_id!==recoverySaleId||price.metadata?.plan_key!=='plan_pro')continue;
+            if(price.livemode!==false)throw new Error(`Refusing to clean non-TEST recovery price ${price.id}`);
+            if(price.active)await stripe.prices.update(price.id,{active:false});
+          }
+          if(product.active)await stripe.products.update(product.id,{active:false});
+        }
+        if(recoveryPublicationStarted&&!productsById.size)throw new Error(`No TEST product was found to verify cleanup for recovery sale ${recoverySaleId}`);
+        for(const product of productsById.values()){
+          const finalProduct=await stripe.products.retrieve(product.id);
+          if(finalProduct.active||finalProduct.livemode||finalProduct.metadata?.sale_id!==recoverySaleId)throw new Error(`Recovery product cleanup verification failed for ${product.id}`);
+          const prices=await stripe.prices.list({product:product.id,limit:100});
+          for(const price of prices.data){
+            if(price.metadata?.sale_id!==recoverySaleId)continue;
+            if(price.active||price.livemode||price.metadata?.plan_key!=='plan_pro')throw new Error(`Recovery price cleanup verification failed for ${price.id}`);
+          }
+        }
+      }catch(error){console.warn(`Stripe TEST recovery sale cleanup needs review for ${recoverySaleId}: ${String(error)}`)}
     }
   }
 }
