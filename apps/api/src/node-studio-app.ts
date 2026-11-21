@@ -306,7 +306,7 @@ const mcpDeps = { billing, saleCapability, mediaProbe, mediaConverter, nodeBilli
 const mcpHandler = createAdsurfMcpHandler(mcpDeps, mcpResource);
 
 // POST /mcp bridge (Fastify <-> fetch). Base64 upload traffic needs a larger
-// body limit than the 12MB global. Stateless 2026-07-28 transport: no
+// body limit than the 12MB global. Both MCP eras use stateless serving: no
 // protocol-level session; GET/DELETE are 405.
 const mcpHeaders = (request: any) => {
   const headers = new Headers();

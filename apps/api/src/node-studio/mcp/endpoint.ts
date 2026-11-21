@@ -1,5 +1,5 @@
 // The MCP interface to AdSurf: the same 43 application functions the browser
-// routes call, exposed as MCP tools over the stateless 2026-07-28 transport.
+// routes call, exposed through the shared modern and legacy stateless MCP transports.
 //
 // Parity rule (task scope from the product owner, relayed through the delegating agent; any exclusion is an explicit owner decision): the MCP interface can do exactly what the
 // signed-in web user can do - no reduced subset, no MCP-only capabilities, no
@@ -879,7 +879,7 @@ export function createAdsurfMcpHandler(deps: McpEndpointDeps, resource: string) 
 
       return server;
     },
-    { legacy: "reject", maxRequestBodySize: MCP_REQUEST_MAX_BYTES }, // MCP 2026-07-28 only; the 2025 session protocol is refused
+    { legacy: "stateless", maxRequestBodySize: MCP_REQUEST_MAX_BYTES }, // SDK negotiation serves standard clients through the same tool factory
   );
 
   // requireMcpAuth verifies the bearer token (signature, issuer, audience,
