@@ -15,6 +15,10 @@ export async function grantPlanSaleMonth(userId:string,subscriptionId:string,now
   if(!owner)throw new BillingError('user_not_found','ユーザーが見つかりません。',404);
   const binding=(await tx.execute(sql`SELECT s.*, c.plan_key AS customer_plan_key FROM studio_plan_sale_subscriptions s JOIN studio_billing_customers c ON c.user_id=s.user_id AND c.stripe_subscription_id=s.stripe_subscription_id WHERE s.stripe_subscription_id=${subscriptionId} AND s.user_id=${userId} AND c.plan_current_period_end>${now.toISOString()}::timestamptz FOR UPDATE OF s`))[0];
   if(!binding)return{applied:false,reason:'inactive_or_unbound' as const};
+  // A subscription refund/dispute remains paused until an admin records a reviewed
+  // decision. Current access and existing lots are deliberately unchanged.
+  const reviewHold=(await tx.execute(sql`SELECT id FROM studio_plan_sale_review_holds WHERE stripe_subscription_id=${subscriptionId} AND status='open' LIMIT 1`))[0];
+  if(reviewHold)return{applied:false,reason:'manual_review_hold' as const};
   // Effective CURRENT plan facts (versioned binding when the additive schema exists and a
   // transition committed; else the original immutable purchase binding). plan_key drift
   // between the customer row and the effective version = mid-transition: no grant.

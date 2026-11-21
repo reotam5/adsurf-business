@@ -26,7 +26,7 @@ import{verifySaleCheckout,fulfillSaleInvoice,fulfillScheduledSaleUpdate}from'./p
 //   Stripe stops retrying; they stay visible in studio_billing_stripe_events for reconcile.
 //   Genuinely transient states (owned intent not committed yet within the retry window,
 //   internal errors) return 500 so Stripe retries. NO automatic grant, ever.
-import { and, desc, eq, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
@@ -260,6 +260,13 @@ async function ensureCustomerEmail(client: Stripe, customerId: string | null, em
 
 export type WebhookOutcome = { outcome: "processed" | "skipped" | "pending"; detail?: string };
 type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
+const PLAN_SALE_REVIEW_EVENTS = [
+  "charge.refunded", "charge.refund.updated", "refund.updated",
+  "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed",
+  "charge.dispute.funds_reinstated", "charge.dispute.funds_withdrawn",
+] as const;
+const isPlanSaleReviewEvent = (type: string) => (PLAN_SALE_REVIEW_EVENTS as readonly string[]).includes(type);
+const stripeObjectId = (value: any): string | null => typeof value === "string" ? value : typeof value?.id === "string" ? value.id : null;
 
 export async function processStripeEvent(client: Stripe, event: Stripe.Event, log: Log, opts?: { payloadSha256?: string; copyRevoker?: (tx: unknown, buyerId: string, workflowId: string) => Promise<number>; expectedLivemode?: boolean }): Promise<WebhookOutcome> {
   if (event.type === "checkout.session.completed") {
@@ -269,9 +276,15 @@ export async function processStripeEvent(client: Stripe, event: Stripe.Event, lo
     return onCheckoutCompleted(client, event, log, opts?.expectedLivemode);
   }
   if (event.type === "charge.refunded" || event.type === "charge.dispute.created") {
-    const packRefund = await recordPackRefundIfOwned(client, event, log);
+      const packRefund = await recordPackRefundIfOwned(client, event, log);
     if (packRefund) return packRefund;
+    const planHold = await recordPlanSaleReviewHold(client, event, log, opts?.expectedLivemode);
+    if (planHold) return planHold;
     return onMoneyRefundOrDispute(client, event, opts?.payloadSha256, log, opts?.copyRevoker);
+  }
+  if (isPlanSaleReviewEvent(event.type)) {
+    const planHold = await recordPlanSaleReviewHold(client, event, log, opts?.expectedLivemode);
+    return planHold ?? { outcome: "processed" };
   }
   if (event.type === "invoice.paid") return onInvoicePaid(client, event, log, opts?.expectedLivemode);
   if (event.type === "customer.subscription.updated") return onSubscriptionLifecycle(client, event, log, false);
@@ -306,6 +319,100 @@ async function recordPackRefundIfOwned(client: Stripe, event: Stripe.Event, log:
     ON CONFLICT (event_id) DO NOTHING`);
   log("warn", { eventId: event.id, userId: intent.userId, sessionId: String(session.id), kind }, "pack refund/dispute recorded; credits unchanged pending owner policy");
   return { outcome: "processed" };
+}
+
+// A subscription refund/dispute is a review hold, not an automatic access or credit
+// reversal. Stripe's signed event only supplies a starting point: re-read Charge,
+// Invoice, Subscription, and the app's owned checkout binding before opening a hold.
+async function recordPlanSaleReviewHold(client: Stripe, event: Stripe.Event, log: Log, expectedLivemode?: boolean): Promise<WebhookOutcome | null> {
+  const payload = event.data.object as any;
+  const chargeId = event.type === "charge.refunded"
+    ? stripeObjectId(payload?.id)
+    : stripeObjectId(payload?.charge ?? (event.type.startsWith("charge.") ? payload?.id : null));
+  if (!chargeId) return null;
+  const charge: any = await client.charges.retrieve(chargeId);
+  const paymentIntentId = stripeObjectId(charge?.payment_intent);
+  let invoiceId = stripeObjectId(charge?.invoice);
+  let invoicePayment: any = null;
+  // Newer Stripe API versions surface Charge -> PaymentIntent and Invoice ->
+  // InvoicePayment, rather than Charge -> Invoice. Resolve the canonical link through
+  // Stripe's InvoicePayment endpoint when the legacy Charge.invoice field is absent.
+  if (!invoiceId && paymentIntentId && client.invoicePayments?.list) {
+    const payments = await client.invoicePayments.list({
+      payment: { type: "payment_intent", payment_intent: paymentIntentId },
+      limit: 10,
+    });
+    const matches = payments.data.filter((row: any) =>
+      row.status === "paid" && row.payment?.type === "payment_intent"
+      && stripeObjectId(row.payment?.payment_intent) === paymentIntentId);
+    if (matches.length > 1) {
+      throw new WebhookPermanent("plan_review_invoice_ambiguous", "請求書と決済の紐付けが一意ではありません。");
+    }
+    invoicePayment = matches[0] ?? null;
+    invoiceId = stripeObjectId(invoicePayment?.invoice);
+  }
+  if (!invoiceId) return null; // a non-invoice charge cannot be a plan-sale invoice.
+  const invoice: any = await client.invoices.retrieve(invoiceId, { expand: ["payments.data.payment.payment_intent"] });
+  const subscriptionId = stripeObjectId(invoice?.parent?.subscription_details?.subscription ?? invoice?.subscription);
+  if (!subscriptionId) return null;
+  const subscription: any = await client.subscriptions.retrieve(subscriptionId);
+  const eventLane = expectedLivemode ?? event.livemode;
+  if (event.livemode !== eventLane || charge?.livemode !== eventLane || invoice?.livemode !== eventLane || subscription?.livemode !== eventLane
+      || (invoicePayment && invoicePayment.livemode !== eventLane)) {
+    throw new WebhookPermanent("plan_review_livemode_mismatch", "決済モードが一致しません。");
+  }
+  const userId = String(subscription?.metadata?.userId ?? "");
+  const planKey = String(subscription?.metadata?.itemKey ?? "");
+  if (!userId || !(PLAN_VALUES as Record<string, unknown>)[planKey]) return null;
+  const [binding] = await db.execute(sql`SELECT stripe_subscription_id,user_id,plan_key,currency FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${subscriptionId}`) as any[];
+  if (!binding) {
+    // Synchronous test disputes and real event reordering can beat the app's
+    // Checkout association. Persist before acknowledging, then replay after binding.
+    await db.insert(studioBillingPendingEvents).values({
+      eventId: event.id, type: event.type, subscriptionId,
+      payload: event as any, state: "pending", detail: "subscription_review_binding_not_committed",
+      eventCreated: new Date(event.created * 1000),
+    }).onConflictDoNothing({ target: studioBillingPendingEvents.eventId });
+    log("warn", { eventId: event.id, subscriptionId }, "subscription refund/dispute held pending owned sale binding");
+    return { outcome: "pending", detail: "subscription_review_binding_not_committed" };
+  }
+  const [intent] = await db.execute(sql`SELECT user_id,item_key,kind,stripe_customer_id FROM studio_billing_checkout_intents WHERE stripe_subscription_id=${subscriptionId} AND kind='plan' ORDER BY created_at DESC LIMIT 1`) as any[];
+  const [customer] = await db.execute(sql`SELECT stripe_test_customer_id FROM studio_billing_customers WHERE user_id=${userId} AND stripe_subscription_id=${subscriptionId}`) as any[];
+  const invoiceCustomer = stripeObjectId(invoice?.customer);
+  const chargeCustomer = stripeObjectId(charge?.customer);
+  const subscriptionCustomer = stripeObjectId(subscription?.customer);
+  const invoicePaymentIntentIds = [
+    stripeObjectId(invoice?.payment_intent),
+    ...((invoice?.payments?.data ?? []).map((row: any) => row?.payment?.type === "payment_intent"
+      ? stripeObjectId(row?.payment?.payment_intent)
+      : null)),
+  ].filter((id: string | null): id is string => !!id);
+  const invoicePaymentIntentId = invoicePaymentIntentIds.includes(paymentIntentId ?? "") ? paymentIntentId : null;
+  if (!intent || !customer || binding.user_id !== userId || binding.plan_key !== planKey || binding.currency !== "usd"
+      || intent.user_id !== userId || intent.item_key !== planKey || intent.kind !== "plan"
+      || !intent.stripe_customer_id || intent.stripe_customer_id !== customer.stripe_test_customer_id
+      || invoiceCustomer !== chargeCustomer || chargeCustomer !== subscriptionCustomer
+      || chargeCustomer !== intent.stripe_customer_id || !paymentIntentId || paymentIntentId !== invoicePaymentIntentId
+      || String(invoice?.currency ?? "").toLowerCase() !== "usd" || String(charge?.currency ?? "").toLowerCase() !== "usd"
+      || !Number.isSafeInteger(Number(payload?.amount ?? payload?.amount_refunded ?? charge?.amount))) {
+    throw new WebhookPermanent("plan_review_binding_mismatch", "決済とプランの紐付けを確認できません。");
+  }
+  const kind = event.type.includes("refund") || event.type === "charge.refunded" ? "refunded" : "disputed";
+  const amount = Number(event.type === "charge.refunded"
+    ? payload?.amount_refunded ?? payload?.amount ?? 0
+    : payload?.amount ?? charge?.amount_refunded ?? charge?.amount ?? 0);
+  await db.execute(sql`INSERT INTO studio_plan_sale_review_holds
+      (stripe_charge_id,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,user_id,kind,event_type,amount_minor,currency,status,latest_event_id)
+    VALUES (${chargeId},${paymentIntentId},${invoiceId},${subscriptionId},${userId},${kind},${event.type},${amount},'USD','open',${event.id})
+    ON CONFLICT (stripe_charge_id) DO UPDATE SET
+      stripe_payment_intent_id=EXCLUDED.stripe_payment_intent_id,
+      stripe_invoice_id=EXCLUDED.stripe_invoice_id,
+      stripe_subscription_id=EXCLUDED.stripe_subscription_id,
+      user_id=EXCLUDED.user_id,kind=EXCLUDED.kind,event_type=EXCLUDED.event_type,
+      amount_minor=EXCLUDED.amount_minor,currency=EXCLUDED.currency,status='open',
+      latest_event_id=EXCLUDED.latest_event_id,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()`);
+  log("warn", { eventId: event.id, chargeId, invoiceId, subscriptionId, userId, kind }, "subscription refund/dispute recorded; future plan grants paused pending manual review");
+  return { outcome: "processed", detail: "subscription_manual_review_hold" };
 }
 
 // Shared pack fulfillment: the ONLY place a pack checkout turns into credits. Used by the
@@ -537,7 +644,7 @@ async function replayPendingInvoicePaid(client: Stripe, subId: string, log: Log,
       lt(studioBillingPendingEvents.claimedAt, new Date(Date.now() - REPLAY_CLAIM_LEASE_MS))),
   );
   const pendings = await db.select().from(studioBillingPendingEvents)
-    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), claimable)).limit(recoveryContext()?Math.max(0,recoveryContext()!.cap-recoveryContext()!.lanes.invoice.attempted):2147483647);
+    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), eq(studioBillingPendingEvents.type, "invoice.paid"), claimable)).limit(recoveryContext()?Math.max(0,recoveryContext()!.cap-recoveryContext()!.lanes.invoice.attempted):2147483647);
   // DEL tombstone: done invoices become needs_review, never rejected or
   // fulfilled. Transaction-local deleting is only a defensive retry check.
   const delSub = await client.subscriptions.retrieve(subId).catch(() => null);
@@ -595,6 +702,48 @@ async function replayPendingInvoicePaid(client: Stripe, subId: string, log: Log,
           .set({ state: "pending", claimedAt: null })
           .where(and(eq(studioBillingPendingEvents.eventId, p.eventId),eq(studioBillingPendingEvents.state,"replaying")));
         log("error", { err: String(e), eventId: p.eventId }, "pending invoice.paid replay failed transiently; kept pending");
+      }
+    }
+  }
+  await replayPendingPlanSaleReviewEvents(client, subId, log, expectedLivemode);
+}
+
+async function replayPendingPlanSaleReviewEvents(client: Stripe, subId: string, log: Log, expectedLivemode?: boolean) {
+  const pendings = await db.select().from(studioBillingPendingEvents)
+    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), inArray(studioBillingPendingEvents.type, [...PLAN_SALE_REVIEW_EVENTS]), eq(studioBillingPendingEvents.state, "pending")))
+    .limit(100);
+  for (const pending of pendings) {
+    const claimed = await db.update(studioBillingPendingEvents)
+      .set({ state: "replaying", claimedAt: new Date() })
+      .where(and(eq(studioBillingPendingEvents.eventId, pending.eventId), eq(studioBillingPendingEvents.state, "pending")))
+      .returning({ eventId: studioBillingPendingEvents.eventId });
+    if (!claimed.length) continue;
+    try {
+      const event = pending.payload as unknown as Stripe.Event;
+      const result = await recordPlanSaleReviewHold(client, event, log, expectedLivemode);
+      if (!result || result.outcome === "pending") {
+        await db.update(studioBillingPendingEvents).set({ state: "pending", claimedAt: null })
+          .where(and(eq(studioBillingPendingEvents.eventId, pending.eventId), eq(studioBillingPendingEvents.state, "replaying")));
+        continue;
+      }
+      const finalized = await db.update(studioBillingPendingEvents)
+        .set({ state: "replayed", detail: null, resolvedAt: new Date() })
+        .where(and(eq(studioBillingPendingEvents.eventId, pending.eventId), eq(studioBillingPendingEvents.state, "replaying")))
+        .returning({ eventId: studioBillingPendingEvents.eventId });
+      if (!finalized.length) continue;
+      await db.update(studioBillingStripeEvents).set({ outcome: "processed", detail: "replayed_after_association" })
+        .where(eq(studioBillingStripeEvents.eventId, pending.eventId));
+    } catch (error) {
+      if (error instanceof WebhookPermanent) {
+        await db.update(studioBillingPendingEvents)
+          .set({ state: "rejected", detail: error.code, resolvedAt: new Date() })
+          .where(and(eq(studioBillingPendingEvents.eventId, pending.eventId), eq(studioBillingPendingEvents.state, "replaying")));
+        await db.update(studioBillingStripeEvents).set({ outcome: "skipped", detail: error.code })
+          .where(eq(studioBillingStripeEvents.eventId, pending.eventId));
+      } else {
+        await db.update(studioBillingPendingEvents).set({ state: "pending", claimedAt: null })
+          .where(and(eq(studioBillingPendingEvents.eventId, pending.eventId), eq(studioBillingPendingEvents.state, "replaying")));
+        log("error", { eventId: pending.eventId, err: String(error) }, "pending subscription review event replay failed transiently; kept pending");
       }
     }
   }

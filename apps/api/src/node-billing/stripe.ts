@@ -130,14 +130,18 @@ export async function getTestWebhookSecret(): Promise<string> {
 // price must EXACTLY match the approved pack definition - lookup key, currency, pre-tax
 // amount, one-time - so a mis-seeded live catalog refuses checkout (503) instead of
 // charging a wrong amount. Never invents or approximates a price.
-export async function resolvePackPriceId(client: Stripe, pack: { key: string; priceMinor: number; currency: string }): Promise<string> {
-  const prices = await client.prices.list({ lookup_keys: [`${process.env.NODE_ENV === "development" ? (process.env.STUDIO_TEST_PACK_LOOKUP_PREFIX || "studio_") : "studio_"}${pack.key}`], active: true, limit: 2 });
+export async function resolvePackPriceId(client: Stripe, pack: { key: string; priceMinor: number; currency: string }, expectedLivemodeOverride?: boolean): Promise<string> {
+  const lookupKey = `${process.env.NODE_ENV === "development" ? (process.env.STUDIO_TEST_PACK_LOOKUP_PREFIX || "studio_") : "studio_"}${pack.key}`;
+  const expectedLivemode = expectedLivemodeOverride ?? await expectedStripeLivemode();
+  const prices = await client.prices.list({ lookup_keys: [lookupKey], active: true, limit: 2 });
   const price = prices.data[0];
   if (!price) {
     throw new BillingError("pack_price_unavailable", "クレジットパックの価格を準備中です。しばらくしてからもう一度お試しください。", 503);
   }
-  if (prices.data.length !== 1 || price.currency !== pack.currency
-      || Number(price.unit_amount) !== pack.priceMinor || price.recurring || price.tax_behavior === "inclusive") {
+  if (prices.data.length !== 1 || price.lookup_key !== lookupKey || price.active !== true
+      || price.livemode !== expectedLivemode || price.currency !== pack.currency
+      || Number(price.unit_amount) !== pack.priceMinor || price.recurring || price.type === "recurring"
+      || (price.type !== undefined && price.type !== "one_time") || price.tax_behavior === "inclusive") {
     throw new BillingError("pack_price_mismatch", "クレジットパックの価格設定を確認中です。しばらくしてからもう一度お試しください。", 503);
   }
   return price.id;

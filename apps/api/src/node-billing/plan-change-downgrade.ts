@@ -26,7 +26,21 @@ async function updateOwnedSchedule(deps:PlanChangeDeps,userId:string,requestId:s
  return reconcileDowngrade(deps,userId,requestId);
 }
 export async function reconcileDowngrade(deps:PlanChangeDeps,userId:string,requestId:string):Promise<any>{gate();const r=await getOwnedPlanChange(userId,requestId);if(!r)fail('plan_change_not_found');if(['finalized','expired'].includes(String(r.status)))return{status:r.status};const c=r.change_snapshot as ChangePlan;if(c.kind!=='downgrade')fail('plan_change_not_downgrade');
- try{if(!r.schedule_id){await holdPlanChange(userId,requestId,'provider_outcome_unknown');return{status:'held' as const}}
+ try{if(!r.schedule_id){
+  // A create may have succeeded at Stripe while its response was lost before the
+  // schedule id reached Postgres. The durable create-sent marker forbids another
+  // create; recover only the schedule already attached to the exact owned subscription.
+  if(!r.schedule_create_sent_at){await holdPlanChange(userId,requestId,'provider_outcome_unknown');return{status:'held' as const}}
+  const current=await deps.client.subscriptions.retrieve(c.current.subscriptionId);
+  if(current?.id!==c.current.subscriptionId||current.livemode!==c.current.livemode||id(current.customer)!==c.current.customerId||current.metadata?.userId!==userId)fail('plan_change_provider_binding_mismatch');
+  const attached=id(current.schedule);
+  if(!attached){await holdPlanChange(userId,requestId,'provider_outcome_unknown');return{status:'held' as const}}
+  const recovered=await deps.client.subscriptionSchedules.retrieve(attached);
+  verifyScheduleBase(c,current,recovered);
+  if(recovered.id!==attached)fail('plan_change_schedule_unverified');
+  await bindPlanChangeSchedule(userId,requestId,attached);
+  return await updateOwnedSchedule(deps,userId,requestId,c,current,recovered);
+ }
   const sub=await deps.client.subscriptions.retrieve(c.current.subscriptionId),schedule=await deps.client.subscriptionSchedules.retrieve(r.schedule_id);
   if(schedule?.id!==r.schedule_id||schedule.livemode!==c.current.livemode||id(schedule.customer)!==c.current.customerId||id(schedule.subscription??schedule.released_subscription)!==c.current.subscriptionId||sub.metadata?.userId!==userId||sub.id!==c.current.subscriptionId||sub.livemode!==c.current.livemode||id(sub.customer)!==c.current.customerId)fail('plan_change_provider_binding_mismatch');
   if(['released','canceled'].includes(schedule.status)&&!sub.schedule&&!sub.pending_update&&sub.status==='active'&&sub.items?.data?.length===1&&sub.items.data[0].id===c.current.itemId&&id(sub.items.data[0].price)===c.current.priceId){await expireReleasedDowngrade(userId,requestId,{scheduleId:schedule.id,subscriptionId:sub.id,customerId:c.current.customerId,livemode:c.current.livemode,released:true,unchangedPriceId:c.current.priceId,noSchedule:true,noPending:true});return{status:'expired'}}

@@ -101,7 +101,39 @@ CREATE TABLE IF NOT EXISTS studio_user_suspensions (
 ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS billing_status text NOT NULL DEFAULT 'none';
 CREATE INDEX IF NOT EXISTS studio_node_runs_billing_idx ON studio_node_runs(billing_status);
 ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS creator_display_name text;
+-- Creator usage rewards are captured on workflow lineage and read by the
+-- account-deletion attribution anchor migration. Additive for fresh and
+-- previously migrated databases; existing workflows default to ineligible.
+ALTER TABLE studio_workflows ADD COLUMN IF NOT EXISTS usage_reward boolean NOT NULL DEFAULT false;
 ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS storage_blocked boolean NOT NULL DEFAULT false;
+
+-- Refunds/disputes on a USD subscription open a manual review hold. The hold gates
+-- future plan-credit grants only; it does not mutate current access or balances.
+CREATE TABLE IF NOT EXISTS studio_plan_sale_review_holds (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  stripe_charge_id text NOT NULL UNIQUE,
+  stripe_payment_intent_id text NOT NULL,
+  stripe_invoice_id text NOT NULL,
+  stripe_subscription_id text NOT NULL,
+  user_id text NOT NULL REFERENCES "user"(id),
+  kind text NOT NULL CHECK (kind IN ('refunded','disputed')),
+  event_type text NOT NULL,
+  amount_minor integer NOT NULL CHECK (amount_minor >= 0),
+  currency text NOT NULL,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  latest_event_id text NOT NULL,
+  review_note text,
+  reviewed_by text REFERENCES "user"(id),
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((status = 'open' AND reviewed_by IS NULL AND reviewed_at IS NULL)
+      OR (status = 'resolved' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND review_note IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS studio_plan_sale_review_holds_open_idx
+  ON studio_plan_sale_review_holds (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS studio_plan_sale_review_holds_subscription_idx
+  ON studio_plan_sale_review_holds (stripe_subscription_id, status);
 
 -- Idempotent column adds for databases migrated before a column existed (staging already applied earlier versions).
 ALTER TABLE studio_node_runs ADD COLUMN IF NOT EXISTS kie_credits_provenance text;

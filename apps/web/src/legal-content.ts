@@ -37,7 +37,8 @@ export const LEGAL_CONTENT = {
     "p": [
      "1. 生成の実行にはクレジットを消費します。課金は実際の使用量に基づき確定します。",
      "2. 失敗がサーバーで確定した生成については、使用したクレジットを全額返却します。",
-     "3. クレジットパックの返金は、購入後7日以内かつ当該パックのクレジットが未使用の場合に限り全額返金とし、個別に確認のうえ対応します。法令上必要な場合を除き、使用後の返金は行いません。"
+     "3. クレジットパックの返金は、購入後7日以内かつ当該パックのクレジットが未使用の場合に限り全額返金とし、個別に確認のうえ対応します。法令上必要な場合を除き、使用後の返金は行いません。",
+     "4. サブスクリプションの支払いに返金、支払取消または異議申し立てが生じた場合は個別に確認します。確認中は現在の利用権と保有クレジット残高を変更せず、今後のサブスクリプションクレジット付与を一時停止します。確認後、担当者が今後の対応を決定します。"
     ]
    },
    {
@@ -120,7 +121,8 @@ export const LEGAL_CONTENT = {
     "p": [
      "1. Running generations spends credits. Charges are finalized based on actual usage.",
      "2. If a generation is confirmed failed by the server, every credit it used is returned in full.",
-     "3. Credit packs are refundable in full within 7 days of purchase if none of that pack's credits were used, subject to individual review. Once used, packs are non-refundable except where required by law."
+     "3. Credit packs are refundable in full within 7 days of purchase if none of that pack's credits were used, subject to individual review. Once used, packs are non-refundable except where required by law.",
+     "4. Subscription payment refunds, reversals, or disputes are reviewed individually. During review, current access and existing credit balances remain unchanged, and future subscription credit grants are paused. A team member decides the next steps after review."
     ]
    },
    {
@@ -193,7 +195,7 @@ export const LEGAL_CONTENT = {
    ],
    [
     "販売価格",
-    "プラン: Starter 月額 US$25（年払いは12か月分一括、月換算 US$19）/ Pro 月額 US$49（年払い 月換算 US$39）/ Max 月額 US$99（年払い 月換算 US$79）。追加クレジットパックの価格は購入ページに表示します。表示価格はすべて米ドル・税別です。"
+    "プランの月額料金と年額一括料金は、公開中の料金表示および購入画面に表示します。年額プランは12か月分を一括で請求し、月換算額を併記します。追加クレジットパックの価格も購入画面に表示します。表示価格は米ドル・税別で、税は購入時に加算されます。"
    ],
    [
     "追加費用",
@@ -213,7 +215,7 @@ export const LEGAL_CONTENT = {
    ],
    [
     "キャンセル・返金",
-    "クレジットパック: 購入後7日以内かつ未使用の場合に限り全額返金します（個別確認のうえ対応）。使用後は法令上必要な場合を除き返金できません。プランの解約: 解約手続きの確認後は更新が停止し、お支払い済みの期間の終了日までご利用いただけます。期間の途中で解約された場合でも、お支払い済み期間分の一部返金は行いません。サーバーで失敗が確定した生成に使用されたクレジットは自動的に返却されます。プランのアップグレードは差額の支払い後ただちに有効になり、ダウングレードは次の更新時から適用されます。"
+    "クレジットパック: 購入後7日以内かつ未使用の場合に限り全額返金します（個別確認のうえ対応）。使用後は法令上必要な場合を除き返金できません。プランの解約: 解約手続きの確認後は更新が停止し、お支払い済みの期間の終了日までご利用いただけます。期間の途中で解約された場合でも、お支払い済み期間分の一部返金は行いません。サブスクリプションの支払いに返金、支払取消または異議申し立てが生じた場合は個別に確認します。確認中は現在の利用権と保有クレジット残高を変更せず、今後のサブスクリプションクレジット付与を一時停止します。確認後、担当者が今後の対応を決定します。サーバーで失敗が確定した生成に使用されたクレジットは自動的に返却されます。プランのアップグレードは差額の支払い後ただちに有効になり、ダウングレードは次の更新時から適用されます。"
    ]
   ],
   "en": [
@@ -239,7 +241,7 @@ export const LEGAL_CONTENT = {
    ],
    [
     "Prices",
-    "Plans: Starter US$25/month (annual billed as 12 months at once, US$19/month equivalent) / Pro US$49/month (annual US$39/month equivalent) / Max US$99/month (annual US$79/month equivalent). Credit pack prices are shown on the purchase page. All prices in USD, before tax."
+    "Monthly subscription prices and annual upfront charges are shown on the public pricing page and purchase screen. Annual plans are billed upfront for 12 months and include a monthly equivalent. Credit pack prices are shown on the purchase screen. Prices are in USD before tax; applicable tax is added at purchase."
    ],
    [
     "Additional costs",
@@ -259,7 +261,7 @@ export const LEGAL_CONTENT = {
    ],
    [
     "Cancellation and refunds",
-    "Credit packs: full refund within 7 days of purchase if none of the pack's credits were used (individual review); after any use, no refund except where required by law. Plan cancellation: after you confirm cancellation, renewal stops and you keep access until the end of the paid period. No partial refund is given for the unused part of a paid period. Credits used by a generation confirmed failed by the server are returned automatically. Plan upgrades take effect immediately after the price difference is paid; downgrades apply from the next renewal."
+    "Credit packs: full refund within 7 days of purchase if none of the pack's credits were used (individual review); after any use, no refund except where required by law. Plan cancellation: after you confirm cancellation, renewal stops and you keep access until the end of the paid period. No partial refund is given for the unused part of a paid period. Subscription payment refunds, reversals, or disputes are reviewed individually. During review, current access and existing credit balances remain unchanged, and future subscription credit grants are paused. A team member decides the next steps after review. Credits used by a generation confirmed failed by the server are returned automatically. Plan upgrades take effect immediately after the price difference is paid; downgrades apply from the next renewal."
    ]
   ]
  },

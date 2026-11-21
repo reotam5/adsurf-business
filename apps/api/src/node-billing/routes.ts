@@ -2,7 +2,7 @@ import {startOwnedInterval} from '../owned-interval.js';
 import {startBillingAuxiliary} from './billing-auxiliary.js';
 import {makeTransferFeeEvidenceClient} from "./creator-payout-fee-evidence.js";
 import{registerPlanChangeRoutes}from"./plan-change-routes.js";
-import {getCurrentBillingCatalog,createCurrentCheckout} from "./current-checkout.js";
+import {getCurrentBillingCatalog,getPublicBillingOffers,createCurrentCheckout} from "./current-checkout.js";
 import{planSalesEnabled,planSaleCatalog}from'./plan-sale-catalog.js';
 import {planValueEnabled} from "./plan-value.js";
 import {PLAN_VALUES,type ValuePlanKey} from "./plan-value-policy.js";
@@ -179,6 +179,8 @@ app.post("/api/studio/billing/checkout/reconcile-plan-session",async(req:any,rep
     const user = await requireUser(req, reply); if (!user) return;
     return await getCurrentBillingCatalog(user);
   });
+
+  app.get("/api/studio/billing/public-offers", async () => await getPublicBillingOffers());
 
   app.post("/api/studio/billing/checkout", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
@@ -526,6 +528,38 @@ app.post("/api/studio/billing/checkout/reconcile-plan-session",async(req:any,rep
       const client = await (deps.getStripeClient ?? getStripe)();
       return await processAdminPackRefund(client, { sessionId, adminUserId: user.id });
     } catch (e) { return handleError(reply, e); }
+  });
+
+  // Subscription refunds/disputes never move credits or access automatically. An
+  // admin must record a written decision before future monthly grants can resume.
+  app.get("/api/studio/billing/admin/plan-sale-review-holds", async (req: any, reply) => {
+    const user = await requireAdminUser(req, reply); if (!user) return;
+    const holds = await db.execute(sql`SELECT id,user_id AS "userId",stripe_charge_id AS "chargeId",
+      stripe_payment_intent_id AS "paymentIntentId",stripe_invoice_id AS "invoiceId",
+      stripe_subscription_id AS "subscriptionId",kind,event_type AS "eventType",amount_minor AS "amountMinor",
+      currency,status,latest_event_id AS "latestEventId",created_at AS "createdAt"
+      FROM studio_plan_sale_review_holds WHERE status='open' ORDER BY created_at ASC LIMIT 100`);
+    return { holds };
+  });
+  app.post("/api/studio/billing/admin/plan-sale-review-holds/:holdId/resolve", async (req: any, reply) => {
+    const user = await requireAdminUser(req, reply); if (!user) return;
+    const holdId = String(req.params?.holdId ?? "");
+    const note = String(req.body?.note ?? "").trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(holdId)) {
+      return reply.code(400).send({ error: { code: "invalid_review_hold", message: "レビュー対象を確認できません。" } });
+    }
+    if (note.length < 10 || note.length > 2000) {
+      return reply.code(400).send({ error: { code: "review_note_required", message: "10〜2,000文字の確認内容が必要です。" } });
+    }
+    const [hold] = await db.execute(sql`UPDATE studio_plan_sale_review_holds
+      SET status='resolved',review_note=${note},reviewed_by=${user.id},reviewed_at=now(),updated_at=now()
+      WHERE id=${holdId}::uuid AND status='open'
+      RETURNING id,status,review_note AS "reviewNote",reviewed_by AS "reviewedBy",reviewed_at AS "reviewedAt"`) as any[];
+    if (hold) return { hold, futurePlanGrantsResumed: true };
+    const [existing] = await db.execute(sql`SELECT id,status,review_note AS "reviewNote",reviewed_by AS "reviewedBy",reviewed_at AS "reviewedAt"
+      FROM studio_plan_sale_review_holds WHERE id=${holdId}::uuid`) as any[];
+    if (!existing) return reply.code(404).send({ error: { code: "review_hold_not_found", message: "レビュー対象が見つかりません。" } });
+    return { hold: existing, futurePlanGrantsResumed: existing.status === "resolved" };
   });
 
   app.get("/api/studio/billing/admin/refunds", async (req: any, reply) => {

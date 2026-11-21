@@ -1,7 +1,7 @@
 import{AdminAccessEditor}from"../admin-access-editor";
 import{AdminFreeModels}from'../admin-free-models';
 import{AdminPlanSales}from'../admin-plan-sales';
-import {api, StudioError, type AdminPayoutRow, type PackRefundEligibility, type PayoutFeeReadiness, type PayoutPolicyConfig, type PayoutStatus} from "../api";
+import {api, StudioError, type AdminPayoutRow, type AdminPlanSaleReviewHold, type PackRefundEligibility, type PayoutFeeReadiness, type PayoutPolicyConfig, type PayoutStatus} from "../api";
 import { useEffect, useState } from "react";
 import { studio, type AdminModelRow, type AdminReport, type AdminSettingsResponse, type AdminUsersResponse } from "../api";
 import { toast } from "../toasts";
@@ -27,7 +27,7 @@ export function AdminPage() {
           <button key={key} type="button" style={{ whiteSpace: "nowrap", flexShrink: 0 }} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>{label}</button>
         ))}
       </div>
-      {tab === "plans" && <><AdminFreeModels/><AdminPlanSales/><AdminPackRefunds/><AdminPackRefundReview/><AdminPayoutPanel/></>}
+      {tab === "plans" && <><AdminFreeModels/><AdminPlanSales/><AdminPlanSaleReviewHolds/><AdminPackRefunds/><AdminPackRefundReview/><AdminPayoutPanel/></>}
       {tab === "users" && <AdminUsersTab />}
       {tab === "models" && <AdminModelsTab />}
       {tab === "settings" && <AdminSettingsTab />}
@@ -53,6 +53,54 @@ function AdminPackRefunds() {
         </div>
       ))}
     </div>
+  );
+}
+
+// Subscription refund/dispute events preserve current access and balances but pause
+// future monthly plan grants until an admin records a decision.
+function AdminPlanSaleReviewHolds() {
+  const { t } = useTranslation();
+  const [holds, setHolds] = useState<AdminPlanSaleReviewHold[] | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const load = () => {
+    setError("");
+    void studio.adminPlanSaleReviewHolds().then((r) => setHolds(r.holds)).catch((e: any) => { setError(e?.message ?? t("Could not load review queue")); setHolds([]); });
+  };
+  useEffect(() => { load(); }, []);
+  const resolve = async (holdId: string) => {
+    const note = (notes[holdId] ?? "").trim();
+    if (note.length < 10 || busyId) return;
+    if (!window.confirm(t("Record this review and resume future monthly plan grants? Current access and balances will not change."))) return;
+    setBusyId(holdId); setNotice("");
+    try {
+      const result = await studio.resolveAdminPlanSaleReviewHold(holdId, note);
+      setNotice(result.futurePlanGrantsResumed ? t("Review recorded. Future monthly grants resumed.") : t("Review state reloaded."));
+      setNotes((current) => ({ ...current, [holdId]: "" }));
+      load();
+    } catch (e: any) { setError(e?.message ?? t("Could not save the review decision")); }
+    finally { setBusyId(""); }
+  };
+  if (holds?.length === 0 && !error) return null;
+  return (
+    <section className="card" style={{ marginTop: 16, padding: 16 }}>
+      <h2 style={{ fontSize: 16 }}>{t("Subscription refund and dispute review")}</h2>
+      <p className="muted" style={{ fontSize: 13 }}>{t("Future monthly plan grants stay paused during review. Current access and balances stay unchanged. Recording a decision resumes future grants.")}</p>
+      {error && <p role="alert" className="muted" style={{ fontSize: 13 }}>{error}</p>}
+      {notice && <p role="status" style={{ fontSize: 13 }}>{notice}</p>}
+      {holds?.map((hold) => (
+        <div key={hold.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 12, marginTop: 12 }}>
+          <div style={{ fontSize: 13 }}>{hold.kind} · {hold.eventType} · {new Intl.NumberFormat(undefined, { style: "currency", currency: hold.currency, maximumFractionDigits: 2 }).format(hold.amountMinor / 100)}</div>
+          <div className="muted" style={{ fontSize: 11, overflowWrap: "anywhere" }}>{new Date(hold.createdAt).toLocaleString(dateLocale())} · user {hold.userId} · subscription {hold.subscriptionId} · invoice {hold.invoiceId} · charge {hold.chargeId}</div>
+          <textarea aria-label={t("Review decision") + " " + hold.id} value={notes[hold.id] ?? ""} onChange={(e) => setNotes((current) => ({ ...current, [hold.id]: e.target.value }))} rows={3} maxLength={2000} style={{ width: "100%", marginTop: 8 }} placeholder={t("Decision and reason (at least 10 characters)")} />
+          <button type="button" className="btn btn-sm" disabled={busyId !== "" || (notes[hold.id] ?? "").trim().length < 10} onClick={() => void resolve(hold.id)}>
+            {busyId === hold.id ? t("Saving…") : t("Resume future credit grants")}
+          </button>
+        </div>
+      ))}
+    </section>
   );
 }
 
