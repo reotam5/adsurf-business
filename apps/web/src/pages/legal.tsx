@@ -1,5 +1,7 @@
 import { useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { useEffect, useState } from "react";
+import { billing, type PublicBillingOffers } from "../api";
 import { LEGAL_CONTENT } from "../legal-content";
 
 // Legal copy lives in ../legal-content. It is proposed copy for owner review, not legal advice or certification.
@@ -10,6 +12,19 @@ const TITLES = {
 } as const;
 
 type PageKey = keyof typeof TITLES;
+const formatUsd = (minor: number) => `US$${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, "0")}`;
+function tokushoPriceText(offers: PublicBillingOffers | null, lang: "ja" | "en") {
+  if (!offers) return null;
+  const plans = offers.plans.filter((plan) => plan.published && plan.monthlyChargeMinor !== null && plan.annualChargeMinor !== null && plan.annualMonthlyEquivalentMinor !== null);
+  const planText = plans.map((plan) => lang === "ja"
+    ? `${plan.name}: 月額 ${formatUsd(plan.monthlyChargeMinor!)}、年額 ${formatUsd(plan.annualChargeMinor!)} を一括請求（月換算 ${formatUsd(plan.annualMonthlyEquivalentMinor!)}）`
+    : `${plan.name}: ${formatUsd(plan.monthlyChargeMinor!)}/month; ${formatUsd(plan.annualChargeMinor!)} billed upfront per year (${formatUsd(plan.annualMonthlyEquivalentMinor!)}/month equivalent)`);
+  const packText = offers.packs.map((pack) => lang === "ja"
+    ? `${pack.credits}クレジット ${formatUsd(pack.priceMinor)}`
+    : `${pack.credits} credits ${formatUsd(pack.priceMinor)}`);
+  if (lang === "ja") return `${planText.length ? planText.join(" / ") : "現在、公開中のプランはありません"}。追加クレジットパック: ${packText.join(" / ")}。表示は米ドル・税別で、税は購入時に加算されます。`;
+  return `${planText.length ? planText.join(" / ") : "No plans are currently published"}. Credit packs: ${packText.join(" / ")}. Prices are in USD before tax; applicable tax is added at purchase.`;
+}
 
 export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
   const { t, i18n } = useTranslation();
@@ -17,6 +32,26 @@ export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
   const requested = pageOverride ?? page;
   const key: PageKey = requested === "tokusho" || requested === "privacy" ? requested : "terms";
   const lang: "ja" | "en" = i18n.language?.toLowerCase().startsWith("ja") ? "ja" : "en";
+  const [offers, setOffers] = useState<PublicBillingOffers | null>(null);
+  const [offersState, setOffersState] = useState<"loading" | "ready" | "error">("loading");
+  useEffect(() => {
+    let alive = true;
+    setOffers(null);
+    setOffersState("loading");
+    if (key !== "tokusho") return () => { alive = false; };
+    void billing.publicOffers().then((result) => {
+      if (alive) { setOffers(result); setOffersState("ready"); }
+    }).catch(() => {
+      if (alive) { setOffers(null); setOffersState("error"); }
+    });
+    return () => { alive = false; };
+  }, [key]);
+  const publicPrices = tokushoPriceText(offers, lang);
+  const unavailablePrices = offersState === "loading"
+    ? (lang === "ja" ? "公開料金を読み込み中です。" : "Loading current published prices…")
+    : offersState === "error"
+      ? (lang === "ja" ? "料金を確認できません。再読み込みしてください。" : "Current prices could not be verified. Please reload.")
+      : (lang === "ja" ? "現在、公開中のプランはありません。" : "No plans are currently published.");
   return (
     <main className="legal-body" style={{maxWidth:800,margin:"40px auto",padding:"0 24px",lineHeight:1.8}}>
       <a href="/">AdSurf</a>
@@ -28,7 +63,9 @@ export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
             {LEGAL_CONTENT.tokusho[lang].map(([label, value]) => (
               <tr key={label}>
                 <th scope="row" style={{textAlign:"left",verticalAlign:"top",padding:"8px 12px 8px 0",whiteSpace:"nowrap"}}>{label}</th>
-                <td style={{padding:"8px 0"}}>{value}</td>
+                <td style={{padding:"8px 0"}}>{(label === "販売価格" || label === "Prices")
+                  ? <span role="status">{publicPrices ?? unavailablePrices}</span>
+                  : value}</td>
               </tr>
             ))}
           </tbody>

@@ -10,6 +10,8 @@ import {BillingError} from "./errors.js";
 import {getStripe,getPublishableKey,resolvePackPriceId} from "./stripe.js";
 import {resolveCheckoutSession} from "./webhook.js";
 import {planSalesEnabled,planSaleCatalog} from "./plan-sale-catalog.js";
+import {listPlanSales} from "./plan-sales.js";
+import {intervalSaleTerms,validatePlanSaleTerms} from "./plan-sale-terms.js";
 import {planValueEnabled} from "./plan-value.js";
 import {PLAN_VALUES,type ValuePlanKey} from "./plan-value-policy.js";
 import {marketplacePurchaseCapability} from "./marketplace-gate.js";
@@ -19,6 +21,28 @@ const effectsEnabled=()=>process.env.STUDIO_BILLING_EFFECTS_ENABLED==="true";
 export const packSalesEnabled=()=>process.env.STUDIO_USD_PACK_SALES_ENABLED==="1";
 function requireEffectsEnabled(){if(!effectsEnabled())throw new BillingError("stripe_effects_not_enabled","決済機能はまだ有効化されていません。",503)}
 async function rejectSuspended(deps:NodeBillingDeps,id:string){if(await deps.isUserSuspended(id))throw new BillingError("user_suspended","このアカウントは停止されています。",403)}
+
+// Public pricing must be the same immutable published sale row used by checkout.
+// Drafts and unpublished terms never leak into the marketing surface. Availability
+// includes the effect/webhook gates and the plan-sales QA-user restriction.
+export async function getPublicBillingOffers(){
+ const effects=effectsEnabled()&&process.env.STUDIO_BILLING_WEBHOOK_ENABLED==="true";
+ const planSalesOpen=effects&&planSalesEnabled("__public__");
+ const packSalesOpen=effects&&packSalesEnabled();
+ const {plans}=await listPlanSales();
+ return{
+  currency:"usd" as const,
+  taxInclusive:false as const,
+  plans:plans.map(row=>{
+   const published=row.published;
+   const base={key:row.planKey,name:PLAN_VALUES[row.planKey as ValuePlanKey].label,storageQuotaBytes:PLAN_VALUES[row.planKey as ValuePlanKey].storageBytes,published:!!published};
+   if(!published)return{...base,monthlyChargeMinor:null,annualChargeMinor:null,annualMonthlyEquivalentMinor:null,monthlyCredits:null,annualMonthlyCredits:null,monthlyAvailable:false,annualAvailable:false};
+   const terms=validatePlanSaleTerms(published.terms,true),month=intervalSaleTerms(terms,"month"),year=intervalSaleTerms(terms,"year");
+   return{...base,monthlyChargeMinor:month.amountMinor,annualChargeMinor:year.amountMinor,annualMonthlyEquivalentMinor:year.monthlyEquivalentMinor,monthlyCredits:terms.monthlyCredits,annualMonthlyCredits:terms.annualMonthlyCredits,monthlyAvailable:planSalesOpen&&!!published.monthly_stripe_price_id,annualAvailable:planSalesOpen&&!!published.annual_stripe_price_id};
+  }),
+  packs:Object.values(USD_PACKS).map(pack=>({key:pack.key,name:pack.nameJa,credits:pack.credits,currency:pack.currency,priceMinor:pack.priceMinor,available:packSalesOpen})),
+ };
+}
 
 export async function getCurrentBillingCatalog(user:CheckoutUser){
     // Capability DTO (UI v10 contract): purchasesEnabled is the SERVER truth - it is exactly
