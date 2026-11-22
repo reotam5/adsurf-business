@@ -1406,7 +1406,7 @@ const resources = {
     "制作スタイルに合わせて、お好きなプランをお選びください。": "Choose the plan that fits how you create.",
     "現在の残高": "Your balance",
     "月額プラン": "Monthly plans",
-    "継続的に制作する方におすすめ。クレジット単価がお得になります。": "Recommended for ongoing creation. Lower effective price per credit.",
+    "月払い・年払いを選べます。": "Choose monthly or annual billing.",
     "準備中": "Coming soon",
     "プランを選択": "Choose plan",
     "このプランを選択": "Choose this plan",

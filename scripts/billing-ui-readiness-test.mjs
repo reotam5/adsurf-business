@@ -225,7 +225,9 @@ for (const lang of ["ja", "en"]) {
         const text = await env.page.locator("body").innerText();
         const metrics = await env.page.evaluate(() => ({ width: innerWidth, doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, theme: document.documentElement.dataset.theme }));
         const localPrices = text.includes("US$") && (lang === "ja" ? text.includes("年額 $468") : text.includes("Billed $468 yearly"));
-        check(`public billing matrix ${lang}/${theme}/${size.name}`, localPrices && metrics.doc <= metrics.width && metrics.body <= metrics.width && metrics.theme === theme, `viewport=${metrics.width} document=${metrics.doc} body=${metrics.body}`);
+        const cadenceCopy = lang === "ja" ? "月払い・年払いを選べます。" : "Choose monthly or annual billing.";
+        const truthfulCadenceCopy = text.includes(cadenceCopy) && !text.includes("Lower effective price per credit");
+        check(`public billing matrix ${lang}/${theme}/${size.name}`, localPrices && truthfulCadenceCopy && metrics.doc <= metrics.width && metrics.body <= metrics.width && metrics.theme === theme, `viewport=${metrics.width} document=${metrics.doc} body=${metrics.body} cadenceCopy=${text.includes(cadenceCopy)}`);
         if (size.viewport.width <= 767) {
           const recommended = await env.page.locator(".val-usd-grid .plan-card.recommended").evaluate((card) => {
             const track = card.parentElement;
@@ -360,6 +362,29 @@ for (const status of ["scheduled", "held", "provider_pending"]) {
     const dialog = env.page.getByRole("dialog", { name: /Review plan change/i });
     await dialog.waitFor();
     await waitForQuote(dialog);
+    const buttonContrast = await Promise.all([
+      dialog.getByRole("button", { name: /upgrade now/i }).evaluate((node) => {
+        const style = getComputedStyle(node);
+        return { foreground: style.color, background: style.backgroundColor };
+      }),
+      dialog.getByRole("button", { name: /^back$/i }).evaluate((node) => {
+        const style = getComputedStyle(node);
+        return { foreground: style.color, background: style.backgroundColor };
+      }),
+    ]);
+    const contrastRatio = (foreground, background) => {
+      const luminance = (color) => {
+        const channels = color.match(/[\d.]+/g).slice(0, 3).map((value) => {
+          const channel = Number(value) / 255;
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+      };
+      const a = luminance(foreground), b = luminance(background);
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    };
+    const contrast = buttonContrast.map(({ foreground, background }) => contrastRatio(foreground, background));
+    check("plan-change dialog buttons have readable dark-theme contrast", contrast.every((ratio) => ratio >= 4.5), JSON.stringify({ buttonContrast, contrast }));
     await env.page.screenshot({ path: path.join(outDir, "interaction-plan-change-quote-320-dark.png"), fullPage: true });
     const initialFocus = await dialog.locator("button").first().evaluate((node) => node === document.activeElement);
     await env.page.keyboard.press("Tab");
@@ -445,7 +470,10 @@ for (const state of [
     await env.page.locator("#plan-plan_pro .plan-cta").click();
     const dialog = env.page.getByRole("dialog", { name: /Review plan change/i });
     await dialog.waitFor();
-    if (state.quoteStatus === "prepared" && !state.malformedQuote) await dialog.locator("button").nth(1).click();
+    if (state.quoteStatus === "prepared" && !state.malformedQuote) {
+      await waitForQuote(dialog);
+      await dialog.locator("button").nth(1).click();
+    }
     await dialog.getByText(state.expected).waitFor();
     check(`plan-change dialog state ${state.name}`, state.name !== "interrupted" || env.current.confirmCount === 1 && env.current.reconcileCount === 1);
     await env.page.screenshot({ path: path.join(outDir, `state-plan-change-${state.name}.png`), fullPage: true });

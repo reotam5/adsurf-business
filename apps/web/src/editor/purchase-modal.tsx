@@ -160,7 +160,7 @@ export function PurchaseModal({ workflowId, reason, onClose }: { workflowId: str
         ) : catalog && (
           <>
             <h3 style={{ margin: "12px 0 4px", fontSize: 14 }}>{t("プラン")}</h3>
-            <p style={{ margin: "0 0 8px", fontSize: 12, opacity: 0.75 }}>{t("継続的に制作する方におすすめ。クレジット単価がお得になります。")}</p>
+            <p style={{ margin: "0 0 8px", fontSize: 12, opacity: 0.75 }}>{t("月払い・年払いを選べます。")}</p>
             {catalog.plans.some(p=>p.currency==='usd')&&<div className="val-billing-toggle" role="group" aria-label={t('請求間隔')}>{(['month','year']as const).map(i=><button key={i} className={interval===i?'active':''} onClick={()=>setInterval(i)}>{t(i==='year'?'年払い':'月払い')}</button>)}</div>}
             <div className={`plan-grid${catalog.plans.some(p=>p.currency==='usd')?' val-usd-grid':''}`}>
               {catalog.plans.map(p=><PlanCard key={p.key} plan={p} interval={interval} current={currentPlanKey===p.key} recommended={p.key===RECOMMENDED_PLAN} available={purchasesEnabled&&p.available!==false} busy={!!busy} processing={busy===p.key} onSelect={()=>buy(p.key)}/>)}

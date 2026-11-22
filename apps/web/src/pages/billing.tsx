@@ -318,7 +318,7 @@ export function BillingPage() {
 
       {catalogReady && (!bothEmpty || activePlan) && <section className="billing-section" id="billing-plans">
         <h2 className="section-title">{t("プラン")}</h2>
-        {catalog.plans.length > 0 && <p className="billing-section-desc">{t("継続的に制作する方におすすめ。クレジット単価がお得になります。")}</p>}
+        {catalog.plans.length > 0 && <p className="billing-section-desc">{t("月払い・年払いを選べます。")}</p>}
         {catalog && planNote && purchasesEnabled && <p className="billing-note">{localizeNote(planNote)}</p>}
         {/* Cadence control on the current-plan surface (billing controls). State comes ONLY
             from the server-declared contract - never inferred from a single null:

@@ -79,7 +79,10 @@ export function PlanChangeDialog(props: {
   const requestKey = useRef<string>(stored.current?.requestKey ?? crypto.randomUUID());
   const confirmAttempted = useRef(false); // once true: reconcile only, never re-confirm
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   // Phase comes ONLY from the server change row status. Ephemeral result statuses from
   // confirm/reconcile responses never override the row; finalized is the only applied state.
