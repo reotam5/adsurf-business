@@ -16,6 +16,7 @@ type Input={
   midSaleId:string;
   midMonthPriceId:string;
   signedWebhook:(event:any)=>Promise<any>;
+  resolvePlanSaleReviewHold:(holdId:string,note:string)=>Promise<any>;
   ok:(name:string,condition:boolean,extra?:string)=>void;
 };
 
@@ -57,7 +58,7 @@ async function withFrozenDate<T>(nowMs:number,run:()=>Promise<T>):Promise<T>{
 }
 
 export async function runStripeClockReadinessTest(input:Input):Promise<void>{
-  const {stripe,db,pg,qaRunId,midSaleId,midMonthPriceId,signedWebhook,ok}=input;
+  const {stripe,db,pg,qaRunId,midSaleId,midMonthPriceId,signedWebhook,resolvePlanSaleReviewHold,ok}=input;
   let clockId:string|null=null;
   const userId=`qa_clock_${qaRunId}`;
   const terms={currency:'usd',monthlyPriceCents:9900,annualMonthlyPriceCents:7900,monthlyCompareCents:11900,annualMonthlyCompareCents:11900,monthlyCredits:2400,annualMonthlyCredits:2400};
@@ -399,7 +400,7 @@ export async function runStripeClockReadinessTest(input:Input):Promise<void>{
     await runProviderUpgrade({requestKey:`qa-clock-${qaRunId}-upgrade-mid-to-pro-month`,targetPlan:'plan_pro',targetInterval:'month',targetPriceId:proMonthPriceId,expectedVersion:2,expectedPlan:'plan_pro',expectedInterval:'month',expectedAmount:9900,expectedCredits:2400,kind:'cross-tier',expectTopup:true,injectLostUpdateResponse:true});
     await runProviderUpgrade({requestKey:`qa-clock-${qaRunId}-upgrade-pro-month-to-year`,targetPlan:'plan_pro',targetInterval:'year',targetPriceId:proYearPriceId,expectedVersion:3,expectedPlan:'plan_pro',expectedInterval:'year',expectedAmount:94800,expectedCredits:2400,kind:'same-plan interval',expectTopup:false});
     const {runStripeRecoveryReadinessTest}=await import('./stripe-recovery-readiness-test.js');
-    await runStripeRecoveryReadinessTest({stripe,db,pg,qaRunId,midSaleId,signedWebhook,ok});
+    await runStripeRecoveryReadinessTest({stripe,db,pg,qaRunId,midSaleId,signedWebhook,resolvePlanSaleReviewHold,ok});
   }finally{
     if(clockId){
       try{

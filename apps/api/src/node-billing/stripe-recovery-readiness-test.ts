@@ -13,6 +13,7 @@ type Input={
   qaRunId:string;
   midSaleId:string;
   signedWebhook:(event:any)=>Promise<any>;
+  resolvePlanSaleReviewHold:(holdId:string,note:string)=>Promise<any>;
   ok:(name:string,condition:boolean,extra?:string)=>void;
 };
 
@@ -90,7 +91,7 @@ async function waitDisputeEvent(stripe:Stripe,type:string,disputeId:string):Prom
 }
 
 export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
-  const {stripe,db,pg,qaRunId,midSaleId,signedWebhook,ok}=input;
+  const {stripe,db,pg,qaRunId,midSaleId,signedWebhook,resolvePlanSaleReviewHold,ok}=input;
   let clockId:string|null=null;
   let recoverySaleId:string|null=null;
   let recoveryPublicationStarted=false;
@@ -101,11 +102,14 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
     if(clock.livemode!==false)throw new Error('Refusing a non-TEST payment recovery clock');
     clockId=clock.id;
     await readyClock(stripe,clock.id);
-    const [sale]=await pg`SELECT monthly_stripe_price_id FROM studio_plan_sales WHERE id=${midSaleId}::uuid AND status='published' AND plan_key='plan_mid'`;
+    const [sale]=await pg`SELECT monthly_stripe_price_id,annual_stripe_price_id FROM studio_plan_sales WHERE id=${midSaleId}::uuid AND status='published' AND plan_key='plan_mid'`;
     const midMonthPriceId=String(sale?.monthly_stripe_price_id??'');
-    if(!midMonthPriceId)throw new Error('Published Mid TEST monthly price is missing for recovery test');
+    const midYearPriceId=String(sale?.annual_stripe_price_id??'');
+    if(!midMonthPriceId||!midYearPriceId)throw new Error('Published Mid TEST monthly and annual prices are required for recovery test');
     const midMonthPrice=await stripe.prices.retrieve(midMonthPriceId);
     if(midMonthPrice.livemode!==false||midMonthPrice.currency!=='usd'||midMonthPrice.unit_amount!==4900||midMonthPrice.recurring?.interval!=='month')throw new Error('TEST recovery fixture monthly price did not match the published Mid offer');
+    const midYearPrice=await stripe.prices.retrieve(midYearPriceId);
+    if(midYearPrice.livemode!==false||midYearPrice.currency!=='usd'||midYearPrice.unit_amount!==46800||midYearPrice.recurring?.interval!=='year')throw new Error('TEST review fixture annual price did not match the published Mid offer');
 
     const userId=`qa_recovery_${qaRunId}`;
     const email=`adsurf.qa.recovery.${qaRunId}@example.com`;
@@ -228,7 +232,7 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
     ok('C10 a new TEST card recovers the same failed renewal and grants one exact Pro credit period',recoveryOk,JSON.stringify({subscription:initialSub.id,failedInvoice:failedInvoice.id,recoveredInvoice:recoveredInvoice.id,event:paidEvent.id,subscriptionStatus:recoveredSub.status,webhook:paidWebhook.statusCode,replay:paidReplay.json().duplicate,periods:periodsAfterRecovery?.n,grants:grantsAfterRecovery?.n,grantAmount:grantsAfterRecovery?.amount,paidThrough:bindingAfterRecovery?.paid_through,planBalance:planAfterRecovery?.balance,appUse:paidAppUse}));
     console.log(`TEST RECOVERY evidence subscription=${initialSub.id} failed_invoice=${failedInvoice.id} event=${paidEvent.id} credits=${grantsAfterRecovery?.amount} balance=${planAfterRecovery?.balance}`);
 
-    const createReviewSubscription=async(kind:'refund'|'dispute',token:'tok_visa'|'tok_createDispute')=>{
+    const createReviewSubscription=async(kind:'refund'|'dispute',token:'tok_visa'|'tok_createDispute',interval:'month'|'year'='month')=>{
       const reviewUserId=`qa_review_${kind}_${qaRunId}`;
       const reviewEmail=`adsurf.qa.review.${kind}.${qaRunId}@example.com`;
       const reviewCustomer=await stripe.customers.create({email:reviewEmail,name:`AdSurf TEST ${kind} Review Buyer`,test_clock:clock.id,metadata:{userId:reviewUserId}},{idempotencyKey:`adsurf-bil-qa:${qaRunId}:${kind}-review-customer`});
@@ -237,16 +241,18 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
       await stripe.paymentMethods.attach(reviewMethod.id,{customer:reviewCustomer.id});
       await stripe.customers.update(reviewCustomer.id,{invoice_settings:{default_payment_method:reviewMethod.id}});
       await pg`INSERT INTO "user" (id,name,email,email_verified) VALUES (${reviewUserId},${`TEST ${kind} Review Buyer`},${reviewEmail},true)`;
-      const reviewSubCreated=await stripe.subscriptions.create({customer:reviewCustomer.id,items:[{price:midMonthPriceId}],default_payment_method:reviewMethod.id,payment_behavior:'error_if_incomplete',collection_method:'charge_automatically',automatic_tax:{enabled:false},metadata:{userId:reviewUserId,itemKey:'plan_mid'}},{idempotencyKey:`adsurf-bil-qa:${qaRunId}:${kind}-review-subscription`});
+      const expectedPriceId=interval==='year'?midYearPriceId:midMonthPriceId;
+      const expectedAmount=interval==='year'?46800:4900;
+      const reviewSubCreated=await stripe.subscriptions.create({customer:reviewCustomer.id,items:[{price:expectedPriceId}],default_payment_method:reviewMethod.id,payment_behavior:'error_if_incomplete',collection_method:'charge_automatically',automatic_tax:{enabled:false},metadata:{userId:reviewUserId,itemKey:'plan_mid'}},{idempotencyKey:`adsurf-bil-qa:${qaRunId}:${kind}-review-subscription`});
       cleanupSubscriptions.push(reviewSubCreated.id);
       const reviewSub=await stripe.subscriptions.retrieve(reviewSubCreated.id,{expand:['latest_invoice','items.data.price']});
       const reviewInvoiceId=id(reviewSub.latest_invoice);
       if(!reviewInvoiceId)throw new Error(`Stripe TEST ${kind} review subscription has no latest invoice`);
       const reviewInvoice:any=await stripe.invoices.retrieve(reviewInvoiceId,{expand:['lines.data.price','payments.data.payment.payment_intent']});
       const reviewItem=reviewSub.items.data[0],reviewStart=Number(reviewItem.current_period_start),reviewEnd=Number(reviewItem.current_period_end);
-      if(reviewSub.livemode!==false||reviewSub.status!=='active'||reviewSub.metadata?.userId!==reviewUserId||id(reviewSub.customer)!==reviewCustomer.id||reviewItem.price.id!==midMonthPriceId||reviewInvoice?.status!=='paid'||reviewInvoice?.amount_paid!==4900||reviewInvoice?.currency!=='usd')throw new Error(`Stripe TEST ${kind} review subscription did not start with the published paid Mid month: ${reviewSub.id}`);
+      if(reviewSub.livemode!==false||reviewSub.status!=='active'||reviewSub.metadata?.userId!==reviewUserId||id(reviewSub.customer)!==reviewCustomer.id||reviewItem.price.id!==expectedPriceId||reviewItem.price.recurring?.interval!==interval||reviewInvoice?.status!=='paid'||reviewInvoice?.amount_paid!==expectedAmount||reviewInvoice?.currency!=='usd')throw new Error(`Stripe TEST ${kind} review subscription did not start with the published paid Mid ${interval}: ${reviewSub.id}`);
       await pg`INSERT INTO studio_billing_customers(user_id,stripe_test_customer_id,plan_key,stripe_subscription_id,plan_current_period_end) VALUES(${reviewUserId},${reviewCustomer.id},'plan_mid',${reviewSub.id},${new Date(reviewEnd*1000).toISOString()}::timestamp)`;
-      await pg`INSERT INTO studio_billing_checkout_intents(session_id,user_id,item_key,kind,status,stripe_customer_id,stripe_price_id,stripe_subscription_id) VALUES(${`cs_test_qa_${kind}_${qaRunId}`},${reviewUserId},'plan_mid','plan','completed',${reviewCustomer.id},${midMonthPriceId},${reviewSub.id})`;
+      await pg`INSERT INTO studio_billing_checkout_intents(session_id,user_id,item_key,kind,status,stripe_customer_id,stripe_price_id,stripe_subscription_id) VALUES(${`cs_test_qa_${kind}_${qaRunId}`},${reviewUserId},'plan_mid','plan','completed',${reviewCustomer.id},${expectedPriceId},${reviewSub.id})`;
       const reviewInitialEvent=await waitInvoiceEvent(stripe,'invoice.paid',String(reviewInvoice.id),reviewSub.id);
       const reviewInitialWebhook=await frozen(reviewStart*1000,()=>signedWebhook(reviewInitialEvent));
       const [reviewGrant]=await pg`SELECT count(*)::int AS n,coalesce(sum(amount),0)::int AS amount FROM studio_billing_ledger WHERE user_id=${reviewUserId} AND entry_type='grant_plan_monthly'`;
@@ -257,8 +263,8 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
       if(invoicePayment?.livemode!==false||id(invoicePayment?.invoice)!==reviewInvoice.id||!paymentIntentId)throw new Error(`Stripe TEST ${kind} review subscription invoice has no paid InvoicePayment->PaymentIntent binding: ${JSON.stringify({invoice:reviewInvoice.id,invoicePayment:invoicePayment&&{id:invoicePayment.id,status:invoicePayment.status,livemode:invoicePayment.livemode,invoice:id(invoicePayment.invoice),paymentIntent:id(invoicePayment.payment?.payment_intent)}})}`);
       const paymentIntent=await stripe.paymentIntents.retrieve(paymentIntentId);
       const charge:any=typeof paymentIntent.latest_charge==='string'?await stripe.charges.retrieve(paymentIntent.latest_charge):paymentIntent.latest_charge;
-      if(!charge?.id||charge.livemode!==false||id(charge.payment_intent)!==paymentIntent.id||charge.amount!==4900||charge.currency!=='usd')throw new Error(`Stripe TEST ${kind} review Charge did not match its paid invoice`);
-      return {userId:reviewUserId,customer:reviewCustomer,sub:reviewSub,invoice:reviewInvoice,invoicePayment,start:reviewStart,end:reviewEnd,paymentIntent,charge,reviewGrant};
+      if(!charge?.id||charge.livemode!==false||id(charge.payment_intent)!==paymentIntent.id||charge.amount!==expectedAmount||charge.currency!=='usd')throw new Error(`Stripe TEST ${kind} review Charge did not match its paid invoice`);
+      return {userId:reviewUserId,customer:reviewCustomer,sub:reviewSub,invoice:reviewInvoice,invoicePayment,start:reviewStart,end:reviewEnd,paymentIntent,charge,reviewGrant,interval};
     };
 
     const refundFixture=await createReviewSubscription('refund','tok_visa');
@@ -279,7 +285,7 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
     ok('C11 Stripe TEST refund.created and charge.refunded open the same manual hold; access and existing credits stay unchanged',refundPolicyOk,JSON.stringify({subscription:refundFixture.sub.id,invoice:refundFixture.invoice.id,charge:refundFixture.charge.id,refund:providerRefund.id,refundCreatedEvent:refundCreatedEvent.id,refundCreatedHold,refundEvent:refundEvent.id,refundStatus:providerRefund.status,refundAmount:providerRefund.amount,hold:refundHold,balanceBefore:refundBalanceBefore?.balance,balanceAfter:refundBalanceAfter?.balance,accessBefore:refundAccessBefore,accessAfter:refundAccessAfter,webhook:refundWebhook.statusCode,replay:refundReplay.json().duplicate}));
     console.log(`TEST SUBSCRIPTION REFUND evidence subscription=${refundFixture.sub.id} invoice=${refundFixture.invoice.id} charge=${refundFixture.charge.id} refund=${providerRefund.id} refund_created_event=${refundCreatedEvent.id} event=${refundEvent.id} refund_minor=${providerRefund.amount} hold=${refundHold?.status} credits=${refundBalanceAfter?.balance}`);
 
-    const disputeFixture=await createReviewSubscription('dispute','tok_createDispute');
+    const disputeFixture=await createReviewSubscription('dispute','tok_createDispute','year');
     await db.transaction(async(tx:any)=>{
       await tx.execute(sql`SELECT id FROM "user" WHERE id=${disputeFixture.userId} FOR NO KEY UPDATE`);
       await applyEntry(tx,{userId:disputeFixture.userId,lot:'plan',amount:-300,entryType:'qa_spent_plan_credits',idempotencyKey:`qa-review:${qaRunId}:spent-plan`,refType:'qa',refId:disputeFixture.sub.id});
@@ -292,11 +298,11 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
     const disputeWebhook=await signedWebhook(disputeEvent);
     const disputeReplay=await signedWebhook(disputeEvent);
     const disputeObject=disputeEvent.data.object as any;
-    const [disputeHold]=await pg`SELECT kind,event_type,status,amount_minor,currency,latest_event_id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${disputeFixture.charge.id}`;
+    const [disputeHold]=await pg`SELECT id,kind,event_type,status,amount_minor,currency,latest_event_id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${disputeFixture.charge.id}`;
     const [disputeBalanceAfter]=await pg`SELECT balance FROM studio_billing_lots WHERE user_id=${disputeFixture.userId} AND lot='plan'`;
     const [disputePackAfter]=await pg`SELECT balance FROM studio_billing_lots WHERE user_id=${disputeFixture.userId} AND lot='pack'`;
-    const disputeCreatedOk=disputeEvent.livemode===false&&id(disputeObject.charge)===disputeFixture.charge.id&&disputeWebhook.statusCode===200&&disputeReplay.statusCode===200&&disputeReplay.json().duplicate===true&&disputeHold?.kind==='disputed'&&disputeHold?.event_type==='charge.dispute.created'&&disputeHold?.status==='open'&&Number(disputeHold?.amount_minor)===4900&&disputeHold?.currency==='USD'&&disputeHold?.latest_event_id===disputeEvent.id&&Number(disputeBalanceBefore?.balance)===800&&Number(disputeBalanceAfter?.balance)===800&&Number(disputePackBefore?.balance)===250&&Number(disputePackAfter?.balance)===250&&disputeAccessBefore;
-    ok('C12 signed Stripe TEST dispute preserves existing access, 800 remaining plan credits, and 250 pack credits after 300 were spent',disputeCreatedOk,JSON.stringify({subscription:disputeFixture.sub.id,invoice:disputeFixture.invoice.id,charge:disputeFixture.charge.id,dispute:disputeObject.id,event:disputeEvent.id,hold:disputeHold,planBefore:disputeBalanceBefore?.balance,planAfter:disputeBalanceAfter?.balance,packBefore:disputePackBefore?.balance,packAfter:disputePackAfter?.balance,access:disputeAccessBefore,webhook:disputeWebhook.statusCode,replay:disputeReplay.json().duplicate}));
+    const disputeCreatedOk=disputeEvent.livemode===false&&id(disputeObject.charge)===disputeFixture.charge.id&&disputeWebhook.statusCode===200&&disputeReplay.statusCode===200&&disputeReplay.json().duplicate===true&&disputeHold?.kind==='disputed'&&disputeHold?.event_type==='charge.dispute.created'&&disputeHold?.status==='open'&&Number(disputeHold?.amount_minor)===46800&&disputeHold?.currency==='USD'&&disputeHold?.latest_event_id===disputeEvent.id&&Number(disputeBalanceBefore?.balance)===800&&Number(disputeBalanceAfter?.balance)===800&&Number(disputePackBefore?.balance)===250&&Number(disputePackAfter?.balance)===250&&disputeAccessBefore;
+    ok('C12 signed Stripe TEST annual-plan dispute preserves existing access, 800 remaining plan credits, and 250 pack credits after 300 were spent',disputeCreatedOk,JSON.stringify({subscription:disputeFixture.sub.id,invoice:disputeFixture.invoice.id,charge:disputeFixture.charge.id,dispute:disputeObject.id,event:disputeEvent.id,hold:disputeHold,planBefore:disputeBalanceBefore?.balance,planAfter:disputeBalanceAfter?.balance,packBefore:disputePackBefore?.balance,packAfter:disputePackAfter?.balance,access:disputeAccessBefore,webhook:disputeWebhook.statusCode,replay:disputeReplay.json().duplicate}));
     console.log(`TEST SUBSCRIPTION DISPUTE evidence subscription=${disputeFixture.sub.id} invoice=${disputeFixture.invoice.id} charge=${disputeFixture.charge.id} dispute=${disputeObject.id} event=${disputeEvent.id} hold=${disputeHold?.status} plan_credits=${disputeBalanceAfter?.balance} pack_credits=${disputePackAfter?.balance}`);
 
     const pendingDispute=await stripe.disputes.retrieve(String(disputeObject.id));
@@ -313,6 +319,18 @@ export async function runStripeRecoveryReadinessTest(input:Input):Promise<void>{
     const [holdAfterLateCreate]=await pg`SELECT status,event_type,latest_event_id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${disputeFixture.charge.id}`;
     ok('C13 Stripe TEST dispute acceptance emits a closed event and late duplicate creation leaves the subscription hold open for owner review',resolvedDispute.livemode===false&&resolvedDispute.status==='lost'&&acceptedDispute.livemode===false&&acceptedDispute.status==='lost'&&closedEvent.livemode===false&&closedEvent.data.object.id===disputeObject.id&&closedEvent.data.object.status==='lost'&&closedWebhook.statusCode===200&&holdAfterProviderClosure?.status==='open'&&holdAfterProviderClosure?.event_type==='charge.dispute.closed'&&outOfOrderDisputeWebhook.statusCode===200&&outOfOrderDisputeWebhook.json().duplicate===true&&holdAfterLateCreate?.status==='open'&&holdAfterLateCreate?.event_type==='charge.dispute.closed'&&holdAfterLateCreate?.latest_event_id===closedEvent.id,JSON.stringify({dispute:resolvedDispute.id,status:resolvedDispute.status,acceptedStatus:acceptedDispute.status,createdEvent:disputeEvent.id,closedEvent:closedEvent.id,closedStatus:closedEvent.data.object.status,closedWebhook:closedWebhook.statusCode,holdAfterClose:holdAfterProviderClosure,lateCreate:outOfOrderDisputeWebhook.json(),holdAfterLateCreate}));
     console.log(`TEST SUBSCRIPTION DISPUTE CLOSE evidence dispute=${resolvedDispute.id} status=${resolvedDispute.status} closed_event=${closedEvent.id} hold=${holdAfterLateCreate?.status} latest=${holdAfterLateCreate?.latest_event_id}`);
+
+    const reviewNote='Reviewed the Stripe TEST dispute outcome and account ledger; resume future monthly grants.';
+    const resolution=await resolvePlanSaleReviewHold(String(disputeHold?.id??''),reviewNote);
+    const [resolvedHold]=await pg`SELECT status,review_note,reviewed_by,reviewed_at FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${disputeFixture.charge.id}`;
+    const {subscriptionCreditMonth}=await import('./plan-sale-terms.js');
+    const nextGrantAt=subscriptionCreditMonth(new Date(disputeFixture.start*1000),1);
+    const grantAfterResolution=await grantPlanSaleMonth(disputeFixture.userId,disputeFixture.sub.id,nextGrantAt);
+    const [resolvedPlanBalance]=await pg`SELECT balance FROM studio_billing_lots WHERE user_id=${disputeFixture.userId} AND lot='plan'`;
+    const [resolvedGrantCount]=await pg`SELECT count(*)::int AS n,coalesce(sum(amount),0)::int AS amount FROM studio_billing_ledger WHERE user_id=${disputeFixture.userId} AND entry_type='grant_plan_monthly'`;
+    const resolutionOk=resolution.statusCode===200&&resolution.json()?.hold?.status==='resolved'&&resolution.json()?.hold?.reviewedBy==='QA_ADMIN'&&resolution.json()?.futurePlanGrantsResumed===true&&resolvedHold?.status==='resolved'&&resolvedHold?.review_note===reviewNote&&resolvedHold?.reviewed_by==='QA_ADMIN'&&!!resolvedHold?.reviewed_at&&grantAfterResolution.applied===true&&Number(resolvedPlanBalance?.balance)===1100&&Number(resolvedGrantCount?.n)===2&&Number(resolvedGrantCount?.amount)===1400;
+    ok('C14 authenticated admin resolves a Stripe TEST dispute hold with a written note and resumes the next annual-plan credit grant',resolutionOk,JSON.stringify({subscription:disputeFixture.sub.id,charge:disputeFixture.charge.id,event:disputeEvent.id,hold:resolvedHold,routeStatus:resolution.statusCode,route:resolution.json(),nextGrantAt:nextGrantAt.toISOString(),grantAfterResolution,balance:resolvedPlanBalance?.balance,grants:resolvedGrantCount}));
+    console.log(`TEST SUBSCRIPTION DISPUTE RESOLUTION evidence subscription=${disputeFixture.sub.id} charge=${disputeFixture.charge.id} dispute=${resolvedDispute.id} hold=${disputeHold?.id} reviewed_by=${resolvedHold?.reviewed_by} grant_at=${nextGrantAt.toISOString()} balance=${resolvedPlanBalance?.balance} grants=${resolvedGrantCount?.n}`);
   }finally{
     for(const subscriptionId of cleanupSubscriptions){
       try{

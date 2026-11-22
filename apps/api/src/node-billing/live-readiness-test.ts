@@ -1136,6 +1136,12 @@ if (process.env.ADSURF_BILLING_QA_STRIPE_TEST === "1") {
       midSaleId: String((realSale.sale as any).id),
       midMonthPriceId: realMonthPrice,
       signedWebhook,
+      resolvePlanSaleReviewHold: (holdId, note) => realApp.inject({
+        method: "POST",
+        url: `/api/studio/billing/admin/plan-sale-review-holds/${holdId}/resolve`,
+        headers: { cookie: QAAdmin.cookie },
+        payload: { note },
+      }),
       ok,
     });
   }
