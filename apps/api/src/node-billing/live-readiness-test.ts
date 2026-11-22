@@ -470,23 +470,29 @@ ok("P54 subscription refund opens a manual hold only after matching the owned sa
 ok("P55 dispute close/create events remain held under out-of-order delivery and duplicates",closedBeforeCreated.statusCode===200&&createdAfterClosed.statusCode===200&&duplicateDispute.statusCode===200&&duplicateDispute.json().duplicate===true&&holdAfterOutOfOrder?.status==='open'&&holdAfterOutOfOrder?.event_type==='charge.dispute.closed'&&holdAfterOutOfOrder?.latest_event_id==='evt_live_plan_dispute_closed_early'&&new Date(holdAfterOutOfOrder?.latest_event_created).getTime()===disputeClosedAt*1000);
 const fundsWithdrawnAt = newerProviderEventAt + 1;
 const fundsReinstatedAt = newerProviderEventAt + 2;
-const fundsWithdrawnResponse = await webhook({ id: "evt_live_plan_dispute_funds_withdrawn", created: fundsWithdrawnAt, type: "charge.dispute.funds_withdrawn", livemode: true,
-  data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "lost" } } });
-const fundsReinstatedResponse = await webhook({ id: "evt_live_plan_dispute_funds_reinstated", created: fundsReinstatedAt, type: "charge.dispute.funds_reinstated", livemode: true,
-  data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "won" } } });
+const fundsWithdrawnEvent = { id: "evt_live_plan_dispute_funds_withdrawn", created: fundsWithdrawnAt, type: "charge.dispute.funds_withdrawn", livemode: true,
+  data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "lost" } } };
+const fundsReinstatedEvent = { id: "evt_live_plan_dispute_funds_reinstated", created: fundsReinstatedAt, type: "charge.dispute.funds_reinstated", livemode: true,
+  data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "won" } } };
+const fundsWithdrawnResponse = await webhook(fundsWithdrawnEvent);
+const fundsReinstatedResponse = await webhook(fundsReinstatedEvent);
+const fundsReinstatedReplay = await webhook(fundsReinstatedEvent);
+const delayedFundsWithdrawn = await webhook({ ...fundsWithdrawnEvent, id: "evt_live_plan_dispute_funds_withdrawn_delayed" });
 const [holdAfterFundsEvents] = await pg`SELECT kind,event_type,status,latest_event_id,latest_event_created FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
 const [planAfterFundsEvents] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='plan'`;
 const [packAfterFundsEvents] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='pack'`;
 const accessAfterFundsEvents = subscriptionAllowsAppUse(await getPlanState("U1"), new Date());
 ok("P55 signed dispute funds-withdrawn and funds-reinstated events keep the hold open for manual review without moving access or credits",
   fundsWithdrawnResponse.statusCode === 200 && fundsReinstatedResponse.statusCode === 200
+    && fundsReinstatedReplay.statusCode === 200 && fundsReinstatedReplay.json().duplicate === true
+    && delayedFundsWithdrawn.statusCode === 200
     && holdAfterFundsEvents?.kind === 'disputed' && holdAfterFundsEvents?.event_type === 'charge.dispute.funds_reinstated'
     && holdAfterFundsEvents?.status === 'open' && holdAfterFundsEvents?.latest_event_id === 'evt_live_plan_dispute_funds_reinstated'
     && new Date(holdAfterFundsEvents?.latest_event_created).getTime() === fundsReinstatedAt * 1000
     && Number(planAfterFundsEvents?.balance) === Number(reviewPlanBefore?.balance)
     && Number(packAfterFundsEvents?.balance) === Number(reviewPackBefore?.balance)
     && accessAfterFundsEvents === reviewAccessBefore,
-  JSON.stringify({ withdrawn: fundsWithdrawnResponse.statusCode, reinstated: fundsReinstatedResponse.statusCode, hold: holdAfterFundsEvents, planBalance: planAfterFundsEvents?.balance, packBalance: packAfterFundsEvents?.balance, access: accessAfterFundsEvents }));
+  JSON.stringify({ withdrawn: fundsWithdrawnResponse.statusCode, reinstated: fundsReinstatedResponse.statusCode, duplicate: fundsReinstatedReplay.json().duplicate, delayedWithdrawn: delayedFundsWithdrawn.statusCode, hold: holdAfterFundsEvents, planBalance: planAfterFundsEvents?.balance, packBalance: packAfterFundsEvents?.balance, access: accessAfterFundsEvents }));
 ok("P56 future plan grants resume only after an admin resolves every open subscription hold",badResolution.statusCode===400&&goodResolution.statusCode===200&&goodResolution.json().futurePlanGrantsResumed===false&&resolvedHold?.status==='resolved'&&resolvedHold?.reviewed_by==='QA_ADMIN'&&resolvedHold?.review_note==='Reviewed provider state; resume future plan grants.'&&grantAfterFirstResolution.applied===false&&grantAfterFirstResolution.reason==='manual_review_hold'&&secondResolution.statusCode===200&&secondResolution.json().futurePlanGrantsResumed===true&&resolvedSecondHold?.status==='resolved'&&resolvedSecondHold?.reviewed_by==='QA_ADMIN'&&resumedGrant.applied===true&&Number(reviewPlanAfterResume?.balance)===1100&&subscriptionAllowsAppUse(await getPlanState("U1"),new Date()),JSON.stringify({badStatus:badResolution.statusCode,firstResolution:goodResolution.json(),resolvedHold,grantAfterFirstResolution,secondResolution:secondResolution.json(),resolvedSecondHold,resumedGrant,planBalance:reviewPlanAfterResume?.balance,packBalance:reviewPackAfterRefund?.balance,access:subscriptionAllowsAppUse(await getPlanState("U1"),new Date())}));
 await db.transaction(async(tx:any)=>{
   await tx.execute(drizzleSql`SELECT id FROM "user" WHERE id='U1' FOR NO KEY UPDATE`);
