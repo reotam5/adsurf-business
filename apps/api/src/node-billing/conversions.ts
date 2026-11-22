@@ -218,7 +218,10 @@ export async function dispatchPurchaseConversion(input: PurchaseConversion, log:
 export async function claimConversionDispatch(userId: string, dedupeKey: string): Promise<boolean> {
   try {
     const db = await conversionsDb();
-    return await db.transaction(async (tx) => applyEntry(tx, {
+    return await db.transaction(async (tx) => {
+      // Same per-user serialization convention as every ledger mutation.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
+      return applyEntry(tx, {
       userId,
       lot: "plan",
       amount: 0,
@@ -226,7 +229,8 @@ export async function claimConversionDispatch(userId: string, dedupeKey: string)
       idempotencyKey: `conversion_reported:${dedupeKey}`,
       refType: "stripe",
       refId: dedupeKey,
-    }));
+      });
+    });
   } catch {
     // A failed claim must not break fulfillment; skipping the dispatch is the safe side.
     return false;

@@ -253,15 +253,35 @@ export async function resolveCheckoutSession(client: Stripe, input: {
     // Deterministic rejection: close the intent. Timeout/5xx: Stripe may have accepted -
     // keep the intent pending so the next attempt retries with the SAME idempotency key.
     if (e?.type === "StripeInvalidRequestError") await failCheckoutIntent(begin.intentId);
-    // Same-key replay whose parameters no longer match (e.g. a different returnTo on a
-    // later attempt): the original create is unrecoverable from here, so fail the intent -
-    // the user's next attempt gets a fresh intent and a fresh key.
+    // Same-key replay whose parameters no longer match (e.g. a different returnTo from
+    // another surface): Stripe may ALREADY have created the original session. Never fail
+    // the intent (CONTRACT.md: only StripeInvalidRequestError fails it) - recover the
+    // session the first create actually made and continue it, so no second payable
+    // session can exist for this intent lineage.
     if (e?.type === "StripeIdempotencyError") {
-      await failCheckoutIntent(begin.intentId);
+      const recovered = await recoverIdempotentSession(client, customerId, input);
+      if (recovered) {
+        await attachCheckoutSession(begin.intentId, recovered.id);
+        await stampSessionAttribution(client, recovered.id, input);
+        return { sessionId: recovered.id, url: recovered.url ?? null, clientSecret: recovered.client_secret ?? null };
+      }
       throw new BillingError("checkout_state_conflict", "購入状態の競合を検出しました。もう一度お試しください。", 409);
     }
     throw e;
   }
+}
+
+// Recover the session a same-key create actually made after a parameter-mismatch
+// rejection: the durable create metadata (userId/itemKey) identifies it among the
+// customer's OPEN sessions. Latest match wins; retrieve confirms it is still payable.
+async function recoverIdempotentSession(client: Stripe, customerId: string, input: { userId: string; itemKey: string }): Promise<Stripe.Checkout.Session | null> {
+  const sessions = await client.checkout.sessions.list({ customer: customerId, status: "open", limit: 10 } as any);
+  const match = sessions.data
+    .filter((s) => s.metadata?.userId === input.userId && s.metadata?.itemKey === input.itemKey)
+    .sort((a, b) => b.created - a.created)[0];
+  if (!match) return null;
+  const full = await client.checkout.sessions.retrieve(match.id);
+  return full.status === "open" ? full : null;
 }
 
 // TRK #58: stamp ad-click attribution onto an OPEN checkout session's metadata, after and

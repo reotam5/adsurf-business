@@ -31,9 +31,10 @@ export async function verifySaleCheckout(client:any,intent:any,session:any,expec
  await db.transaction(async tx=>{await tx.execute(sql`SELECT id FROM "user" WHERE id=${intent.userId} FOR NO KEY UPDATE`);const cur=(await tx.execute(sql`SELECT * FROM studio_billing_customers WHERE user_id=${intent.userId}`))[0];if(cur?.stripe_test_customer_id!==customer||(cur.stripe_subscription_id&&cur.plan_key&&cur.stripe_subscription_id!==subId))fail('sale_customer_mismatch');await tx.execute(sql`UPDATE studio_billing_customers SET plan_key=${intent.itemKey},stripe_subscription_id=${subId},updated_at=now() WHERE user_id=${intent.userId}`);const flipped=(await tx.execute(sql`UPDATE studio_billing_checkout_intents SET status='completed',stripe_subscription_id=${subId},updated_at=now() WHERE id=${intent.id}::uuid AND status='pending' RETURNING id`)) as any[];claimedFirstPurchase=flipped.length>0});
  // TRK #58: stamp click attribution onto the subscription (best-effort, post-commit) so
  // every later renewal invoice inherits it. userId/itemKey are re-stamped because the
- // renewal lane verifies subscription metadata identity.
+ // renewal lane verifies subscription metadata identity. Fire-and-forget: this optional
+ // write must never delay fulfillment (first credits grant) behind a Stripe timeout.
  const attribution=attributionFromMetadata(session.metadata??null);
- if(attribution){try{await client.subscriptions.update(subId,{metadata:{userId:intent.userId,itemKey:intent.itemKey,...attribution}})}catch{/* attribution is best-effort */}}
+ if(attribution){void client.subscriptions.update(subId,{metadata:{userId:intent.userId,itemKey:intent.itemKey,...attribution}}).catch(()=>{/* attribution is best-effort */})}
  // The subscription_create invoice is excluded from renewal dispatch below, so this money
  // is reported exactly once. Email is resolved inside dispatch (background).
  if(claimedFirstPurchase)dispatchPurchaseConversionInBackground({eventId:String(session.id),userId:intent.userId,valueUsd:price.amountMinor/100,currency:'usd',itemKey:intent.itemKey,kind:'plan',clickIds:attribution},log);

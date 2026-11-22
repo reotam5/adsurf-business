@@ -139,7 +139,8 @@ const scriptCount=(page,marker)=>page.evaluate(m=>document.querySelectorAll(`scr
   console.log('B zero-config inert pass');
  }finally{await ctx.close();}
 }
-// Scenario D: slow analytics-config -> signup is NOT lost: it fires once tags install.
+// Scenario D: slow analytics-config -> signup AND begin_checkout are NOT lost: both fire
+// once the tags install (events stay pending, markers are never burned early).
 {
  const{ctx,page,state}=await setup('en',1440,{configDelayMs:2500});
  try{
@@ -147,10 +148,18 @@ const scriptCount=(page,marker)=>page.evaluate(m=>document.querySelectorAll(`scr
   await page.waitForTimeout(1000); // session resolved, config still in flight
   assert.equal(await page.evaluate(()=>(window.dataLayer??[]).filter(a=>Array.from(a)[0]==='event'&&Array.from(a)[1]==='sign_up').length),0,'no sign_up before tags installed');
   assert.equal(await page.evaluate(()=>localStorage.getItem('adsurf:signup-fired:v1')),null,'signup marker not burned before tags installed');
+  // Checkout while the config is still held: the session is created but no tag exists.
+  await page.locator('.pack-card .pack-cta').first().click();
+  await page.waitForFunction(()=>document.querySelector('iframe[title="Stripe local fixture"]')!==null);
+  assert.equal(state.checkoutBodies.length,1,'checkout POST happened before config');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adsurf:checkout-started:v1')),null,'begin_checkout marker not burned before tags installed');
+  await page.waitForFunction(()=>(window.dataLayer??[]).some(a=>a[0]==='event'&&a[1]==='begin_checkout'),null,{timeout:15000});
   await page.waitForFunction(()=>(window.dataLayer??[]).some(a=>a[0]==='event'&&a[1]==='sign_up'),null,{timeout:15000});
+  assert.equal((await dl(page)).filter(a=>a[0]==='event'&&a[1]==='begin_checkout').length,1,'pending begin_checkout drained once tags installed');
   assert.equal((await dl(page)).filter(a=>a[0]==='event'&&a[1]==='sign_up').length,1,'sign_up fired once tags installed');
+  assert((await fbq(page)).some(a=>a[0]==='track'&&a[1]==='InitiateCheckout'),'pending Meta InitiateCheckout drained');
   assert.equal(state.errors.length,0,JSON.stringify(state.errors));
-  console.log('D delayed-config signup pass');
+  console.log('D delayed-config signup+checkout pass');
  }finally{await ctx.close();}
 }
 // Scenario E: account switch A->B->A fires sign_up once per account, never twice for A.
@@ -192,19 +201,21 @@ const scriptCount=(page,marker)=>page.evaluate(m=>document.querySelectorAll(`scr
 // Scenario G: server-verified fulfillment fires the browser-side Google Ads conversion
 // exactly once (deduped by session id across reloads).
 {
- const{ctx,page,state}=await setup('en',1440,{createdAt:new Date(Date.now()-2*24*60*60*1000).toISOString()});
+ // Config deliberately slower than the reconcile: the verified purchase must survive as
+ // pending and fire once the Ads tag arrives.
+ const{ctx,page,state}=await setup('en',1440,{createdAt:new Date(Date.now()-2*24*60*60*1000).toISOString(),configDelayMs:2500});
  try{
   await page.goto(base+'/billing?checkout=success&session_id=cs_test_trk',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>(window.dataLayer??[]).some(a=>a[0]==='event'&&a[1]==='conversion'));
+  await page.waitForFunction(()=>(window.dataLayer??[]).some(a=>a[0]==='event'&&a[1]==='conversion'),null,{timeout:15000});
   const conv=(await dl(page)).find(a=>a[0]==='event'&&a[1]==='conversion');
   assert.equal(conv[2]?.send_to,'AW-TRKADS1/LBLTRK1','Ads conversion send_to');
   assert.equal(conv[2]?.transaction_id,'cs_test_trk','Ads conversion transaction id');
   await page.goto(base+'/billing?checkout=success&session_id=cs_test_trk',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>window.__adsurfGoogleAnalyticsId==='G-TRKTEST1');
+  await page.waitForFunction(()=>window.__adsurfGoogleAnalyticsId==='G-TRKTEST1',null,{timeout:15000});
   await page.waitForTimeout(1200);
   assert.equal((await dl(page)).filter(a=>a[0]==='event'&&a[1]==='conversion').length,0,'Ads conversion deduped on reload');
   assert.equal(state.errors.length,0,JSON.stringify(state.errors));
-  console.log('G Ads purchase conversion pass');
+  console.log('G Ads purchase conversion pass (config delayed past reconcile)');
  }finally{await ctx.close();}
 }
 // Scenario C: returning user (account 2 days old) -> no sign_up event.

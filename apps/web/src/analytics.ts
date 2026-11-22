@@ -263,18 +263,36 @@ export function trackSignupIfNewAccount(user: { id: string; createdAt?: string |
 // begin_checkout: fired when a checkout session was created, deduplicated by session id so
 // resuming the SAME open session never double-counts the funnel step. The value comes from
 // the server's checkout response (verified catalog amount) - the browser never invents prices.
+// Like sign_up, the marker is never written before a destination tag exists: an early
+// checkout while the config is still loading stays pending and the runtime drains it once
+// the tags are installed (slow config never loses the funnel step).
 const CHECKOUT_STARTED_KEY = "adsurf:checkout-started:v1";
-function readIdMarker(key: string): string[] {
+const CHECKOUT_PENDING_KEY = "adsurf:checkout-pending:v1";
+function readJsonArray(key: string): unknown[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
+function readIdMarker(key: string): string[] {
+  return readJsonArray(key).filter((x): x is string => typeof x === "string");
+}
+const anyEventDestination = () => !!(window.__adsurfGoogleAnalyticsId || window.__adsurfMetaPixelId || window.__adsurfTiktokPixelId);
 export function trackCheckoutStart(itemKey: string, opts?: { sessionId?: string; amountMinor?: number; currency?: string }): void {
   try {
     if (!itemKey) return;
+    if (!anyEventDestination()) {
+      if (opts?.sessionId) {
+        const pending = readJsonArray(CHECKOUT_PENDING_KEY) as Array<Record<string, unknown>>;
+        if (!pending.some((p) => p?.sessionId === opts.sessionId)) {
+          pending.push({ itemKey, ...opts });
+          localStorage.setItem(CHECKOUT_PENDING_KEY, JSON.stringify(pending.slice(-20)));
+        }
+      }
+      return;
+    }
     if (opts?.sessionId) {
       const started = readIdMarker(CHECKOUT_STARTED_KEY);
       if (started.includes(opts.sessionId)) return;
@@ -288,24 +306,53 @@ export function trackCheckoutStart(itemKey: string, opts?: { sessionId?: string;
     if (window.__adsurfTiktokPixelId) window.ttq?.track?.("InitiateCheckout", { content_id: itemKey, content_type: "product", currency, ...(value !== undefined ? { value } : {}) });
   } catch { /* best-effort */ }
 }
+// Drain events that arrived before their tags existed. Called by the runtime right after
+// installs; each tracker re-checks readiness and applies its own dedupe.
+function drainPendingCheckoutStarts(): void {
+  try {
+    const pending = readJsonArray(CHECKOUT_PENDING_KEY) as Array<{ itemKey?: unknown; sessionId?: string; amountMinor?: number; currency?: string }>;
+    if (pending.length === 0) return;
+    localStorage.removeItem(CHECKOUT_PENDING_KEY);
+    for (const p of pending) if (p && typeof p.itemKey === "string") trackCheckoutStart(p.itemKey, p as { sessionId?: string; amountMinor?: number; currency?: string });
+  } catch { /* best-effort */ }
+}
 
 // Google Ads (AW-) purchase conversion, fired only after the SERVER verified fulfillment
 // (checkout-completion controller). Deduped by Stripe session id locally, and Google
 // dedupes again on transaction_id. The matching value/identity-rich purchase also goes
 // server-side via the webhook; both share that transaction id.
 const ADS_CONVERSION_FIRED_KEY = "adsurf:ads-conversion-fired:v1";
+const ADS_CONVERSION_PENDING_KEY = "adsurf:ads-conversion-pending:v1";
 export function trackAdsPurchaseConversion(sessionId: string): void {
   try {
     if (!sessionId) return;
     const config = window.__adsurfAnalyticsConfig;
-    const adsId = config?.googleAdsId;
-    const label = config?.googleAdsConversionLabel;
-    if (!adsId || !label || !window.gtag) return;
+    if (!config) {
+      // Config still loading (cold return page where reconcile wins the race): keep the
+      // VERIFIED session pending; the runtime drains it once the Ads tag exists.
+      const pending = readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown }>;
+      if (!pending.some((p) => p?.sessionId === sessionId)) {
+        pending.push({ sessionId });
+        localStorage.setItem(ADS_CONVERSION_PENDING_KEY, JSON.stringify(pending.slice(-20)));
+      }
+      return;
+    }
+    const adsId = config.googleAdsId;
+    const label = config.googleAdsConversionLabel;
+    if (!adsId || !label || !window.gtag) return; // destination configured off: drop
     const fired = readIdMarker(ADS_CONVERSION_FIRED_KEY);
     if (fired.includes(sessionId)) return;
     fired.push(sessionId);
     localStorage.setItem(ADS_CONVERSION_FIRED_KEY, JSON.stringify(fired.slice(-50)));
     window.gtag("event", "conversion", { send_to: `${adsId}/${label}`, transaction_id: sessionId });
+  } catch { /* best-effort */ }
+}
+function drainPendingAdsConversions(): void {
+  try {
+    const pending = readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown }>;
+    if (pending.length === 0) return;
+    localStorage.removeItem(ADS_CONVERSION_PENDING_KEY);
+    for (const p of pending) if (p && typeof p.sessionId === "string") trackAdsPurchaseConversion(p.sessionId);
   } catch { /* best-effort */ }
 }
 
@@ -347,8 +394,10 @@ export function AnalyticsRuntime() {
     if (config.metaPixelId) installMetaPixel(config.metaPixelId);
     if (config.tiktokPixelId) installTikTokPixel(config.tiktokPixelId);
     window.__adsurfAnalyticsConfig = config;
-    // Tags are installed: let pending signup tracking fire now (it refuses to mark before
-    // at least one destination exists, so a slow config fetch never loses a signup).
+    // Tags are installed: drain events that arrived before they existed (Ads purchase
+    // conversion, begin_checkout), then let pending signup tracking fire.
+    drainPendingAdsConversions();
+    drainPendingCheckoutStarts();
     window.dispatchEvent(new Event("adsurf:analytics-ready"));
     // Dedupe on the RAW pathname: scrubbing is for outbound payloads only, and two
     // different studio/w pages must each count a page view.
