@@ -209,6 +209,8 @@ async function openBilling(env) {
 const viewports = [
   { name: "320", viewport: { width: 320, height: 800 } },
   { name: "512", viewport: { width: 512, height: 900 } },
+  // A 1280 CSS-pixel desktop at 200% zoom exposes 640 CSS px at 2x device scale.
+  { name: "zoom-200", viewport: { width: 640, height: 500 }, deviceScaleFactor: 2 },
   { name: "desktop", viewport: { width: 1440, height: 1000 } },
   { name: "ipad", viewport: { width: 1024, height: 1366 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
 ];
@@ -224,6 +226,25 @@ for (const lang of ["ja", "en"]) {
         const metrics = await env.page.evaluate(() => ({ width: innerWidth, doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, theme: document.documentElement.dataset.theme }));
         const localPrices = text.includes("US$") && (lang === "ja" ? text.includes("年額 $468") : text.includes("Billed $468 yearly"));
         check(`public billing matrix ${lang}/${theme}/${size.name}`, localPrices && metrics.doc <= metrics.width && metrics.body <= metrics.width && metrics.theme === theme, `viewport=${metrics.width} document=${metrics.doc} body=${metrics.body}`);
+        if (size.viewport.width <= 767) {
+          const recommended = await env.page.locator(".val-usd-grid .plan-card.recommended").evaluate((card) => {
+            const track = card.parentElement;
+            const cta = card.querySelector(".plan-cta");
+            if (!track || !cta) return { visible: false, reason: "missing track or CTA" };
+            const trackRect = track.getBoundingClientRect();
+            const cardRect = card.getBoundingClientRect();
+            const ctaRect = cta.getBoundingClientRect();
+            return {
+              visible: cardRect.left >= trackRect.left - 1 && cardRect.right <= trackRect.right + 1
+                && ctaRect.left >= trackRect.left - 1 && ctaRect.right <= trackRect.right + 1
+                && cta.scrollWidth <= cta.clientWidth,
+              card: [Math.round(cardRect.left), Math.round(cardRect.right)],
+              track: [Math.round(trackRect.left), Math.round(trackRect.right)],
+              ctaOverflow: cta.scrollWidth - cta.clientWidth,
+            };
+          });
+          check(`recommended plan and purchase button are fully visible ${lang}/${theme}/${size.name}`, recommended.visible, JSON.stringify(recommended));
+        }
         await env.page.screenshot({ path: path.join(outDir, `${lang}-${theme}-${size.name}-public.png`), fullPage: true });
         if (env.unknownApi.length) check(`unexpected API calls ${lang}/${theme}/${size.name}`, false, env.unknownApi.join(", "));
         if (env.pageErrors.length) check(`browser errors ${lang}/${theme}/${size.name}`, false, env.pageErrors.join("; "));
@@ -232,6 +253,24 @@ for (const lang of ["ja", "en"]) {
       } finally { await env.context.close(); await env.browser.close(); }
     }
   }
+}
+
+// Customer-facing subscription refund/dispute terms must render accurately in both locales.
+for (const lang of ["ja", "en"]) {
+  const env = await setup({ lang, theme: "light", viewport: { width: 1024, height: 900 } });
+  try {
+    await env.page.goto(`${baseUrl}/legal/terms`, { waitUntil: "domcontentloaded" });
+    await env.page.locator("main.legal-body h1").waitFor();
+    const text = await env.page.locator("main.legal-body").innerText();
+    const required = lang === "ja"
+      ? ["返金、支払取消または異議申し立て", "現在の利用権と保有クレジット残高を変更しません", "認証済みの管理者が書面で判断を記録するまで一時停止します"]
+      : ["Subscription payment refunds, reversals, or disputes are reviewed individually", "current access and existing credit balances remain unchanged", "an authenticated administrator records a written decision"];
+    check(`subscription refund/dispute terms ${lang}`, required.every((phrase) => text.includes(phrase)), required.filter((phrase) => !text.includes(phrase)).join(" | "));
+    await env.page.screenshot({ path: path.join(outDir, `terms-policy-${lang}.png`), fullPage: true });
+    if (env.pageErrors.length) check(`terms browser errors ${lang}`, false, env.pageErrors.join("; "));
+  } catch (error) {
+    check(`subscription refund/dispute terms ${lang}`, false, String(error));
+  } finally { await env.context.close(); await env.browser.close(); }
 }
 
 // Fail-closed account states and the visible malformed-catalog state.
