@@ -8,9 +8,10 @@ import "../landing.css";
 import { LanguageSelect } from "../language-select";
 
 // Better Auth emailOTPClient plugin surface (explicit contract instead of any-casts)
+const OTP_LENGTH = 6;
 type OtpResult = { error?: { message?: string } | null };
 type OtpClient = {
-  sendVerificationOtp: (a: { email: string; type: "email-verification" }) => Promise<OtpResult>;
+  sendVerificationOtp: (a: { email: string; type: "email-verification" }, options: { headers: Record<string, string> }) => Promise<OtpResult>;
   verifyEmail: (a: { email: string; otp: string }) => Promise<OtpResult>;
 };
 const emailOtp = (): OtpClient | null => (authClient as unknown as { emailOtp?: OtpClient }).emailOtp ?? null;
@@ -46,9 +47,21 @@ function AuthShell({ tag, title, lead, children }: { tag: string; title: string;
             <h1>{title}</h1>
             <p className="land-auth-lead">{lead}</p>
             <ul className="land-auth-steps">
-              <li><span className="land-tag">/01 BUILD</span><span><b>{t("auth.stepBuild")}</b> {t("auth.stepBuildD")}</span></li>
-              <li><span className="land-tag">/02 SHARE</span><span><b>{t("auth.stepShare")}</b> {t("auth.stepShareD")}</span></li>
-              <li><span className="land-tag">/03 EARN</span><span><b>{t("auth.stepEarn")}</b> {t("auth.stepEarnD")}</span></li>
+              <li>
+                <span className="land-tag">/01 BUILD</span>
+                <strong>{t("auth.stepBuild")}</strong>
+                <span>{t("auth.stepBuildD")}</span>
+              </li>
+              <li>
+                <span className="land-tag">/02 SHARE</span>
+                <strong>{t("auth.stepShare")}</strong>
+                <span>{t("auth.stepShareD")}</span>
+              </li>
+              <li>
+                <span className="land-tag">/03 EARN</span>
+                <strong>{t("auth.stepEarn")}</strong>
+                <span>{t("auth.stepEarnD")}</span>
+              </li>
             </ul>
           </section>
           <section className="land-auth-panel">{children}</section>
@@ -66,7 +79,8 @@ function AuthShell({ tag, title, lead, children }: { tag: string; title: string;
 }
 
 export function AuthPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const emailOptions = { headers: { "Accept-Language": i18n.language === "en" ? "en" : "ja" } };
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { next?: string };
   const next = typeof search.next === "string" ? search.next : "/studio";
@@ -89,7 +103,7 @@ export function AuthPage() {
     const password = String(fd.get("password") ?? "");
     try {
       if (mode === "signup") {
-        const result = await authClient.signUp.email({ name: String(fd.get("name") ?? "").trim() || email.split("@")[0], email, password });
+        const result = await authClient.signUp.email({ name: String(fd.get("name") ?? "").trim() || email.split("@")[0], email, password }, emailOptions);
         if (result.error) {
           setError(t("auth.errSignup"));
         } else {
@@ -97,7 +111,7 @@ export function AuthPage() {
           setVerifyEmail(email);
         }
       } else {
-        const result = await authClient.signIn.email({ email, password });
+        const result = await authClient.signIn.email({ email, password }, emailOptions);
         if (result.error) setError(t("auth.errCred"));
         else window.location.replace(callbackPath);
       }
@@ -110,12 +124,13 @@ export function AuthPage() {
 
   const verify = async (e: FormEvent) => {
     e.preventDefault();
+    if (!verifyEmail || otp.length !== OTP_LENGTH) return;
     setError("");
     setBusy(true);
     try {
       const otp2 = emailOtp();
       if (!otp2) { setError(t("auth.errNoOtp")); setBusy(false); return; }
-      const result = await otp2.verifyEmail({ email: verifyEmail as string, otp: otp.trim() });
+      const result = await otp2.verifyEmail({ email: verifyEmail, otp });
       if (result?.error) setError(t("auth.errCode"));
       else window.location.replace(callbackPath);
     } catch {
@@ -141,19 +156,35 @@ export function AuthPage() {
         <form onSubmit={verify} className="land-auth-form">
           <div className="land-auth-field">
             <label htmlFor="otp">{t("auth.labelCode")}</label>
-            <input id="otp" className="land-input" value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder={t("auth.phCode")} required />
+            <div className="land-otp">
+              <div className="land-otp-slots" aria-hidden="true">
+                {Array.from({ length: OTP_LENGTH }, (_, index) => (
+                  <span key={index} data-active={index === Math.min(otp.length, OTP_LENGTH - 1)}>{otp[index]}</span>
+                ))}
+              </div>
+              <input
+                id="otp"
+                className="land-otp-input"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.normalize("NFKC").replace(/[^0-9]/g, "").slice(0, OTP_LENGTH))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern={`[0-9]{${OTP_LENGTH}}`}
+                required
+              />
+            </div>
           </div>
           {error && <p className="land-auth-error" role="alert">{error}</p>}
-          <button className="land-btn" disabled={busy}>{busy ? t("auth.verifying") : t("auth.verifySubmit")}<ArrowRight size={16} aria-hidden="true" className="land-ar" /></button>
+          <button className="land-btn" disabled={busy || otp.length !== OTP_LENGTH}>{busy ? t("auth.verifying") : t("auth.verifySubmit")}<ArrowRight size={16} aria-hidden="true" className="land-ar" /></button>
         </form>
         <button type="button" className="land-btn land-ghost land-btn-sm" disabled={busy} onClick={async () => {
           setError("");
           const c = emailOtp();
           if (!c) { setError(t("auth.errNoOtp")); return; }
-          const r = await c.sendVerificationOtp({ email: verifyEmail, type: "email-verification" });
+          const r = await c.sendVerificationOtp({ email: verifyEmail, type: "email-verification" }, emailOptions);
           if (r?.error) setError(t("auth.errResend"));
         }}>{t("auth.resend")}</button>
-        <button type="button" className="land-btn land-ghost land-btn-sm" onClick={() => setVerifyEmail(null)}>{t("auth.back")}</button>
+        <button type="button" className="land-btn land-ghost land-btn-sm" onClick={() => { setVerifyEmail(null); setOtp(""); setError(""); }}>{t("auth.back")}</button>
       </AuthShell>
     );
   }
