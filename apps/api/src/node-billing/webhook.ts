@@ -41,6 +41,7 @@ import { BillingError, WebhookPermanent, WebhookTransient } from "./errors.js";
 import { expectedStripeLivemode } from "./stripe.js";
 import { packAmountMatches, packLineMatches, saleCheckoutAmountMatches } from "./plan-sale-totals.js";
 import { onMoneyRefundOrDispute } from "./money-stripe.js";
+import { findPlanSalePrice } from "./plan-sales.js";
 
 // Informational only (reconcile display). A pending intent is NEVER expired locally on a
 // timer: its Stripe session may still be open and payable (security review 2026-11-04).
@@ -352,7 +353,7 @@ async function recordPlanSaleReviewHold(client: Stripe, event: Stripe.Event, log
     invoiceId = stripeObjectId(invoicePayment?.invoice);
   }
   if (!invoiceId) return null; // a non-invoice charge cannot be a plan-sale invoice.
-  const invoice: any = await client.invoices.retrieve(invoiceId, { expand: ["payments.data.payment.payment_intent"] });
+  const invoice: any = await client.invoices.retrieve(invoiceId, { expand: ["lines.data.price", "payments.data.payment.payment_intent"] });
   const subscriptionId = stripeObjectId(invoice?.parent?.subscription_details?.subscription ?? invoice?.subscription);
   if (!subscriptionId) return null;
   const subscription: any = await client.subscriptions.retrieve(subscriptionId);
@@ -364,7 +365,7 @@ async function recordPlanSaleReviewHold(client: Stripe, event: Stripe.Event, log
   const userId = String(subscription?.metadata?.userId ?? "");
   const planKey = String(subscription?.metadata?.itemKey ?? "");
   if (!userId || !(PLAN_VALUES as Record<string, unknown>)[planKey]) return null;
-  const [binding] = await db.execute(sql`SELECT stripe_subscription_id,user_id,plan_key,currency FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${subscriptionId}`) as any[];
+  const [binding] = await db.execute(sql`SELECT stripe_subscription_id,user_id,plan_key,sale_id,currency,amount_minor,billing_interval,stripe_price_id FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${subscriptionId}`) as any[];
   if (!binding) {
     // Synchronous test disputes and real event reordering can beat the app's
     // Checkout association. Persist before acknowledging, then replay after binding.
@@ -388,12 +389,52 @@ async function recordPlanSaleReviewHold(client: Stripe, event: Stripe.Event, log
       : null)),
   ].filter((id: string | null): id is string => !!id);
   const invoicePaymentIntentId = invoicePaymentIntentIds.includes(paymentIntentId ?? "") ? paymentIntentId : null;
+  let ownedPlanSaleLineCount = 0;
+  for (const line of invoice?.lines?.data ?? []) {
+    const rawPrice = line?.pricing?.price_details?.price ?? line?.price;
+    const priceId = stripeObjectId(rawPrice);
+    if (!priceId) continue;
+    const salePrice = await findPlanSalePrice(priceId);
+    if (!salePrice) continue;
+    const linePrice = rawPrice && typeof rawPrice === "object" ? rawPrice : null;
+    const linePriceMatchesCatalog = !linePrice || (
+      stripeObjectId(linePrice) === priceId
+      && Number(linePrice.unit_amount) === Number(salePrice.amountMinor)
+      && String(linePrice.currency ?? "").toLowerCase() === salePrice.currency
+      && linePrice.recurring?.interval === salePrice.interval
+      && String(linePrice.metadata?.sale_id ?? "") === String(salePrice.sale.id)
+      && linePrice.metadata?.plan_key === salePrice.sale.plan_key
+    );
+    if (!linePriceMatchesCatalog) {
+      throw new WebhookPermanent("plan_review_sale_mismatch", "請求書の商品が購入済みプランと一致しません。");
+    }
+    let saleBindingMatches = String(binding?.sale_id) === String(salePrice.sale.id)
+      && binding?.plan_key === salePrice.sale.plan_key
+      && binding?.stripe_price_id === priceId
+      && binding?.billing_interval === salePrice.interval
+      && Number(binding?.amount_minor) === Number(salePrice.amountMinor);
+    if (!saleBindingMatches) {
+      const [versionedBinding] = await db.execute(sql`SELECT user_id,plan_key,sale_id,billing_interval,stripe_price_id,currency,amount_minor
+        FROM studio_plan_current_bindings
+        WHERE subscription_id=${subscriptionId} AND user_id=${userId} AND sale_id=${String(salePrice.sale.id)}::uuid
+          AND stripe_price_id=${priceId} AND plan_key=${String(salePrice.sale.plan_key)} AND billing_interval=${String(salePrice.interval)}
+          AND currency='usd' AND amount_minor=${Number(salePrice.amountMinor)} AND livemode=${eventLane}
+          AND (${invoice?.billing_reason !== "subscription_update"} OR provider_invoice_id=${invoiceId})
+        LIMIT 1`) as any[];
+      saleBindingMatches = !!versionedBinding;
+    }
+    if (!saleBindingMatches) {
+      throw new WebhookPermanent("plan_review_sale_mismatch", "請求書の販売条件を購入記録と照合できません。");
+    }
+    ownedPlanSaleLineCount++;
+  }
   if (!intent || !customer || binding.user_id !== userId || binding.plan_key !== planKey || binding.currency !== "usd"
       || intent.user_id !== userId || intent.item_key !== planKey || intent.kind !== "plan"
       || !intent.stripe_customer_id || intent.stripe_customer_id !== customer.stripe_test_customer_id
       || invoiceCustomer !== chargeCustomer || chargeCustomer !== subscriptionCustomer
       || chargeCustomer !== intent.stripe_customer_id || !paymentIntentId || paymentIntentId !== invoicePaymentIntentId
       || String(invoice?.currency ?? "").toLowerCase() !== "usd" || String(charge?.currency ?? "").toLowerCase() !== "usd"
+      || ownedPlanSaleLineCount === 0
       || !Number.isSafeInteger(Number(payload?.amount ?? payload?.amount_refunded ?? charge?.amount))) {
     throw new WebhookPermanent("plan_review_binding_mismatch", "決済とプランの紐付けを確認できません。");
   }

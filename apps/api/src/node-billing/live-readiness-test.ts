@@ -346,6 +346,19 @@ const reviewCharge = { id: reviewChargeId, object: "charge", livemode: true, inv
   payment_intent: reviewPaymentIntentId, customer: "cus_live_U1", currency: "usd", amount: 4900, amount_refunded: 2400 };
 liveInvoices[reviewInvoice.id] = reviewInvoice;
 liveCharges[reviewChargeId] = reviewCharge;
+const wrongSaleInvoiceId = "in_live_plan_review_wrong_sale";
+const wrongSaleChargeId = "ch_live_plan_review_wrong_sale";
+liveInvoices[wrongSaleInvoiceId] = { ...reviewInvoice, id: wrongSaleInvoiceId, lines: { ...reviewInvoice.lines,
+  data: [{ ...reviewInvoice.lines.data[0], pricing: { price_details: { price: pYear.id } } }] } };
+liveCharges[wrongSaleChargeId] = { ...reviewCharge, id: wrongSaleChargeId, invoice: wrongSaleInvoiceId,
+  payment_intent: "pi_live_plan_review_wrong_sale", amount_refunded: 1 };
+const wrongSaleResponse = await webhook({ id: "evt_live_plan_review_wrong_sale", created: eventSec(), type: "charge.refunded", livemode: true,
+  data: { object: { ...liveCharges[wrongSaleChargeId] } } });
+const [wrongSaleEvent] = await pg`SELECT outcome,detail FROM studio_billing_stripe_events WHERE event_id='evt_live_plan_review_wrong_sale'`;
+const [wrongSaleHold] = await pg`SELECT id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${wrongSaleChargeId}`;
+ok("P54a a known Stripe price from another interval cannot open a hold for this subscription sale",
+  wrongSaleResponse.statusCode===200&&wrongSaleEvent?.outcome==='skipped'&&wrongSaleEvent?.detail==='plan_review_sale_mismatch'&&!wrongSaleHold,
+  JSON.stringify({status:wrongSaleResponse.statusCode,event:wrongSaleEvent,hold:wrongSaleHold}));
 await db.transaction(async(tx:any)=>{
   await tx.execute(drizzleSql`SELECT id FROM "user" WHERE id='U1' FOR NO KEY UPDATE`);
   await applyEntry(tx,{userId:'U1',lot:'pack',amount:250,entryType:'qa_existing_pack_credits',idempotencyKey:'qa-review:existing-pack',refType:'qa',refId:reviewChargeId});
@@ -357,6 +370,7 @@ const refundHoldEvent = { id: "evt_live_plan_refund_hold", created: eventSec(), 
   data: { object: { ...reviewCharge } } };
 const refundHoldResponse = await webhook(refundHoldEvent);
 const [refundHold] = await pg`SELECT id,kind,event_type,status,amount_minor,latest_event_id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
+const [reviewSaleBinding] = await pg`SELECT sale_id,plan_key,billing_interval,stripe_price_id,amount_minor FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${subId} AND user_id='U1'`;
 const [reviewPlanAfterRefund] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='plan'`;
 const [reviewPackAfterRefund] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='pack'`;
 const reviewAccessAfterRefund = subscriptionAllowsAppUse(await getPlanState("U1"), new Date());
@@ -383,7 +397,7 @@ const secondResolution = await post(`/api/studio/billing/admin/plan-sale-review-
 const [resolvedSecondHold] = await pg`SELECT status,review_note,reviewed_by FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${secondReviewChargeId}`;
 const resumedGrant = await grantPlanSaleMonth("U1", subId, reviewGrantDate);
 const [reviewPlanAfterResume] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='plan'`;
-ok("P54 subscription refund opens a manual hold without changing access or plan/pack credits; future monthly grants pause",refundHoldResponse.statusCode===200&&refundHold?.kind==='refunded'&&refundHold?.event_type==='charge.refunded'&&refundHold?.status==='open'&&Number(refundHold?.amount_minor)===2400&&reviewAccessBefore&&reviewAccessAfterRefund&&Number(reviewPlanBefore?.balance)===Number(reviewPlanAfterRefund?.balance)&&Number(reviewPackBefore?.balance)===250&&Number(reviewPackAfterRefund?.balance)===250&&dueWhileHeld.applied===false&&dueWhileHeld.reason==='manual_review_hold'&&Number(reviewPlanAfterBlockedGrant?.balance)===Number(reviewPlanBefore?.balance));
+ok("P54 subscription refund opens a manual hold only after matching the owned sale; access and balances stay unchanged",refundHoldResponse.statusCode===200&&refundHold?.kind==='refunded'&&refundHold?.event_type==='charge.refunded'&&refundHold?.status==='open'&&Number(refundHold?.amount_minor)===2400&&reviewSaleBinding?.sale_id===String((pub1.sale as any).id)&&reviewSaleBinding?.plan_key==='plan_mid'&&reviewSaleBinding?.billing_interval==='month'&&reviewSaleBinding?.stripe_price_id===pMonth.id&&Number(reviewSaleBinding?.amount_minor)===4900&&reviewAccessBefore&&reviewAccessAfterRefund&&Number(reviewPlanBefore?.balance)===Number(reviewPlanAfterRefund?.balance)&&Number(reviewPackBefore?.balance)===250&&Number(reviewPackAfterRefund?.balance)===250&&dueWhileHeld.applied===false&&dueWhileHeld.reason==='manual_review_hold'&&Number(reviewPlanAfterBlockedGrant?.balance)===Number(reviewPlanBefore?.balance),JSON.stringify({saleBinding:reviewSaleBinding,hold:refundHold,balanceBefore:reviewPlanBefore?.balance,balanceAfter:reviewPlanAfterRefund?.balance,packBefore:reviewPackBefore?.balance,packAfter:reviewPackAfterRefund?.balance,accessBefore:reviewAccessBefore,accessAfter:reviewAccessAfterRefund,grant:dueWhileHeld}));
 ok("P55 dispute close/create events remain held under out-of-order delivery and duplicates",closedBeforeCreated.statusCode===200&&createdAfterClosed.statusCode===200&&duplicateDispute.statusCode===200&&duplicateDispute.json().duplicate===true&&holdAfterOutOfOrder?.status==='open'&&holdAfterOutOfOrder?.event_type==='charge.dispute.created'&&holdAfterOutOfOrder?.latest_event_id==='evt_live_plan_dispute_created_late');
 ok("P56 future plan grants resume only after an admin resolves every open subscription hold",badResolution.statusCode===400&&goodResolution.statusCode===200&&goodResolution.json().futurePlanGrantsResumed===false&&resolvedHold?.status==='resolved'&&resolvedHold?.reviewed_by==='QA_ADMIN'&&resolvedHold?.review_note==='Reviewed provider state; resume future plan grants.'&&grantAfterFirstResolution.applied===false&&grantAfterFirstResolution.reason==='manual_review_hold'&&secondResolution.statusCode===200&&secondResolution.json().futurePlanGrantsResumed===true&&resolvedSecondHold?.status==='resolved'&&resolvedSecondHold?.reviewed_by==='QA_ADMIN'&&resumedGrant.applied===true&&Number(reviewPlanAfterResume?.balance)===1100&&subscriptionAllowsAppUse(await getPlanState("U1"),new Date()),JSON.stringify({badStatus:badResolution.statusCode,firstResolution:goodResolution.json(),resolvedHold,grantAfterFirstResolution,secondResolution:secondResolution.json(),resolvedSecondHold,resumedGrant,planBalance:reviewPlanAfterResume?.balance,packBalance:reviewPackAfterRefund?.balance,access:subscriptionAllowsAppUse(await getPlanState("U1"),new Date())}));
 await db.transaction(async(tx:any)=>{
@@ -646,6 +660,17 @@ const [u2TopupCount] = await pg`SELECT count(*)::int AS n FROM studio_billing_le
 ok("L39 duplicate finalization replays the same invoice/version without a second top-up", Number(u2TopupCount?.n) === 1 && subscriptionUpdateCount === 2, JSON.stringify({count:u2TopupCount?.n,updates:subscriptionUpdateCount}));
 const [u2FinalCustomer] = await pg`SELECT plan_key FROM studio_billing_customers WHERE user_id='U2'`;
 ok("L40 billing account and immutable original purchase remain separate after upgrade", u2FinalCustomer?.plan_key === "plan_pro" && (await pg`SELECT plan_key FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${annualSubId}`)[0]?.plan_key === "plan_mid", JSON.stringify({customer:u2FinalCustomer,original:(await pg`SELECT plan_key FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${annualSubId}`)[0]}));
+const u2UpgradeInvoiceId=String(u2RequestState.invoice_id);
+const u2UpgradeInvoice=upgradeInvoices[u2UpgradeInvoiceId];
+const u2UpgradeReviewChargeId="ch_live_u2_versioned_sale_review";
+const u2UpgradeReviewPaymentIntentId="pi_live_u2_versioned_sale_review";
+u2UpgradeInvoice.payment_intent=u2UpgradeReviewPaymentIntentId;
+liveCharges[u2UpgradeReviewChargeId]={id:u2UpgradeReviewChargeId,object:"charge",livemode:true,invoice:u2UpgradeInvoiceId,
+  payment_intent:u2UpgradeReviewPaymentIntentId,customer:"cus_live_U2",currency:"usd",amount:24800,amount_refunded:100};
+const u2UpgradeReview=await webhook({id:"evt_live_u2_versioned_sale_review",created:eventSec(),type:"charge.refunded",livemode:true,
+  data:{object:{...liveCharges[u2UpgradeReviewChargeId]}}});
+const [u2UpgradeReviewHold]=await pg`SELECT stripe_invoice_id,stripe_subscription_id,user_id,kind,status FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${u2UpgradeReviewChargeId}`;
+ok("L40c cross-tier plan-change invoice opens a hold against its versioned owned sale",u2UpgradeReview.statusCode===200&&u2UpgradeReviewHold?.stripe_invoice_id===u2UpgradeInvoiceId&&u2UpgradeReviewHold?.stripe_subscription_id===annualSubId&&u2UpgradeReviewHold?.user_id==='U2'&&u2UpgradeReviewHold?.kind==='refunded'&&u2UpgradeReviewHold?.status==='open',JSON.stringify({status:u2UpgradeReview.statusCode,invoice:u2UpgradeInvoiceId,hold:u2UpgradeReviewHold}));
 
 // Upgrade top-up rounding and debt-offset edge cases use the real ledger transition
 // helper against the disposable DB, including a zero amount idempotency marker.
@@ -895,20 +920,21 @@ if (process.env.ADSURF_BILLING_QA_STRIPE_TEST === "1") {
   const payEmbedded = async (label: string, locale: "en-US" | "ja-JP", sessionId: string) => {
     const interactive = process.env.ADSURF_BILLING_QA_INTERACTIVE === "1";
     if (interactive) {
+      const checkoutWaitMs = 15 * 60 * 1000;
       // In interactive TEST mode, leave Checkout in a browser the operator can see
       // and solve any provider challenge there. Poll Stripe's canonical TEST session
       // rather than waiting for a DOM callback in a separate Playwright context: a
       // second visible tab may complete this same session after hCaptcha.
       console.log(`${label}: complete the TEST-only checkout in a visible browser at ${origin}/__qa/embedded-checkout (locale=${locale}).`);
       let latest: any;
-      for (let attempt = 0; attempt < 200; attempt++) {
+      for (let attempt = 0; attempt < checkoutWaitMs / 1500; attempt++) {
         latest = await stripe.checkout.sessions.retrieve(sessionId);
         if (latest.livemode !== false) throw new Error(`${label}: refusing a non-TEST Checkout Session`);
         if (latest.status === "complete" && latest.payment_status === "paid") return true;
         if (latest.status === "expired") throw new Error(`${label}: Stripe TEST Checkout Session expired before payment`);
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
-      throw new Error(`${label}: visible TEST Checkout did not complete within 5 minutes; status=${latest?.status}; payment_status=${latest?.payment_status}`);
+      throw new Error(`${label}: visible TEST Checkout did not complete within ${checkoutWaitMs / 60_000} minutes; status=${latest?.status}; payment_status=${latest?.payment_status}`);
     }
     const browser = await chromium.launch({ headless: !interactive });
     try {
