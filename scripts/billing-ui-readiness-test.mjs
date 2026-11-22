@@ -53,8 +53,8 @@ const makeCatalog = (state = {}) => {
   const catalog = {
     packs: [
       { key: "pack_small", nameJa: "Small", credits: 350, currency: "usd", priceUsdCents: 1999, available: true },
-      { key: "pack_medium", nameJa: "Medium", credits: 950, currency: "usd", priceUsdCents: 4999, available: true },
-      { key: "pack_large", nameJa: "Large", credits: 2100, currency: "usd", priceUsdCents: 9999, available: true },
+      { key: "pack_medium", nameJa: "Medium", credits: 900, currency: "usd", priceUsdCents: 4999, available: true },
+      { key: "pack_large", nameJa: "Large", credits: 1800, currency: "usd", priceUsdCents: 9999, available: true },
     ],
     plans,
     purchasesEnabled: true,
@@ -253,6 +253,22 @@ for (const state of [
     check(`plan-change availability state ${state.name}`, matched);
     await env.page.screenshot({ path: path.join(outDir, `state-${state.name}.png`), fullPage: true });
   } catch (error) { check(`plan-change availability state ${state.name}`, false, String(error)); }
+  finally { await env.context.close(); await env.browser.close(); }
+}
+
+{
+  const env = await setup({ lang: "en", state: { balance: activeBalance(), planChangesEnabled: false, planChangeUnavailable: "disabled" } });
+  try {
+    await openBilling(env);
+    const cards = await env.page.locator(".pack-card").allTextContents();
+    const expected = [
+      ["US$19.99", "350 credits"],
+      ["US$49.99", "900 credits"],
+      ["US$99.99", "1,800 credits"],
+    ];
+    const matches = cards.length === expected.length && expected.every(([price, credits], i) => cards[i].includes(price) && cards[i].includes(credits));
+    check("USD credit packs match canonical price and credit quantities", matches, cards.map((x) => x.replace(/\s+/g, " ").trim()).join(" | "));
+  } catch (error) { check("USD credit packs match canonical price and credit quantities", false, String(error)); }
   finally { await env.context.close(); await env.browser.close(); }
 }
 
