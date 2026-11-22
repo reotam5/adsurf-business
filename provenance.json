@@ -1,0 +1,24 @@
+{
+  "candidate": "602054df290c7db153c46c4be72987debb6b37a2",
+  "base": "5b1dd87234af70e1b93603a6ea4ea9a019aab8a3",
+  "sourceHashes": {
+    "apps/api/src/node-billing/current-checkout.ts": "9f8cd89b847a79fa55428621f5940186ad3b90e87123233ccaa3886e79174181",
+    "apps/api/src/node-billing/routes.ts": "28fa3271f32891d1f0f12dbac4139946ab8544e8fcc8bcddf55f10b169350a9b",
+    "apps/web/src/api.ts": "d5a67a090c235551f6f80d7f74c326c8b499b959f5c54060a16e912ba53164b7",
+    "apps/web/src/embedded-checkout.tsx": "6cc9d01dc21f7abaefe1ccebc94925b61ae90f67a4f23136755335b1a5834921",
+    "apps/web/src/legal-content.ts": "b385984816bb32c8cc51ed81d7b1eea97928d38c60cbcd11fe95476751d17665",
+    "apps/web/src/pages/landing.tsx": "b81d029f9fee1383b9d6d5aac3765f9716fd8e0fbecacd38cf79a4f9f4ab673f",
+    "apps/web/src/pages/legal.tsx": "f54df3e7566a80e9b28631c01e23a5bb888256511119e4e03c0789d1e64a83f1",
+    "scripts/test-public-offers.mts": "61f608c386c55f8b3c30f88f7342b8cd99fc11c5384016863b3f823c31114fb3",
+    "scripts/test-slim-launch-ui.mjs": "dbb6254c7aec5eb77ddaeedbfd9175684acf87e9e94f942789cd738703dddb52"
+  },
+  "viewportWidths": [
+    1440,
+    390
+  ],
+  "languages": [
+    "ja",
+    "en"
+  ],
+  "environment": "Production frontend build on isolated loopback server; fixture auth/API/Stripe; real public endpoint separately tested in disposable PostgreSQL; no production data, payment, email, AI or other external service calls."
+}

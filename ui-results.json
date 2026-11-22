@@ -1,0 +1,66 @@
+[
+  {
+    "lang": "ja",
+    "width": 1440,
+    "ok": true,
+    "checks": "published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors"
+  },
+  {
+    "lang": "ja",
+    "width": 390,
+    "ok": true,
+    "checks": "published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors"
+  },
+  {
+    "lang": "en",
+    "width": 1440,
+    "ok": true,
+    "checks": "published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors"
+  },
+  {
+    "lang": "en",
+    "width": 390,
+    "ok": true,
+    "checks": "published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors"
+  },
+  {
+    "lang": "ja",
+    "mode": "unpublished",
+    "ok": true
+  },
+  {
+    "lang": "ja",
+    "mode": "error",
+    "ok": true
+  },
+  {
+    "lang": "ja",
+    "mode": "malformed",
+    "ok": true
+  },
+  {
+    "lang": "ja",
+    "mode": "loading",
+    "ok": true
+  },
+  {
+    "lang": "en",
+    "mode": "unpublished",
+    "ok": true
+  },
+  {
+    "lang": "en",
+    "mode": "error",
+    "ok": true
+  },
+  {
+    "lang": "en",
+    "mode": "malformed",
+    "ok": true
+  },
+  {
+    "lang": "en",
+    "mode": "loading",
+    "ok": true
+  }
+]
