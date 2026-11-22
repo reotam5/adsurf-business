@@ -603,3 +603,8 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+
+/* P57 join CTA clip fix: the JA final heading is one keep-all run with no phrase
+   boundary, so it forced 375px/390px pages to ~417px and clipped. Let it wrap
+   anywhere (JA has no spaces) instead of widening the page. EN unchanged. */
+.land-locale-ja .land-final h2 { overflow-wrap: anywhere; }
