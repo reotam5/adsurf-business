@@ -2,7 +2,7 @@ import {startOwnedInterval} from '../owned-interval.js';
 import {startBillingAuxiliary} from './billing-auxiliary.js';
 import {makeTransferFeeEvidenceClient} from "./creator-payout-fee-evidence.js";
 import{registerPlanChangeRoutes}from"./plan-change-routes.js";
-import {getCurrentBillingCatalog,createCurrentCheckout} from "./current-checkout.js";
+import {getCurrentBillingCatalog,getPublicBillingOffers,createCurrentCheckout} from "./current-checkout.js";
 import{planSalesEnabled,planSaleCatalog}from'./plan-sale-catalog.js';
 import {planValueEnabled} from "./plan-value.js";
 import {PLAN_VALUES,type ValuePlanKey} from "./plan-value-policy.js";
@@ -179,6 +179,8 @@ app.post("/api/studio/billing/checkout/reconcile-plan-session",async(req:any,rep
     const user = await requireUser(req, reply); if (!user) return;
     return await getCurrentBillingCatalog(user);
   });
+
+  app.get("/api/studio/billing/public-offers", async () => await getPublicBillingOffers());
 
   app.post("/api/studio/billing/checkout", async (req: any, reply) => {
     const user = await requireUser(req, reply); if (!user) return;
