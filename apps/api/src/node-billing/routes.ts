@@ -554,12 +554,22 @@ app.post("/api/studio/billing/checkout/reconcile-plan-session",async(req:any,rep
     const [hold] = await db.execute(sql`UPDATE studio_plan_sale_review_holds
       SET status='resolved',review_note=${note},reviewed_by=${user.id},reviewed_at=now(),updated_at=now()
       WHERE id=${holdId}::uuid AND status='open'
-      RETURNING id,status,review_note AS "reviewNote",reviewed_by AS "reviewedBy",reviewed_at AS "reviewedAt"`) as any[];
-    if (hold) return { hold, futurePlanGrantsResumed: true };
-    const [existing] = await db.execute(sql`SELECT id,status,review_note AS "reviewNote",reviewed_by AS "reviewedBy",reviewed_at AS "reviewedAt"
+      RETURNING id,status,stripe_subscription_id AS "subscriptionId",review_note AS "reviewNote",reviewed_by AS "reviewedBy",reviewed_at AS "reviewedAt"`) as any[];
+    if (hold) {
+      const [remaining] = await db.execute(sql`SELECT id FROM studio_plan_sale_review_holds
+        WHERE stripe_subscription_id=${hold.subscriptionId} AND status='open' LIMIT 1`) as any[];
+      const {subscriptionId: _subscriptionId, ...resolvedHold} = hold;
+      return { hold: resolvedHold, futurePlanGrantsResumed: !remaining };
+    }
+    const [existing] = await db.execute(sql`SELECT id,status,stripe_subscription_id AS "subscriptionId",review_note AS "reviewNote",reviewed_by AS "reviewedBy",reviewed_at AS "reviewedAt"
       FROM studio_plan_sale_review_holds WHERE id=${holdId}::uuid`) as any[];
     if (!existing) return reply.code(404).send({ error: { code: "review_hold_not_found", message: "レビュー対象が見つかりません。" } });
-    return { hold: existing, futurePlanGrantsResumed: existing.status === "resolved" };
+    const [remaining] = existing.subscriptionId
+      ? await db.execute(sql`SELECT id FROM studio_plan_sale_review_holds
+          WHERE stripe_subscription_id=${existing.subscriptionId} AND status='open' LIMIT 1`) as any[]
+      : [];
+    const {subscriptionId: _subscriptionId, ...resolvedHold} = existing;
+    return { hold: resolvedHold, futurePlanGrantsResumed: existing.status === "resolved" && !remaining };
   });
 
   app.get("/api/studio/billing/admin/refunds", async (req: any, reply) => {
