@@ -1,0 +1,46 @@
+{
+  "applicationCandidate": "2b1326717a8b786f230720052f8d2f419e08607f",
+  "applicationBranch": "bot/slim-launch-readiness",
+  "base": "5b1dd87234af70e1b93603a6ea4ea9a019aab8a3",
+  "generatedAt": "2026-11-22T07:40:37.632320+00:00",
+  "sourceSha256": {
+    "apps/api/src/node-billing/current-checkout.ts": "9f8cd89b847a79fa55428621f5940186ad3b90e87123233ccaa3886e79174181",
+    "apps/api/src/node-billing/routes.ts": "28fa3271f32891d1f0f12dbac4139946ab8544e8fcc8bcddf55f10b169350a9b",
+    "apps/web/src/api.ts": "d5a67a090c235551f6f80d7f74c326c8b499b959f5c54060a16e912ba53164b7",
+    "apps/web/src/embedded-checkout.tsx": "6cc9d01dc21f7abaefe1ccebc94925b61ae90f67a4f23136755335b1a5834921",
+    "apps/web/src/legal-content.ts": "b385984816bb32c8cc51ed81d7b1eea97928d38c60cbcd11fe95476751d17665",
+    "apps/web/src/pages/landing.tsx": "e085fe69aa56dbe2dd724fa0b08f752031e776ec5abee1eb8f1e9b67e6426cfd",
+    "apps/web/src/pages/legal.tsx": "3fdb51534c4f2380ce2cf0c787f69ee1e549801cddac7ee4c248a1d3be588021",
+    "apps/web/src/public-offers.css": "5dc3e03caa03cc9bc128f606b9a7e62dd9988e3d6bd1f9b3911b314bb84a34a6",
+    "scripts/test-public-offers.mts": "61f608c386c55f8b3c30f88f7342b8cd99fc11c5384016863b3f823c31114fb3",
+    "scripts/test-slim-launch-ui.mjs": "f81635a272372f11a1d17a054c4b01d0b25235d892ea3b392eceb32a56865f76"
+  },
+  "uiGroupsPassed": 48,
+  "independentFunctionalReview": "PASS on 2b1326717a8b786f230720052f8d2f419e08607f",
+  "independentDesignReview": "APPROVE on 2b1326717a8b786f230720052f8d2f419e08607f",
+  "environment": "Production frontend build served on loopback. Local auth/API/Stripe UI fixtures. Real unauthenticated endpoint requests against a disposable loopback PostgreSQL database.",
+  "limits": [
+    "No production data was read or changed.",
+    "No real sign-in, payment, email, or AI call.",
+    "Fixture prices are test data, not live price claims.",
+    "Recording helper import path is portable; capture logic is unchanged."
+  ],
+  "recordings": {
+    "flow-ja-phone.mp4": {
+      "bytes": 394953,
+      "sha256": "dc8d0ad13c7d346678828eb4bcfe4d51901ed495204dbce866d95b1659da0f8a"
+    },
+    "flow-en-desktop.mp4": {
+      "bytes": 606901,
+      "sha256": "343240ae2163ece6d7a191fba2a518156ff13c0632f58b4c311874cd35650a20"
+    },
+    "flow-ja-desktop.mp4": {
+      "bytes": 662179,
+      "sha256": "9ed3d922eef580cd7f09305fc4804036de9f6617d5b378cc52000856099cae1f"
+    },
+    "flow-en-phone.mp4": {
+      "bytes": 368293,
+      "sha256": "d1fe19d649a2c5faf08060005e55218bb0c11c45347390ebb0688f9345578023"
+    }
+  }
+}

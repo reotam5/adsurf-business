@@ -1,0 +1,318 @@
+[
+  {
+    "lang": "ja",
+    "width": 1440,
+    "ok": true,
+    "checks": "published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors"
+  },
+  {
+    "lang": "ja",
+    "width": 390,
+    "ok": true,
+    "checks": "published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors"
+  },
+  {
+    "lang": "en",
+    "width": 1440,
+    "ok": true,
+    "checks": "published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors"
+  },
+  {
+    "lang": "en",
+    "width": 390,
+    "ok": true,
+    "checks": "published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors"
+  },
+  {
+    "lang": "ja",
+    "width": 1440,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 1440,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 1280,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 1280,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 1100,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 1100,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 1060,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 1060,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 761,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 761,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 760,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 760,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 390,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 390,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 375,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 375,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 320,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "width": 320,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 1440,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 1440,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 1280,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 1280,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 1100,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 1100,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 1060,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 1060,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 761,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 761,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 760,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 760,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 390,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 390,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 375,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 375,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 320,
+    "purchaseAvailable": true,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "en",
+    "width": 320,
+    "purchaseAvailable": false,
+    "ok": true,
+    "checks": "loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings"
+  },
+  {
+    "lang": "ja",
+    "mode": "unpublished",
+    "ok": true
+  },
+  {
+    "lang": "ja",
+    "mode": "error",
+    "ok": true
+  },
+  {
+    "lang": "ja",
+    "mode": "malformed",
+    "ok": true
+  },
+  {
+    "lang": "ja",
+    "mode": "loading",
+    "ok": true
+  },
+  {
+    "lang": "en",
+    "mode": "unpublished",
+    "ok": true
+  },
+  {
+    "lang": "en",
+    "mode": "error",
+    "ok": true
+  },
+  {
+    "lang": "en",
+    "mode": "malformed",
+    "ok": true
+  },
+  {
+    "lang": "en",
+    "mode": "loading",
+    "ok": true
+  }
+]

@@ -1,0 +1,4 @@
+PASS unauthenticated endpoint: no published rows means no invented plan prices or availability
+PASS published sale is authoritative, annual upfront amount is exact, draft data and Stripe IDs stay private, packs use canonical catalog
+PASS effect, webhook, sales, and QA-only gates never advertise public purchase availability
+PASS invalid published terms fail closed instead of displaying a fallback price

@@ -1,0 +1,29 @@
+vite v7.3.7 building client environment for production...
+transforming...
+
+new URL("./ved-local-runtime/ort-wasm-simd-threaded.jsep.mjs", import.meta.url) doesn't exist at build time, it will remain unchanged to be resolved at runtime. If this is intended, you can use the /* @vite-ignore */ comment to suppress this warning.
+
+new URL("./ved-local-runtime/ort-wasm-simd-threaded.jsep.wasm", import.meta.url) doesn't exist at build time, it will remain unchanged to be resolved at runtime. If this is intended, you can use the /* @vite-ignore */ comment to suppress this warning.
+✓ 4748 modules transformed.
+rendering chunks...
+[plugin vite:reporter] 
+(!) <repo>/apps/web/src/editor/video-edit-intake.ts is dynamically imported by <repo>/apps/web/src/editor/video-edit-entity.ts but also statically imported by <repo>/apps/web/src/editor/video-edit-editor.tsx, <repo>/apps/web/src/editor/video-edit-node.tsx, dynamic import will not move module into another chunk.
+
+computing gzip size...
+dist/index.html                                                     2.20 kB │ gzip:     1.04 kB
+dist/assets/worker-DGvoBTmo.js                                    868.40 kB
+dist/assets/video-edit-local-transcription-worker-Cha1Dt9_.js     869.01 kB
+dist/assets/opencut_wasm_bg-DxCUUF13.wasm                       4,383.49 kB │ gzip: 1,242.76 kB
+dist/assets/ort-wasm-simd-threaded.jsep-B0T3yYHD.wasm          21,596.02 kB │ gzip: 5,087.10 kB
+dist/assets/index-DCItqFzl.css                                    419.05 kB │ gzip:    67.61 kB
+dist/assets/index-Dx8Atyk3.js                                       2.28 kB │ gzip:     1.10 kB
+dist/assets/connect.esm-D4WKi52N.js                                 5.35 kB │ gzip:     2.14 kB
+dist/assets/video-edit-intake-DpO49iy6.js                           8.30 kB │ gzip:     3.37 kB
+dist/assets/countries-data-BPFZKRbV.js                             30.98 kB │ gzip:     5.26 kB
+dist/assets/index-DXXo2JEJ.js                                   4,039.55 kB │ gzip: 1,152.14 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 16.21s
