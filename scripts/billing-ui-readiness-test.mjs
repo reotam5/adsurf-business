@@ -79,7 +79,7 @@ const sessionBody = {
 };
 
 function fakeStripeScript() {
-  return `window.Stripe = function () { return { initEmbeddedCheckout: async function (opts) { let frame; return { mount: function (el) { frame=document.createElement('iframe'); frame.title='Stripe TEST embedded checkout'; frame.srcdoc='<html><body style="font:16px sans-serif;padding:18px"><h1>Stripe TEST Checkout</h1><p>TEST CARD · no real payment</p><button id="complete">Complete TEST checkout</button></body></html>'; el.appendChild(frame); frame.addEventListener('load', function(){ frame.contentDocument.querySelector('#complete').addEventListener('click', function(){ opts.onComplete(); }); }); }, destroy: function(){ frame?.remove(); } }; } }; };`;
+  return `window.Stripe = function () { return { initEmbeddedCheckout: async function (opts) { let frame; return { mount: function (el) { frame=document.createElement('iframe'); frame.title='Stripe TEST embedded checkout'; frame.srcdoc='<html><body style="font:16px sans-serif;padding:18px"><h1>Stripe TEST Checkout</h1><p>TEST CARD · no real payment</p><label for="qa-customer-email">Email</label><input id="qa-customer-email" type="email" value="billing-ui-qa@example.com" readonly aria-readonly="true"><button id="complete">Complete TEST checkout</button></body></html>'; el.appendChild(frame); frame.addEventListener('load', function(){ frame.contentDocument.querySelector('#complete').addEventListener('click', function(){ opts.onComplete(); }); }); }, destroy: function(){ frame?.remove(); } }; } }; };`;
 }
 
 async function setup({ lang = "en", theme = "light", viewport = { width: 1440, height: 1000 }, state = {}, video = false } = {}) {
@@ -518,6 +518,10 @@ for (const state of [
     await env.page.waitForTimeout(1200);
     const sameOrigin = new URL(env.page.url()).origin === new URL(baseUrl).origin;
     const embedded = await env.page.locator('iframe[title="Stripe TEST embedded checkout"]').count() === 1;
+    const customerEmail = env.page.frameLocator('iframe[title="Stripe TEST embedded checkout"]').locator("#qa-customer-email");
+    const emailLocked = await customerEmail.getAttribute("readonly") !== null
+      && await customerEmail.getAttribute("value") === "billing-ui-qa@example.com";
+    check("embedded checkout locks the prefilled customer email", emailLocked);
     await env.page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     await env.page.waitForTimeout(1000);
@@ -526,7 +530,7 @@ for (const state of [
     await env.page.getByRole("dialog", { name: /Payment/i }).waitFor();
     await env.page.waitForTimeout(1000);
     const reusedSession = env.current.checkoutCount === 2 && env.current.lastCheckout.id === session.id;
-    check("embedded checkout, Escape, focus return, and reopen uses same TEST session", sameOrigin && embedded && focusRestored && reusedSession, `sameOrigin=${sameOrigin} embedded=${embedded} focus=${focusRestored} requests=${env.current.checkoutCount}`);
+    check("embedded checkout, Escape, focus return, and reopen uses same TEST session", sameOrigin && embedded && emailLocked && focusRestored && reusedSession, `sameOrigin=${sameOrigin} embedded=${embedded} emailLocked=${emailLocked} focus=${focusRestored} requests=${env.current.checkoutCount}`);
     const historyBack = await env.page.goBack({ waitUntil: "domcontentloaded" }).catch(() => null);
     const backStayedOnApp = new URL(env.page.url()).origin === new URL(baseUrl).origin;
     check("browser Back from embedded checkout stays on AdSurf", Boolean(historyBack) && backStayedOnApp, `url=${env.page.url()}`);

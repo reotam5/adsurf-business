@@ -979,6 +979,32 @@ ok("P52 checkout association replays later verified payment on same subscription
 r = await webhook({ id: "evt_live_recovery_paid", created: eventSec(), type: "invoice.paid", livemode: true, data: { object: recoveredInvoice } });
 const [recoveryReplayGrant] = await pg`SELECT count(*)::int AS n,COALESCE(sum(amount),0)::int AS amount FROM studio_billing_ledger WHERE user_id='U7' AND entry_type='grant_plan_monthly'`;
 ok("P53 duplicate delayed invoice delivery keeps the grant exactly once", r.statusCode === 200 && r.json().duplicate === true && Number(recoveryReplayGrant?.n) === 1 && Number(recoveryReplayGrant?.amount) === 1100);
+const delayedFailureReplay = await webhook({ id: "evt_live_recovery_failed", created: eventSec(), type: "invoice.payment_failed", livemode: true, data: { object: failedInvoice } });
+const [recoveryAfterDelayedFailure] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U7' AND lot='plan'`;
+const [recoveryBindingAfterDelayedFailure] = await pg`SELECT paid_through FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${recoverySubId} AND user_id='U7'`;
+const [recoveryGrantAfterDelayedFailure] = await pg`SELECT count(*)::int AS n,COALESCE(sum(amount),0)::int AS amount FROM studio_billing_ledger WHERE user_id='U7' AND entry_type='grant_plan_monthly'`;
+ok("P54 delayed duplicate failure after same-invoice recovery preserves paid-through, access, and grants",
+  delayedFailureReplay.statusCode === 200 && delayedFailureReplay.json().duplicate === true
+    && new Date(recoveryBindingAfterDelayedFailure?.paid_through).getTime() === nextMonthSec * 1000
+    && Number(recoveryAfterDelayedFailure?.balance) === 1100
+    && Number(recoveryGrantAfterDelayedFailure?.n) === 1 && Number(recoveryGrantAfterDelayedFailure?.amount) === 1100
+    && subscriptionAllowsAppUse(await getPlanState('U7')),
+  JSON.stringify({ status: delayedFailureReplay.statusCode, duplicate: delayedFailureReplay.json().duplicate, paidThrough: recoveryBindingAfterDelayedFailure?.paid_through, balance: recoveryAfterDelayedFailure?.balance, grants: recoveryGrantAfterDelayedFailure?.n }));
+liveInvoices[recoveryInvoiceId] = recoveredInvoice;
+const recoveryReconcile = await post('/api/studio/billing/checkout/reconcile-plan-session', { sessionId: recoverySess.id }, U7);
+const recoveryReconcileReplay = await post('/api/studio/billing/checkout/reconcile-plan-session', { sessionId: recoverySess.id }, U7);
+const [reconciledRecoveryBinding] = await pg`SELECT paid_through FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${recoverySubId} AND user_id='U7'`;
+const [reconciledRecoveryLot] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U7' AND lot='plan'`;
+const [reconciledRecoveryGrants] = await pg`SELECT count(*)::int AS n,COALESCE(sum(amount),0)::int AS amount FROM studio_billing_ledger WHERE user_id='U7' AND entry_type='grant_plan_monthly'`;
+ok("P55 explicit reconciliation and replay after same-invoice recovery leave binding, access, and ledger unchanged",
+  recoveryReconcile.statusCode === 200 && recoveryReconcile.json().reconcile?.status === 'fulfilled'
+    && recoveryReconcile.json().reconcile?.sessionId === recoverySess.id
+    && recoveryReconcileReplay.statusCode === 200 && recoveryReconcileReplay.json().reconcile?.status === 'fulfilled'
+    && new Date(reconciledRecoveryBinding?.paid_through).getTime() === nextMonthSec * 1000
+    && Number(reconciledRecoveryLot?.balance) === 1100
+    && Number(reconciledRecoveryGrants?.n) === 1 && Number(reconciledRecoveryGrants?.amount) === 1100
+    && subscriptionAllowsAppUse(await getPlanState('U7')),
+  JSON.stringify({ first: recoveryReconcile.json().reconcile, replay: recoveryReconcileReplay.json().reconcile, paidThrough: reconciledRecoveryBinding?.paid_through, balance: reconciledRecoveryLot?.balance, grants: reconciledRecoveryGrants?.n }));
 
 // Optional guarded provider pass. This uses Stripe TEST credentials, a separate
 // namespaced QA pack catalog, and this same disposable database. No live key is ever
