@@ -19,7 +19,7 @@ import { LegalPage } from "./pages/legal";
 import { LandingPage } from "./pages/landing";
 import { Toasts } from "./toasts";
 import { onCreditsRefresh, refetchBalanceThroughSettle, creditsRefreshSignaledRecently, loadBalanceOnce } from "./credits-refresh";
-import { AnalyticsRuntime, trackSignupIfNewAccount } from "./analytics";
+import { AnalyticsRuntime, resetPendingOnAccountSwitch, trackSignupIfNewAccount } from "./analytics";
 import { useTranslation } from "react-i18next";
 import { useCheckoutRecovery } from "./checkout-recovery";
 
@@ -141,6 +141,9 @@ function Root() {
   // when tags finish installing: the tracker refuses to mark before a destination exists,
   // so a slow analytics-config fetch never loses the signup.
   useEffect(() => {
+    // Account switch on this browser: drop the previous account's queued events before
+    // anything fires under the new session.
+    resetPendingOnAccountSwitch(session?.user?.id);
     const fire = () => trackSignupIfNewAccount(session?.user as { id: string; createdAt?: string } | undefined);
     fire();
     window.addEventListener("adsurf:analytics-ready", fire);

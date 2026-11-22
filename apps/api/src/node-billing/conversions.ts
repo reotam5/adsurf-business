@@ -50,6 +50,10 @@ export type PurchaseConversion = {
   kind: "pack" | "plan" | "plan_renewal";
   clickIds?: ConversionClickIds | null;
   occurredAt?: Date;
+  // Durable exactly-once claim key (Stripe invoice id for renewals). When set, the
+  // dispatch claims it inside the background job itself, so webhook call sites never
+  // await the claim in the Stripe response path.
+  claimDedupeKey?: string;
 };
 
 type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
@@ -198,6 +202,10 @@ export async function dispatchWithSecrets(input: PurchaseConversion, secrets: Co
 // commits (fire-and-forget), so a slow or failing user lookup here can never 500 the
 // webhook or delay a grant - it only degrades match quality for that one dispatch.
 export async function dispatchPurchaseConversion(input: PurchaseConversion, log: Log = noopLog): Promise<string[]> {
+  if (input.claimDedupeKey) {
+    const claimed = await claimConversionDispatch(input.userId, input.claimDedupeKey);
+    if (!claimed) return [];
+  }
   let email = input.email ?? null;
   if (!email) {
     try {

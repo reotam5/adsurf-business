@@ -1,5 +1,5 @@
 import{saleCheckoutAmountMatches,saleInvoiceAmountMatches}from'./plan-sale-totals.js';
-import{attributionFromMetadata,claimConversionDispatch,dispatchPurchaseConversionInBackground}from'./conversions.js';
+import{attributionFromMetadata,dispatchPurchaseConversionInBackground}from'./conversions.js';
 // TRK #58: conversion dispatch log callback (request-scoped webhook logger when present).
 type ConversionLog=(level:"warn"|"error",obj:Record<string,unknown>,msg:string)=>void;
 const noopConversionLog:ConversionLog=()=>{};
@@ -96,7 +96,9 @@ export async function fulfillSaleInvoice(client:any,intent:any,invoice:any,expec
   // TRK #58: renewal conversion only. subscription_create money was already reported at
   // checkout. The exactly-once claim is an independent durable ledger marker keyed by the
   // invoice id - never grant.applied, which an unrelated timer/refresh grant can suppress.
-  if(reason==='subscription_cycle'&&await claimConversionDispatch(intent.userId,String(invoice.id)))dispatchPurchaseConversionInBackground({eventId:String(invoice.id),userId:intent.userId,valueUsd:price.amountMinor/100,currency:'usd',itemKey:intent.itemKey,kind:'plan_renewal',clickIds:attributionFromMetadata(sub.metadata??null)},log);
+  // The claim runs inside the background dispatch (claimDedupeKey), never awaited here,
+  // so a contended per-user lock cannot hold the Stripe webhook response open.
+  if(reason==='subscription_cycle')dispatchPurchaseConversionInBackground({eventId:String(invoice.id),userId:intent.userId,valueUsd:price.amountMinor/100,currency:'usd',itemKey:intent.itemKey,kind:'plan_renewal',clickIds:attributionFromMetadata(sub.metadata??null),claimDedupeKey:String(invoice.id)},log);
   return true;
  }
  // CHANGED-SUBSCRIPTION cycle path: validate against the EFFECTIVE CURRENT version, never
@@ -146,7 +148,8 @@ export async function fulfillSaleInvoice(client:any,intent:any,invoice:any,expec
  await grantPlanSaleMonth(intent.userId,String(subId));
  // TRK #58: renewal / scheduled-phase conversion at the effective current price.
  // line.amount was verified above to equal the effective current version's price. Exactly
- // once via the durable invoice-keyed claim marker, independent of grant.applied.
- if((reason==='subscription_cycle'||reason==='subscription_update')&&await claimConversionDispatch(intent.userId,String(invoice.id)))dispatchPurchaseConversionInBackground({eventId:String(invoice.id),userId:intent.userId,valueUsd:Number(line.amount)/100,currency:'usd',itemKey:intent.itemKey,kind:'plan_renewal',clickIds:attributionFromMetadata(sub.metadata??null)},log);
+ // once via the durable invoice-keyed claim marker, independent of grant.applied. The
+ // claim runs inside the background dispatch (claimDedupeKey), never awaited here.
+ if(reason==='subscription_cycle'||reason==='subscription_update')dispatchPurchaseConversionInBackground({eventId:String(invoice.id),userId:intent.userId,valueUsd:Number(line.amount)/100,currency:'usd',itemKey:intent.itemKey,kind:'plan_renewal',clickIds:attributionFromMetadata(sub.metadata??null),claimDedupeKey:String(invoice.id)},log);
  return true;
 }
