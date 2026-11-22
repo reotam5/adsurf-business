@@ -71,15 +71,15 @@ try{
    assert.equal(state.errors.length,0,JSON.stringify(state.errors));assert.equal(state.unknown.length,0,JSON.stringify(state.unknown));results.push({lang,width,ok:true,checks:'published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors'});
   }finally{const video=page.video();await ctx.close();if(video)await video.saveAs(path.join(out,`flow-${lang}-${size}.webm`));}
  }
- for(const lang of ['ja','en'])for(const width of [1440,390,375,320]){
-  const {ctx,page,state}=await setup(lang,width);state.offerMode='loading';
+ for(const lang of ['ja','en'])for(const width of [1440,1280,1100,1060,761,760,390,375,320])for(const purchaseAvailable of [true,false]){
+  const {ctx,page,state}=await setup(lang,width);state.offerMode='loading';state.offers=purchaseAvailable?offers:{...offers,plans:offers.plans.map(p=>({...p,monthlyChargeMinor:p.monthlyChargeMinor+99,annualChargeMinor:p.annualChargeMinor+99,annualMonthlyEquivalentMinor:Math.round((p.annualChargeMinor+99)/12),monthlyAvailable:false,annualAvailable:false}))};
   try{for(const dest of ['/','/legal/tokusho']){
    await page.goto(base+dest,{waitUntil:'domcontentloaded'});const area=page.locator(dest==='/'?'.land-offer-slots':'.legal-public-prices');await area.getByText(/Loading current|読み込み中/).waitFor();await page.evaluate(()=>document.fonts.ready);
    const before=await area.boundingBox();for(let i=0;i<100&&!state.pendingOffers.length;i++)await page.waitForTimeout(10);assert(state.pendingOffers.length);
-   for(const route of state.pendingOffers.splice(0))await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(offers)});
-   await area.getByText(/US\$27\b/).waitFor();const after=await area.boundingBox();assert(Math.abs(before.height-after.height)<=1,`${lang} ${width} ${dest}: loading layout shifted by ${after.height-before.height}px`);
+   for(const route of state.pendingOffers.splice(0))await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(state.offers)});
+   await area.getByText(/US\$27\b/).waitFor();await page.evaluate(()=>document.fonts.ready);const after=await area.boundingBox();assert(Math.abs(before.height-after.height)<=1,`${lang} ${width} ${dest}: loading layout shifted by ${after.height-before.height}px`);
    if(dest==='/'){assert.equal(await page.locator('#pricing .land-ptag').last().innerText(),'/04 INCLUDED');assert.deepEqual(await area.locator('h3').allTextContents(),names);}
-  }results.push({lang,width,ok:true,checks:'loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings'});}finally{await ctx.close();}
+  }results.push({lang,width,purchaseAvailable,ok:true,checks:'loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings'});}finally{await ctx.close();}
  }
  for(const lang of ['ja','en'])for(const mode of ['unpublished','error','malformed','loading']){
   const {ctx,page,state}=await setup(lang,390);state.offerMode=mode==='error'||mode==='loading'?mode:'ready';state.offers=mode==='unpublished'?unpublished:mode==='malformed'?{...offers,plans:[]}:offers;
