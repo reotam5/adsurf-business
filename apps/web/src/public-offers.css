@@ -1,0 +1,23 @@
+/* Fixed offer slots keep loading, errors, and successful reads in the same space. */
+.land-prow.land-offer-row { min-height: 170px; align-content: start; }
+.land-prow .land-offer-monthly { color: var(--ink); font-weight: 600; }
+.land-offer-notice, .land-offer-skeleton { grid-column: 2; }
+.land-prow .land-offer-notice p { margin-bottom: 16px; }
+.land-offer-skeleton { display: grid; gap: 12px; padding: 8px 0; }
+.land-offer-skeleton i, .public-price-placeholder { display: block; height: 14px; width: 85%; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.land-offer-skeleton i:first-child { width: 40%; height: 24px; }
+.land-offer-skeleton i:last-child { width: 65%; }
+.legal-public-prices { display: grid; gap: 8px; min-height: 270px; align-content: start; }
+.legal-public-plan, .legal-public-pack, .legal-public-tax { min-height: 1.8em; }
+.legal-public-prices p { margin: 0 0 8px; }
+.public-price-placeholder { margin-top: 8px; }
+@media (max-width: 700px) {
+  .land-prow.land-offer-row { min-height: 220px; }
+  .land-offer-notice, .land-offer-skeleton { grid-column: 1; }
+  .legal-public-prices { min-height: 500px; }
+  .legal-public-plan, .legal-public-tax { min-height: 5.4em; }
+  .legal-public-pack { min-height: 3.6em; }
+}
+@media (max-width: 360px) {
+  .land-prow.land-offer-row { min-height: 270px; }
+}
