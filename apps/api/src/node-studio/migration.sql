@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS studio_plan_sale_review_holds (
   currency text NOT NULL,
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
   latest_event_id text NOT NULL,
+  latest_event_created timestamptz NOT NULL DEFAULT 'epoch'::timestamptz,
   review_note text,
   reviewed_by text REFERENCES "user"(id),
   reviewed_at timestamptz,
@@ -130,6 +131,8 @@ CREATE TABLE IF NOT EXISTS studio_plan_sale_review_holds (
   CHECK ((status = 'open' AND reviewed_by IS NULL AND reviewed_at IS NULL)
       OR (status = 'resolved' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND review_note IS NOT NULL))
 );
+ALTER TABLE studio_plan_sale_review_holds
+  ADD COLUMN IF NOT EXISTS latest_event_created timestamptz NOT NULL DEFAULT 'epoch'::timestamptz;
 DO $$
 BEGIN
   IF EXISTS (

@@ -468,20 +468,29 @@ async function recordPlanSaleReviewHold(client: Stripe, event: Stripe.Event, log
   const amount = Number(event.type === "charge.refunded"
     ? payload?.amount_refunded ?? payload?.amount ?? 0
     : payload?.amount ?? charge?.amount_refunded ?? charge?.amount ?? 0);
+  const eventCreated = Number.isSafeInteger(event.created) ? Math.max(0, event.created) : 0;
   await db.transaction(async (tx) => {
     // Serialize opening a hold with the monthly grant path, which takes this same
     // user-row lock before it checks for open subscription holds.
     await tx.execute(sql`SELECT id FROM "user" WHERE id=${userId} FOR NO KEY UPDATE`);
     await tx.execute(sql`INSERT INTO studio_plan_sale_review_holds
-        (stripe_charge_id,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,user_id,kind,event_type,amount_minor,currency,status,latest_event_id)
-      VALUES (${chargeId},${paymentIntentId},${invoiceId},${subscriptionId},${userId},${kind},${event.type},${amount},'USD','open',${event.id})
+        (stripe_charge_id,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,user_id,kind,event_type,amount_minor,currency,status,latest_event_id,latest_event_created)
+      VALUES (${chargeId},${paymentIntentId},${invoiceId},${subscriptionId},${userId},${kind},${event.type},${amount},'USD','open',${event.id},to_timestamp(${eventCreated}))
       ON CONFLICT (stripe_charge_id) DO UPDATE SET
         stripe_payment_intent_id=EXCLUDED.stripe_payment_intent_id,
         stripe_invoice_id=EXCLUDED.stripe_invoice_id,
         stripe_subscription_id=EXCLUDED.stripe_subscription_id,
         user_id=EXCLUDED.user_id,kind=EXCLUDED.kind,event_type=EXCLUDED.event_type,
         amount_minor=EXCLUDED.amount_minor,currency=EXCLUDED.currency,status='open',
-        latest_event_id=EXCLUDED.latest_event_id,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()`);
+        latest_event_id=EXCLUDED.latest_event_id,latest_event_created=EXCLUDED.latest_event_created,
+        review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()
+      WHERE (studio_plan_sale_review_holds.status = 'open'
+          AND EXCLUDED.latest_event_created >= studio_plan_sale_review_holds.latest_event_created)
+        OR (studio_plan_sale_review_holds.status = 'resolved'
+          AND EXCLUDED.latest_event_created > GREATEST(
+            studio_plan_sale_review_holds.latest_event_created,
+            studio_plan_sale_review_holds.reviewed_at
+          ))`);
   });
   log("warn", { eventId: event.id, chargeId, invoiceId, subscriptionId, userId, kind }, "subscription refund/dispute recorded; future plan grants paused pending manual review");
   return { outcome: "processed", detail: "subscription_manual_review_hold" };

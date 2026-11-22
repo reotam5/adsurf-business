@@ -367,11 +367,12 @@ await db.transaction(async(tx:any)=>{
 const [reviewPlanBefore] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='plan'`;
 const [reviewPackBefore] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='pack'`;
 const reviewAccessBefore = subscriptionAllowsAppUse(await getPlanState("U1"), new Date());
-const refundCreatedResponse = await webhook({ id: "evt_live_plan_refund_created", created: eventSec(), type: "refund.created", livemode: true,
+const reviewEventBase = eventSec();
+const refundCreatedResponse = await webhook({ id: "evt_live_plan_refund_created", created: reviewEventBase - 60, type: "refund.created", livemode: true,
   data: { object: { id: "re_live_plan_refund_created", object: "refund", charge: reviewChargeId, payment_intent: reviewPaymentIntentId, amount: 2400, currency: "usd", status: "succeeded" } } });
 const [refundCreatedHold] = await pg`SELECT kind,event_type,status,amount_minor,latest_event_id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
 ok("P54b refund.created opens a subscription hold only after the canonical sale binding is verified",refundCreatedResponse.statusCode===200&&refundCreatedHold?.kind==='refunded'&&refundCreatedHold?.event_type==='refund.created'&&refundCreatedHold?.status==='open'&&Number(refundCreatedHold?.amount_minor)===2400&&refundCreatedHold?.latest_event_id==='evt_live_plan_refund_created',JSON.stringify({status:refundCreatedResponse.statusCode,hold:refundCreatedHold}));
-const refundHoldEvent = { id: "evt_live_plan_refund_hold", created: eventSec(), type: "charge.refunded", livemode: true,
+const refundHoldEvent = { id: "evt_live_plan_refund_hold", created: reviewEventBase - 45, type: "charge.refunded", livemode: true,
   data: { object: { ...reviewCharge } } };
 const refundHoldResponse = await webhook(refundHoldEvent);
 const [refundHold] = await pg`SELECT id,kind,event_type,status,amount_minor,latest_event_id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
@@ -382,28 +383,53 @@ const reviewAccessAfterRefund = subscriptionAllowsAppUse(await getPlanState("U1"
 const reviewGrantDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 2));
 const dueWhileHeld = await grantPlanSaleMonth("U1", subId, reviewGrantDate);
 const [reviewPlanAfterBlockedGrant] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='plan'`;
-const closedBeforeCreated = await webhook({ id: "evt_live_plan_dispute_closed_early", created: eventSec(), type: "charge.dispute.closed", livemode: true,
+const disputeCreatedAt = reviewEventBase - 30;
+const disputeClosedAt = reviewEventBase - 15;
+const closedBeforeCreated = await webhook({ id: "evt_live_plan_dispute_closed_early", created: disputeClosedAt, type: "charge.dispute.closed", livemode: true,
   data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "won" } } });
-const createdAfterClosed = await webhook({ id: "evt_live_plan_dispute_created_late", created: eventSec() - 30, type: "charge.dispute.created", livemode: true,
+const createdAfterClosed = await webhook({ id: "evt_live_plan_dispute_created_late", created: disputeCreatedAt, type: "charge.dispute.created", livemode: true,
   data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "needs_response" } } });
-const duplicateDispute = await webhook({ id: "evt_live_plan_dispute_created_late", created: eventSec() - 30, type: "charge.dispute.created", livemode: true,
+const duplicateDispute = await webhook({ id: "evt_live_plan_dispute_created_late", created: disputeCreatedAt, type: "charge.dispute.created", livemode: true,
   data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "needs_response" } } });
-const [holdAfterOutOfOrder] = await pg`SELECT status,event_type,latest_event_id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
+const [holdAfterOutOfOrder] = await pg`SELECT status,event_type,latest_event_id,latest_event_created FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
 const badResolution = await post(`/api/studio/billing/admin/plan-sale-review-holds/${refundHold?.id}/resolve`, { note: "short" }, QAAdmin);
 const secondReviewChargeId = `${reviewChargeId}_second`;
 await pg`INSERT INTO studio_plan_sale_review_holds
   (stripe_charge_id,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,user_id,kind,event_type,amount_minor,currency,status,latest_event_id)
   VALUES (${secondReviewChargeId},${reviewPaymentIntentId},${reviewInvoice.id},${subId},'U1','disputed','charge.dispute.created',1000,'USD','open','evt_live_plan_review_second')`;
 const goodResolution = await post(`/api/studio/billing/admin/plan-sale-review-holds/${refundHold?.id}/resolve`, { note: "Reviewed provider state; resume future plan grants." }, QAAdmin);
-const [resolvedHold] = await pg`SELECT status,review_note,reviewed_by FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
+const [resolvedHold] = await pg`SELECT status,review_note,reviewed_by,reviewed_at FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
+const staleAfterResolution = await webhook({ id: "evt_live_plan_dispute_stale_after_resolution", created: disputeCreatedAt, type: "charge.dispute.updated", livemode: true,
+  data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "needs_response" } } });
+const [stillResolvedHold] = await pg`SELECT status,event_type,latest_event_id,review_note,reviewed_by FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
+ok("P55 stale out-of-order dispute delivery cannot replace a newer provider event", holdAfterOutOfOrder?.status === "open"
+  && holdAfterOutOfOrder?.event_type === "charge.dispute.closed"
+  && holdAfterOutOfOrder?.latest_event_id === "evt_live_plan_dispute_closed_early",
+  JSON.stringify({ closed: closedBeforeCreated.statusCode, late: createdAfterClosed.statusCode, hold: holdAfterOutOfOrder }));
+ok("P56 stale out-of-order dispute delivery cannot reopen an admin-resolved hold", staleAfterResolution.statusCode === 200
+  && stillResolvedHold?.status === "resolved"
+  && stillResolvedHold?.event_type === "charge.dispute.closed"
+  && stillResolvedHold?.latest_event_id === "evt_live_plan_dispute_closed_early"
+  && stillResolvedHold?.review_note === "Reviewed provider state; resume future plan grants."
+  && stillResolvedHold?.reviewed_by === "QA_ADMIN",
+  JSON.stringify({ status: staleAfterResolution.statusCode, resolvedBefore: resolvedHold, holdAfter: stillResolvedHold }));
 const grantAfterFirstResolution = await grantPlanSaleMonth("U1", subId, reviewGrantDate);
 const secondHold = await pg`SELECT id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${secondReviewChargeId}`;
 const secondResolution = await post(`/api/studio/billing/admin/plan-sale-review-holds/${secondHold?.[0]?.id}/resolve`, { note: "Reviewed the separate dispute and confirmed the hold can close." }, QAAdmin);
 const [resolvedSecondHold] = await pg`SELECT status,review_note,reviewed_by FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${secondReviewChargeId}`;
 const resumedGrant = await grantPlanSaleMonth("U1", subId, reviewGrantDate);
 const [reviewPlanAfterResume] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='plan'`;
+const newerProviderEventAt = Math.floor(new Date(resolvedHold?.reviewed_at).getTime() / 1000) + 1;
+const newerProviderEvent = await webhook({ id: "evt_live_plan_dispute_new_after_resolution", created: newerProviderEventAt, type: "charge.dispute.updated", livemode: true,
+  data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "lost" } } });
+const [reopenedAfterNewEvent] = await pg`SELECT status,latest_event_id,review_note,reviewed_by FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
 ok("P54 subscription refund opens a manual hold only after matching the owned sale; access and balances stay unchanged",refundHoldResponse.statusCode===200&&refundHold?.kind==='refunded'&&refundHold?.event_type==='charge.refunded'&&refundHold?.status==='open'&&Number(refundHold?.amount_minor)===2400&&reviewSaleBinding?.sale_id===String((pub1.sale as any).id)&&reviewSaleBinding?.plan_key==='plan_mid'&&reviewSaleBinding?.billing_interval==='month'&&reviewSaleBinding?.stripe_price_id===pMonth.id&&Number(reviewSaleBinding?.amount_minor)===4900&&reviewAccessBefore&&reviewAccessAfterRefund&&Number(reviewPlanBefore?.balance)===Number(reviewPlanAfterRefund?.balance)&&Number(reviewPackBefore?.balance)===250&&Number(reviewPackAfterRefund?.balance)===250&&dueWhileHeld.applied===false&&dueWhileHeld.reason==='manual_review_hold'&&Number(reviewPlanAfterBlockedGrant?.balance)===Number(reviewPlanBefore?.balance),JSON.stringify({saleBinding:reviewSaleBinding,hold:refundHold,balanceBefore:reviewPlanBefore?.balance,balanceAfter:reviewPlanAfterRefund?.balance,packBefore:reviewPackBefore?.balance,packAfter:reviewPackAfterRefund?.balance,accessBefore:reviewAccessBefore,accessAfter:reviewAccessAfterRefund,grant:dueWhileHeld}));
-ok("P55 dispute close/create events remain held under out-of-order delivery and duplicates",closedBeforeCreated.statusCode===200&&createdAfterClosed.statusCode===200&&duplicateDispute.statusCode===200&&duplicateDispute.json().duplicate===true&&holdAfterOutOfOrder?.status==='open'&&holdAfterOutOfOrder?.event_type==='charge.dispute.created'&&holdAfterOutOfOrder?.latest_event_id==='evt_live_plan_dispute_created_late');
+ok("P55 dispute close/create events remain held under out-of-order delivery and duplicates",closedBeforeCreated.statusCode===200&&createdAfterClosed.statusCode===200&&duplicateDispute.statusCode===200&&duplicateDispute.json().duplicate===true&&holdAfterOutOfOrder?.status==='open'&&holdAfterOutOfOrder?.event_type==='charge.dispute.closed'&&holdAfterOutOfOrder?.latest_event_id==='evt_live_plan_dispute_closed_early'&&new Date(holdAfterOutOfOrder?.latest_event_created).getTime()===disputeClosedAt*1000);
+ok("P55 newer provider events remain visible and require a fresh manual review after resolution",newerProviderEvent.statusCode===200
+  && reopenedAfterNewEvent?.status==='open'
+  && reopenedAfterNewEvent?.latest_event_id==='evt_live_plan_dispute_new_after_resolution'
+  && reopenedAfterNewEvent?.review_note===null
+  && reopenedAfterNewEvent?.reviewed_by===null, JSON.stringify({ status: newerProviderEvent.statusCode, hold: reopenedAfterNewEvent }));
 ok("P56 future plan grants resume only after an admin resolves every open subscription hold",badResolution.statusCode===400&&goodResolution.statusCode===200&&goodResolution.json().futurePlanGrantsResumed===false&&resolvedHold?.status==='resolved'&&resolvedHold?.reviewed_by==='QA_ADMIN'&&resolvedHold?.review_note==='Reviewed provider state; resume future plan grants.'&&grantAfterFirstResolution.applied===false&&grantAfterFirstResolution.reason==='manual_review_hold'&&secondResolution.statusCode===200&&secondResolution.json().futurePlanGrantsResumed===true&&resolvedSecondHold?.status==='resolved'&&resolvedSecondHold?.reviewed_by==='QA_ADMIN'&&resumedGrant.applied===true&&Number(reviewPlanAfterResume?.balance)===1100&&subscriptionAllowsAppUse(await getPlanState("U1"),new Date()),JSON.stringify({badStatus:badResolution.statusCode,firstResolution:goodResolution.json(),resolvedHold,grantAfterFirstResolution,secondResolution:secondResolution.json(),resolvedSecondHold,resumedGrant,planBalance:reviewPlanAfterResume?.balance,packBalance:reviewPackAfterRefund?.balance,access:subscriptionAllowsAppUse(await getPlanState("U1"),new Date())}));
 await db.transaction(async(tx:any)=>{
   await tx.execute(drizzleSql`SELECT id FROM "user" WHERE id='U1' FOR NO KEY UPDATE`);
