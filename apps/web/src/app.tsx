@@ -137,8 +137,15 @@ function Shell() {
 
 function Root() {
   const {session}=useSession(),zone=usePlanValueTimezone(session?.user?.id??""),{t}=useTranslation();
-  // TRK #58: sign_up conversion, once per new account (deduplicated inside).
-  useEffect(() => { trackSignupIfNewAccount(session?.user as { id: string; createdAt?: string } | undefined); }, [session?.user?.id]);
+  // TRK #58: sign_up conversion, once per new account (deduplicated inside). Also retry
+  // when tags finish installing: the tracker refuses to mark before a destination exists,
+  // so a slow analytics-config fetch never loses the signup.
+  useEffect(() => {
+    const fire = () => trackSignupIfNewAccount(session?.user as { id: string; createdAt?: string } | undefined);
+    fire();
+    window.addEventListener("adsurf:analytics-ready", fire);
+    return () => window.removeEventListener("adsurf:analytics-ready", fire);
+  }, [session?.user?.id]);
   return (<>{zone.error&&<div className="val-timezone-error" role="alert"><span>{t("週間無料枠のタイムゾーン設定を完了できませんでした。")}</span><button type="button" className="btn" onClick={zone.retry}>{t("srv.retry")}</button></div>}<AnalyticsRuntime /><Outlet /><Toasts /></>);
 }
 

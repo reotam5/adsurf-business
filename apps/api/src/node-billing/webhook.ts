@@ -184,6 +184,7 @@ export async function resolveCheckoutSession(client: Stripe, input: {
         // switch falls through: expired so it can never be paid, then recreated embedded.
         if (!sess.url && sess.client_secret) {
           await ensureCustomerEmail(client, begin.stripeCustomerId, input.userEmail);
+          await stampSessionAttribution(client, sess.id, input);
           return { sessionId: sess.id, url: null, clientSecret: sess.client_secret };
         }
       }
@@ -219,6 +220,11 @@ export async function resolveCheckoutSession(client: Stripe, input: {
   try {
     // Stripe supports this session override before the installed SDK type does.
     const managedPaymentsOverride = { managed_payments: { enabled: false } };
+    // The create parameters are the idempotency-key contract: a timeout retry replays with
+    // the SAME key (studio-intent:<intentId>), and Stripe rejects a same-key request whose
+    // parameters differ. Keep the create body to durable intent facts only; ad attribution
+    // (which can change between attempts as pixels load) is stamped afterwards via
+    // sessions.update, never baked into the replayed create.
     const session = await client.checkout.sessions.create({
       ...managedPaymentsOverride,
       mode: input.kind === "pack" ? "payment" : "subscription",
@@ -230,9 +236,9 @@ export async function resolveCheckoutSession(client: Stripe, input: {
       line_items: [{ price: input.stripePriceId, quantity: 1 }],
       automatic_tax: { enabled: true },
       customer_update: { address: "auto" },
-      metadata: { userId: input.userId, itemKey: input.itemKey, ...(input.attribution ?? {}) },
+      metadata: { userId: input.userId, itemKey: input.itemKey },
       ...(input.kind === "plan"
-        ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey, ...(input.attribution ?? {}) } } }
+        ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey } } }
         : // PAY: a pack purchase must SAVE the card - the Run gate (payment_method_required)
           // and the purchase modal's own copy both promise it. Without setup_future_usage
           // Stripe collects the payment but detaches no card, leaving the buyer blocked.
@@ -241,13 +247,33 @@ export async function resolveCheckoutSession(client: Stripe, input: {
           { payment_intent_data: { setup_future_usage: "on_session" as const } }),
     }, { idempotencyKey: `studio-intent:${begin.intentId}` });
     await attachCheckoutSession(begin.intentId, session.id);
+    await stampSessionAttribution(client, session.id, input);
     return { sessionId: session.id, url: session.url ?? null, clientSecret: session.client_secret ?? null };
   } catch (e: any) {
     // Deterministic rejection: close the intent. Timeout/5xx: Stripe may have accepted -
     // keep the intent pending so the next attempt retries with the SAME idempotency key.
     if (e?.type === "StripeInvalidRequestError") await failCheckoutIntent(begin.intentId);
+    // Same-key replay whose parameters no longer match (e.g. a different returnTo on a
+    // later attempt): the original create is unrecoverable from here, so fail the intent -
+    // the user's next attempt gets a fresh intent and a fresh key.
+    if (e?.type === "StripeIdempotencyError") {
+      await failCheckoutIntent(begin.intentId);
+      throw new BillingError("checkout_state_conflict", "購入状態の競合を検出しました。もう一度お試しください。", 409);
+    }
     throw e;
   }
+}
+
+// TRK #58: stamp ad-click attribution onto an OPEN checkout session's metadata, after and
+// outside the idempotency-keyed create. Last-touch within the open session; best-effort -
+// a failed stamp loses click ids on one session, never blocks checkout.
+async function stampSessionAttribution(client: Stripe, sessionId: string, input: { userId: string; itemKey: string; attribution?: ConversionClickIds | null }): Promise<void> {
+  if (!input.attribution) return;
+  try {
+    await client.checkout.sessions.update(sessionId, {
+      metadata: { userId: input.userId, itemKey: input.itemKey, ...input.attribution },
+    });
+  } catch { /* attribution is best-effort */ }
 }
 
 // BUY: fill a MISSING Stripe customer email from the AdSurf account email so Checkout
@@ -416,10 +442,11 @@ async function onCheckoutCompleted(client: Stripe, event: Stripe.Event, log: Log
     const { newlyGranted } = await fulfillPackCheckout(intent!, { id: String(s.id) }, { refType: "stripe_event", refId: event.id });
     // TRK #58: one server-side purchase conversion per paid pack, post-commit, exactly
     // once (ledger idempotency gates newlyGranted across webhook/reconcile/replays).
+    // The buyer email is resolved inside dispatch (background) - a lookup here could
+    // otherwise 500 the webhook AFTER the grant committed.
     if (newlyGranted) {
-      const [buyer] = await db.select({ email: users.email }).from(users).where(eq(users.id, intent!.userId));
       dispatchPurchaseConversionInBackground({
-        eventId: String(s.id), userId: intent!.userId, email: buyer?.email ?? null,
+        eventId: String(s.id), userId: intent!.userId,
         valueUsd: pack.priceMinor / 100, currency: "usd", itemKey: intent!.itemKey,
         kind: "pack", clickIds: attributionFromMetadata(s.metadata ?? null),
       }, log);

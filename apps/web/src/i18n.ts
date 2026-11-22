@@ -802,6 +802,7 @@ const resources = {
     "TikTok ピクセルID": "TikTok pixel ID",
     "TikTok Events API アクセストークン": "TikTok Events API access token",
     "Google Ads コンバージョンID (AW-)": "Google Ads conversion ID (AW-)",
+    "Google Ads コンバージョンラベル": "Google Ads conversion label",
     "Google Analytics・Microsoft Clarity・Meta・TikTok・Google AdsのIDを設定すると計測とコンバージョン送信が有効になります。未設定の連携は完全に無効のままです。値は保存後は表示されません。": "Setting IDs for Google Analytics, Microsoft Clarity, Meta, TikTok and Google Ads enables measurement and conversion reporting. Unset integrations stay fully inactive. Values are never shown after saving.",
     "クリア": "Clear",
     "削除しました。": "Removed.",

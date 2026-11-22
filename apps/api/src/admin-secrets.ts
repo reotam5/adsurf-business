@@ -21,6 +21,9 @@ export const managedSecretDefinitions = {
   "tiktok-pixel-id": { label: "TikTok ピクセルID", envName: "TIKTOK_PIXEL_ID" },
   "tiktok-access-token": { label: "TikTok Events API アクセストークン", envName: "TIKTOK_ACCESS_TOKEN" },
   "google-ads-id": { label: "Google Ads コンバージョンID (AW-)", envName: "GOOGLE_ADS_ID" },
+  // Optional: enables the browser-side gtag purchase conversion (send_to AW-xxx/label).
+  // Without it Google Ads still imports GA4's purchase via the account link.
+  "google-ads-conversion-label": { label: "Google Ads コンバージョンラベル", envName: "GOOGLE_ADS_CONVERSION_LABEL" },
 } as const;
 
 export type ManagedSecretName = keyof typeof managedSecretDefinitions;

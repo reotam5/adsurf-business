@@ -1,5 +1,6 @@
 import i18n from "i18next";
 import { billing, StudioError } from "./api";
+import { trackAdsPurchaseConversion } from "./analytics";
 import { toast } from "./toasts";
 import { notifyCreditsRefresh } from "./credits-refresh";
 import { checkoutEpoch, checkoutOwnerChangedSince, checkoutSurfaceMounted } from "./checkout-recovery";
@@ -43,7 +44,13 @@ export async function confirmPackCheckout(sessionId: string, isCancelled: () => 
   for (let i = 0; i < ATTEMPTS; i++) {
     last = await once(sessionId);
     if (isCancelled()) return "cancelled";
-    if (last !== "pending" && last !== "transient") return last;
+    if (last !== "pending" && last !== "transient") {
+      // TRK #58: server verified fulfillment - the browser-side Google Ads conversion
+      // (deduped by session id inside) may fire now. The webhook's server-side purchase
+      // shares the same transaction id.
+      if (last === "fulfilled") trackAdsPurchaseConversion(sessionId);
+      return last;
+    }
     await new Promise((res) => setTimeout(res, GAP_MS));
     if (isCancelled()) return "cancelled";
   }
@@ -70,7 +77,7 @@ export async function confirmPlanCheckoutDetailed(sessionId: string, itemKey: st
       const r = (await billing.reconcilePlanSession(sessionId)).reconcile;
       if (r.sessionId !== sessionId) { last = "refused"; identityRefusal = true; }
       else if (r.status === "fulfilled") {
-        if (r.itemKey === itemKey) last = "fulfilled";
+        if (r.itemKey === itemKey) { last = "fulfilled"; trackAdsPurchaseConversion(sessionId); }
         else { last = "refused"; identityRefusal = true; }
       }
       else last = r.status === "expired" ? "expired" : "pending";

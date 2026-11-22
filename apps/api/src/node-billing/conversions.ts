@@ -17,7 +17,17 @@
 // the isolated test harness can point dispatch at a local stub receiver. Access tokens
 // are never logged; only destination names and event ids appear in logs.
 import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { getManagedSecret } from "../admin-secrets.js";
+import { users } from "../db/schema.js";
+import { applyEntry } from "./ledger.js";
+
+// db/index throws without DATABASE_URL at import time, and the fixture harness imports
+// this module without a database - so every DB touch goes through this lazy accessor.
+async function conversionsDb() {
+  const { db } = await import("../db/index.js");
+  return db;
+}
 
 export type ConversionClickIds = {
   gclid?: string | null;
@@ -25,6 +35,9 @@ export type ConversionClickIds = {
   ttclid?: string | null;
   fbp?: string | null;
   fbc?: string | null;
+  // GA4 client id from the browser's _ga cookie ("GA1.2.<a>.<b>" -> "<a>.<b>"), so the
+  // server-side purchase joins the same GA4 user as the browser's page views.
+  ga_cid?: string | null;
 };
 
 export type PurchaseConversion = {
@@ -115,13 +128,17 @@ async function dispatchTikTok(pixelId: string, token: string, input: PurchaseCon
 async function dispatchGa4(measurementId: string, apiSecret: string, input: PurchaseConversion): Promise<void> {
   const base = process.env.ADSURF_CONVERSIONS_GA_BASE_URL ?? "https://www.google-analytics.com/mp/collect";
   const body = {
-    client_id: `server.${input.userId}`,
+    // Prefer the browser's real GA4 client id so the purchase lands on the same user as
+    // their page views; fall back to a stable synthetic id when no tag ever ran.
+    client_id: input.clickIds?.ga_cid ?? `server.${input.userId}`,
     events: [{
       name: "purchase",
       params: {
         currency: input.currency.toUpperCase(),
         value: input.valueUsd,
         transaction_id: input.eventId,
+        // gclid lets the GA4/Google Ads link attribute this purchase to the ad click.
+        ...(input.clickIds?.gclid ? { gclid: input.clickIds.gclid } : {}),
         items: [{ item_id: input.itemKey, item_name: input.itemKey, price: input.valueUsd, quantity: 1 }],
       },
     }],
@@ -176,10 +193,44 @@ export async function dispatchWithSecrets(input: PurchaseConversion, secrets: Co
   return accepted;
 }
 
-// Production entry: resolves managed secrets (DB-backed admin settings, env
-// fallback) then dispatches.
+// Production entry: resolves managed secrets (DB-backed admin settings, env fallback),
+// resolves the buyer email itself, then dispatches. Callers run this AFTER the grant
+// commits (fire-and-forget), so a slow or failing user lookup here can never 500 the
+// webhook or delay a grant - it only degrades match quality for that one dispatch.
 export async function dispatchPurchaseConversion(input: PurchaseConversion, log: Log = noopLog): Promise<string[]> {
-  return dispatchWithSecrets(input, await resolveConversionSecrets(), log);
+  let email = input.email ?? null;
+  if (!email) {
+    try {
+      const db = await conversionsDb();
+      const [buyer] = await db.select({ email: users.email }).from(users).where(eq(users.id, input.userId));
+      email = buyer?.email ?? null;
+    } catch {
+      email = null; // best-effort: never let attribution plumbing break fulfillment
+    }
+  }
+  return dispatchWithSecrets({ ...input, email }, await resolveConversionSecrets(), log);
+}
+
+// Durable exactly-once claim for conversions NOT already gated by a credit grant (plan
+// renewals: the monthly grant can be suppressed by an unrelated timer/refresh path).
+// A zero-amount ledger marker keyed by the Stripe invoice id: only the first claim across
+// webhook/reconcile/replay returns true. Zero amount keeps every balance untouched.
+export async function claimConversionDispatch(userId: string, dedupeKey: string): Promise<boolean> {
+  try {
+    const db = await conversionsDb();
+    return await db.transaction(async (tx) => applyEntry(tx, {
+      userId,
+      lot: "plan",
+      amount: 0,
+      entryType: "conversion_reported",
+      idempotencyKey: `conversion_reported:${dedupeKey}`,
+      refType: "stripe",
+      refId: dedupeKey,
+    }));
+  } catch {
+    // A failed claim must not break fulfillment; skipping the dispatch is the safe side.
+    return false;
+  }
 }
 
 // Fire-and-forget wrapper for webhook call sites: never awaited into the grant path.
@@ -197,7 +248,7 @@ export function validateAttribution(raw: unknown): ConversionClickIds | null {
   if (typeof raw !== "object" || Array.isArray(raw)) return null;
   const out: ConversionClickIds = {};
   let any = false;
-  for (const key of ["gclid", "fbclid", "ttclid", "fbp", "fbc"] as const) {
+  for (const key of ["gclid", "fbclid", "ttclid", "fbp", "fbc", "ga_cid"] as const) {
     const value = (raw as Record<string, unknown>)[key];
     if (value == null || value === "") continue;
     if (typeof value !== "string" || value.length > CLICK_ID_MAX || !/^[\w.:-]+$/.test(value)) return null;
@@ -211,7 +262,7 @@ export function attributionFromMetadata(metadata: Record<string, string | undefi
   if (!metadata) return null;
   const out: ConversionClickIds = {};
   let any = false;
-  for (const key of ["gclid", "fbclid", "ttclid", "fbp", "fbc"] as const) {
+  for (const key of ["gclid", "fbclid", "ttclid", "fbp", "fbc", "ga_cid"] as const) {
     const value = metadata[key];
     if (typeof value === "string" && value) { out[key] = value; any = true; }
   }

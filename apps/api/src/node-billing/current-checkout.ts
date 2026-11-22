@@ -117,7 +117,10 @@ export async function createCurrentCheckout(user:CheckoutUser,deps:NodeBillingDe
       // legacy JPY policy gate is gone with the JPY lane.
       const client = await (deps.getStripeClient ?? getStripe)();
       let priceId:string;
-      if(plan){if(!planSalesEnabled(user.id))throw new BillingError("sale_unavailable","プラン購入は準備中です。",503);const interval=body?.interval;if(interval!=='month'&&interval!=='year')throw new BillingError('invalid_interval','請求間隔を選択してください。',400);const{readPlanSale}=await import('./plan-sales.js');const sale=(await readPlanSale(itemKey)).published;const id=interval==='year'?sale?.annual_stripe_price_id:sale?.monthly_stripe_price_id;if(!id)throw new BillingError('sale_unavailable','プラン価格を準備中です。',503);priceId=String(id)}else priceId=await resolvePackPriceId(client,pack);
+      // TRK #58: the verified pre-tax amount rides the checkout response so the browser's
+      // begin_checkout event can carry the catalog value (the browser never invents prices).
+      let amountMinor:number;
+      if(plan){if(!planSalesEnabled(user.id))throw new BillingError("sale_unavailable","プラン購入は準備中です。",503);const interval=body?.interval;if(interval!=='month'&&interval!=='year')throw new BillingError('invalid_interval','請求間隔を選択してください。',400);const{readPlanSale}=await import('./plan-sales.js');const sale=(await readPlanSale(itemKey)).published;const id=interval==='year'?sale?.annual_stripe_price_id:sale?.monthly_stripe_price_id;if(!id)throw new BillingError('sale_unavailable','プラン価格を準備中です。',503);priceId=String(id);amountMinor=intervalSaleTerms(validatePlanSaleTerms(sale!.terms,true),interval).amountMinor}else{priceId=await resolvePackPriceId(client,pack);amountMinor=pack.priceMinor}
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
       // BUY: the canvas purchase modal sends returnTo so the buyer lands back on the editor.
       // Whitelist in-app paths only - never an arbitrary redirect target.
@@ -131,5 +134,5 @@ export async function createCurrentCheckout(user:CheckoutUser,deps:NodeBillingDe
       const session = await resolveCheckoutSession(client, {
         userId: user.id, userEmail: (user as { email?: string }).email ?? null, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId, webUrl, returnTo, attribution,
       });
-      return { checkout: { id: session.sessionId, url: session.url, clientSecret: session.clientSecret, publishableKey: await getPublishableKey() } };
+      return { checkout: { id: session.sessionId, url: session.url, clientSecret: session.clientSecret, publishableKey: await getPublishableKey(), amountMinor, currency: "usd" } };
 }
