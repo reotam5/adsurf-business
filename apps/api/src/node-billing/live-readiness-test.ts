@@ -218,6 +218,44 @@ ok("L6a anonymous public offer uses the published sale row and states annual pre
 ok("L6b unpublished plan terms never appear as prices", publicOffers.plans?.filter((p: any) => p.published === false).every((p: any) => p.monthlyChargeMinor === null && p.annualChargeMinor === null));
 
 // ---------- L3: embedded checkout for the published USD plan ----------
+let planPriceOverride: any = null;
+let planPriceLookupFails = false;
+fakeLive.prices.retrieve = async (id: string) => {
+  if (planPriceLookupFails) throw new Error("simulated Stripe price lookup failure");
+  return planPriceOverride ?? createdPrices.find((price) => price.id === id) ?? { id, livemode: true, active: false };
+};
+const planSessionsBeforePriceMismatch = Object.keys(liveSessions).length;
+const mismatchedPlanPrices: Array<[string, (price: any) => any]> = [
+  ["amount", (price) => ({ ...price, unit_amount: 4800 })],
+  ["currency", (price) => ({ ...price, currency: "jpy" })],
+  ["billing interval", (price) => ({ ...price, recurring: { ...price.recurring, interval: "year" } })],
+  ["interval count", (price) => ({ ...price, recurring: { ...price.recurring, interval_count: 2 } })],
+  ["livemode", (price) => ({ ...price, livemode: false })],
+  ["inactive price", (price) => ({ ...price, active: false })],
+  ["Stripe price id", (price) => ({ ...price, id: "price_live_unbound" })],
+  ["plan metadata", (price) => ({ ...price, metadata: { ...price.metadata, plan_key: "plan_pro" } })],
+  ["sale metadata", (price) => ({ ...price, metadata: { ...price.metadata, sale_id: "00000000-0000-4000-8000-000000000000" } })],
+  ["inclusive tax behavior", (price) => ({ ...price, tax_behavior: "inclusive" })],
+  ["one-time price", (price) => ({ ...price, type: "one_time" })],
+];
+for (const [mismatch, corrupt] of mismatchedPlanPrices) {
+  planPriceOverride = corrupt({ ...pMonth, recurring: { ...pMonth.recurring }, metadata: { ...pMonth.metadata } });
+  const response = await post("/api/studio/billing/checkout", { item: "plan_mid", interval: "month" }, U1);
+  const body = response.json();
+  ok(`L6c plan checkout rejects ${mismatch} before creating a session`,
+    response.statusCode === 503 && body.error?.code === "plan_price_mismatch"
+      && Object.keys(liveSessions).length === planSessionsBeforePriceMismatch,
+    JSON.stringify({ status: response.statusCode, code: body.error?.code, sessions: Object.keys(liveSessions).length - planSessionsBeforePriceMismatch }));
+}
+planPriceOverride = null;
+planPriceLookupFails = true;
+const unavailablePlanPrice = await post("/api/studio/billing/checkout", { item: "plan_mid", interval: "month" }, U1);
+const unavailablePlanPriceBody = unavailablePlanPrice.json();
+ok("L6d plan checkout fails closed when Stripe price lookup is unavailable", unavailablePlanPrice.statusCode === 503
+  && unavailablePlanPriceBody.error?.code === "plan_price_unavailable"
+  && Object.keys(liveSessions).length === planSessionsBeforePriceMismatch,
+  JSON.stringify({ status: unavailablePlanPrice.statusCode, code: unavailablePlanPriceBody.error?.code, sessions: Object.keys(liveSessions).length - planSessionsBeforePriceMismatch }));
+planPriceLookupFails = false;
 let r = await post("/api/studio/billing/checkout", { item: "plan_mid", interval: "month" });
 ok("L7 no cookie -> 401", r.statusCode === 401);
 r = await post("/api/studio/billing/checkout", { item: "plan_mid", interval: "month" }, U1);

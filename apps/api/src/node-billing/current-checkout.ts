@@ -7,7 +7,7 @@ import {USD_PACKS,KIE_CREDITS_PER_APP_CREDIT,SIGNUP_BONUS_CREDITS} from "./catal
 import {subscriptionAllowsAppUse} from "../node-studio/subscription-access.js";
 import {getPlanState} from "./helpers.js";
 import {BillingError} from "./errors.js";
-import {getStripe,getPublishableKey,resolvePackPriceId,expectedStripeLivemode} from "./stripe.js";
+import {getStripe,getPublishableKey,resolvePackPriceId,resolvePlanPriceId,expectedStripeLivemode} from "./stripe.js";
 import {resolveCheckoutSession} from "./webhook.js";
 import {planSalesEnabled,planSaleCatalog} from "./plan-sale-catalog.js";
 import {listPlanSales} from "./plan-sales.js";
@@ -116,7 +116,7 @@ export async function createCurrentCheckout(user:CheckoutUser,deps:NodeBillingDe
       // legacy JPY policy gate is gone with the JPY lane.
       const client = await (deps.getStripeClient ?? getStripe)();
       let priceId:string;
-      if(plan){if(!planSalesEnabled(user.id))throw new BillingError("sale_unavailable","プラン購入は準備中です。",503);const interval=body?.interval;if(interval!=='month'&&interval!=='year')throw new BillingError('invalid_interval','請求間隔を選択してください。',400);const{readPlanSale}=await import('./plan-sales.js');const sale=(await readPlanSale(itemKey)).published;const id=interval==='year'?sale?.annual_stripe_price_id:sale?.monthly_stripe_price_id;if(!id)throw new BillingError('sale_unavailable','プラン価格を準備中です。',503);priceId=String(id)}else priceId=await resolvePackPriceId(client,pack,await(deps.getExpectedLivemode??expectedStripeLivemode)());
+      if(plan){if(!planSalesEnabled(user.id))throw new BillingError("sale_unavailable","プラン購入は準備中です。",503);const interval=body?.interval;if(interval!=='month'&&interval!=='year')throw new BillingError('invalid_interval','請求間隔を選択してください。',400);const{readPlanSale}=await import('./plan-sales.js');const sale=(await readPlanSale(itemKey)).published;const id=interval==='year'?sale?.annual_stripe_price_id:sale?.monthly_stripe_price_id;if(!sale||!id)throw new BillingError('sale_unavailable','プラン価格を準備中です。',503);const expected=intervalSaleTerms(validatePlanSaleTerms(sale.terms,true),interval);priceId=await resolvePlanPriceId(client,{planKey:itemKey,saleId:String(sale.id),stripePriceId:String(id),amountMinor:expected.amountMinor,currency:expected.currency,interval},await(deps.getExpectedLivemode??expectedStripeLivemode)())}else priceId=await resolvePackPriceId(client,pack,await(deps.getExpectedLivemode??expectedStripeLivemode)());
       const webUrl = process.env.WEB_URL ?? "http://localhost:5173";
       // BUY: the canvas purchase modal sends returnTo so the buyer lands back on the editor.
       // Whitelist in-app paths only - never an arbitrary redirect target.

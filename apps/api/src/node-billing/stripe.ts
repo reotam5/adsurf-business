@@ -147,6 +147,35 @@ export async function resolvePackPriceId(client: Stripe, pack: { key: string; pr
   return price.id;
 }
 
+// A published plan row names the immutable Stripe Price used for that sale. Verify
+// the provider object before creating Checkout so a stale or misbound ID cannot
+// charge a customer under different terms and only be rejected at webhook time.
+export async function resolvePlanPriceId(client: Stripe, expected: {
+  planKey: string;
+  saleId: string;
+  stripePriceId: string;
+  amountMinor: number;
+  currency: string;
+  interval: "month" | "year";
+}, expectedLivemodeOverride?: boolean): Promise<string> {
+  const expectedLivemode = expectedLivemodeOverride ?? await expectedStripeLivemode();
+  let price: Stripe.Price;
+  try {
+    price = await client.prices.retrieve(expected.stripePriceId);
+  } catch {
+    throw new BillingError("plan_price_unavailable", "プラン価格を確認できません。しばらくしてからもう一度お試しください。", 503);
+  }
+  if (price.id !== expected.stripePriceId || price.active !== true
+      || price.livemode !== expectedLivemode || price.currency !== expected.currency
+      || price.unit_amount !== expected.amountMinor || price.type !== "recurring"
+      || price.recurring?.interval !== expected.interval || price.recurring.interval_count !== 1
+      || price.metadata?.plan_key !== expected.planKey || price.metadata?.sale_id !== expected.saleId
+      || price.tax_behavior === "inclusive") {
+    throw new BillingError("plan_price_mismatch", "プラン価格の設定を確認中です。しばらくしてからもう一度お試しください。", 503);
+  }
+  return price.id;
+}
+
 export async function findTestPriceId(client: Stripe, lookupKey: string): Promise<string> {
   const prices = await client.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 });
   const price = prices.data[0];
