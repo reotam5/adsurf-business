@@ -23,6 +23,7 @@ const INTEGRATION_RULES: Record<string, { pattern: RegExp; hint: string }> = {
   "tiktok-pixel-id": { pattern: /^[A-Z0-9]{16,32}$/i, hint: "TikTokピクセルIDを入力してください" },
   "tiktok-access-token": { pattern: /^[A-Fa-f0-9]{32,128}$/, hint: "TikTok Events APIのアクセストークンを入力してください" },
   "google-ads-id": { pattern: /^AW-\d{6,15}$/, hint: "AW-から始まるGoogle AdsのコンバージョンIDを入力してください" },
+  "google-ads-conversion-label": { pattern: /^[A-Za-z0-9_-]{3,64}$/, hint: "Google Adsのコンバージョンラベルを入力してください" },
 };
 const INTEGRATION_NAMES = Object.keys(INTEGRATION_RULES);
 
@@ -37,14 +38,17 @@ export function registerIntegrationRoutes(app: FastifyInstance) {
   // Public, no-auth: the SPA fetches this once at boot to decide which tags to load.
   // Null means "not configured" and the client loads nothing for that destination.
   app.get("/api/studio/analytics-config", async () => {
-    const [googleAnalyticsId, microsoftClarityId, metaPixelId, tiktokPixelId, googleAdsId] = await Promise.all([
+    const [googleAnalyticsId, microsoftClarityId, metaPixelId, tiktokPixelId, googleAdsId, googleAdsConversionLabel] = await Promise.all([
       getManagedSecret("google-analytics-id"),
       getManagedSecret("microsoft-clarity-id"),
       getManagedSecret("meta-pixel-id"),
       getManagedSecret("tiktok-pixel-id"),
       getManagedSecret("google-ads-id"),
+      getManagedSecret("google-ads-conversion-label"),
     ]);
-    return { googleAnalyticsId, microsoftClarityId, metaPixelId, tiktokPixelId, googleAdsId };
+    // The conversion label is public-by-design like the pixel ids: it appears in the
+    // gtag send_to of any browser-side Ads conversion.
+    return { googleAnalyticsId, microsoftClarityId, metaPixelId, tiktokPixelId, googleAdsId, googleAdsConversionLabel };
   });
 
   app.get("/api/studio/admin/integrations", async (req: any) => {

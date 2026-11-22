@@ -15,7 +15,6 @@ import { BILLING_POLICY, USD_PACKS } from "./catalog.js";
 import { packAmountMatches, packLineMatches } from "./plan-sale-totals.js";
 import { fulfillPackCheckout } from "./webhook.js";
 import { BillingError, WebhookPermanent } from "./errors.js";
-import { users } from "../db/schema.js";
 import { attributionFromMetadata, dispatchPurchaseConversionInBackground } from "./conversions.js";
 
 export type ReconcileResult =
@@ -103,9 +102,9 @@ export async function reconcileCheckoutSession(
   // TRK #58: same purchase conversion as the webhook lane; newlyGranted is exactly-once
   // across both lanes (ledger idempotency), so a webhook+reconcile pair reports once.
   if (newlyGranted) {
-    const [buyer] = await db.select({ email: users.email }).from(users).where(eq(users.id, intent.userId));
+    // Email resolved inside dispatch (background) - never a post-commit 500 risk here.
     dispatchPurchaseConversionInBackground({
-      eventId: String(s.id), userId: intent.userId, email: buyer?.email ?? null,
+      eventId: String(s.id), userId: intent.userId,
       valueUsd: pack.priceMinor / 100, currency: "usd", itemKey,
       kind: "pack", clickIds: attributionFromMetadata((s as { metadata?: Record<string, string | undefined> | null }).metadata ?? null),
     });

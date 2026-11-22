@@ -18,6 +18,7 @@ export type AnalyticsConfig = {
   metaPixelId: string | null;
   tiktokPixelId: string | null;
   googleAdsId: string | null;
+  googleAdsConversionLabel: string | null;
 };
 
 declare global {
@@ -27,10 +28,12 @@ declare global {
     fbq?: (...args: unknown[]) => void;
     ttq?: { track: (...args: unknown[]) => void; page: () => void };
     clarity?: (...args: unknown[]) => void;
+    __adsurfGtagScriptId?: string;
     __adsurfGoogleAnalyticsId?: string;
     __adsurfClarityProjectId?: string;
     __adsurfMetaPixelId?: string;
     __adsurfTiktokPixelId?: string;
+    __adsurfAnalyticsConfig?: AnalyticsConfig;
   }
 }
 
@@ -46,6 +49,7 @@ export type CheckoutAttribution = {
   ttclid?: string;
   fbp?: string;
   fbc?: string;
+  ga_cid?: string;
 };
 
 function readStoredAttribution(): CheckoutAttribution {
@@ -55,7 +59,7 @@ function readStoredAttribution(): CheckoutAttribution {
     const parsed = JSON.parse(raw) as { savedAt?: unknown } & CheckoutAttribution;
     if (typeof parsed.savedAt !== "number" || Date.now() - parsed.savedAt > 90 * 24 * 60 * 60 * 1000) return {};
     const out: CheckoutAttribution = {};
-    for (const key of ["gclid", "fbclid", "ttclid", "fbp", "fbc"] as const) {
+    for (const key of ["gclid", "fbclid", "ttclid", "fbp", "fbc", "ga_cid"] as const) {
       const value = parsed[key];
       if (typeof value === "string" && CLICK_ID_PATTERN.test(value)) out[key] = value;
     }
@@ -91,35 +95,55 @@ export function captureAttributionFromLocation(): void {
   } catch { /* storage unavailable: attribution is best-effort */ }
 }
 
-// Attribution payload for the checkout request: stored click IDs plus the live Meta
-// cookies when present. Returns null when there is nothing to report.
+// The browser's GA4 client id from the _ga cookie ("GA1.<level>.<a>.<b>" -> "<a>.<b>").
+// Sent with checkout attribution so the server-side purchase event can reuse it and the
+// purchase joins the same GA4 user as this browser's page views.
+function readGaClientId(): string | undefined {
+  const raw = readCookie("_ga");
+  if (!raw) return undefined;
+  const parts = raw.split(".");
+  if (parts.length < 3) return undefined;
+  const cid = `${parts[parts.length - 2]}.${parts[parts.length - 1]}`;
+  return CLICK_ID_PATTERN.test(cid) ? cid : undefined;
+}
+
+// Attribution payload for the checkout request: stored click IDs plus the live Meta and
+// GA cookies when present. Returns null when there is nothing to report.
 export function getCheckoutAttribution(): CheckoutAttribution | null {
   const stored = readStoredAttribution();
   const fbp = readCookie("_fbp") ?? stored.fbp;
   const fbc = readCookie("_fbc") ?? stored.fbc;
-  const out: CheckoutAttribution = { ...stored, ...(fbp ? { fbp } : {}), ...(fbc ? { fbc } : {}) };
+  const ga_cid = readGaClientId() ?? stored.ga_cid;
+  const out: CheckoutAttribution = { ...stored, ...(fbp ? { fbp } : {}), ...(fbc ? { fbc } : {}), ...(ga_cid ? { ga_cid } : {}) };
   return Object.keys(out).length > 0 ? out : null;
 }
 
 // ---------- tag loaders (installed at most once, only when configured) ----------
 
-function installGoogleAnalytics(gaId: string, adsId: string | null) {
-  if (window.__adsurfGoogleAnalyticsId === gaId) return;
-  window.dataLayer = window.dataLayer ?? [];
-  // Google's documented gtag bootstrap: the loader consumes queued commands from the
-  // function's arguments object.
-  window.gtag = window.gtag ?? function () { window.dataLayer?.push(arguments); };
-  const script = document.createElement("script");
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
-  script.dataset.adsurfGoogleAnalytics = gaId;
-  document.head.appendChild(script);
-  window.gtag("js", new Date());
-  window.gtag("config", gaId, { send_page_view: false });
-  // Optional Google Ads (AW-) tag shares the same gtag install; SPA conversions fire as
-  // gtag events below. Ads also imports GA4's sign_up/purchase via the account link.
-  if (adsId) window.gtag("config", adsId);
-  window.__adsurfGoogleAnalyticsId = gaId;
+// One shared gtag install serves GA4 and/or the Google Ads (AW-) tag: an AW-only config
+// still loads gtag.js so Ads conversions can fire. Each configured id gets its own
+// gtag("config"); the GA marker gates GA4 events below.
+function installGtag(gaId: string | null, adsId: string | null) {
+  const scriptId = gaId ?? adsId;
+  if (!scriptId) return;
+  if (window.__adsurfGtagScriptId !== scriptId) {
+    window.dataLayer = window.dataLayer ?? [];
+    // Google's documented gtag bootstrap: the loader consumes queued commands from the
+    // function's arguments object.
+    window.gtag = window.gtag ?? function () { window.dataLayer?.push(arguments); };
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(scriptId)}`;
+    script.dataset.adsurfGtag = scriptId;
+    document.head.appendChild(script);
+    window.gtag("js", new Date());
+    if (gaId) window.gtag("config", gaId, { send_page_view: false });
+    // Optional Google Ads (AW-) tag shares the same gtag install; SPA conversions fire as
+    // gtag events below. Ads also imports GA4's sign_up/purchase via the account link.
+    if (adsId) window.gtag("config", adsId);
+    window.__adsurfGtagScriptId = scriptId;
+  }
+  if (gaId) window.__adsurfGoogleAnalyticsId = gaId;
 }
 
 function installClarity(id: string) {
@@ -155,7 +179,8 @@ function installMetaPixel(id: string) {
     document.head.appendChild(script);
   }
   w.fbq("init", id);
-  w.fbq("track", "PageView");
+  // No PageView here: trackPageView (below) emits the single deduped PageView per route,
+  // including the landing route right after install.
   window.__adsurfMetaPixelId = id;
 }
 
@@ -178,7 +203,7 @@ function installTikTokPixel(id: string) {
     first?.parentNode?.insertBefore(script, first);
   };
   ttq.load(id);
-  ttq.page();
+  // No ttq.page() here: trackPageView (below) emits the single deduped page event.
   window.__adsurfTiktokPixelId = id;
 }
 
@@ -208,29 +233,79 @@ function trackPageView(pathname: string) {
 }
 
 // sign_up: fired once per new account (account created within the last 15 minutes),
-// deduplicated per user id in this browser. Covers email and Google sign-up uniformly.
+// deduplicated per user id in this browser (an account switch A->B->A fires for A and B
+// once each). Covers email and Google sign-up uniformly. Never MARKED before at least one
+// destination tag is installed: a slow analytics-config fetch would otherwise burn the
+// one-shot marker and lose the signup; the app re-invokes this when tags report ready.
 const SIGNUP_WINDOW_MS = 15 * 60 * 1000;
 export function trackSignupIfNewAccount(user: { id: string; createdAt?: string | Date } | null | undefined): void {
   try {
     if (!user?.id || !user.createdAt) return;
     const created = new Date(user.createdAt).getTime();
     if (!Number.isFinite(created) || Date.now() - created > SIGNUP_WINDOW_MS) return;
-    if (localStorage.getItem(SIGNUP_FIRED_KEY) === user.id) return;
-    localStorage.setItem(SIGNUP_FIRED_KEY, user.id);
+    if (!window.__adsurfGoogleAnalyticsId && !window.__adsurfMetaPixelId && !window.__adsurfTiktokPixelId) return;
+    const raw = localStorage.getItem(SIGNUP_FIRED_KEY);
+    let fired: string[] = [];
+    try {
+      const parsed = JSON.parse(raw ?? "[]");
+      if (Array.isArray(parsed)) fired = parsed.filter((x): x is string => typeof x === "string");
+      else if (typeof parsed === "string") fired = [parsed]; // legacy single-id marker
+    } catch { if (raw) fired = [raw]; }
+    if (fired.includes(user.id)) return;
     if (window.__adsurfGoogleAnalyticsId) window.gtag?.("event", "sign_up");
     if (window.__adsurfMetaPixelId) window.fbq?.("track", "CompleteRegistration");
     if (window.__adsurfTiktokPixelId) window.ttq?.track?.("CompleteRegistration");
+    fired.push(user.id);
+    localStorage.setItem(SIGNUP_FIRED_KEY, JSON.stringify(fired.slice(-20)));
   } catch { /* best-effort */ }
 }
 
-// begin_checkout: fired when a checkout session was just created. No value is sent from
-// the browser (the server-side purchase event carries the exact verified amount).
-export function trackCheckoutStart(itemKey: string): void {
+// begin_checkout: fired when a checkout session was created, deduplicated by session id so
+// resuming the SAME open session never double-counts the funnel step. The value comes from
+// the server's checkout response (verified catalog amount) - the browser never invents prices.
+const CHECKOUT_STARTED_KEY = "adsurf:checkout-started:v1";
+function readIdMarker(key: string): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export function trackCheckoutStart(itemKey: string, opts?: { sessionId?: string; amountMinor?: number; currency?: string }): void {
   try {
     if (!itemKey) return;
-    if (window.__adsurfGoogleAnalyticsId) window.gtag?.("event", "begin_checkout", { currency: "USD", items: [{ item_id: itemKey }] });
-    if (window.__adsurfMetaPixelId) window.fbq?.("track", "InitiateCheckout", { content_ids: [itemKey], content_type: "product", currency: "USD" });
-    if (window.__adsurfTiktokPixelId) window.ttq?.track?.("InitiateCheckout", { content_id: itemKey, content_type: "product", currency: "USD" });
+    if (opts?.sessionId) {
+      const started = readIdMarker(CHECKOUT_STARTED_KEY);
+      if (started.includes(opts.sessionId)) return;
+      started.push(opts.sessionId);
+      localStorage.setItem(CHECKOUT_STARTED_KEY, JSON.stringify(started.slice(-50)));
+    }
+    const value = typeof opts?.amountMinor === "number" && opts.amountMinor > 0 ? opts.amountMinor / 100 : undefined;
+    const currency = (opts?.currency ?? "usd").toUpperCase();
+    if (window.__adsurfGoogleAnalyticsId) window.gtag?.("event", "begin_checkout", { currency, ...(value !== undefined ? { value } : {}), items: [{ item_id: itemKey, ...(value !== undefined ? { price: value } : {}), quantity: 1 }] });
+    if (window.__adsurfMetaPixelId) window.fbq?.("track", "InitiateCheckout", { content_ids: [itemKey], content_type: "product", currency, ...(value !== undefined ? { value } : {}) });
+    if (window.__adsurfTiktokPixelId) window.ttq?.track?.("InitiateCheckout", { content_id: itemKey, content_type: "product", currency, ...(value !== undefined ? { value } : {}) });
+  } catch { /* best-effort */ }
+}
+
+// Google Ads (AW-) purchase conversion, fired only after the SERVER verified fulfillment
+// (checkout-completion controller). Deduped by Stripe session id locally, and Google
+// dedupes again on transaction_id. The matching value/identity-rich purchase also goes
+// server-side via the webhook; both share that transaction id.
+const ADS_CONVERSION_FIRED_KEY = "adsurf:ads-conversion-fired:v1";
+export function trackAdsPurchaseConversion(sessionId: string): void {
+  try {
+    if (!sessionId) return;
+    const config = window.__adsurfAnalyticsConfig;
+    const adsId = config?.googleAdsId;
+    const label = config?.googleAdsConversionLabel;
+    if (!adsId || !label || !window.gtag) return;
+    const fired = readIdMarker(ADS_CONVERSION_FIRED_KEY);
+    if (fired.includes(sessionId)) return;
+    fired.push(sessionId);
+    localStorage.setItem(ADS_CONVERSION_FIRED_KEY, JSON.stringify(fired.slice(-50)));
+    window.gtag("event", "conversion", { send_to: `${adsId}/${label}`, transaction_id: sessionId });
   } catch { /* best-effort */ }
 }
 
@@ -257,22 +332,28 @@ export function AnalyticsRuntime() {
           metaPixelId: typeof value?.metaPixelId === "string" ? value.metaPixelId : null,
           tiktokPixelId: typeof value?.tiktokPixelId === "string" ? value.tiktokPixelId : null,
           googleAdsId: typeof value?.googleAdsId === "string" ? value.googleAdsId : null,
+          googleAdsConversionLabel: typeof value?.googleAdsConversionLabel === "string" ? value.googleAdsConversionLabel : null,
         });
       })
-      .catch(() => { if (active) setConfig({ googleAnalyticsId: null, microsoftClarityId: null, metaPixelId: null, tiktokPixelId: null, googleAdsId: null }); });
+      .catch(() => { if (active) setConfig({ googleAnalyticsId: null, microsoftClarityId: null, metaPixelId: null, tiktokPixelId: null, googleAdsId: null, googleAdsConversionLabel: null }); });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
     captureAttributionFromLocation();
     if (!config) return;
-    if (config.googleAnalyticsId) installGoogleAnalytics(config.googleAnalyticsId, config.googleAdsId);
+    if (config.googleAnalyticsId || config.googleAdsId) installGtag(config.googleAnalyticsId, config.googleAdsId);
     if (config.microsoftClarityId) installClarity(config.microsoftClarityId);
     if (config.metaPixelId) installMetaPixel(config.metaPixelId);
     if (config.tiktokPixelId) installTikTokPixel(config.tiktokPixelId);
-    const pagePath = safeAnalyticsPath(pathname);
-    if (lastPageView.current !== pagePath) {
-      lastPageView.current = pagePath;
+    window.__adsurfAnalyticsConfig = config;
+    // Tags are installed: let pending signup tracking fire now (it refuses to mark before
+    // at least one destination exists, so a slow config fetch never loses a signup).
+    window.dispatchEvent(new Event("adsurf:analytics-ready"));
+    // Dedupe on the RAW pathname: scrubbing is for outbound payloads only, and two
+    // different studio/w pages must each count a page view.
+    if (lastPageView.current !== pathname) {
+      lastPageView.current = pathname;
       trackPageView(pathname);
     }
   }, [config, pathname]);

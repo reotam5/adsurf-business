@@ -1,9 +1,8 @@
 import{saleCheckoutAmountMatches,saleInvoiceAmountMatches}from'./plan-sale-totals.js';
-import{attributionFromMetadata,dispatchPurchaseConversionInBackground}from'./conversions.js';
+import{attributionFromMetadata,claimConversionDispatch,dispatchPurchaseConversionInBackground}from'./conversions.js';
 // TRK #58: conversion dispatch log callback (request-scoped webhook logger when present).
 type ConversionLog=(level:"warn"|"error",obj:Record<string,unknown>,msg:string)=>void;
 const noopConversionLog:ConversionLog=()=>{};
-async function conversionEmail(userId:string):Promise<string|null>{const r=(await db.execute(sql`SELECT email FROM "user" WHERE id=${userId}`)) as any[];return r[0]?.email?String(r[0].email):null;}
 import{db}from'../db/index.js';import{sql}from'drizzle-orm';import{WebhookPermanent,WebhookTransient}from'./errors.js';import{findPlanSalePrice,bindPlanSaleSubscription}from'./plan-sales.js';import{grantPlanSaleMonth}from'./plan-sale-credits.js';import{salePeriodBindingError}from'./plan-sale-terms.js';import{expectedStripeLivemode}from'./stripe.js';import{planChangeSchemaReady,hasAnyVersion,activePlanChangeRequest,currentBinding,transitionCurrentBinding}from'./plan-current-binding.js';
 const fail=(code:string):never=>{throw new WebhookPermanent(code,'購入時のUSDプラン条件を確認できません。')};
 /** After an approved immediate interval switch (monthly->yearly), Stripe resets the live
@@ -25,10 +24,19 @@ export async function verifySaleCheckout(client:any,intent:any,session:any,expec
  const subId=typeof session.subscription==='string'?session.subscription:session.subscription?.id;if(!subId)fail('missing_subscription');
  const sub=await client.subscriptions.retrieve(subId);const customer=typeof sub.customer==='string'?sub.customer:sub.customer?.id;
  if(sub.livemode!==expected||sub.status!=='active'||sub.metadata?.userId!==intent.userId||sub.metadata?.itemKey!==intent.itemKey||customer!==intent.stripeCustomerId||String(session.customer)!==customer||sub.items?.data?.length!==1||sub.items.data[0].price?.id!==intent.stripePriceId||(sub.items.data[0].quantity??1)!==1)fail('sale_subscription_mismatch');
- await db.transaction(async tx=>{await tx.execute(sql`SELECT id FROM "user" WHERE id=${intent.userId} FOR NO KEY UPDATE`);const cur=(await tx.execute(sql`SELECT * FROM studio_billing_customers WHERE user_id=${intent.userId}`))[0];if(cur?.stripe_test_customer_id!==customer||(cur.stripe_subscription_id&&cur.plan_key&&cur.stripe_subscription_id!==subId))fail('sale_customer_mismatch');await tx.execute(sql`UPDATE studio_billing_customers SET plan_key=${intent.itemKey},stripe_subscription_id=${subId},updated_at=now() WHERE user_id=${intent.userId}`);await tx.execute(sql`UPDATE studio_billing_checkout_intents SET status='completed',stripe_subscription_id=${subId},updated_at=now() WHERE id=${intent.id}::uuid`)});
- // TRK #58: first plan purchase conversion, post-commit. The subscription_create invoice
- // is excluded from renewal dispatch below, so this money is reported exactly once.
- dispatchPurchaseConversionInBackground({eventId:String(session.id),userId:intent.userId,email:await conversionEmail(intent.userId),valueUsd:price.amountMinor/100,currency:'usd',itemKey:intent.itemKey,kind:'plan',clickIds:attributionFromMetadata(session.metadata??null)},log);
+ // TRK #58: the intent flip is the exactly-once claim for the first-purchase conversion:
+ // the webhook lane and the embedded-checkout reconcile lane both run verifySaleCheckout,
+ // and only the call that flips pending->completed (user-row-locked tx) may dispatch.
+ let claimedFirstPurchase=false;
+ await db.transaction(async tx=>{await tx.execute(sql`SELECT id FROM "user" WHERE id=${intent.userId} FOR NO KEY UPDATE`);const cur=(await tx.execute(sql`SELECT * FROM studio_billing_customers WHERE user_id=${intent.userId}`))[0];if(cur?.stripe_test_customer_id!==customer||(cur.stripe_subscription_id&&cur.plan_key&&cur.stripe_subscription_id!==subId))fail('sale_customer_mismatch');await tx.execute(sql`UPDATE studio_billing_customers SET plan_key=${intent.itemKey},stripe_subscription_id=${subId},updated_at=now() WHERE user_id=${intent.userId}`);const flipped=(await tx.execute(sql`UPDATE studio_billing_checkout_intents SET status='completed',stripe_subscription_id=${subId},updated_at=now() WHERE id=${intent.id}::uuid AND status='pending' RETURNING id`)) as any[];claimedFirstPurchase=flipped.length>0});
+ // TRK #58: stamp click attribution onto the subscription (best-effort, post-commit) so
+ // every later renewal invoice inherits it. userId/itemKey are re-stamped because the
+ // renewal lane verifies subscription metadata identity.
+ const attribution=attributionFromMetadata(session.metadata??null);
+ if(attribution){try{await client.subscriptions.update(subId,{metadata:{userId:intent.userId,itemKey:intent.itemKey,...attribution}})}catch{/* attribution is best-effort */}}
+ // The subscription_create invoice is excluded from renewal dispatch below, so this money
+ // is reported exactly once. Email is resolved inside dispatch (background).
+ if(claimedFirstPurchase)dispatchPurchaseConversionInBackground({eventId:String(session.id),userId:intent.userId,valueUsd:price.amountMinor/100,currency:'usd',itemKey:intent.itemKey,kind:'plan',clickIds:attribution},log);
  return true;
 }
 export async function fulfillScheduledSaleUpdate(client:any,intent:any,invoice:any,expectedLivemode?:boolean,log:ConversionLog=noopConversionLog){
@@ -83,10 +91,11 @@ export async function fulfillSaleInvoice(client:any,intent:any,invoice:any,expec
   const periodError=salePeriodBindingError(line,Number(sub.billing_cycle_anchor),price.interval);if(periodError)fail(periodError);
   const anchor=Number(sub.billing_cycle_anchor),end=Number(line.period.end);
   await db.transaction(async tx=>{await tx.execute(sql`SELECT id FROM "user" WHERE id=${intent.userId} FOR NO KEY UPDATE`);const bindAnchor=await originalBindAnchor(tx,String(subId),anchor);const cur=(await tx.execute(sql`SELECT * FROM studio_billing_customers WHERE user_id=${intent.userId}`))[0];if(cur?.stripe_test_customer_id!==customer||cur?.stripe_subscription_id!==String(subId)||cur?.plan_key!==intent.itemKey)fail('stale_subscription');await bindPlanSaleSubscription(tx,{subscriptionId:String(subId),userId:intent.userId,planKey:intent.itemKey,saleId:String(price.sale.id),interval:price.interval as 'month'|'year',stripePriceId:intent.stripePriceId,anchor:bindAnchor,paidThrough:new Date(end*1000)});await tx.execute(sql`UPDATE studio_billing_customers SET plan_current_period_end=greatest(coalesce(plan_current_period_end,'epoch'::timestamp),${new Date(end*1000).toISOString()}::timestamptz),updated_at=now() WHERE user_id=${intent.userId}`)});
+  await grantPlanSaleMonth(intent.userId,String(subId));
   // TRK #58: renewal conversion only. subscription_create money was already reported at
-  // checkout; grantPlanSaleMonth's durable period row makes the replay case applied:false.
-  const originalGrant=await grantPlanSaleMonth(intent.userId,String(subId));
-  if(originalGrant.applied&&reason==='subscription_cycle')dispatchPurchaseConversionInBackground({eventId:String(invoice.id),userId:intent.userId,email:await conversionEmail(intent.userId),valueUsd:price.amountMinor/100,currency:'usd',itemKey:intent.itemKey,kind:'plan_renewal',clickIds:attributionFromMetadata(sub.metadata??null)},log);
+  // checkout. The exactly-once claim is an independent durable ledger marker keyed by the
+  // invoice id - never grant.applied, which an unrelated timer/refresh grant can suppress.
+  if(reason==='subscription_cycle'&&await claimConversionDispatch(intent.userId,String(invoice.id)))dispatchPurchaseConversionInBackground({eventId:String(invoice.id),userId:intent.userId,valueUsd:price.amountMinor/100,currency:'usd',itemKey:intent.itemKey,kind:'plan_renewal',clickIds:attributionFromMetadata(sub.metadata??null)},log);
   return true;
  }
  // CHANGED-SUBSCRIPTION cycle path: validate against the EFFECTIVE CURRENT version, never
@@ -133,9 +142,10 @@ export async function fulfillSaleInvoice(client:any,intent:any,invoice:any,expec
  // resolves the held request (transient, never a permanent skip, never a guessed grant).
  if(heldBoundary)throw new WebhookTransient('plan_change_transition_pending','プラン変更の反映を確認中です。');
  // New-period grant reads the effective CURRENT version (post-transition when applied).
- const cycleGrant=await grantPlanSaleMonth(intent.userId,String(subId));
+ await grantPlanSaleMonth(intent.userId,String(subId));
  // TRK #58: renewal / scheduled-phase conversion at the effective current price.
- // line.amount was verified above to equal the effective current version's price.
- if(cycleGrant.applied&&(reason==='subscription_cycle'||reason==='subscription_update'))dispatchPurchaseConversionInBackground({eventId:String(invoice.id),userId:intent.userId,email:await conversionEmail(intent.userId),valueUsd:Number(line.amount)/100,currency:'usd',itemKey:intent.itemKey,kind:'plan_renewal',clickIds:attributionFromMetadata(sub.metadata??null)},log);
+ // line.amount was verified above to equal the effective current version's price. Exactly
+ // once via the durable invoice-keyed claim marker, independent of grant.applied.
+ if((reason==='subscription_cycle'||reason==='subscription_update')&&await claimConversionDispatch(intent.userId,String(invoice.id)))dispatchPurchaseConversionInBackground({eventId:String(invoice.id),userId:intent.userId,valueUsd:Number(line.amount)/100,currency:'usd',itemKey:intent.itemKey,kind:'plan_renewal',clickIds:attributionFromMetadata(sub.metadata??null)},log);
  return true;
 }

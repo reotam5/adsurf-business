@@ -654,8 +654,9 @@ export const billing = {
   // begin_checkout / InitiateCheckout event once the session exists.
   checkout: async (itemKey: string, returnTo?: string, interval?: "month"|"year") => {
     const attribution = getCheckoutAttribution();
-    const result = await api<{ checkout: { id: string; url: string | null; clientSecret: string | null; publishableKey: string | null } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey, ...(interval?{interval}:{}), ...(returnTo ? { returnTo } : {}), ...(attribution ? { attribution } : {}) }) });
-    if (result.checkout?.id) trackCheckoutStart(itemKey);
+    const result = await api<{ checkout: { id: string; url: string | null; clientSecret: string | null; publishableKey: string | null; amountMinor?: number; currency?: string } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey, ...(interval?{interval}:{}), ...(returnTo ? { returnTo } : {}), ...(attribution ? { attribution } : {}) }) });
+    // Deduped by session id inside: resuming the same open session never double-fires.
+    if (result.checkout?.id) trackCheckoutStart(itemKey, { sessionId: result.checkout.id, amountMinor: result.checkout.amountMinor, currency: result.checkout.currency });
     return result;
   },
   // CRD: server-verified fulfillment of a completed PACK checkout session (plans: unsupported).

@@ -128,8 +128,19 @@ captured.meta = [];
 await dispatchWithSecrets({ ...input, clickIds: { fbc: 'fb.1.999.realcookie', fbclid: 'ignored' } }, allSecrets, log as any);
 assert.equal(captured.meta[0].body.data[0].user_data.fbc, 'fb.1.999.realcookie');
 
+// 5b. GA4 browser continuity: the _ga-derived client id wins over the synthetic one, and
+// gclid rides the event params for the GA4/Google Ads link.
+captured.ga = [];
+await dispatchWithSecrets({ ...input, clickIds: { ga_cid: '111.222', gclid: 'gclid789' } }, { gaId: 'G-X', gaSecret: GA_SECRET, metaPixel: null, metaToken: null, tiktokPixel: null, tiktokToken: null }, log as any);
+assert.equal(captured.ga[0].body.client_id, '111.222');
+assert.equal(captured.ga[0].body.events[0].params.gclid, 'gclid789');
+captured.ga = [];
+await dispatchWithSecrets({ ...input, clickIds: null }, { gaId: 'G-X', gaSecret: GA_SECRET, metaPixel: null, metaToken: null, tiktokPixel: null, tiktokToken: null }, log as any);
+assert.equal(captured.ga[0].body.client_id, 'server.user_42');
+assert.equal(captured.ga[0].body.events[0].params.gclid, undefined);
+
 // 6. Attribution validation: strict shape, unknown keys dropped, bad values rejected.
-assert.deepEqual(validateAttribution({ fbclid: 'abc.DEF-123:xyz', gclid: 'g1' }), { fbclid: 'abc.DEF-123:xyz', gclid: 'g1' });
+assert.deepEqual(validateAttribution({ fbclid: 'abc.DEF-123:xyz', gclid: 'g1', ga_cid: '111.222' }), { fbclid: 'abc.DEF-123:xyz', gclid: 'g1', ga_cid: '111.222' });
 assert.deepEqual(validateAttribution({ fbclid: 'ok', unknown: 'drop-me' }), { fbclid: 'ok' });
 assert.equal(validateAttribution({ fbclid: 'has space' }), null);
 assert.equal(validateAttribution({ fbclid: 'x'.repeat(201) }), null);
@@ -137,7 +148,7 @@ assert.equal(validateAttribution({ fbclid: 42 }), null);
 assert.equal(validateAttribution('fbclid=abc'), null);
 assert.equal(validateAttribution(null), null);
 assert.equal(validateAttribution({}), null);
-assert.deepEqual(attributionFromMetadata({ fbclid: 'f1', ttclid: 't1', unrelated: 'x' }), { fbclid: 'f1', ttclid: 't1' });
+assert.deepEqual(attributionFromMetadata({ fbclid: 'f1', ttclid: 't1', ga_cid: '111.222', unrelated: 'x' }), { fbclid: 'f1', ttclid: 't1', ga_cid: '111.222' });
 assert.equal(attributionFromMetadata({ unrelated: 'x' }), null);
 assert.equal(attributionFromMetadata(undefined), null);
 
@@ -146,4 +157,4 @@ const logText = JSON.stringify(logCalls);
 for (const token of [META_TOKEN, TIKTOK_TOKEN, GA_SECRET]) assert.ok(!logText.includes(token), `token leaked into logs: ${token}`);
 
 server.close();
-console.log('CONVERSION_DISPATCH_24_ASSERTIONS_PASS (real HTTP path vs local stub receivers; Stripe webhook signature path covered by webhook handler review, end-to-end Stripe delivery not exercised)');
+console.log('CONVERSION_DISPATCH_ASSERTIONS_PASS_61 (literal assert-call count, incl. 3-iteration token-leak loop; real HTTP path vs local stub receivers; Stripe webhook signature path covered by webhook handler review, end-to-end Stripe delivery not exercised)');
