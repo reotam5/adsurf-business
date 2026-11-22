@@ -12,10 +12,11 @@ This evidence branch is separate from the application change. None of these scre
 - `tokusho-<ja|en>-<desktop|phone>.png`: public legal notice, including prices from the same endpoint.
 - `terms-<ja|en>-<desktop|phone>.png`: simple refund wording in context.
 - `checkout-loading-<ja|en>-<desktop|phone>.png`: checkout indicator while the local Stripe fixture is deliberately not ready.
-- `flow-<ja|en>-<desktop|phone>.mp4`: actual verification recording, including loading, iframe ready, Escape, failure, and retry. These tests run quickly; pause to inspect details.
+- `flow-<ja|en>-<desktop|phone>.mp4`: actual verification recording, including loading, iframe ready, Escape, failure, and retry. The recording helper adds short viewing pauses to the same assertions for readability.
 - `unpublished-*`, `error-*`, `malformed-*`, `loading-*`: honest pricing fallback states. No hardcoded plan prices appear.
 - `api-results.txt`, `ui-results.json`, `ui-results.txt`: executed developer-check results.
 - `provenance.json`: exact source hashes, candidate, base, environment and fixture caveats.
+- `record-human-verification.mjs`: the same UI assertions with viewing pauses, used for these videos; `recording-results.txt` is its output.
 
 ## Environment and limits
 
