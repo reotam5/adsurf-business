@@ -366,6 +366,10 @@ await db.transaction(async(tx:any)=>{
 const [reviewPlanBefore] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='plan'`;
 const [reviewPackBefore] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='pack'`;
 const reviewAccessBefore = subscriptionAllowsAppUse(await getPlanState("U1"), new Date());
+const refundCreatedResponse = await webhook({ id: "evt_live_plan_refund_created", created: eventSec(), type: "refund.created", livemode: true,
+  data: { object: { id: "re_live_plan_refund_created", object: "refund", charge: reviewChargeId, payment_intent: reviewPaymentIntentId, amount: 2400, currency: "usd" } } });
+const [refundCreatedHold] = await pg`SELECT kind,event_type,status,amount_minor,latest_event_id FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
+ok("P54b refund.created opens a subscription hold only after the canonical sale binding is verified",refundCreatedResponse.statusCode===200&&refundCreatedHold?.kind==='refunded'&&refundCreatedHold?.event_type==='refund.created'&&refundCreatedHold?.status==='open'&&Number(refundCreatedHold?.amount_minor)===2400&&refundCreatedHold?.latest_event_id==='evt_live_plan_refund_created',JSON.stringify({status:refundCreatedResponse.statusCode,hold:refundCreatedHold}));
 const refundHoldEvent = { id: "evt_live_plan_refund_hold", created: eventSec(), type: "charge.refunded", livemode: true,
   data: { object: { ...reviewCharge } } };
 const refundHoldResponse = await webhook(refundHoldEvent);
@@ -460,6 +464,11 @@ r = await webhook({ id: "evt_live_pack_ref", created: eventSec(), type: "charge.
 const [packRef] = await pg`SELECT kind, amount_minor, currency, status FROM studio_billing_pack_refunds WHERE event_id = 'evt_live_pack_ref'`;
 const [packLot] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id = 'U1' AND lot = 'pack'`;
 ok("P6 pack refund -> durable owner-visible record, credits UNTOUCHED (policy pending, fail-soft)", r.statusCode === 200 && packRef?.kind === "refunded" && Number(packRef?.amount_minor) === 1999 && packRef?.currency === "USD" && packRef?.status === "recorded" && Number(packLot?.balance) === 350);
+r = await webhook({ id: "evt_live_pack_refund_created", created: eventSec(), type: "refund.created", livemode: true,
+  data: { object: { id: "re_live_pack1", object: "refund", payment_intent: "pi_live_pack1", amount: 1999, currency: "usd" } } });
+const [packRefundCreated] = await pg`SELECT kind,amount_minor,currency,status FROM studio_billing_pack_refunds WHERE event_id='evt_live_pack_refund_created'`;
+const [packLotAfterRefundCreated] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='pack'`;
+ok("P6b refund.created stays in the separate pack-refund lane and leaves credits unchanged",r.statusCode===200&&packRefundCreated?.kind==='refunded'&&Number(packRefundCreated?.amount_minor)===1999&&packRefundCreated?.currency==='USD'&&packRefundCreated?.status==='recorded'&&Number(packLotAfterRefundCreated?.balance)===350,JSON.stringify({refund:packRefundCreated,balance:packLotAfterRefundCreated?.balance}));
 r = await webhook({ id: "evt_live_pack_dispute", created: eventSec(), type: "charge.dispute.created", livemode: true, data: { object: { payment_intent: "pi_live_pack1", amount: 1999, currency: "usd" } } });
 const [packDispute] = await pg`SELECT kind,amount_minor,currency,status FROM studio_billing_pack_refunds WHERE event_id='evt_live_pack_dispute'`;
 const [packLotAfterDispute] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='pack'`;

@@ -262,7 +262,7 @@ async function ensureCustomerEmail(client: Stripe, customerId: string | null, em
 export type WebhookOutcome = { outcome: "processed" | "skipped" | "pending"; detail?: string };
 type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
 const PLAN_SALE_REVIEW_EVENTS = [
-  "charge.refunded", "charge.refund.updated", "refund.updated",
+  "charge.refunded", "charge.refund.updated", "refund.created", "refund.updated",
   "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed",
   "charge.dispute.funds_reinstated", "charge.dispute.funds_withdrawn",
 ] as const;
@@ -276,7 +276,7 @@ export async function processStripeEvent(client: Stripe, event: Stripe.Event, lo
     // are still recorded below via onMoneyRefundOrDispute.
     return onCheckoutCompleted(client, event, log, opts?.expectedLivemode);
   }
-  if (event.type === "charge.refunded" || event.type === "charge.dispute.created") {
+  if (event.type === "charge.refunded" || event.type === "refund.created" || event.type === "refund.updated" || event.type === "charge.dispute.created") {
       const packRefund = await recordPackRefundIfOwned(client, event, log);
     if (packRefund) return packRefund;
     const planHold = await recordPlanSaleReviewHold(client, event, log, opts?.expectedLivemode);
@@ -312,7 +312,7 @@ async function recordPackRefundIfOwned(client: Stripe, event: Stripe.Event, log:
   const [intent] = await db.select().from(studioBillingCheckoutIntents)
     .where(eq(studioBillingCheckoutIntents.sessionId, String(session.id)));
   if (!intent || intent.kind !== "pack") return null;
-  const kind = event.type === "charge.refunded" ? "refunded" : "disputed";
+  const kind = event.type.includes("refund") ? "refunded" : "disputed";
   const rawAmount = Number(kind === "refunded" ? (obj.amount_refunded ?? obj.amount ?? 0) : (obj.amount ?? 0));
   await db.execute(sql`
     INSERT INTO studio_billing_pack_refunds (event_id, kind, user_id, session_id, payment_intent_id, amount_minor, currency)
