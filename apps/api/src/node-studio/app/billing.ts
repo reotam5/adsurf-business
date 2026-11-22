@@ -337,6 +337,9 @@ export async function listCreditHistory(user: BillingUser, _deps: NodeBillingDep
   }).from(studioBillingLedger)
   .where(and(
     eq(studioBillingLedger.userId, user.id),
+    // Zero-amount conversion claim markers are internal idempotency records, never
+    // credit movement - same exclusion as the HTTP history endpoint.
+    ne(studioBillingLedger.entryType, "conversion_reported"),
     cursor ? or(
       lt(studioBillingLedger.createdAt, cursor.t),
       and(eq(studioBillingLedger.createdAt, cursor.t), lt(studioBillingLedger.id, cursor.id)),

@@ -217,71 +217,91 @@ export async function resolveCheckoutSession(client: Stripe, input: {
   } else {
     await ensureCustomerEmail(client, customerId, input.userEmail);
   }
-  try {
-    // Stripe supports this session override before the installed SDK type does.
-    const managedPaymentsOverride = { managed_payments: { enabled: false } };
-    // The create parameters are the idempotency-key contract: a timeout retry replays with
-    // the SAME key (studio-intent:<intentId>), and Stripe rejects a same-key request whose
-    // parameters differ. Keep the create body to durable intent facts only; ad attribution
-    // (which can change between attempts as pixels load) is stamped afterwards via
-    // sessions.update, never baked into the replayed create.
-    const session = await client.checkout.sessions.create({
-      ...managedPaymentsOverride,
-      mode: input.kind === "pack" ? "payment" : "subscription",
-      // EMB: embedded in-page checkout (probe 2026-11-08 confirmed compatible with the
-      // current Managed Payments setup for both payment and subscription modes).
-      ui_mode: "embedded",
-      return_url: `${input.webUrl}${input.returnTo ?? "/billing"}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      customer: customerId,
-      line_items: [{ price: input.stripePriceId, quantity: 1 }],
-      automatic_tax: { enabled: true },
-      customer_update: { address: "auto" },
-      metadata: { userId: input.userId, itemKey: input.itemKey },
-      ...(input.kind === "plan"
-        ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey } } }
-        : // PAY: a pack purchase must SAVE the card - the Run gate (payment_method_required)
-          // and the purchase modal's own copy both promise it. Without setup_future_usage
-          // Stripe collects the payment but detaches no card, leaving the buyer blocked.
-          // Saved on_session only: saving a card grants no off-session recovery authority
-          // while EST consent is unresolved.
-          { payment_intent_data: { setup_future_usage: "on_session" as const } }),
-    }, { idempotencyKey: `studio-intent:${begin.intentId}` });
-    await attachCheckoutSession(begin.intentId, session.id);
-    await stampSessionAttribution(client, session.id, input);
-    return { sessionId: session.id, url: session.url ?? null, clientSecret: session.client_secret ?? null };
-  } catch (e: any) {
-    // Deterministic rejection: close the intent. Timeout/5xx: Stripe may have accepted -
-    // keep the intent pending so the next attempt retries with the SAME idempotency key.
-    if (e?.type === "StripeInvalidRequestError") await failCheckoutIntent(begin.intentId);
-    // Same-key replay whose parameters no longer match (e.g. a different returnTo from
-    // another surface): Stripe may ALREADY have created the original session. Never fail
-    // the intent (CONTRACT.md: only StripeInvalidRequestError fails it) - recover the
-    // session the first create actually made and continue it, so no second payable
-    // session can exist for this intent lineage.
-    if (e?.type === "StripeIdempotencyError") {
-      const recovered = await recoverIdempotentSession(client, customerId, input);
-      if (recovered) {
-        await attachCheckoutSession(begin.intentId, recovered.id);
-        await stampSessionAttribution(client, recovered.id, input);
-        return { sessionId: recovered.id, url: recovered.url ?? null, clientSecret: recovered.client_secret ?? null };
+  // One create attempt for a fresh (outcome "created") intent. The create parameters are
+  // the idempotency-key contract: a timeout retry replays with the SAME key
+  // (studio-intent:<intentId>), and Stripe rejects a same-key request whose parameters
+  // differ. Keep the create body to durable intent facts only (userId/itemKey/priceId in
+  // metadata identify the lineage; monthly and yearly share an itemKey, so the price id
+  // is part of the identity); ad attribution is stamped afterwards via sessions.update.
+  const attemptCreate = async (currentBegin: Extract<BeginCheckoutResult, { outcome: "created" }>, allowRecover: boolean): Promise<{ sessionId: string; url: string | null; clientSecret: string | null }> => {
+    try {
+      // Stripe supports this session override before the installed SDK type does.
+      const managedPaymentsOverride = { managed_payments: { enabled: false } };
+      const session = await client.checkout.sessions.create({
+        ...managedPaymentsOverride,
+        mode: input.kind === "pack" ? "payment" : "subscription",
+        // EMB: embedded in-page checkout (probe 2026-11-08 confirmed compatible with the
+        // current Managed Payments setup for both payment and subscription modes).
+        ui_mode: "embedded",
+        return_url: `${input.webUrl}${input.returnTo ?? "/billing"}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        customer: customerId,
+        line_items: [{ price: input.stripePriceId, quantity: 1 }],
+        automatic_tax: { enabled: true },
+        customer_update: { address: "auto" },
+        metadata: { userId: input.userId, itemKey: input.itemKey, priceId: input.stripePriceId },
+        ...(input.kind === "plan"
+          ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey } } }
+          : // PAY: a pack purchase must SAVE the card - the Run gate (payment_method_required)
+            // and the purchase modal's own copy both promise it. Without setup_future_usage
+            // Stripe collects the payment but detaches no card, leaving the buyer blocked.
+            // Saved on_session only: saving a card grants no off-session recovery authority
+            // while EST consent is unresolved.
+            { payment_intent_data: { setup_future_usage: "on_session" as const } }),
+      }, { idempotencyKey: `studio-intent:${currentBegin.intentId}` });
+      await attachCheckoutSession(currentBegin.intentId, session.id);
+      await stampSessionAttribution(client, session.id, input);
+      return { sessionId: session.id, url: session.url ?? null, clientSecret: session.client_secret ?? null };
+    } catch (e: any) {
+      // Deterministic rejection: close the intent. Timeout/5xx: Stripe may have accepted -
+      // keep the intent pending so the next attempt retries with the SAME idempotency key.
+      if (e?.type === "StripeInvalidRequestError") await failCheckoutIntent(currentBegin.intentId);
+      // Same-key replay whose parameters no longer match (e.g. a different returnTo from
+      // another surface): Stripe may ALREADY have created the original session. Never fail
+      // the intent (CONTRACT.md: only StripeInvalidRequestError fails it) - recover the
+      // exact session for THIS lineage (durable userId/itemKey/priceId metadata), apply
+      // the same status checks as the top-of-function flow, and continue it.
+      if (e?.type === "StripeIdempotencyError") {
+        const recovered = await recoverIdempotentSession(client, customerId!, input);
+        if (recovered?.status === "open") {
+          await attachCheckoutSession(currentBegin.intentId, recovered.id);
+          await stampSessionAttribution(client, recovered.id, input);
+          return { sessionId: recovered.id, url: recovered.url ?? null, clientSecret: recovered.client_secret ?? null };
+        }
+        if (recovered && allowRecover) {
+          // The original session already settled. A completed PLAN session means a paid
+          // subscription the webhook may not have processed: refuse and let it settle
+          // (a second session would stack a subscription). Otherwise close the intent
+          // with the settled status and fall through to a fresh intent + fresh key.
+          if (recovered.status === "complete" && input.kind === "plan") {
+            throw new BillingError("plan_checkout_in_progress", "プランの購入処理を確認中です。しばらく待ってから再度お試しください。", 409);
+          }
+          await closeCheckoutIntent(currentBegin.intentId, recovered.status === "complete" ? "completed" : "expired");
+          const again = await beginCheckoutIntent(input);
+          if (again.outcome !== "created") {
+            throw new BillingError("checkout_state_conflict", "購入状態の競合を検出しました。もう一度お試しください。", 409);
+          }
+          return attemptCreate(again, false);
+        }
+        throw new BillingError("checkout_state_conflict", "購入状態の競合を検出しました。もう一度お試しください。", 409);
       }
-      throw new BillingError("checkout_state_conflict", "購入状態の競合を検出しました。もう一度お試しください。", 409);
+      throw e;
     }
-    throw e;
-  }
+  };
+  return attemptCreate(begin as Extract<BeginCheckoutResult, { outcome: "created" }>, true);
 }
 
 // Recover the session a same-key create actually made after a parameter-mismatch
-// rejection: the durable create metadata (userId/itemKey) identifies it among the
-// customer's OPEN sessions. Latest match wins; retrieve confirms it is still payable.
-async function recoverIdempotentSession(client: Stripe, customerId: string, input: { userId: string; itemKey: string }): Promise<Stripe.Checkout.Session | null> {
-  const sessions = await client.checkout.sessions.list({ customer: customerId, status: "open", limit: 10 } as any);
+// rejection. The durable create metadata (userId/itemKey/priceId) identifies the exact
+// lineage among the customer's sessions (monthly and yearly share an itemKey, so the
+// price id disambiguates). Any status is returned; the caller applies the same
+// open/expired/complete checks as the normal flow.
+async function recoverIdempotentSession(client: Stripe, customerId: string, input: { userId: string; itemKey: string; stripePriceId: string }): Promise<Stripe.Checkout.Session | null> {
+  const sessions = await client.checkout.sessions.list({ customer: customerId, limit: 20 });
   const match = sessions.data
-    .filter((s) => s.metadata?.userId === input.userId && s.metadata?.itemKey === input.itemKey)
+    .filter((s) => s.metadata?.userId === input.userId && s.metadata?.itemKey === input.itemKey && s.metadata?.priceId === input.stripePriceId)
     .sort((a, b) => b.created - a.created)[0];
   if (!match) return null;
-  const full = await client.checkout.sessions.retrieve(match.id);
-  return full.status === "open" ? full : null;
+  return client.checkout.sessions.retrieve(match.id);
 }
 
 // TRK #58: stamp ad-click attribution onto an OPEN checkout session's metadata, after and

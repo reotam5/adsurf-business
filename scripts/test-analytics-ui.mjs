@@ -15,11 +15,11 @@ const offers={currency:'usd',taxInclusive:false,plans:[{key:'plan_intro',name:'S
 const catalog={purchasesEnabled:true,planChangesEnabled:false,planChangeUnavailable:'disabled',packs:packs.map(p=>({...p,nameJa:p.name,priceUsdCents:p.priceMinor})),plans:offers.plans.map(p=>({key:p.key,nameJa:p.name,creditsPerMonth:p.monthlyCredits,storageQuotaBytes:p.storageQuotaBytes,currency:'usd',available:true,intervals:{}}))};
 const mkSession=(createdAt,userId='trk-fixture-user')=>({user:{id:userId,name:'TRK fixture',email:'trk@example.invalid',emailVerified:true,createdAt},session:{id:'trk-fixture-session',userId,expiresAt:'2099-01-01T00:00:00.000Z',token:'local-only-not-auth'}});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH??'/usr/bin/google-chrome',args:['--no-sandbox']});
-async function setup(lang,width,{config=CONFIG,signedIn=true,createdAt=new Date().toISOString(),userId='trk-fixture-user',configDelayMs=0}={}){
+async function setup(lang,width,{config=CONFIG,signedIn=true,createdAt=new Date().toISOString(),userId='trk-fixture-user',configDelayMs=0,configFails=false}={}){
  const ctx=await browser.newContext({viewport:{width,height:900},locale:lang==='ja'?'ja-JP':'en-US'});
  await ctx.addInitScript(lang=>{localStorage.setItem('adsurf-lang',lang);localStorage.setItem('adsurf-theme-preference','light')},lang);
  const page=await ctx.newPage();page.setDefaultTimeout(15000);
- const state={vendor:[],checkoutBodies:[],errors:[],unknown:[],signedIn,userId};
+ const state={vendor:[],checkoutBodies:[],errors:[],unknown:[],signedIn,userId,configFails};
  page.on('pageerror',e=>state.errors.push(String(e)));
  await page.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -27,7 +27,7 @@ async function setup(lang,width,{config=CONFIG,signedIn=true,createdAt=new Date(
   if(/googletagmanager\.com|clarity\.ms|connect\.facebook\.net|analytics\.tiktok\.com/.test(u.hostname)){state.vendor.push(u.href);return route.fulfill({contentType:'application/javascript',body:'/*trk stub*/'});}
   if(u.hostname==='js.stripe.com')return route.fulfill({contentType:'application/javascript',body:`window.Stripe=function(){return {initEmbeddedCheckout:async function(){return {mount:function(el){const f=document.createElement('iframe');f.title='Stripe local fixture';el.appendChild(f)},destroy:function(){}}}}};`});
   if(u.pathname.startsWith('/api/')){
-   if(u.pathname==='/api/studio/analytics-config'){if(configDelayMs)await new Promise(r=>setTimeout(r,configDelayMs));return reply(config??{});}
+   if(u.pathname==='/api/studio/analytics-config'){if(configDelayMs)await new Promise(r=>setTimeout(r,configDelayMs));if(state.configFails)return reply({error:'fixture outage'},503);return reply(config??{});}
    if(u.pathname==='/api/auth/get-session')return reply(state.signedIn?mkSession(createdAt,state.userId):null);
    if(u.pathname==='/api/studio/billing/public-offers')return reply(offers);
    if(u.pathname==='/api/me')return reply({isAdmin:true,user:{id:'trk-fixture-user'}});
@@ -135,6 +135,9 @@ const scriptCount=(page,marker)=>page.evaluate(m=>document.querySelectorAll(`scr
   await page.waitForFunction(()=>document.querySelector('iframe[title="Stripe local fixture"]')!==null);
   assert.equal(state.checkoutBodies.length,1);
   assert.ok(!('attribution' in state.checkoutBodies[0]),'no attribution key without click IDs');
+  // A RESOLVED all-off config means drop, not queue: no pending entries may linger.
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adsurf:checkout-pending:v1')),null,'no pending begin_checkout under resolved-off config');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adsurf:ads-conversion-pending:v1')),null,'no pending Ads conversion under resolved-off config');
   assert.equal(state.errors.length,0,JSON.stringify(state.errors));
   console.log('B zero-config inert pass');
  }finally{await ctx.close();}
@@ -216,6 +219,48 @@ const scriptCount=(page,marker)=>page.evaluate(m=>document.querySelectorAll(`scr
   assert.equal((await dl(page)).filter(a=>a[0]==='event'&&a[1]==='conversion').length,0,'Ads conversion deduped on reload');
   assert.equal(state.errors.length,0,JSON.stringify(state.errors));
   console.log('G Ads purchase conversion pass (config delayed past reconcile)');
+ }finally{await ctx.close();}
+}
+// Scenario H: a FAILED analytics-config fetch is not "all destinations off". A verified
+// purchase stays pending (nothing drains, nothing is deleted) and fires after the config
+// recovers on the next load.
+{
+ const{ctx,page,state}=await setup('en',1440,{createdAt:new Date(Date.now()-2*24*60*60*1000).toISOString(),configFails:true});
+ try{
+  await page.goto(base+'/billing?checkout=success&session_id=cs_test_trk',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.__adsurfAnalyticsConfigFailed===true,null,{timeout:15000});
+  await page.waitForTimeout(1500); // reconcile + tracker settle
+  assert.equal(await page.evaluate(()=>window.__adsurfAnalyticsConfig===undefined),true,'config stays unresolved after a failed fetch');
+  assert.deepEqual(await page.evaluate(()=>(JSON.parse(localStorage.getItem('adsurf:ads-conversion-pending:v1')??'[]')).map(p=>p.sessionId)),['cs_test_trk'],'verified purchase retained pending across the outage');
+  assert.equal((await dl(page)).filter(a=>a[0]==='event'&&a[1]==='conversion').length,0,'no conversion while config failed');
+  state.configFails=false;
+  await page.goto(base+'/billing?checkout=success&session_id=cs_test_trk',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>(window.dataLayer??[]).some(a=>a[0]==='event'&&a[1]==='conversion'),null,{timeout:15000});
+  const conv=(await dl(page)).find(a=>a[0]==='event'&&a[1]==='conversion');
+  assert.equal(conv[2]?.send_to,'AW-TRKADS1/LBLTRK1','conversion fires once the config recovers');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adsurf:ads-conversion-pending:v1')),null,'pending queue drained after recovery');
+  assert.equal(state.errors.length,0,JSON.stringify(state.errors));
+  console.log('H failed-config retention + recovery pass');
+ }finally{await ctx.close();}
+}
+// Scenario I: pending events belong to the account that created them. A begin_checkout
+// queued under account A (config still loading) must never fire after a switch to B.
+{
+ const{ctx,page,state}=await setup('en',1440,{userId:'trk-user-A',createdAt:new Date(Date.now()-2*24*60*60*1000).toISOString(),configDelayMs:4000});
+ try{
+  await page.goto(base+'/billing',{waitUntil:'domcontentloaded'});
+  await page.waitForTimeout(1000); // session resolved as A, config still in flight
+  await page.locator('.pack-card .pack-cta').first().click();
+  await page.waitForFunction(()=>document.querySelector('iframe[title="Stripe local fixture"]')!==null);
+  assert.deepEqual(await page.evaluate(()=>(JSON.parse(localStorage.getItem('adsurf:checkout-pending:v1')??'[]')).map(p=>p.sessionId)),['cs_test_trk'],'begin_checkout queued under A');
+  state.userId='trk-user-B';
+  await page.goto(base+'/billing',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.__adsurfGoogleAnalyticsId==='G-TRKTEST1',null,{timeout:15000});
+  await page.waitForTimeout(800); // drains ran
+  assert.equal(await page.evaluate(()=>localStorage.getItem('adsurf:checkout-pending:v1')),null,'A\'s pending queue cleared on switch to B');
+  assert.equal((await dl(page)).filter(a=>a[0]==='event'&&a[1]==='begin_checkout').length,0,'A\'s begin_checkout never fired under B');
+  assert.equal(state.errors.length,0,JSON.stringify(state.errors));
+  console.log('I account-switch pending purge pass');
  }finally{await ctx.close();}
 }
 // Scenario C: returning user (account 2 days old) -> no sign_up event.

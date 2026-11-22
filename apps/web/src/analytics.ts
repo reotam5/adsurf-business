@@ -34,6 +34,7 @@ declare global {
     __adsurfMetaPixelId?: string;
     __adsurfTiktokPixelId?: string;
     __adsurfAnalyticsConfig?: AnalyticsConfig;
+    __adsurfAnalyticsConfigFailed?: boolean;
   }
 }
 
@@ -279,15 +280,26 @@ function readJsonArray(key: string): unknown[] {
 function readIdMarker(key: string): string[] {
   return readJsonArray(key).filter((x): x is string => typeof x === "string");
 }
+// Pending queues are a short-lived bridge across a config load, not permanent storage:
+// entries older than a day are dropped (a tag that never showed up for 24h will not
+// retroactively count that funnel step). Entries without a timestamp predate the cap
+// and are kept until their next drain.
+const PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+function prunePending<T extends { queuedAt?: unknown }>(entries: T[]): T[] {
+  const now = Date.now();
+  return entries.filter((e) => typeof e?.queuedAt !== "number" || now - e.queuedAt < PENDING_MAX_AGE_MS);
+}
 const anyEventDestination = () => !!(window.__adsurfGoogleAnalyticsId || window.__adsurfMetaPixelId || window.__adsurfTiktokPixelId);
 export function trackCheckoutStart(itemKey: string, opts?: { sessionId?: string; amountMinor?: number; currency?: string }): void {
   try {
     if (!itemKey) return;
     if (!anyEventDestination()) {
-      if (opts?.sessionId) {
-        const pending = readJsonArray(CHECKOUT_PENDING_KEY) as Array<Record<string, unknown>>;
+      // Stash only while the config is UNRESOLVED: a resolved config with every
+      // destination off means drop, not queue (nothing will ever drain it).
+      if (window.__adsurfAnalyticsConfig === undefined && opts?.sessionId) {
+        const pending = prunePending(readJsonArray(CHECKOUT_PENDING_KEY) as Array<Record<string, unknown>>);
         if (!pending.some((p) => p?.sessionId === opts.sessionId)) {
-          pending.push({ itemKey, ...opts });
+          pending.push({ itemKey, ...opts, queuedAt: Date.now() });
           localStorage.setItem(CHECKOUT_PENDING_KEY, JSON.stringify(pending.slice(-20)));
         }
       }
@@ -310,8 +322,11 @@ export function trackCheckoutStart(itemKey: string, opts?: { sessionId?: string;
 // installs; each tracker re-checks readiness and applies its own dedupe.
 function drainPendingCheckoutStarts(): void {
   try {
-    const pending = readJsonArray(CHECKOUT_PENDING_KEY) as Array<{ itemKey?: unknown; sessionId?: string; amountMinor?: number; currency?: string }>;
-    if (pending.length === 0) return;
+    const pending = prunePending(readJsonArray(CHECKOUT_PENDING_KEY) as Array<{ itemKey?: unknown; sessionId?: string; amountMinor?: number; currency?: string; queuedAt?: number }>);
+    if (pending.length === 0) {
+      localStorage.removeItem(CHECKOUT_PENDING_KEY);
+      return;
+    }
     localStorage.removeItem(CHECKOUT_PENDING_KEY);
     for (const p of pending) if (p && typeof p.itemKey === "string") trackCheckoutStart(p.itemKey, p as { sessionId?: string; amountMinor?: number; currency?: string });
   } catch { /* best-effort */ }
@@ -327,12 +342,14 @@ export function trackAdsPurchaseConversion(sessionId: string): void {
   try {
     if (!sessionId) return;
     const config = window.__adsurfAnalyticsConfig;
-    if (!config) {
-      // Config still loading (cold return page where reconcile wins the race): keep the
-      // VERIFIED session pending; the runtime drains it once the Ads tag exists.
-      const pending = readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown }>;
+    if (config === undefined) {
+      // Config still loading (cold return page where reconcile wins the race) or its
+      // fetch failed (__adsurfAnalyticsConfigFailed): keep the VERIFIED session pending
+      // either way - the next load retries the fetch and drains. A RESOLVED config
+      // without the Ads destination drops below; a transient failure must not.
+      const pending = prunePending(readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown; queuedAt?: number }>);
       if (!pending.some((p) => p?.sessionId === sessionId)) {
-        pending.push({ sessionId });
+        pending.push({ sessionId, queuedAt: Date.now() });
         localStorage.setItem(ADS_CONVERSION_PENDING_KEY, JSON.stringify(pending.slice(-20)));
       }
       return;
@@ -349,10 +366,31 @@ export function trackAdsPurchaseConversion(sessionId: string): void {
 }
 function drainPendingAdsConversions(): void {
   try {
-    const pending = readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown }>;
-    if (pending.length === 0) return;
+    const pending = prunePending(readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown; queuedAt?: number }>);
+    if (pending.length === 0) {
+      localStorage.removeItem(ADS_CONVERSION_PENDING_KEY);
+      return;
+    }
     localStorage.removeItem(ADS_CONVERSION_PENDING_KEY);
     for (const p of pending) if (p && typeof p.sessionId === "string") trackAdsPurchaseConversion(p.sessionId);
+  } catch { /* best-effort */ }
+}
+
+// Pending events belong to the account that created them: after a sign-out/sign-in on
+// the same browser, account B must never fire account A's queued begin_checkout or
+// verified purchase conversion under B's session. The last-seen user id lives in
+// localStorage (survives page loads and works across tabs); a different non-null id
+// clears both queues. Called by the session effect before any event fires.
+const SESSION_USER_KEY = "adsurf:analytics-session-user:v1";
+export function resetPendingOnAccountSwitch(userId: string | null | undefined): void {
+  try {
+    if (!userId) return;
+    const last = localStorage.getItem(SESSION_USER_KEY);
+    if (last && last !== userId) {
+      localStorage.removeItem(CHECKOUT_PENDING_KEY);
+      localStorage.removeItem(ADS_CONVERSION_PENDING_KEY);
+    }
+    localStorage.setItem(SESSION_USER_KEY, userId);
   } catch { /* best-effort */ }
 }
 
@@ -370,7 +408,12 @@ export function AnalyticsRuntime() {
   useEffect(() => {
     let active = true;
     void fetch("/api/studio/analytics-config", { cache: "no-store", credentials: "omit" })
-      .then((response) => (response.ok ? response.json() : null))
+      .then((response) => {
+        // A non-OK response is an outage, not "all destinations off": route it to the
+        // failure path so pending verified conversions are retained, not drained away.
+        if (!response.ok) throw new Error(`analytics-config ${response.status}`);
+        return response.json();
+      })
       .then((value) => {
         if (!active) return;
         setConfig({
@@ -382,7 +425,13 @@ export function AnalyticsRuntime() {
           googleAdsConversionLabel: typeof value?.googleAdsConversionLabel === "string" ? value.googleAdsConversionLabel : null,
         });
       })
-      .catch(() => { if (active) setConfig({ googleAnalyticsId: null, microsoftClarityId: null, metaPixelId: null, tiktokPixelId: null, googleAdsId: null, googleAdsConversionLabel: null }); });
+      .catch(() => {
+        // Fetch failure is NOT "all destinations off": marking it resolved would drain
+        // and delete pending verified conversions. Stay unresolved (no setConfig, no
+        // drains) so queues are retained for the next load's retry; the 24h age cap
+        // bounds them. The flag is diagnostic for the trackers' comments and tests.
+        if (active) window.__adsurfAnalyticsConfigFailed = true;
+      });
     return () => { active = false; };
   }, []);
 
