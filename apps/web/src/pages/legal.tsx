@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { billing, type PublicBillingOffers } from "../api";
 import { LEGAL_CONTENT } from "../legal-content";
+import "../public-offers.css";
 
 // Legal copy lives in ../legal-content. It is proposed copy for owner review, not legal advice or certification.
 const TITLES = {
@@ -12,18 +13,19 @@ const TITLES = {
 } as const;
 
 type PageKey = keyof typeof TITLES;
-const formatUsd = (minor: number) => `US$${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, "0")}`;
-function tokushoPriceText(offers: PublicBillingOffers | null, lang: "ja" | "en") {
+const formatUsd = (minor: number) => `US$${(minor / 100).toFixed(2).replace(/\.00$/, "")}`;
+function tokushoPriceLines(offers: PublicBillingOffers | null, lang: "ja" | "en") {
   if (!offers) return null;
   const plans = offers.plans.filter((plan) => plan.published && plan.monthlyChargeMinor !== null && plan.annualChargeMinor !== null && plan.annualMonthlyEquivalentMinor !== null);
-  const planText = plans.map((plan) => lang === "ja"
-    ? `${plan.name}: 月額 ${formatUsd(plan.monthlyChargeMinor!)}、年額 ${formatUsd(plan.annualChargeMinor!)} を一括請求（月換算 ${formatUsd(plan.annualMonthlyEquivalentMinor!)}）`
-    : `${plan.name}: ${formatUsd(plan.monthlyChargeMinor!)}/month; ${formatUsd(plan.annualChargeMinor!)} billed upfront per year (${formatUsd(plan.annualMonthlyEquivalentMinor!)}/month equivalent)`);
-  const packText = offers.packs.map((pack) => lang === "ja"
-    ? `${pack.credits}クレジット ${formatUsd(pack.priceMinor)}`
-    : `${pack.credits} credits ${formatUsd(pack.priceMinor)}`);
-  if (lang === "ja") return `${planText.length ? planText.join(" / ") : "現在、公開中のプランはありません"}。追加クレジットパック: ${packText.join(" / ")}。表示は米ドル・税別で、税は購入時に加算されます。`;
-  return `${planText.length ? planText.join(" / ") : "No plans are currently published"}. Credit packs: ${packText.join(" / ")}. Prices are in USD before tax; applicable tax is added at purchase.`;
+  return {
+    plans: plans.map((plan) => lang === "ja"
+      ? `${plan.name}: 月額 ${formatUsd(plan.monthlyChargeMinor!)}、年額 ${formatUsd(plan.annualChargeMinor!)} を一括請求（月換算 ${formatUsd(plan.annualMonthlyEquivalentMinor!)}）`
+      : `${plan.name}: ${formatUsd(plan.monthlyChargeMinor!)}/month; ${formatUsd(plan.annualChargeMinor!)}/year billed upfront (${formatUsd(plan.annualMonthlyEquivalentMinor!)}/month)`),
+    packs: offers.packs.map((pack) => lang === "ja"
+      ? `追加 ${pack.credits}クレジット: ${formatUsd(pack.priceMinor)}`
+      : `${pack.credits} credit pack: ${formatUsd(pack.priceMinor)}`),
+    tax: lang === "ja" ? "表示価格は米ドル・税別で、税は購入時に加算されます。" : "Prices are in USD before tax; applicable tax is added at purchase.",
+  };
 }
 
 export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
@@ -34,6 +36,7 @@ export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
   const lang: "ja" | "en" = i18n.language?.toLowerCase().startsWith("ja") ? "ja" : "en";
   const [offers, setOffers] = useState<PublicBillingOffers | null>(null);
   const [offersState, setOffersState] = useState<"loading" | "ready" | "error">("loading");
+  const [offerAttempt, setOfferAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     setOffers(null);
@@ -45,12 +48,12 @@ export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
       if (alive) { setOffers(null); setOffersState("error"); }
     });
     return () => { alive = false; };
-  }, [key]);
-  const publicPrices = tokushoPriceText(offers, lang);
+  }, [key, offerAttempt]);
+  const publicPrices = tokushoPriceLines(offers, lang);
   const unavailablePrices = offersState === "loading"
     ? (lang === "ja" ? "公開料金を読み込み中です。" : "Loading current published prices…")
     : offersState === "error"
-      ? (lang === "ja" ? "料金を確認できません。再読み込みしてください。" : "Current prices could not be verified. Please reload.")
+      ? (lang === "ja" ? "料金を確認できません。" : "Current prices could not be verified.")
       : (lang === "ja" ? "現在、公開中のプランはありません。" : "No plans are currently published.");
   return (
     <main className="legal-body" style={{maxWidth:800,margin:"40px auto",padding:"0 24px",lineHeight:1.8}}>
@@ -64,7 +67,16 @@ export function LegalPage({pageOverride}: {pageOverride?: string} = {}) {
               <tr key={label}>
                 <th scope="row" style={{textAlign:"left",verticalAlign:"top",padding:"8px 12px 8px 0",whiteSpace:"nowrap"}}>{label}</th>
                 <td style={{padding:"8px 0"}}>{(label === "販売価格" || label === "Prices")
-                  ? <span role="status">{publicPrices ?? unavailablePrices}</span>
+                  ? <div className="legal-public-prices" aria-busy={offersState === "loading"}>
+                      {[0, 1, 2].map(index => <div className="legal-public-plan" key={index}>
+                        {publicPrices?.plans[index] ?? (index === 0 ? <>
+                          <p role="status">{unavailablePrices}</p>
+                          {offersState !== "loading" && <button type="button" className="btn" onClick={() => setOfferAttempt(value => value + 1)}>{lang === "ja" ? "もう一度読み込む" : "Try again"}</button>}
+                        </> : offersState === "loading" ? <i className="public-price-placeholder" aria-hidden="true"/> : null)}
+                      </div>)}
+                      {[0, 1, 2].map(index => <div className="legal-public-pack" key={index}>{publicPrices?.packs[index] ?? (offersState === "loading" ? <i className="public-price-placeholder" aria-hidden="true"/> : null)}</div>)}
+                      <div className="legal-public-tax">{publicPrices?.tax ?? (offersState === "loading" ? <i className="public-price-placeholder" aria-hidden="true"/> : null)}</div>
+                    </div>
                   : value}</td>
               </tr>
             ))}

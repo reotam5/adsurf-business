@@ -8,6 +8,7 @@ import { toast } from "../toasts";
 import i18n from "../i18n";
 import { LanguageSelect } from "../language-select";
 import "../landing.css";
+import "../public-offers.css";
 // Registers the shared dotted-background link animation (dot-links.ts). This file is
 // imported eagerly by app.tsx, so the effect loads with the main bundle and self-limits
 // to the dotted surfaces of whatever route is showing.
@@ -88,6 +89,7 @@ export function LandingPage() {
   const [lang, setLang] = useState<Lang>(() => (i18n.language === "en" ? "en" : "ja"));
   const [offers, setOffers] = useState<PublicBillingOffers | null>(null);
   const [offersStatus, setOffersStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [offerAttempt, setOfferAttempt] = useState(0);
   useEffect(() => {
     const onLang = (l: string) => setLang(l === "en" ? "en" : "ja");
     i18n.on("languageChanged", onLang);
@@ -98,6 +100,8 @@ export function LandingPage() {
   }, [lang]);
   useEffect(() => {
     let alive = true;
+    setOffers(null);
+    setOffersStatus("loading");
     void billing.publicOffers().then((result) => {
       if (!alive) return;
       setOffers(result);
@@ -106,8 +110,8 @@ export function LandingPage() {
       if (alive) setOffersStatus("error");
     });
     return () => { alive = false; };
-  }, []);
-  return <LangCtx.Provider value={lang}><LandingInner offers={offers} offersStatus={offersStatus} /></LangCtx.Provider>;
+  }, [offerAttempt]);
+  return <LangCtx.Provider value={lang}><LandingInner offers={offers} offersStatus={offersStatus} onRetry={() => setOfferAttempt(value => value + 1)} /></LangCtx.Provider>;
 }
 
 type NodeStatus = "idle" | "running" | "done";
@@ -168,17 +172,16 @@ function NodeBoard() {
   </div></div>;
 }
 
-const formatUsd = (minor: number) => `US$${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, "0")}`;
+const formatUsd = (minor: number) => `US$${(minor / 100).toFixed(2).replace(/\.00$/, "")}`;
 const formatStorage = (bytes: number) => `${bytes / 2 ** 30} GiB`;
 
-function LandingInner({ offers, offersStatus }: { offers: PublicBillingOffers | null; offersStatus: "loading" | "ready" | "error" }) {
+function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBillingOffers | null; offersStatus: "loading" | "ready" | "error"; onRetry: () => void }) {
   const lang = useContext(LangCtx);
   const t = useT();
   const session = authClient.useSession();
   const signedIn = Boolean(session.data?.user);
   const navigate = useNavigate();
   const publishedOffers = offers?.plans.filter((plan) => plan.published && plan.monthlyChargeMinor !== null && plan.annualChargeMinor !== null && plan.annualMonthlyEquivalentMinor !== null) ?? [];
-  const includedOrdinal = String(publishedOffers.length + 1).padStart(2, "0");
   const formatCredits = (credits: number) => new Intl.NumberFormat(lang === "ja" ? "ja-JP" : "en-US").format(credits);
   useEffect(() => {
     if (!session.isPending && signedIn) navigate({ to: "/studio", replace: true });
@@ -281,27 +284,40 @@ function LandingInner({ offers, offersStatus }: { offers: PublicBillingOffers | 
           </section>
 
 <section id="pricing"><div className="land-sec-label land-tag">Pricing</div><div className="land-grid land-two"><div className="land-cell"><h2>{lang === "ja" ? <>プランを選んで、<wbr />制作を<wbr />はじめる。</> : t("プランを選んで、制作をはじめる。")}</h2><p className="land-lead">{t("AdSurfの利用にはプラン登録が必要です。月払いと年払いを選べます。")}</p></div><div className="land-cell">
-  {offersStatus === "loading" && <div className="land-prow"><p>{lang === "ja" ? "公開料金を読み込み中です。" : "Loading current published prices…"}</p></div>}
-  {offersStatus === "error" && <div className="land-prow"><p role="status">{lang === "ja" ? "料金を確認できません。再読み込みしてください。" : "Current prices could not be verified. Please reload."}</p></div>}
-  {offersStatus === "ready" && publishedOffers.length === 0 && <div className="land-prow"><p role="status">{lang === "ja" ? "現在、公開中のプラン料金はありません。" : "No plans are currently published for purchase."}</p></div>}
-  {publishedOffers.map((plan, index) => <div className="land-prow" key={plan.key}>
-    <span className="land-ptag">/{String(index + 1).padStart(2, "0")} {plan.name.toUpperCase()}</span>
-    <h3>{lang === "ja" ? `月払い: ${formatUsd(plan.monthlyChargeMinor!)}/月` : `Monthly charge: ${formatUsd(plan.monthlyChargeMinor!)}/month`}</h3>
+  <div className="land-offer-slots" aria-busy={offersStatus === "loading"}>
+  {[0, 1, 2].map(index => {
+    const plan = publishedOffers[index];
+    if (!plan) return <div className="land-prow land-offer-row" key={index}>
+      {index === 0 && <div className="land-offer-notice">
+        <p role="status">{offersStatus === "loading"
+          ? (lang === "ja" ? "公開料金を読み込み中です。" : "Loading current published prices…")
+          : offersStatus === "error"
+            ? (lang === "ja" ? "料金を確認できません。" : "Current prices could not be verified.")
+            : (lang === "ja" ? "現在、公開中のプラン料金はありません。" : "No plans are currently published for purchase.")}</p>
+        {offersStatus !== "loading" && <button type="button" className="land-btn land-ghost" onClick={onRetry}>{lang === "ja" ? "もう一度読み込む" : "Try again"}</button>}
+      </div>}
+      {offersStatus === "loading" && <div className="land-offer-skeleton" aria-hidden="true"><i/><i/><i/></div>}
+    </div>;
+    return <div className="land-prow land-offer-row" key={plan.key}>
+    <span className="land-ptag">/{String(index + 1).padStart(2, "0")}</span>
+    <h3>{plan.name}</h3>
+    <p className="land-offer-monthly">{lang === "ja" ? `月払い: ${formatUsd(plan.monthlyChargeMinor!)}/月` : `${formatUsd(plan.monthlyChargeMinor!)}/month`}</p>
     <p>{lang === "ja"
-      ? `年払い: ${formatUsd(plan.annualChargeMinor!)}/年を12か月分一括請求（月換算 ${formatUsd(plan.annualMonthlyEquivalentMinor!)}/月）。`
-      : `Annual prepayment: ${formatUsd(plan.annualChargeMinor!)}/year, charged upfront for 12 months (${formatUsd(plan.annualMonthlyEquivalentMinor!)}/month equivalent).`}</p>
+      ? `年払い: ${formatUsd(plan.annualChargeMinor!)}/年を一括請求（月換算 ${formatUsd(plan.annualMonthlyEquivalentMinor!)}/月）`
+      : `${formatUsd(plan.annualChargeMinor!)}/year billed upfront (${formatUsd(plan.annualMonthlyEquivalentMinor!)}/month)`}</p>
     <p>{lang === "ja"
       ? plan.monthlyCredits === plan.annualMonthlyCredits
         ? `${formatCredits(plan.monthlyCredits!)} クレジット/月 · 保存容量 ${formatStorage(plan.storageQuotaBytes)}${plan.key === "plan_intro" ? "" : " · MCP"}`
         : `月払い ${formatCredits(plan.monthlyCredits!)} クレジット/月 · 年払い ${formatCredits(plan.annualMonthlyCredits!)} クレジット/月 · 保存容量 ${formatStorage(plan.storageQuotaBytes)}${plan.key === "plan_intro" ? "" : " · MCP"}`
       : plan.monthlyCredits === plan.annualMonthlyCredits
         ? `${formatCredits(plan.monthlyCredits!)} credits/month · ${formatStorage(plan.storageQuotaBytes)} storage${plan.key === "plan_intro" ? "" : " · MCP"}`
-        : `Monthly plan: ${formatCredits(plan.monthlyCredits!)} credits/month · annual plan: ${formatCredits(plan.annualMonthlyCredits!)} credits/month · ${formatStorage(plan.storageQuotaBytes)} storage${plan.key === "plan_intro" ? "" : " · MCP"}`}</p>
+        : `Monthly: ${formatCredits(plan.monthlyCredits!)} credits/month · annual: ${formatCredits(plan.annualMonthlyCredits!)} credits/month · ${formatStorage(plan.storageQuotaBytes)} storage${plan.key === "plan_intro" ? "" : " · MCP"}`}</p>
     {(!plan.monthlyAvailable || !plan.annualAvailable) && <p role="status">{lang === "ja"
       ? `購入停止中: ${[!plan.monthlyAvailable ? "月払い" : "", !plan.annualAvailable ? "年払い" : ""].filter(Boolean).join("・")}`
       : `Unavailable for purchase: ${[!plan.monthlyAvailable ? "monthly billing" : "", !plan.annualAvailable ? "annual billing" : ""].filter(Boolean).join(" and ")}.`}</p>}
-  </div>)}
-  <div className="land-prow"><span className="land-ptag">/{includedOrdinal} INCLUDED</span><h3>{t("すべてのプランに")}</h3><p>{t("毎月のクレジット付与、保存容量、失敗が確定した生成のクレジット全額返却。")}</p></div>
+  </div>})}
+  </div>
+  <div className="land-prow"><span className="land-ptag">/04 INCLUDED</span><h3>{t("すべてのプランに")}</h3><p>{t("毎月のクレジット付与、保存容量、失敗が確定した生成のクレジット全額返却。")}</p></div>
   <p className="land-note">{lang === "ja" ? "表示価格は米ドル・税別です。適用される税は購入時に加算されます。" : "Prices are in USD before tax. Applicable tax is added at checkout."}</p><PrimaryCta signedIn={signedIn} className="land-btn land-ghost land-pricing-link" /></div></div></section>
           <section id="faq">
             <div className="land-sec-label land-tag">FAQ</div>

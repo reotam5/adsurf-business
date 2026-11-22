@@ -19,7 +19,7 @@ async function setup(lang,width,record=false){
  const ctx=await browser.newContext({viewport:{width,height:900},locale:lang==='ja'?'ja-JP':'en-US',...(record?{recordVideo:{dir:out,size:{width:width>700?1280:width,height:900}}}:{})});
  await ctx.addInitScript(lang=>{localStorage.setItem('adsurf-lang',lang);localStorage.setItem('adsurf-theme-preference','light')},lang);
  const page=await ctx.newPage();page.setDefaultTimeout(15000);
- const state={signedIn:false,offers,offerMode:'ready',stripeMode:'loading',unknown:[],errors:[]};
+ const state={signedIn:false,offers,offerMode:'ready',stripeMode:'loading',pendingOffers:[],offerReads:0,unknown:[],errors:[]};
  page.on('pageerror',e=>state.errors.push(String(e)));
  await page.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -28,7 +28,7 @@ async function setup(lang,width,record=false){
   if(u.pathname.startsWith('/api/')){
    if(u.pathname==='/api/auth/get-session')return reply(state.signedIn?session:null);
    if(u.pathname==='/api/studio/billing/public-offers'){
-    if(state.offerMode==='loading')return;
+    state.offerReads++;if(state.offerMode==='loading'){state.pendingOffers.push(route);return;}
     if(state.offerMode==='error')return reply({error:{message:'Fixture unavailable'}},503);
     return reply(state.offers);
    }
@@ -53,11 +53,11 @@ try{
  for(const lang of ['ja','en'])for(const width of [1440,390]){
   const size=width>700?'desktop':'phone',env=await setup(lang,width,true),{ctx,page,state}=env;
   try{
-   await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#pricing').getByText(/US\$27.00/).waitFor();
-   const prices=await page.locator('#pricing').innerText();assert(prices.includes('US$252.00'));assert(!prices.includes('US$19/'));await page.locator('#pricing').scrollIntoViewIfNeeded();
+   await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#pricing').getByText(/US\$27\b/).waitFor();
+   const prices=await page.locator('#pricing').innerText();assert(prices.includes('US$252'));assert(!prices.includes('US$19/'));await page.locator('#pricing').scrollIntoViewIfNeeded();
    await capture(page,`landing-${lang}-${size}`);await capture(page,`pricing-${lang}-${size}`,page.locator('#pricing'));
-   await page.goto(base+'/legal/tokusho',{waitUntil:'domcontentloaded'});const row=page.locator('tr').filter({has:page.locator('th',{hasText:lang==='ja'?'販売価格':'Prices'})});await row.getByText(/US\$27.00/).waitFor();
-   const legalPrices=await row.innerText();for(const p of offers.plans){assert(legalPrices.includes(`US$${(p.monthlyChargeMinor/100).toFixed(2)}`));assert(legalPrices.includes(`US$${(p.annualChargeMinor/100).toFixed(2)}`));}
+   await page.goto(base+'/legal/tokusho',{waitUntil:'domcontentloaded'});const row=page.locator('tr').filter({has:page.locator('th',{hasText:lang==='ja'?'販売価格':'Prices'})});await row.getByText(/US\$27\b/).waitFor();
+   const legalPrices=await row.innerText();for(const p of offers.plans){assert(legalPrices.includes(`US$${(p.monthlyChargeMinor/100).toFixed(2).replace(/\.00$/,'')}`));assert(legalPrices.includes(`US$${(p.annualChargeMinor/100).toFixed(2).replace(/\.00$/,'')}`));}
    assert(!legalPrices.includes('US$25/'));assert((await page.locator('body').innerText()).includes(lang==='ja'?'個別に確認':'reviewed individually'));
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Tokusho must fit viewport');await capture(page,`tokusho-${lang}-${size}`);
    await page.goto(base+'/legal/terms',{waitUntil:'domcontentloaded'});const refund=page.locator('p').filter({hasText:lang==='ja'?'サブスクリプションの返金申請':'Subscription refund requests'});await refund.waitFor();await refund.scrollIntoViewIfNeeded();
@@ -71,9 +71,19 @@ try{
    assert.equal(state.errors.length,0,JSON.stringify(state.errors));assert.equal(state.unknown.length,0,JSON.stringify(state.unknown));results.push({lang,width,ok:true,checks:'published prices match, simple refund copy, loading to ready, error to retry, Escape, no unexpected API or JS errors'});
   }finally{const video=page.video();await ctx.close();if(video)await video.saveAs(path.join(out,`flow-${lang}-${size}.webm`));}
  }
+ for(const lang of ['ja','en'])for(const width of [1440,390,375,320]){
+  const {ctx,page,state}=await setup(lang,width);state.offerMode='loading';
+  try{for(const dest of ['/','/legal/tokusho']){
+   await page.goto(base+dest,{waitUntil:'domcontentloaded'});const area=page.locator(dest==='/'?'.land-offer-slots':'.legal-public-prices');await area.getByText(/Loading current|読み込み中/).waitFor();await page.evaluate(()=>document.fonts.ready);
+   const before=await area.boundingBox();for(let i=0;i<100&&!state.pendingOffers.length;i++)await page.waitForTimeout(10);assert(state.pendingOffers.length);
+   for(const route of state.pendingOffers.splice(0))await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(offers)});
+   await area.getByText(/US\$27\b/).waitFor();const after=await area.boundingBox();assert(Math.abs(before.height-after.height)<=1,`${lang} ${width} ${dest}: loading layout shifted by ${after.height-before.height}px`);
+   if(dest==='/'){assert.equal(await page.locator('#pricing .land-ptag').last().innerText(),'/04 INCLUDED');assert.deepEqual(await area.locator('h3').allTextContents(),names);}
+  }results.push({lang,width,ok:true,checks:'loading and loaded heights match within 1px; fixed INCLUDED ordinal; plan-name headings'});}finally{await ctx.close();}
+ }
  for(const lang of ['ja','en'])for(const mode of ['unpublished','error','malformed','loading']){
   const {ctx,page,state}=await setup(lang,390);state.offerMode=mode==='error'||mode==='loading'?mode:'ready';state.offers=mode==='unpublished'?unpublished:mode==='malformed'?{...offers,plans:[]}:offers;
-  try{for(const dest of ['/','/legal/tokusho']){await page.goto(base+dest,{waitUntil:'domcontentloaded'});const surface=dest==='/'?page.locator('#pricing'):page.locator('tr').filter({has:page.locator('th',{hasText:lang==='ja'?'販売価格':'Prices'})});await surface.getByText(mode==='loading'?/Loading current|読み込み中/:mode==='unpublished'?/No plans|公開中のプラン/:/could not be verified|確認できません/).waitFor();assert(!/US\$27|US\$25|US\$19\//.test(await surface.innerText()));await capture(page,`${mode}-${dest==='/'?'pricing':'tokusho'}-${lang}`,surface);}results.push({lang,mode,ok:true});}finally{await ctx.close();}
+  try{for(const dest of ['/','/legal/tokusho']){state.offerMode=mode==='error'||mode==='loading'?mode:'ready';state.offers=mode==='unpublished'?unpublished:mode==='malformed'?{...offers,plans:[]}:offers;await page.goto(base+dest,{waitUntil:'domcontentloaded'});const surface=dest==='/'?page.locator('#pricing'):page.locator('tr').filter({has:page.locator('th',{hasText:lang==='ja'?'販売価格':'Prices'})});await surface.getByText(mode==='loading'?/Loading current|読み込み中/:mode==='unpublished'?/No plans|公開中のプラン/:/could not be verified|確認できません/).waitFor();assert(!/US\$27|US\$25|US\$19\//.test(await surface.innerText()));await capture(page,`${mode}-${dest==='/'?'pricing':'tokusho'}-${lang}`,surface);if(mode!=='loading'){const reads=state.offerReads;state.offerMode='ready';state.offers=offers;await surface.getByRole('button',{name:lang==='ja'?'もう一度読み込む':'Try again'}).click();await surface.getByText(/US\$27\b/).waitFor();assert.equal(state.offerReads,reads+1,'Retry must refetch the public endpoint');}}results.push({lang,mode,ok:true});}finally{await ctx.close();}
  }
  await writeFile(path.join(out,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results,null,2));
 }finally{await browser.close();}
