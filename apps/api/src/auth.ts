@@ -56,16 +56,26 @@ export const auth = betterAuth({
     overrideDefaultEmailVerification: true,
     otpLength: 6,
     expiresIn: 300,
-    async sendVerificationOTP({ email, otp, type }) {
+    async sendVerificationOTP({ email, otp, type }, context) {
       if (!resend || !process.env.EMAIL_FROM) throw new Error("認証メールの設定がありません");
+      const language = context?.request?.headers.get("accept-language") ?? context?.headers?.get("accept-language");
+      const english = language?.split(/[,;-]/, 1)[0].trim().toLowerCase() === "en";
       const isVerification = type === "email-verification";
-      const subject = isVerification ? "AdSurf メール認証コード" : "AdSurf 認証コード";
-      const heading = isVerification ? "メールアドレスの確認" : "AdSurf 認証コード";
+      const codeLabel = english ? "Verification code" : "認証コード";
+      const subject = isVerification
+        ? (english ? "AdSurf email verification code" : "AdSurf メール認証コード")
+        : `AdSurf ${codeLabel}`;
+      const heading = isVerification
+        ? (english ? "Verify your email address" : "メールアドレスの確認")
+        : subject;
       const instruction = isVerification
-        ? "アカウント作成を続けるには、次の認証コードを入力してください。"
-        : "次の認証コードを入力してください。";
-      const html = `<div style="font-family:Arial,sans-serif;line-height:1.8;color:#292724;max-width:520px;margin:0 auto"><h2>${heading}</h2><p>${instruction}</p><p style="font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 20px;background:#f8f5f1;border-radius:8px;text-align:center">${otp}</p><p>このコードは5分間有効です。心当たりがない場合は、このメールを破棄してください。</p></div>`;
-      const text = `${heading}\n\n${instruction}\n\n認証コード: ${otp}\n\nこのコードは5分間有効です。心当たりがない場合は、このメールを破棄してください。`;
+        ? (english ? "Enter this verification code to finish creating your account." : "アカウント作成を続けるには、次の認証コードを入力してください。")
+        : (english ? "Enter the verification code below." : "次の認証コードを入力してください。");
+      const note = english
+        ? "This code expires in 5 minutes. If you didn’t request it, you can ignore this email."
+        : "このコードは5分間有効です。心当たりがない場合は、このメールを破棄してください。";
+      const html = `<div lang="${english ? "en" : "ja"}" style="font-family:Arial,sans-serif;line-height:1.8;color:#292724;max-width:520px;margin:0 auto"><h2>${heading}</h2><p>${instruction}</p><p style="font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 20px;background:#f8f5f1;border-radius:8px;text-align:center">${otp}</p><p>${note}</p></div>`;
+      const text = `${heading}\n\n${instruction}\n\n${codeLabel}: ${otp}\n\n${note}`;
       const { error } = await resend.emails.send({ from: process.env.EMAIL_FROM, to: email, subject, html, text });
       if (error) throw new Error(error.message);
     },
