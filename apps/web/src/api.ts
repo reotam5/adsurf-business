@@ -284,7 +284,7 @@ export type Asset = { capabilityAsset?: Omit<CapabilityAsset,"url"|"lineage">; i
 export interface AdminPackRefund { eventId: string; kind: string; userId: string; sessionId: string; amountMinor: number; currency: string; status: string; createdAt: string; }
 export interface AdminPlanSaleReviewHold {
   id: string; userId: string; chargeId: string; paymentIntentId: string; invoiceId: string;
-  subscriptionId: string; kind: "refunded" | "disputed"; eventType: string;
+  subscriptionId: string; kind: "refunded" | "refund_failed" | "refund_review" | "disputed"; eventType: string;
   amountMinor: number; currency: string; status: "open"; latestEventId: string; createdAt: string;
 }
 export const studio = {

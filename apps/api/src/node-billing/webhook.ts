@@ -262,12 +262,21 @@ async function ensureCustomerEmail(client: Stripe, customerId: string | null, em
 export type WebhookOutcome = { outcome: "processed" | "skipped" | "pending"; detail?: string };
 type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
 const PLAN_SALE_REVIEW_EVENTS = [
-  "charge.refunded", "charge.refund.updated", "refund.created", "refund.updated",
+  "charge.refunded", "charge.refund.updated", "refund.created", "refund.updated", "refund.failed",
   "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed",
   "charge.dispute.funds_reinstated", "charge.dispute.funds_withdrawn",
 ] as const;
 const isPlanSaleReviewEvent = (type: string) => (PLAN_SALE_REVIEW_EVENTS as readonly string[]).includes(type);
 const stripeObjectId = (value: any): string | null => typeof value === "string" ? value : typeof value?.id === "string" ? value.id : null;
+type RefundRecordKind = "refunded" | "refund_failed" | "refund_review" | "disputed";
+const refundRecordKind = (type: string, payload: any): RefundRecordKind => {
+  if (!type.includes("refund")) return "disputed";
+  if (type === "refund.failed" || payload?.status === "failed") return "refund_failed";
+  if (type === "charge.refunded" || payload?.status === "succeeded") return "refunded";
+  // `refund.created` and `refund.updated` also carry pending, requires_action,
+  // and canceled objects. Keep those visible for review without claiming money moved.
+  return "refund_review";
+};
 
 export async function processStripeEvent(client: Stripe, event: Stripe.Event, log: Log, opts?: { payloadSha256?: string; copyRevoker?: (tx: unknown, buyerId: string, workflowId: string) => Promise<number>; expectedLivemode?: boolean }): Promise<WebhookOutcome> {
   if (event.type === "checkout.session.completed") {
@@ -276,11 +285,14 @@ export async function processStripeEvent(client: Stripe, event: Stripe.Event, lo
     // are still recorded below via onMoneyRefundOrDispute.
     return onCheckoutCompleted(client, event, log, opts?.expectedLivemode);
   }
-  if (event.type === "charge.refunded" || event.type === "refund.created" || event.type === "refund.updated" || event.type === "charge.dispute.created") {
-      const packRefund = await recordPackRefundIfOwned(client, event, log);
+  if (event.type === "charge.refunded" || event.type === "charge.refund.updated" || event.type === "refund.created" || event.type === "refund.updated" || event.type === "refund.failed" || event.type === "charge.dispute.created") {
+    const packRefund = await recordPackRefundIfOwned(client, event, log);
     if (packRefund) return packRefund;
     const planHold = await recordPlanSaleReviewHold(client, event, log, opts?.expectedLivemode);
     if (planHold) return planHold;
+    if (event.type.includes("refund") && event.type !== "charge.refunded") {
+      return { outcome: "processed", detail: "refund_status_recorded_without_reversal" };
+    }
     return onMoneyRefundOrDispute(client, event, opts?.payloadSha256, log, opts?.copyRevoker);
   }
   if (isPlanSaleReviewEvent(event.type)) {
@@ -304,7 +316,14 @@ export async function processStripeEvent(client: Stripe, event: Stripe.Event, lo
 // unknown) so those flows continue unchanged.
 async function recordPackRefundIfOwned(client: Stripe, event: Stripe.Event, log: Log): Promise<WebhookOutcome | null> {
   const obj = event.data.object as any;
-  const paymentId = String(obj?.payment_intent ?? "");
+  let paymentId = stripeObjectId(obj?.payment_intent) ?? "";
+  if (!paymentId) {
+    const chargeId = event.type === "charge.refunded" ? stripeObjectId(obj?.id) : stripeObjectId(obj?.charge);
+    if (chargeId) {
+      const charge: any = await client.charges.retrieve(chargeId);
+      paymentId = stripeObjectId(charge?.payment_intent) ?? "";
+    }
+  }
   if (!paymentId) return null;
   const sessions = await client.checkout.sessions.list({ payment_intent: paymentId, limit: 1 } as any);
   const session = sessions?.data?.[0];
@@ -312,8 +331,8 @@ async function recordPackRefundIfOwned(client: Stripe, event: Stripe.Event, log:
   const [intent] = await db.select().from(studioBillingCheckoutIntents)
     .where(eq(studioBillingCheckoutIntents.sessionId, String(session.id)));
   if (!intent || intent.kind !== "pack") return null;
-  const kind = event.type.includes("refund") ? "refunded" : "disputed";
-  const rawAmount = Number(kind === "refunded" ? (obj.amount_refunded ?? obj.amount ?? 0) : (obj.amount ?? 0));
+  const kind = refundRecordKind(event.type, obj);
+  const rawAmount = Number(event.type === "charge.refunded" ? (obj.amount_refunded ?? obj.amount ?? 0) : (obj.amount ?? 0));
   await db.execute(sql`
     INSERT INTO studio_billing_pack_refunds (event_id, kind, user_id, session_id, payment_intent_id, amount_minor, currency)
     VALUES (${String(event.id)}, ${kind}, ${intent.userId}, ${String(session.id)}, ${paymentId}, ${Number.isSafeInteger(rawAmount) ? rawAmount : 0}, ${String(obj.currency ?? "").toUpperCase()})
@@ -327,9 +346,16 @@ async function recordPackRefundIfOwned(client: Stripe, event: Stripe.Event, log:
 // Invoice, Subscription, and the app's owned checkout binding before opening a hold.
 async function recordPlanSaleReviewHold(client: Stripe, event: Stripe.Event, log: Log, expectedLivemode?: boolean): Promise<WebhookOutcome | null> {
   const payload = event.data.object as any;
-  const chargeId = event.type === "charge.refunded"
+  let chargeId = event.type === "charge.refunded"
     ? stripeObjectId(payload?.id)
-    : stripeObjectId(payload?.charge ?? (event.type.startsWith("charge.") ? payload?.id : null));
+    : stripeObjectId(payload?.charge ?? (event.type.startsWith("charge.dispute.") ? payload?.id : null));
+  if (!chargeId && event.type.includes("refund")) {
+    const paymentIntentId = stripeObjectId(payload?.payment_intent);
+    if (paymentIntentId) {
+      const paymentIntent: any = await client.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] } as any);
+      chargeId = stripeObjectId(paymentIntent?.latest_charge);
+    }
+  }
   if (!chargeId) return null;
   const charge: any = await client.charges.retrieve(chargeId);
   const paymentIntentId = stripeObjectId(charge?.payment_intent);
@@ -438,20 +464,25 @@ async function recordPlanSaleReviewHold(client: Stripe, event: Stripe.Event, log
       || !Number.isSafeInteger(Number(payload?.amount ?? payload?.amount_refunded ?? charge?.amount))) {
     throw new WebhookPermanent("plan_review_binding_mismatch", "決済とプランの紐付けを確認できません。");
   }
-  const kind = event.type.includes("refund") || event.type === "charge.refunded" ? "refunded" : "disputed";
+  const kind = refundRecordKind(event.type, payload);
   const amount = Number(event.type === "charge.refunded"
     ? payload?.amount_refunded ?? payload?.amount ?? 0
     : payload?.amount ?? charge?.amount_refunded ?? charge?.amount ?? 0);
-  await db.execute(sql`INSERT INTO studio_plan_sale_review_holds
-      (stripe_charge_id,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,user_id,kind,event_type,amount_minor,currency,status,latest_event_id)
-    VALUES (${chargeId},${paymentIntentId},${invoiceId},${subscriptionId},${userId},${kind},${event.type},${amount},'USD','open',${event.id})
-    ON CONFLICT (stripe_charge_id) DO UPDATE SET
-      stripe_payment_intent_id=EXCLUDED.stripe_payment_intent_id,
-      stripe_invoice_id=EXCLUDED.stripe_invoice_id,
-      stripe_subscription_id=EXCLUDED.stripe_subscription_id,
-      user_id=EXCLUDED.user_id,kind=EXCLUDED.kind,event_type=EXCLUDED.event_type,
-      amount_minor=EXCLUDED.amount_minor,currency=EXCLUDED.currency,status='open',
-      latest_event_id=EXCLUDED.latest_event_id,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()`);
+  await db.transaction(async (tx) => {
+    // Serialize opening a hold with the monthly grant path, which takes this same
+    // user-row lock before it checks for open subscription holds.
+    await tx.execute(sql`SELECT id FROM "user" WHERE id=${userId} FOR NO KEY UPDATE`);
+    await tx.execute(sql`INSERT INTO studio_plan_sale_review_holds
+        (stripe_charge_id,stripe_payment_intent_id,stripe_invoice_id,stripe_subscription_id,user_id,kind,event_type,amount_minor,currency,status,latest_event_id)
+      VALUES (${chargeId},${paymentIntentId},${invoiceId},${subscriptionId},${userId},${kind},${event.type},${amount},'USD','open',${event.id})
+      ON CONFLICT (stripe_charge_id) DO UPDATE SET
+        stripe_payment_intent_id=EXCLUDED.stripe_payment_intent_id,
+        stripe_invoice_id=EXCLUDED.stripe_invoice_id,
+        stripe_subscription_id=EXCLUDED.stripe_subscription_id,
+        user_id=EXCLUDED.user_id,kind=EXCLUDED.kind,event_type=EXCLUDED.event_type,
+        amount_minor=EXCLUDED.amount_minor,currency=EXCLUDED.currency,status='open',
+        latest_event_id=EXCLUDED.latest_event_id,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()`);
+  });
   log("warn", { eventId: event.id, chargeId, invoiceId, subscriptionId, userId, kind }, "subscription refund/dispute recorded; future plan grants paused pending manual review");
   return { outcome: "processed", detail: "subscription_manual_review_hold" };
 }
@@ -750,13 +781,18 @@ async function replayPendingInvoicePaid(client: Stripe, subId: string, log: Log,
 }
 
 async function replayPendingPlanSaleReviewEvents(client: Stripe, subId: string, log: Log, expectedLivemode?: boolean) {
+  const claimable = or(
+    eq(studioBillingPendingEvents.state, "pending"),
+    and(eq(studioBillingPendingEvents.state, "replaying"),
+      lt(studioBillingPendingEvents.claimedAt, new Date(Date.now() - REPLAY_CLAIM_LEASE_MS))),
+  );
   const pendings = await db.select().from(studioBillingPendingEvents)
-    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), inArray(studioBillingPendingEvents.type, [...PLAN_SALE_REVIEW_EVENTS]), eq(studioBillingPendingEvents.state, "pending")))
+    .where(and(eq(studioBillingPendingEvents.subscriptionId, subId), inArray(studioBillingPendingEvents.type, [...PLAN_SALE_REVIEW_EVENTS]), claimable))
     .limit(100);
   for (const pending of pendings) {
     const claimed = await db.update(studioBillingPendingEvents)
       .set({ state: "replaying", claimedAt: new Date() })
-      .where(and(eq(studioBillingPendingEvents.eventId, pending.eventId), eq(studioBillingPendingEvents.state, "pending")))
+      .where(and(eq(studioBillingPendingEvents.eventId, pending.eventId), claimable))
       .returning({ eventId: studioBillingPendingEvents.eventId });
     if (!claimed.length) continue;
     try {

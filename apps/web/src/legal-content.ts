@@ -38,7 +38,7 @@ export const LEGAL_CONTENT = {
      "1. 生成の実行にはクレジットを消費します。課金は実際の使用量に基づき確定します。",
      "2. 失敗がサーバーで確定した生成については、使用したクレジットを全額返却します。",
      "3. クレジットパックの返金は、購入後7日以内かつ当該パックのクレジットが未使用の場合に限り全額返金とし、個別に確認のうえ対応します。法令上必要な場合を除き、使用後の返金は行いません。",
-     "4. サブスクリプションの支払いに返金、支払取消または異議申し立てが生じた場合は個別に確認します。確認中は現在の利用権と保有クレジット残高を変更せず、今後のサブスクリプションクレジット付与を一時停止します。確認後、担当者が今後の対応を決定します。"
+     "4. サブスクリプションの支払いに返金、支払取消または異議申し立てが生じた場合は個別に確認します。確認中は現在の利用権と保有クレジット残高を変更しません。すでに使用したクレジットを自動で差し引くことはありません。今後のサブスクリプションクレジット付与は、認証済みの管理者が書面で判断を記録するまで一時停止します。"
     ]
    },
    {
@@ -122,7 +122,7 @@ export const LEGAL_CONTENT = {
      "1. Running generations spends credits. Charges are finalized based on actual usage.",
      "2. If a generation is confirmed failed by the server, every credit it used is returned in full.",
      "3. Credit packs are refundable in full within 7 days of purchase if none of that pack's credits were used, subject to individual review. Once used, packs are non-refundable except where required by law.",
-     "4. Subscription payment refunds, reversals, or disputes are reviewed individually. During review, current access and existing credit balances remain unchanged, and future subscription credit grants are paused. A team member decides the next steps after review."
+     "4. Subscription payment refunds, reversals, or disputes are reviewed individually. During review, current access and existing credit balances remain unchanged. Credits already spent are not automatically clawed back. Future subscription credit grants remain paused until an authenticated administrator records a written decision."
     ]
    },
    {
@@ -215,7 +215,7 @@ export const LEGAL_CONTENT = {
    ],
    [
     "キャンセル・返金",
-    "クレジットパック: 購入後7日以内かつ未使用の場合に限り全額返金します（個別確認のうえ対応）。使用後は法令上必要な場合を除き返金できません。プランの解約: 解約手続きの確認後は更新が停止し、お支払い済みの期間の終了日までご利用いただけます。期間の途中で解約された場合でも、お支払い済み期間分の一部返金は行いません。サブスクリプションの支払いに返金、支払取消または異議申し立てが生じた場合は個別に確認します。確認中は現在の利用権と保有クレジット残高を変更せず、今後のサブスクリプションクレジット付与を一時停止します。確認後、担当者が今後の対応を決定します。サーバーで失敗が確定した生成に使用されたクレジットは自動的に返却されます。プランのアップグレードは差額の支払い後ただちに有効になり、ダウングレードは次の更新時から適用されます。"
+    "クレジットパック: 購入後7日以内かつ未使用の場合に限り全額返金します（個別確認のうえ対応）。使用後は法令上必要な場合を除き返金できません。プランの解約: 解約手続きの確認後は更新が停止し、お支払い済みの期間の終了日までご利用いただけます。期間の途中で解約された場合でも、お支払い済み期間分の一部返金は行いません。サブスクリプションの支払いに返金、支払取消または異議申し立てが生じた場合は個別に確認します。確認中は現在の利用権と保有クレジット残高を変更しません。すでに使用したクレジットを自動で差し引くことはありません。今後のサブスクリプションクレジット付与は、認証済みの管理者が書面で判断を記録するまで一時停止します。サーバーで失敗が確定した生成に使用されたクレジットは自動的に返却されます。プランのアップグレードは差額の支払い後ただちに有効になり、ダウングレードは次の更新時から適用されます。"
    ]
   ],
   "en": [
@@ -261,7 +261,7 @@ export const LEGAL_CONTENT = {
    ],
    [
     "Cancellation and refunds",
-    "Credit packs: full refund within 7 days of purchase if none of the pack's credits were used (individual review); after any use, no refund except where required by law. Plan cancellation: after you confirm cancellation, renewal stops and you keep access until the end of the paid period. No partial refund is given for the unused part of a paid period. Subscription payment refunds, reversals, or disputes are reviewed individually. During review, current access and existing credit balances remain unchanged, and future subscription credit grants are paused. A team member decides the next steps after review. Credits used by a generation confirmed failed by the server are returned automatically. Plan upgrades take effect immediately after the price difference is paid; downgrades apply from the next renewal."
+    "Credit packs: full refund within 7 days of purchase if none of the pack's credits were used (individual review); after any use, no refund except where required by law. Plan cancellation: after you confirm cancellation, renewal stops and you keep access until the end of the paid period. No partial refund is given for the unused part of a paid period. Subscription payment refunds, reversals, or disputes are reviewed individually. During review, current access and existing credit balances remain unchanged. Credits already spent are not automatically clawed back. Future subscription credit grants remain paused until an authenticated administrator records a written decision. Credits used by a generation confirmed failed by the server are returned automatically. Plan upgrades take effect immediately after the price difference is paid; downgrades apply from the next renewal."
    ]
   ]
  },

@@ -130,6 +130,25 @@ CREATE TABLE IF NOT EXISTS studio_plan_sale_review_holds (
   CHECK ((status = 'open' AND reviewed_by IS NULL AND reviewed_at IS NULL)
       OR (status = 'resolved' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND review_note IS NOT NULL))
 );
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'studio_plan_sale_review_holds'::regclass
+      AND conname = 'studio_plan_sale_review_holds_kind_check'
+      AND pg_get_constraintdef(oid) NOT LIKE '%refund_review%'
+  ) THEN
+    ALTER TABLE studio_plan_sale_review_holds DROP CONSTRAINT studio_plan_sale_review_holds_kind_check;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'studio_plan_sale_review_holds'::regclass
+      AND conname = 'studio_plan_sale_review_holds_kind_check'
+  ) THEN
+    ALTER TABLE studio_plan_sale_review_holds
+      ADD CONSTRAINT studio_plan_sale_review_holds_kind_check CHECK (kind IN ('refunded','refund_failed','refund_review','disputed'));
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS studio_plan_sale_review_holds_open_idx
   ON studio_plan_sale_review_holds (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS studio_plan_sale_review_holds_subscription_idx

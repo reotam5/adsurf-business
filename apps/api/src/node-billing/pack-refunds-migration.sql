@@ -13,4 +13,23 @@ CREATE TABLE IF NOT EXISTS studio_billing_pack_refunds (
   status text NOT NULL DEFAULT 'recorded',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'studio_billing_pack_refunds'::regclass
+      AND conname = 'studio_billing_pack_refunds_kind_check'
+      AND pg_get_constraintdef(oid) NOT LIKE '%refund_review%'
+  ) THEN
+    ALTER TABLE studio_billing_pack_refunds DROP CONSTRAINT studio_billing_pack_refunds_kind_check;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'studio_billing_pack_refunds'::regclass
+      AND conname = 'studio_billing_pack_refunds_kind_check'
+  ) THEN
+    ALTER TABLE studio_billing_pack_refunds
+      ADD CONSTRAINT studio_billing_pack_refunds_kind_check CHECK (kind IN ('refunded','refund_failed','refund_review','disputed'));
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS studio_billing_pack_refunds_user_idx ON studio_billing_pack_refunds (user_id, created_at DESC);
