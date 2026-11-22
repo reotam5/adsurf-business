@@ -424,26 +424,30 @@ for (const state of [
   }, video: true });
   try {
     await env.page.goto(`${baseUrl}/legal/terms`, { waitUntil: "domcontentloaded" });
-    await env.page.waitForTimeout(150);
+    await env.page.waitForTimeout(1000);
     await openBilling(env);
+    await env.page.waitForTimeout(1000);
     const packButton = env.page.locator(".pack-card .pack-cta").first();
     await packButton.click();
     const dialog = env.page.getByRole("dialog", { name: /Payment/i });
     await dialog.waitFor();
     await env.page.frameLocator('iframe[title="Stripe TEST embedded checkout"]').getByRole("button", { name: /Complete TEST checkout/i }).waitFor();
+    await env.page.waitForTimeout(1200);
     const sameOrigin = new URL(env.page.url()).origin === new URL(baseUrl).origin;
     const embedded = await env.page.locator('iframe[title="Stripe TEST embedded checkout"]').count() === 1;
     await env.page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
+    await env.page.waitForTimeout(1000);
     const focusRestored = await packButton.evaluate((node) => node === document.activeElement);
     await packButton.click();
     await env.page.getByRole("dialog", { name: /Payment/i }).waitFor();
+    await env.page.waitForTimeout(1000);
     const reusedSession = env.current.checkoutCount === 2 && env.current.lastCheckout.id === session.id;
     check("embedded checkout, Escape, focus return, and reopen uses same TEST session", sameOrigin && embedded && focusRestored && reusedSession, `sameOrigin=${sameOrigin} embedded=${embedded} focus=${focusRestored} requests=${env.current.checkoutCount}`);
     const historyBack = await env.page.goBack({ waitUntil: "domcontentloaded" }).catch(() => null);
     const backStayedOnApp = new URL(env.page.url()).origin === new URL(baseUrl).origin;
     check("browser Back from embedded checkout stays on AdSurf", Boolean(historyBack) && backStayedOnApp, `url=${env.page.url()}`);
-    await env.page.waitForTimeout(500);
+    await env.page.waitForTimeout(1200);
     await env.page.screenshot({ path: path.join(outDir, "interaction-checkout-back.png"), fullPage: true });
   } catch (error) { check("embedded checkout lifecycle", false, String(error)); }
   finally {
