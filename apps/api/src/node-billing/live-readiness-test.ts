@@ -461,13 +461,32 @@ const newerProviderEventAt = Math.floor(new Date(resolvedHold?.reviewed_at).getT
 const newerProviderEvent = await webhook({ id: "evt_live_plan_dispute_new_after_resolution", created: newerProviderEventAt, type: "charge.dispute.updated", livemode: true,
   data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "lost" } } });
 const [reopenedAfterNewEvent] = await pg`SELECT status,latest_event_id,review_note,reviewed_by FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
-ok("P54 subscription refund opens a manual hold only after matching the owned sale; access and balances stay unchanged",refundHoldResponse.statusCode===200&&refundHold?.kind==='refunded'&&refundHold?.event_type==='charge.refunded'&&refundHold?.status==='open'&&Number(refundHold?.amount_minor)===2400&&reviewSaleBinding?.sale_id===String((pub1.sale as any).id)&&reviewSaleBinding?.plan_key==='plan_mid'&&reviewSaleBinding?.billing_interval==='month'&&reviewSaleBinding?.stripe_price_id===pMonth.id&&Number(reviewSaleBinding?.amount_minor)===4900&&reviewAccessBefore&&reviewAccessAfterRefund&&Number(reviewPlanBefore?.balance)===Number(reviewPlanAfterRefund?.balance)&&Number(reviewPackBefore?.balance)===250&&Number(reviewPackAfterRefund?.balance)===250&&dueWhileHeld.applied===false&&dueWhileHeld.reason==='manual_review_hold'&&Number(reviewPlanAfterBlockedGrant?.balance)===Number(reviewPlanBefore?.balance),JSON.stringify({saleBinding:reviewSaleBinding,hold:refundHold,balanceBefore:reviewPlanBefore?.balance,balanceAfter:reviewPlanAfterRefund?.balance,packBefore:reviewPackBefore?.balance,packAfter:reviewPackAfterRefund?.balance,accessBefore:reviewAccessBefore,accessAfter:reviewAccessAfterRefund,grant:dueWhileHeld}));
-ok("P55 dispute close/create events remain held under out-of-order delivery and duplicates",closedBeforeCreated.statusCode===200&&createdAfterClosed.statusCode===200&&duplicateDispute.statusCode===200&&duplicateDispute.json().duplicate===true&&holdAfterOutOfOrder?.status==='open'&&holdAfterOutOfOrder?.event_type==='charge.dispute.closed'&&holdAfterOutOfOrder?.latest_event_id==='evt_live_plan_dispute_closed_early'&&new Date(holdAfterOutOfOrder?.latest_event_created).getTime()===disputeClosedAt*1000);
 ok("P55 newer provider events remain visible and require a fresh manual review after resolution",newerProviderEvent.statusCode===200
   && reopenedAfterNewEvent?.status==='open'
   && reopenedAfterNewEvent?.latest_event_id==='evt_live_plan_dispute_new_after_resolution'
   && reopenedAfterNewEvent?.review_note===null
   && reopenedAfterNewEvent?.reviewed_by===null, JSON.stringify({ status: newerProviderEvent.statusCode, hold: reopenedAfterNewEvent }));
+ok("P54 subscription refund opens a manual hold only after matching the owned sale; access and balances stay unchanged",refundHoldResponse.statusCode===200&&refundHold?.kind==='refunded'&&refundHold?.event_type==='charge.refunded'&&refundHold?.status==='open'&&Number(refundHold?.amount_minor)===2400&&reviewSaleBinding?.sale_id===String((pub1.sale as any).id)&&reviewSaleBinding?.plan_key==='plan_mid'&&reviewSaleBinding?.billing_interval==='month'&&reviewSaleBinding?.stripe_price_id===pMonth.id&&Number(reviewSaleBinding?.amount_minor)===4900&&reviewAccessBefore&&reviewAccessAfterRefund&&Number(reviewPlanBefore?.balance)===Number(reviewPlanAfterRefund?.balance)&&Number(reviewPackBefore?.balance)===250&&Number(reviewPackAfterRefund?.balance)===250&&dueWhileHeld.applied===false&&dueWhileHeld.reason==='manual_review_hold'&&Number(reviewPlanAfterBlockedGrant?.balance)===Number(reviewPlanBefore?.balance),JSON.stringify({saleBinding:reviewSaleBinding,hold:refundHold,balanceBefore:reviewPlanBefore?.balance,balanceAfter:reviewPlanAfterRefund?.balance,packBefore:reviewPackBefore?.balance,packAfter:reviewPackAfterRefund?.balance,accessBefore:reviewAccessBefore,accessAfter:reviewAccessAfterRefund,grant:dueWhileHeld}));
+ok("P55 dispute close/create events remain held under out-of-order delivery and duplicates",closedBeforeCreated.statusCode===200&&createdAfterClosed.statusCode===200&&duplicateDispute.statusCode===200&&duplicateDispute.json().duplicate===true&&holdAfterOutOfOrder?.status==='open'&&holdAfterOutOfOrder?.event_type==='charge.dispute.closed'&&holdAfterOutOfOrder?.latest_event_id==='evt_live_plan_dispute_closed_early'&&new Date(holdAfterOutOfOrder?.latest_event_created).getTime()===disputeClosedAt*1000);
+const fundsWithdrawnAt = newerProviderEventAt + 1;
+const fundsReinstatedAt = newerProviderEventAt + 2;
+const fundsWithdrawnResponse = await webhook({ id: "evt_live_plan_dispute_funds_withdrawn", created: fundsWithdrawnAt, type: "charge.dispute.funds_withdrawn", livemode: true,
+  data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "lost" } } });
+const fundsReinstatedResponse = await webhook({ id: "evt_live_plan_dispute_funds_reinstated", created: fundsReinstatedAt, type: "charge.dispute.funds_reinstated", livemode: true,
+  data: { object: { id: "dp_live_plan_review", charge: reviewChargeId, amount: 4900, currency: "usd", status: "won" } } });
+const [holdAfterFundsEvents] = await pg`SELECT kind,event_type,status,latest_event_id,latest_event_created FROM studio_plan_sale_review_holds WHERE stripe_charge_id=${reviewChargeId}`;
+const [planAfterFundsEvents] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='plan'`;
+const [packAfterFundsEvents] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U1' AND lot='pack'`;
+const accessAfterFundsEvents = subscriptionAllowsAppUse(await getPlanState("U1"), new Date());
+ok("P55 signed dispute funds-withdrawn and funds-reinstated events keep the hold open for manual review without moving access or credits",
+  fundsWithdrawnResponse.statusCode === 200 && fundsReinstatedResponse.statusCode === 200
+    && holdAfterFundsEvents?.kind === 'disputed' && holdAfterFundsEvents?.event_type === 'charge.dispute.funds_reinstated'
+    && holdAfterFundsEvents?.status === 'open' && holdAfterFundsEvents?.latest_event_id === 'evt_live_plan_dispute_funds_reinstated'
+    && new Date(holdAfterFundsEvents?.latest_event_created).getTime() === fundsReinstatedAt * 1000
+    && Number(planAfterFundsEvents?.balance) === Number(reviewPlanBefore?.balance)
+    && Number(packAfterFundsEvents?.balance) === Number(reviewPackBefore?.balance)
+    && accessAfterFundsEvents === reviewAccessBefore,
+  JSON.stringify({ withdrawn: fundsWithdrawnResponse.statusCode, reinstated: fundsReinstatedResponse.statusCode, hold: holdAfterFundsEvents, planBalance: planAfterFundsEvents?.balance, packBalance: packAfterFundsEvents?.balance, access: accessAfterFundsEvents }));
 ok("P56 future plan grants resume only after an admin resolves every open subscription hold",badResolution.statusCode===400&&goodResolution.statusCode===200&&goodResolution.json().futurePlanGrantsResumed===false&&resolvedHold?.status==='resolved'&&resolvedHold?.reviewed_by==='QA_ADMIN'&&resolvedHold?.review_note==='Reviewed provider state; resume future plan grants.'&&grantAfterFirstResolution.applied===false&&grantAfterFirstResolution.reason==='manual_review_hold'&&secondResolution.statusCode===200&&secondResolution.json().futurePlanGrantsResumed===true&&resolvedSecondHold?.status==='resolved'&&resolvedSecondHold?.reviewed_by==='QA_ADMIN'&&resumedGrant.applied===true&&Number(reviewPlanAfterResume?.balance)===1100&&subscriptionAllowsAppUse(await getPlanState("U1"),new Date()),JSON.stringify({badStatus:badResolution.statusCode,firstResolution:goodResolution.json(),resolvedHold,grantAfterFirstResolution,secondResolution:secondResolution.json(),resolvedSecondHold,resumedGrant,planBalance:reviewPlanAfterResume?.balance,packBalance:reviewPackAfterRefund?.balance,access:subscriptionAllowsAppUse(await getPlanState("U1"),new Date())}));
 await db.transaction(async(tx:any)=>{
   await tx.execute(drizzleSql`SELECT id FROM "user" WHERE id='U1' FOR NO KEY UPDATE`);
@@ -954,6 +973,7 @@ ok('P49 expired subscription Checkout stays expired on reconcile/replay with no 
 await pg`INSERT INTO "user" (id,name,email,email_verified) VALUES ('U7','Recovery Buyer','recovery@qa.test',true)`;
 const recoveryAuthSession = await authContext.internalAdapter.createSession("U7");
 const U7 = { cookie: authContext.authCookies.sessionToken.name + "=" + encodeURIComponent(recoveryAuthSession.token + "." + await makeSignature(recoveryAuthSession.token, authContext.secret)) };
+await pg`UPDATE session SET expires_at=${new Date(twoMonthsAfterSec * 1000).toISOString()}::timestamp WHERE id=${recoveryAuthSession.id}`;
 const recoveryCheckout = await post("/api/studio/billing/checkout", { item: "plan_mid", interval: "month" }, U7);
 const recoverySess = Object.values(liveSessions).find((s: any) => s.mode === "subscription" && s.status === "open" && s.metadata?.userId === "U7") as any;
 const recoverySubId = "sub_live_qa_recovery_u7", recoveryInvoiceId = "in_live_qa_recovery_u7";
@@ -1005,6 +1025,81 @@ ok("P55 explicit reconciliation and replay after same-invoice recovery leave bin
     && Number(reconciledRecoveryGrants?.n) === 1 && Number(reconciledRecoveryGrants?.amount) === 1100
     && subscriptionAllowsAppUse(await getPlanState('U7')),
   JSON.stringify({ first: recoveryReconcile.json().reconcile, replay: recoveryReconcileReplay.json().reconcile, paidThrough: reconciledRecoveryBinding?.paid_through, balance: reconciledRecoveryLot?.balance, grants: reconciledRecoveryGrants?.n }));
+
+// Exercise reconciliation against a recovered renewal invoice, rather than only the
+// subscription_create invoice above. A failed latest invoice must not extend access;
+// after payment, reconciling the original Checkout session must safely replay the
+// current subscription_cycle invoice without another paid-through extension or grant.
+await db.transaction(async (tx: any) => {
+  await tx.execute(drizzleSql`SELECT id FROM "user" WHERE id='U7' FOR NO KEY UPDATE`);
+  await applyEntry(tx, { userId: 'U7', lot: 'plan', amount: -300, entryType: 'qa_spent_before_recovery_renewal', idempotencyKey: 'qa-recovery-renewal:spent-before', refType: 'qa', refId: recoverySubId });
+});
+const renewalInvoiceId = 'in_live_qa_recovery_renewal_u7';
+const renewalStartSec = nextMonthSec, renewalEndSec = monthAfterSec;
+const failedRenewalInvoice = {
+  ...recoveredInvoice,
+  id: renewalInvoiceId,
+  status: 'open',
+  billing_reason: 'subscription_cycle',
+  amount_paid: 0,
+  amount_due: 4900,
+  amount_remaining: 4900,
+  lines: { ...recoveredInvoice.lines, data: [{ ...recoveredInvoice.lines.data[0], period: { start: renewalStartSec, end: renewalEndSec } }] },
+};
+liveInvoices[renewalInvoiceId] = failedRenewalInvoice;
+upgradeInvoices[renewalInvoiceId] = failedRenewalInvoice;
+liveSubs[recoverySubId].latest_invoice = renewalInvoiceId;
+liveSubs[recoverySubId].status = 'past_due';
+liveSubs[recoverySubId].items.data[0].current_period_start = renewalStartSec;
+liveSubs[recoverySubId].items.data[0].current_period_end = renewalEndSec;
+const renewalFailureEvent = { id: 'evt_live_renewal_recovery_failed', created: eventSec(), type: 'invoice.payment_failed', livemode: true, data: { object: failedRenewalInvoice } };
+const renewalFailureResponse = await webhook(renewalFailureEvent);
+const failedRenewalReconcile = await post('/api/studio/billing/checkout/reconcile-plan-session', { sessionId: recoverySess.id }, U7);
+const [failedRenewalBinding] = await pg`SELECT paid_through FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${recoverySubId} AND user_id='U7'`;
+const [failedRenewalLot] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U7' AND lot='plan'`;
+const [failedRenewalGrants] = await pg`SELECT count(*)::int AS n,COALESCE(sum(amount),0)::int AS amount FROM studio_billing_ledger WHERE user_id='U7' AND entry_type='grant_plan_monthly'`;
+ok('P56 reconciliation after an unpaid subscription_cycle invoice leaves paid-through and credits unchanged',
+  renewalFailureResponse.statusCode === 200 && failedRenewalReconcile.statusCode === 409
+    && new Date(failedRenewalBinding?.paid_through).getTime() === renewalStartSec * 1000
+    && Number(failedRenewalLot?.balance) === 800
+    && Number(failedRenewalGrants?.n) === 1 && Number(failedRenewalGrants?.amount) === 1100
+    && !subscriptionAllowsAppUse(await getPlanState('U7'), new Date((renewalStartSec + 1) * 1000)),
+  JSON.stringify({ failure: renewalFailureResponse.statusCode, reconcile: failedRenewalReconcile.statusCode, paidThrough: failedRenewalBinding?.paid_through, balance: failedRenewalLot?.balance, grants: failedRenewalGrants?.n }));
+
+const paidRenewalInvoice = { ...failedRenewalInvoice, status: 'paid', amount_paid: 4900, amount_remaining: 0 };
+liveInvoices[renewalInvoiceId] = paidRenewalInvoice;
+upgradeInvoices[renewalInvoiceId] = paidRenewalInvoice;
+liveSubs[recoverySubId].status = 'active';
+const frozenRecoveryRun = async <T>(atMs: number, run: () => Promise<T>): Promise<T> => {
+  const originalDate = globalThis.Date;
+  const frozenDate = new Proxy(originalDate, {
+    construct(target, args, newTarget) { return Reflect.construct(target, args.length ? args : [atMs], newTarget); },
+    get(target, property) { return property === 'now' ? () => atMs : Reflect.get(target, property, target); },
+  });
+  globalThis.Date = frozenDate as DateConstructor;
+  try { return await run(); } finally { globalThis.Date = originalDate; }
+};
+const paidRenewalEvent = { id: 'evt_live_renewal_recovery_paid', created: eventSec(), type: 'invoice.paid', livemode: true, data: { object: paidRenewalInvoice } };
+const paidRenewalResponse = await frozenRecoveryRun((renewalStartSec + 1) * 1000, () => webhook(paidRenewalEvent));
+const renewalReconcile = await frozenRecoveryRun((renewalStartSec + 1) * 1000, () => post('/api/studio/billing/checkout/reconcile-plan-session', { sessionId: recoverySess.id }, U7));
+const renewalReconcileReplay = await frozenRecoveryRun((renewalStartSec + 1) * 1000, () => post('/api/studio/billing/checkout/reconcile-plan-session', { sessionId: recoverySess.id }, U7));
+const [paidRenewalBinding] = await pg`SELECT paid_through FROM studio_plan_sale_subscriptions WHERE stripe_subscription_id=${recoverySubId} AND user_id='U7'`;
+const [paidRenewalLot] = await pg`SELECT balance FROM studio_billing_lots WHERE user_id='U7' AND lot='plan'`;
+const [paidRenewalGrants] = await pg`SELECT count(*)::int AS n,COALESCE(sum(amount),0)::int AS amount FROM studio_billing_ledger WHERE user_id='U7' AND entry_type='grant_plan_monthly'`;
+const [paidRenewalGrant] = await pg`SELECT amount,metadata->>'monthlyCredits' AS monthly_credits,metadata->>'periodStart' AS period_start FROM studio_billing_ledger WHERE user_id='U7' AND entry_type='grant_plan_monthly' ORDER BY created_at DESC LIMIT 1`;
+const [paidRenewalPeriods] = await pg`SELECT count(*)::int AS n FROM studio_plan_sale_credit_periods WHERE stripe_subscription_id=${recoverySubId}`;
+ok('P57 recovery and reconciliation replay on a paid subscription_cycle invoice preserve one exact current period grant',
+  paidRenewalResponse.statusCode === 200 && renewalReconcile.statusCode === 200 && renewalReconcile.json().reconcile?.status === 'fulfilled'
+    && renewalReconcile.json().reconcile?.sessionId === recoverySess.id && renewalReconcileReplay.statusCode === 200
+    && renewalReconcileReplay.json().reconcile?.status === 'fulfilled'
+    && new Date(paidRenewalBinding?.paid_through).getTime() === renewalEndSec * 1000
+    && Number(paidRenewalLot?.balance) === 1100
+    && Number(paidRenewalGrants?.n) === 2 && Number(paidRenewalGrants?.amount) === 1400
+    && Number(paidRenewalGrant?.amount) === 300 && Number(paidRenewalGrant?.monthly_credits) === 1100
+    && new Date(paidRenewalGrant?.period_start as string).getTime() === renewalStartSec * 1000
+    && Number(paidRenewalPeriods?.n) === 2
+    && subscriptionAllowsAppUse(await getPlanState('U7'), new Date((renewalStartSec + 1) * 1000)),
+  JSON.stringify({ paid: paidRenewalResponse.statusCode, first: renewalReconcile.json().reconcile, replay: renewalReconcileReplay.json().reconcile, paidThrough: paidRenewalBinding?.paid_through, balance: paidRenewalLot?.balance, grants: paidRenewalGrants?.n, ledgerAmount: paidRenewalGrants?.amount, currentGrant: paidRenewalGrant, periods: paidRenewalPeriods?.n }));
 
 // Optional guarded provider pass. This uses Stripe TEST credentials, a separate
 // namespaced QA pack catalog, and this same disposable database. No live key is ever
@@ -1072,8 +1167,10 @@ if (process.env.ADSURF_BILLING_QA_STRIPE_TEST === "1") {
   const qaRunId = Date.now().toString(36) + randomUUID().replaceAll("-", "").slice(0, 6);
   const s3Id = `qa_s3_${qaRunId}`;
   const s4Id = `qa_s4_${qaRunId}`;
-  const S3 = await addQaUser(s3Id, `adsurf.qa.s3.${qaRunId}@example.com`);
-  const S4 = await addQaUser(s4Id, `adsurf.qa.s4.${qaRunId}@example.com`);
+  const s3Email = `adsurf.qa.s3.${qaRunId}@example.com`;
+  const s4Email = `adsurf.qa.s4.${qaRunId}@example.com`;
+  const S3 = await addQaUser(s3Id, s3Email);
+  const S4 = await addQaUser(s4Id, s4Email);
   // Keep provider failures visible in the guarded TEST run. The webhook route returns
   // a stable public 500 body; Fastify's error log carries the internal cause needed to
   // diagnose a failing candidate without exposing details to end users.
@@ -1108,9 +1205,42 @@ if (process.env.ADSURF_BILLING_QA_STRIPE_TEST === "1") {
     currentCheckout = { clientSecret: checkout.clientSecret, publishableKey };
     return session;
   };
-  const payEmbedded = async (label: string, locale: "en-US" | "ja-JP", sessionId: string) => {
+  const payEmbedded = async (label: string, locale: "en-US" | "ja-JP", sessionId: string, expectedEmail: string) => {
+    const verifyLockedCustomerEmail = async (page: any) => {
+      const frames = await Promise.all(page.frames().map(async (frame: any) => ({
+        text: await frame.locator("body").innerText().catch(() => ""),
+        inputs: await frame.locator("input").evaluateAll((nodes: any[]) => nodes.map((node: any) => ({
+          type: String(node.type ?? "").toLowerCase(),
+          name: String(node.name ?? "").toLowerCase(),
+          autocomplete: String(node.autocomplete ?? "").toLowerCase(),
+          value: String(node.value ?? ""),
+          readonly: Boolean(node.readOnly || node.hasAttribute("readonly")),
+          disabled: Boolean(node.disabled),
+          visible: Boolean(node.getClientRects().length),
+        }))).catch(() => []),
+      })));
+      const emailInputs = frames.flatMap((frame: any) => frame.inputs).filter((input: any) =>
+        input.type === "email" || input.name.includes("email") || input.autocomplete.includes("email"));
+      const emailVisible = frames.some((frame: any) => frame.text.toLowerCase().includes(expectedEmail.toLowerCase()))
+        || emailInputs.some((input: any) => input.value.toLowerCase() === expectedEmail.toLowerCase());
+      const editableEmailInputs = emailInputs.filter((input: any) => input.visible && !input.readonly && !input.disabled);
+      const locked = emailVisible && editableEmailInputs.length === 0;
+      ok(`${label}: actual Stripe TEST Checkout shows the AdSurf account email as non-editable`, locked,
+        JSON.stringify({ expectedEmail, emailVisible, emailInputs, frameText: frames.map((frame: any) => frame.text.slice(0, 1200)) }));
+      if (!locked) throw new Error(`${label}: actual Stripe TEST Checkout did not show the expected locked account email`);
+    };
     const interactive = process.env.ADSURF_BILLING_QA_INTERACTIVE === "1";
     if (interactive) {
+      // Inspect real Stripe embedded Checkout before handing this TEST session to
+      // the visible browser; the visual suite's mock field alone is not evidence.
+      const inspectBrowser = await chromium.launch({ headless: true });
+      try {
+        const inspectPage = await inspectBrowser.newPage({ viewport: { width: 900, height: 950 }, locale });
+        await inspectPage.goto(`${origin}/__qa/embedded-checkout`, { waitUntil: "domcontentloaded" });
+        await inspectPage.waitForFunction(() => document.body.dataset.mounted === "true", { timeout: 60000 });
+        await inspectPage.waitForTimeout(2000);
+        await verifyLockedCustomerEmail(inspectPage);
+      } finally { await inspectBrowser.close(); }
       const checkoutWaitMs = 15 * 60 * 1000;
       // In interactive TEST mode, leave Checkout in a browser the operator can see
       // and solve any provider challenge there. Poll Stripe's canonical TEST session
@@ -1133,6 +1263,7 @@ if (process.env.ADSURF_BILLING_QA_STRIPE_TEST === "1") {
       await page.goto(`${origin}/__qa/embedded-checkout`, { waitUntil: "domcontentloaded" });
       await page.waitForFunction(() => document.body.dataset.mounted === "true", { timeout: 60000 });
       await page.waitForTimeout(1500);
+      await verifyLockedCustomerEmail(page);
       const fill = async (selectors: string[], value: string) => {
         for (const frame of page.frames()) for (const selector of selectors) {
           const field = frame.locator(selector).first();
@@ -1236,7 +1367,8 @@ if (process.env.ADSURF_BILLING_QA_STRIPE_TEST === "1") {
     });
   }
   const processPurchaseEvents = async (session: any, userCookie: string, expectedPlan?: string, locale: "en-US" | "ja-JP" = "en-US") => {
-    await payEmbedded(`checkout ${session.id}`, locale, session.id);
+    const expectedEmail = userCookie === S3.cookie ? s3Email : s4Email;
+    await payEmbedded(`checkout ${session.id}`, locale, session.id, expectedEmail);
     const completed = await stripe.checkout.sessions.retrieve(session.id, { expand: ["subscription", "payment_intent"] });
     if (completed.status !== "complete" || completed.payment_status !== "paid" || completed.livemode !== false) throw new Error(`Stripe TEST Checkout did not complete paid: ${session.id}`);
     if (expectedPlan) {
