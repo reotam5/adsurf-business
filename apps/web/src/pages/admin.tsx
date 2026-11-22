@@ -3,7 +3,7 @@ import{AdminFreeModels}from'../admin-free-models';
 import{AdminPlanSales}from'../admin-plan-sales';
 import {api, StudioError, type AdminPayoutRow, type PackRefundEligibility, type PayoutFeeReadiness, type PayoutPolicyConfig, type PayoutStatus} from "../api";
 import { useEffect, useState } from "react";
-import { studio, type AdminModelRow, type AdminReport, type AdminSettingsResponse, type AdminUsersResponse } from "../api";
+import { studio, type AdminIntegrationStatus, type AdminModelRow, type AdminReport, type AdminSettingsResponse, type AdminUsersResponse } from "../api";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
 import { dateLocale } from "../i18n";
@@ -730,6 +730,7 @@ function AdminSettingsTab() {
   if (!settings) return <p className="muted">{t("読み込み中…")}</p>;
   return (
     <>
+      <AdminIntegrationsCard />
       <section style={{ border: "1px solid var(--line)", borderRadius: 12, background: "var(--paper)", padding: 20, maxWidth: 640, marginBottom: 24 }}>
         <h3 style={{ margin: "0 0 4px" }}>{t("クリエイター報酬")}</h3>
         <p className="muted" style={{ marginTop: 0 }}>{t("他のユーザーが公開ワークフローで消費したクレジットに対して、作者に付与する報酬の割合です。")}</p>
@@ -760,6 +761,76 @@ function AdminSettingsTab() {
         </div>
       </section>
     </>
+  );
+}
+
+// TRK #58: analytics/ad destination keys. Values are write-only: the server returns
+// masked status only, tokens are never sent back to the browser. An unset destination
+// is fully inert (no scripts, no events).
+function AdminIntegrationsCard() {
+  const { t } = useTranslation();
+  const [rows, setRows] = useState<AdminIntegrationStatus[] | null>(null);
+  const [error, setError] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+
+  const load = () => studio.adminIntegrations().then((r) => { setRows(r.integrations); setError(""); }).catch((e: any) => { setError(e.message); setRows([]); });
+  useEffect(() => { load(); }, []);
+
+  const save = async (name: string) => {
+    const value = (values[name] ?? "").trim();
+    if (!value || busy) return;
+    setBusy(name); setNotes((prev) => ({ ...prev, [name]: "" }));
+    try {
+      await studio.adminSetIntegration(name, value);
+      setValues((prev) => ({ ...prev, [name]: "" }));
+      setNotes((prev) => ({ ...prev, [name]: t("保存しました。") }));
+      await load();
+    } catch (e: any) { setNotes((prev) => ({ ...prev, [name]: e.message })); }
+    finally { setBusy(""); }
+  };
+  const clear = async (name: string) => {
+    if (busy) return;
+    setBusy(name); setNotes((prev) => ({ ...prev, [name]: "" }));
+    try {
+      await studio.adminClearIntegration(name);
+      setNotes((prev) => ({ ...prev, [name]: t("削除しました。") }));
+      await load();
+    } catch (e: any) { setNotes((prev) => ({ ...prev, [name]: e.message })); }
+    finally { setBusy(""); }
+  };
+
+  if (error) return <div className="empty-note">{t("連携設定を開けません:")} {error}</div>;
+  if (!rows) return <p className="muted">{t("読み込み中…")}</p>;
+  return (
+    <section style={{ border: "1px solid var(--line)", borderRadius: 12, background: "var(--paper)", padding: 20, maxWidth: 640, marginBottom: 24 }}>
+      <h3 style={{ margin: "0 0 4px" }}>{t("広告・アナリティクス連携")}</h3>
+      <p className="muted" style={{ marginTop: 0 }}>{t("Google Analytics・Microsoft Clarity・Meta・TikTok・Google AdsのIDを設定すると計測とコンバージョン送信が有効になります。未設定の連携は完全に無効のままです。値は保存後は表示されません。")}</p>
+      {rows.map((row) => (
+        <div key={row.name} style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+            <strong style={{ fontSize: 14 }}>{t(row.label)}</strong>
+            {row.configured
+              ? <span className="badge">{t("設定済み")}{row.maskedSuffix ? ` …${row.maskedSuffix}` : ""}{row.source === "environment" ? ` (${t("環境変数")})` : ""}</span>
+              : <span className="muted" style={{ fontSize: 13 }}>{t("未設定")}</span>}
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <input
+              className="input"
+              style={{ flex: 1, minWidth: 0 }}
+              aria-label={row.label}
+              placeholder={row.configured ? t("新しい値を入力して上書き") : t("値を入力")}
+              value={values[row.name] ?? ""}
+              onChange={(e) => { setValues((prev) => ({ ...prev, [row.name]: e.target.value })); setNotes((prev) => ({ ...prev, [row.name]: "" })); }}
+            />
+            <button className="btn" style={{ whiteSpace: "nowrap" }} disabled={busy === row.name || !(values[row.name] ?? "").trim()} onClick={() => void save(row.name)}>{t("保存")}</button>
+            {row.configured && row.source !== "environment" && <button className="btn" style={{ whiteSpace: "nowrap" }} disabled={busy === row.name} onClick={() => void clear(row.name)}>{t("クリア")}</button>}
+          </div>
+          {notes[row.name] && <p role="status" style={{ marginBottom: 0 }}>{notes[row.name]}</p>}
+        </div>
+      ))}
+    </section>
   );
 }
 

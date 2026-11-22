@@ -13,6 +13,14 @@ export const managedSecretDefinitions = {
   "stripe-test-webhook-secret": { label: "Stripe テスト用Webhook署名シークレット", envName: "STRIPE_TEST_WEBHOOK_SECRET" },
   "google-analytics-id": { label: "Google Analytics 測定ID", envName: "GOOGLE_ANALYTICS_ID" },
   "microsoft-clarity-id": { label: "Microsoft Clarity プロジェクトID", envName: "MICROSOFT_CLARITY_ID" },
+  // TRK #58: paid-ads conversion destinations. Pixel IDs are public-by-design values the
+  // browser needs; tokens are server-only and never leave the API.
+  "ga-measurement-api-secret": { label: "Google Analytics Measurement Protocol APIシークレット", envName: "GA_MEASUREMENT_API_SECRET" },
+  "meta-pixel-id": { label: "Meta ピクセルID", envName: "META_PIXEL_ID" },
+  "meta-capi-access-token": { label: "Meta Conversions API アクセストークン", envName: "META_CAPI_ACCESS_TOKEN" },
+  "tiktok-pixel-id": { label: "TikTok ピクセルID", envName: "TIKTOK_PIXEL_ID" },
+  "tiktok-access-token": { label: "TikTok Events API アクセストークン", envName: "TIKTOK_ACCESS_TOKEN" },
+  "google-ads-id": { label: "Google Ads コンバージョンID (AW-)", envName: "GOOGLE_ADS_ID" },
 } as const;
 
 export type ManagedSecretName = keyof typeof managedSecretDefinitions;

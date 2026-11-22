@@ -15,6 +15,8 @@ import { BILLING_POLICY, USD_PACKS } from "./catalog.js";
 import { packAmountMatches, packLineMatches } from "./plan-sale-totals.js";
 import { fulfillPackCheckout } from "./webhook.js";
 import { BillingError, WebhookPermanent } from "./errors.js";
+import { users } from "../db/schema.js";
+import { attributionFromMetadata, dispatchPurchaseConversionInBackground } from "./conversions.js";
 
 export type ReconcileResult =
   | { status: "fulfilled"; kind: "pack"; itemKey: string; newlyGranted: boolean }
@@ -97,6 +99,16 @@ export async function reconcileCheckoutSession(
     // Binding / existing-ledger-entry mismatch is a definitive refusal, never a retryable 500.
     if (e instanceof WebhookPermanent) throw refuse("購入記録を確認できません。");
     throw e;
+  }
+  // TRK #58: same purchase conversion as the webhook lane; newlyGranted is exactly-once
+  // across both lanes (ledger idempotency), so a webhook+reconcile pair reports once.
+  if (newlyGranted) {
+    const [buyer] = await db.select({ email: users.email }).from(users).where(eq(users.id, intent.userId));
+    dispatchPurchaseConversionInBackground({
+      eventId: String(s.id), userId: intent.userId, email: buyer?.email ?? null,
+      valueUsd: pack.priceMinor / 100, currency: "usd", itemKey,
+      kind: "pack", clickIds: attributionFromMetadata((s as { metadata?: Record<string, string | undefined> | null }).metadata ?? null),
+    });
   }
   return { status: "fulfilled", kind: "pack", itemKey, newlyGranted };
 }

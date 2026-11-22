@@ -41,6 +41,7 @@ import { BillingError, WebhookPermanent, WebhookTransient } from "./errors.js";
 import { expectedStripeLivemode } from "./stripe.js";
 import { packAmountMatches, packLineMatches, saleCheckoutAmountMatches } from "./plan-sale-totals.js";
 import { onMoneyRefundOrDispute } from "./money-stripe.js";
+import { attributionFromMetadata, dispatchPurchaseConversionInBackground, type ConversionClickIds } from "./conversions.js";
 
 // Informational only (reconcile display). A pending intent is NEVER expired locally on a
 // timer: its Stripe session may still be open and payable (security review 2026-11-04).
@@ -166,6 +167,10 @@ export async function failCheckoutIntent(intentId: string) {
 // can never be paid afterwards.
 export async function resolveCheckoutSession(client: Stripe, input: {
   userId: string; userEmail?: string | null; itemKey: string; kind: "pack" | "plan"; stripePriceId: string; webUrl: string; returnTo?: string | null;
+  // TRK #58: ad click attribution captured by the browser; validated upstream, stamped
+  // onto the Stripe session/subscription metadata so the webhook can attach it to the
+  // server-side purchase conversion. Never trusted for billing state.
+  attribution?: ConversionClickIds | null;
 }): Promise<{ sessionId: string; url: string | null; clientSecret: string | null }> {
   let begin = await beginCheckoutIntent(input);
   if(begin.outcome==='existing'&&!begin.sessionId&&(begin.itemKey!==input.itemKey||begin.stripePriceId!==input.stripePriceId))throw new BillingError('plan_checkout_in_progress','前の購入処理を確認中です。元のプランで再試行してください。',409);
@@ -225,9 +230,9 @@ export async function resolveCheckoutSession(client: Stripe, input: {
       line_items: [{ price: input.stripePriceId, quantity: 1 }],
       automatic_tax: { enabled: true },
       customer_update: { address: "auto" },
-      metadata: { userId: input.userId, itemKey: input.itemKey },
+      metadata: { userId: input.userId, itemKey: input.itemKey, ...(input.attribution ?? {}) },
       ...(input.kind === "plan"
-        ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey } } }
+        ? { subscription_data: { metadata: { userId: input.userId, itemKey: input.itemKey, ...(input.attribution ?? {}) } } }
         : // PAY: a pack purchase must SAVE the card - the Run gate (payment_method_required)
           // and the purchase modal's own copy both promise it. Without setup_future_usage
           // Stripe collects the payment but detaches no card, leaving the buyer blocked.
@@ -408,12 +413,22 @@ async function onCheckoutCompleted(client: Stripe, event: Stripe.Event, log: Log
         || Number(packPi.amount_received) !== Number(s.amount_total) || packPiCust !== intent!.stripeCustomerId) {
       throw new WebhookPermanent("pack_payment_mismatch", "支払い内容を確認できません。");
     }
-    await fulfillPackCheckout(intent!, { id: String(s.id) }, { refType: "stripe_event", refId: event.id });
+    const { newlyGranted } = await fulfillPackCheckout(intent!, { id: String(s.id) }, { refType: "stripe_event", refId: event.id });
+    // TRK #58: one server-side purchase conversion per paid pack, post-commit, exactly
+    // once (ledger idempotency gates newlyGranted across webhook/reconcile/replays).
+    if (newlyGranted) {
+      const [buyer] = await db.select({ email: users.email }).from(users).where(eq(users.id, intent!.userId));
+      dispatchPurchaseConversionInBackground({
+        eventId: String(s.id), userId: intent!.userId, email: buyer?.email ?? null,
+        valueUsd: pack.priceMinor / 100, currency: "usd", itemKey: intent!.itemKey,
+        kind: "pack", clickIds: attributionFromMetadata(s.metadata ?? null),
+      }, log);
+    }
     const deleted=(await db.execute(sql`SELECT 1 FROM studio_account_deletion_requests WHERE user_id=${intent!.userId} AND state='done'`)) as any[];
     if(deleted.length){await recordDeletedAccountPaidHold(event,intent!.userId,'');return {outcome:'pending',detail:'paid_after_account_deletion_needs_review'};}
     return { outcome: "processed" };
   }
-  if(s.currency==='usd'&&await verifySaleCheckout(client,intent!,s,expectedLivemode)){await replayPendingInvoicePaid(client,String(s.subscription),log,expectedLivemode);return{outcome:'processed'}}
+  if(s.currency==='usd'&&await verifySaleCheckout(client,intent!,s,expectedLivemode,log)){await replayPendingInvoicePaid(client,String(s.subscription),log,expectedLivemode);return{outcome:'processed'}}
   // The legacy JPY plan lane was removed 2026-11-14 (owner: no real customers; yen logic
   // removed cleanly, processor records preserved). A non-pack, non-USD-sale session is a
   // loud permanent mismatch, never a silent skip.
@@ -485,14 +500,14 @@ async function onInvoicePaid(client: Stripe, event: Stripe.Event, log: Log, expe
     return { outcome: "pending", detail: "account_deletion_in_flight" };
   }
   try {
-    if(inv.currency==='usd'&&inv.billing_reason==='subscription_update'&&await fulfillScheduledSaleUpdate(client,intent,inv,expectedLivemode)){await replayPendingInvoicePaid(client,String(subId),log,expectedLivemode);return{outcome:'processed'}}
+    if(inv.currency==='usd'&&inv.billing_reason==='subscription_update'&&await fulfillScheduledSaleUpdate(client,intent,inv,expectedLivemode,log)){await replayPendingInvoicePaid(client,String(subId),log,expectedLivemode);return{outcome:'processed'}}
   } catch (e: any) {
     if ((e instanceof WebhookPermanent || e instanceof BillingError) && ["account_deleted","account_already_deleted"].includes(e.code)) {await recordDeletedAccountPaidHold(event,userId,String(subId));return {outcome:"pending",detail:"paid_after_account_deletion_needs_review"};}
     throw e;
   }
   if(inv.currency==='usd'&&inv.billing_reason==='subscription_update'&&await fulfillPlanChangeInvoice(client,intent,inv,expectedLivemode??await expectedStripeLivemode()))return{outcome:'processed'};
   try {
-    if(inv.currency==='usd'&&await fulfillSaleInvoice(client,intent,inv,expectedLivemode)){await replayPendingInvoicePaid(client,String(subId),log,expectedLivemode);return{outcome:'processed'}}
+    if(inv.currency==='usd'&&await fulfillSaleInvoice(client,intent,inv,expectedLivemode,log)){await replayPendingInvoicePaid(client,String(subId),log,expectedLivemode);return{outcome:'processed'}}
   } catch (e: any) {
     // DEL: the in-tx tombstone guard closed the race after the pre-check -
     // treat a confirmed-deleted account as the processed ack, never a loud

@@ -9,6 +9,7 @@ import {getPlanState} from "./helpers.js";
 import {BillingError} from "./errors.js";
 import {getStripe,getPublishableKey,resolvePackPriceId} from "./stripe.js";
 import {resolveCheckoutSession} from "./webhook.js";
+import {validateAttribution} from "./conversions.js";
 import {planSalesEnabled,planSaleCatalog} from "./plan-sale-catalog.js";
 import {listPlanSales} from "./plan-sales.js";
 import {intervalSaleTerms,validatePlanSaleTerms} from "./plan-sale-terms.js";
@@ -124,8 +125,11 @@ export async function createCurrentCheckout(user:CheckoutUser,deps:NodeBillingDe
       if (returnTo !== null && !/^(?:\/(billing|account|explore|studio)(\/[A-Za-z0-9_-]+)?|\/w\/[A-Za-z0-9_-]+)$/.test(returnTo)) throw new BillingError("invalid_return_to", "戻り先が不正です。", 400);
       // Durable intent first, external-session verification before any fresh session, same-key
       // retry after timeouts - see resolveCheckoutSession in ./webhook.ts (security 2026-11-04).
+      // TRK #58: optional ad-click attribution from the browser. Strictly validated and
+      // stamped into Stripe metadata only; never part of any billing decision.
+      const attribution = validateAttribution(body?.attribution);
       const session = await resolveCheckoutSession(client, {
-        userId: user.id, userEmail: (user as { email?: string }).email ?? null, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId, webUrl, returnTo,
+        userId: user.id, userEmail: (user as { email?: string }).email ?? null, itemKey, kind: pack ? "pack" : "plan", stripePriceId: priceId, webUrl, returnTo, attribution,
       });
       return { checkout: { id: session.sessionId, url: session.url, clientSecret: session.clientSecret, publishableKey: await getPublishableKey() } };
 }

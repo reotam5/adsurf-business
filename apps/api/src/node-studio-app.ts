@@ -4,6 +4,7 @@ import{registerOnboardingRoutes}from "./node-studio/onboarding.js";
 import{initializeOnboarding,requireSurvey}from "./node-studio/onboarding-state.js";
 import {initializeAdminState,refreshAdminState,currentAdmin} from "./node-studio/admin-state.js";
 import {registerAdminControlRoutes} from "./node-studio/admin-routes.js";
+import {registerIntegrationRoutes} from "./node-studio/integration-routes.js";
 import {requireAppSubscription,subscriptionGateExempt} from "./node-studio/subscription-access.js";
 import {CapabilityValidationError,capabilityValidationErrorBody} from "./node-studio/capability-evaluator.js";
 import{getMarketplaceListing,publishedWorkflow,revokeBuyerCopies}from"./node-studio/marketplace-publications.js";
@@ -281,6 +282,7 @@ registerPayoutFeeReadinessRoutes(app, {
   feeExecutionCapability: () => ({ sendingFeeGate: nodeBillingDeps.payoutSendingFeeGate ? "wired" : "not_wired" }),
 });
 registerAdminControlRoutes(app);
+registerIntegrationRoutes(app); // TRK #58: analytics-config (public) + admin integration keys
 registerOnboardingRoutes(app);
 registerBillingHistoryRoutes(app); // CRH: read-only credit usage history
 const probeSocket = process.env.STUDIO_CONTAINED_PROBE_SOCKET;
