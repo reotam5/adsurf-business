@@ -408,6 +408,34 @@ export type BillingBalance = {
   balance: { balance: number; lots?: unknown[]; canGenerate?: boolean } & Record<string, unknown>;
   plan?: { planKey: string; storageQuotaBytes?: number; activeUntil?: string | null; cancelAtPeriodEnd?: boolean } | null;
 };
+export type PublicBillingOffers = {
+  currency: "usd";
+  taxInclusive: false;
+  plans: { key: string; name: string; storageQuotaBytes: number; published: boolean; monthlyChargeMinor: number | null; annualChargeMinor: number | null; annualMonthlyEquivalentMinor: number | null; monthlyCredits: number | null; annualMonthlyCredits: number | null; monthlyAvailable: boolean; annualAvailable: boolean }[];
+  packs: { key: string; name: string; credits: number; currency: "usd"; priceMinor: number; available: boolean }[];
+};
+export function qualifyPublicBillingOffers(value: unknown): PublicBillingOffers {
+  const fail = (): never => { throw new Error("Published billing offers could not be verified."); };
+  const x = value as any;
+  const planKeys = ["plan_intro", "plan_mid", "plan_pro"];
+  const packKeys = ["pack_small", "pack_medium", "pack_large"];
+  const positiveInt = (v: unknown) => Number.isSafeInteger(v) && Number(v) > 0;
+  if (!x || typeof x !== "object" || x.currency !== "usd" || x.taxInclusive !== false || !Array.isArray(x.plans) || !Array.isArray(x.packs) || x.plans.length !== 3 || x.packs.length !== 3) return fail();
+  const plans = x.plans.map((p: any) => {
+    if (!p || !planKeys.includes(p.key) || typeof p.name !== "string" || !p.name || !positiveInt(p.storageQuotaBytes) || typeof p.published !== "boolean" || typeof p.monthlyAvailable !== "boolean" || typeof p.annualAvailable !== "boolean") return fail();
+    if (p.published) {
+      if (![p.monthlyChargeMinor, p.annualChargeMinor, p.annualMonthlyEquivalentMinor, p.monthlyCredits, p.annualMonthlyCredits].every(positiveInt)) return fail();
+    } else if (p.monthlyChargeMinor !== null || p.annualChargeMinor !== null || p.annualMonthlyEquivalentMinor !== null || p.monthlyCredits !== null || p.annualMonthlyCredits !== null || p.monthlyAvailable || p.annualAvailable) return fail();
+    if ((p.monthlyAvailable || p.annualAvailable) && !p.published) return fail();
+    return p;
+  });
+  const packs = x.packs.map((p: any) => {
+    if (!p || !packKeys.includes(p.key) || typeof p.name !== "string" || !p.name || !positiveInt(p.credits) || p.currency !== "usd" || !positiveInt(p.priceMinor) || typeof p.available !== "boolean") return fail();
+    return p;
+  });
+  if (new Set(plans.map((p: any) => p.key)).size !== 3 || new Set(packs.map((p: any) => p.key)).size !== 3) return fail();
+  return { currency: "usd", taxInclusive: false, plans, packs };
+}
 export type BillingCatalog = {
   packs: { key: string; nameJa: string; credits: number; available?: boolean; purchaseNote?: string; currency?: string; priceUsdCents?: number }[];
   plans: { key: string; nameJa: string; creditsPerMonth: number; storageQuotaBytes: number; currency?:'usd';intervals?:Partial<Record<'month'|'year',{saleId:string;currency:'usd';interval:'month'|'year';amountMinor:number;monthlyEquivalentMinor:number;compareMonthlyMinor:number|null;monthlyCredits:number;available:boolean;imageExample:{model:string;settings:string;count:number};videoExample:{model:string;settings:string;count:number}}>>;trialImages?:number;trialUnlimited?:boolean;freeImageModels?:{id:string;label:string}[]; mcpAccess?:boolean; maxPreview?:boolean; valuePolicy?:boolean; creditsApproximate?: boolean; available?: boolean; purchaseNote?: string }[];
@@ -576,6 +604,7 @@ export type StudioSubscription = {
 
 
 export const billing = {
+  publicOffers: async () => qualifyPublicBillingOffers(await api<unknown>("/api/studio/billing/public-offers")),
   balance: () => api<BillingBalance>("/api/studio/billing/balance"),
   // DEL: current subscription (GET) and cancel-at-period-end (POST). There is
   // NO resume control in this scope .

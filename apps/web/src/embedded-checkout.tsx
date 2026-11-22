@@ -131,6 +131,7 @@ export function EmbeddedCheckoutModal({ clientSecret, publishableKey, packSessio
   }, [clientSecret, publishableKey, onClose,mountAttempt]);
   return (
     <div role={inline?"region":"dialog"} aria-modal={inline?undefined:true} aria-label={t("お支払い")}
+      aria-busy={!inline&&!frameReady&&!mountError&&!closedSession}
       style={inline?{width:"100%"}: { position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8, overflowY: "auto" }}>
       <div style={inline?{position:"relative",background:"#fff",color:"#000",padding:4}: { position: "relative", width: "100%", maxWidth: 480, maxHeight: "calc(100dvh - 16px)", overflowY: "auto", WebkitOverflowScrolling: "touch", margin: "auto", background: "#fff", border: "2px solid #000", borderRadius: 0, padding: 4 }}>
         {!inline&&<button type="button" ref={closeRef} onClick={onClose} aria-label={t("決済を閉じる")}
@@ -138,6 +139,9 @@ export function EmbeddedCheckoutModal({ clientSecret, publishableKey, packSessio
           ×
         </button>}
         <div ref={mountRef} style={closedSession?{display:"none"}:inline&&!frameReady&&!mountError?{visibility:"hidden"}:undefined} />
+        {!inline&&!frameReady&&!mountError&&!closedSession&&<div role="status" aria-live="polite" style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:144,padding:"24px",boxSizing:"border-box",color:"#000",background:"#fff"}}>
+          <span className="chk-loading" style={{flexWrap:"wrap",justifyContent:"center",textAlign:"center"}}><span className="chk-loading-ticks" aria-hidden="true"><i/><i/><i/></span><span>{t("chk.loading")}</span></span>
+        </div>}
         {closedSession&&<div role="alert" style={{padding:20}}><p>{t("この決済画面は再利用できません。閉じてログインし直し、再度支払う前にプラン、クレジット残高、購入履歴を確認してください。")}</p><button className="btn" onClick={onClose}>{t("閉じる")}</button></div>}
         {mountError&&<div role="alert" style={{padding:20}}><p>{t("auth.errNet")}</p><button className="btn" onClick={()=>setMountAttempt(a=>a+1)}>{t("srv.retry")}</button></div>}
         {settle !== "idle" && (
