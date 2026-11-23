@@ -356,10 +356,14 @@ export type LlmRunSettings = { effort?: string; thinking?: boolean; wire?: Recor
 export const llmUsesTools=(settings?:LlmRunSettings)=>(Array.isArray(settings?.wire?.tools)&&settings.wire.tools.length>0)||(Array.isArray(settings?.wire?.nativeFunctionDeclarations)&&settings.wire.nativeFunctionDeclarations.length>0);
 export function llmOrdinaryControls(id:string){return LLM_ORDINARY_CONTROLS[id]??[];}
 const LLM_PARAMETER_KEYS = new Set(["reasoningEffort", "thinking"]);
+// Editor-only per-node bank of settings saved for models the node was switched away from
+// (web model-configuration-bank.ts). It is never an LLM setting: ignore it here, never reject or send it.
+const LLM_UI_ONLY_KEYS = new Set(["modelConfigurations"]);
 export function validateLlmParameters(modelId: string, parameters: Record<string, unknown>): LlmRunSettings {
   const def = chatModel(modelId);
   if (!def) throw new Error("未対応のLLMモデルです。");
   for (const key of Object.keys(parameters)) {
+    if (LLM_UI_ONLY_KEYS.has(key)) continue;
     if (!LLM_PARAMETER_KEYS.has(key)&&!llmOrdinaryControls(modelId).some(c=>c.key===key)) throw new Error(`未対応の設定です: ${key}`);
   }
   const out: LlmRunSettings = {};
