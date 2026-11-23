@@ -168,7 +168,15 @@ export function capabilityConditionState(schema:ContractSchema|undefined,context
 export function effectiveCapabilityMode(contract:CapabilityContract|undefined,mode:unknown):string {
  const stored=typeof mode==='string'?mode:'';
  if(!contract||contract.execution==='constraints'||contract.modes.some(m=>m.id===stored))return stored;
- return contract.modes.length===1?contract.modes[0].id:stored;
+ const only=contract.modes.length===1?contract.modes[0].id:undefined;
+ // Only an UNSET mode (never chosen) resolves to the contract's declared
+ // defaultMode. A non-empty stored mode that is no longer declared (saved
+ // before a contract update) is returned unchanged so dispatch rejects it
+ // instead of silently routing a paid request to another mode's endpoint.
+ // Single-mode contracts keep their sole mode; multi-mode contracts with no
+ // default also return the empty value so dispatch rejects.
+ if(stored==='')return contract.defaultMode??only??stored;
+ return only??stored;
 }
 export function validateCapabilityContext(contract: CapabilityContract, context: CapabilityContext, options:{phase?:"dispatch"|"preview"}={}): CapabilityIssue[] {
   context={...context,mode:effectiveCapabilityMode(contract,context.mode)};
@@ -177,6 +185,9 @@ export function validateCapabilityContext(contract: CapabilityContract, context:
     settings:Object.keys(context.settings).map(key=>({key,label:key,schema:true})),
     roles:Object.keys(context.roles).map(role=>({role,label:role,kind:"structured" as const,schema:true})),
   },context,options);
+  // A mode the contract does not declare (for example saved before a contract
+  // update) is rejected here, never mapped to another mode's request.
+  if (contract.modes.length>0&&!contract.modes.some(m=>m.id===context.mode)) return [{code:"unknown_mode",path:"mode",message:"Select a supported capability mode"}];
   const issues: CapabilityIssue[] = [];
   // All asset references are resolved to server-owned views before validation,
   // including assets inside settings. MIME is not document identity evidence.
