@@ -197,6 +197,7 @@ function modeInputDistance(contract:CapabilityContract,context:CapabilityContext
  const required=Array.isArray(roles.required)?roles.required:[];
  let distance=0;
  for(const role of contract.roles){
+  if(role.kind==="structured")continue; // Structured fields need a reachable authoring mode before their first item.
   const count=context.roles?.[role.role]?.length??0,def=defs[role.role];
   const min=object(def)&&typeof def.minItems==="number"?def.minItems:required.includes(role.role)?1:0;
   const max=object(def)&&typeof def.maxItems==="number"?def.maxItems:Infinity;
@@ -213,12 +214,14 @@ export function resolveCapabilityMode(contract:CapabilityContract|undefined,cont
  if(!contract||contract.execution==="constraints")return {mode:fallback,candidates:[],conflict:false};
  if(context.mode&&!contract.modes.some(m=>m.id===context.mode))return {mode:context.mode,candidates:[],conflict:false};
  const inputs=contract.roles.filter(r=>r.kind!=="text");
- const populated=inputs.filter(r=>(context.roles?.[r.role]?.length??0)>0);
+ const populated=inputs.filter(r=>(context.roles?.[r.role]?.length??0)>0&&(
+  context.connectedRoles?.includes(r.role)||contract.modes.some(m=>capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match")
+ ));
  const eligible=contract.modes.filter(m=>{
   const ctx={...context,mode:m.id};
   return capabilityConditionState(m.when,ctx,phase)!=="no-match"&&populated.every(r=>capabilityConditionState(r.when,ctx,phase)!=="no-match");
  });
- const scored=eligible.map(m=>({id:m.id,missing:modeInputDistance(contract,context,m.id)+inputs.filter(r=>!populated.includes(r)&&r.when!==undefined&&capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match").length}));
+ const scored=eligible.map(m=>({id:m.id,missing:modeInputDistance(contract,context,m.id)+inputs.filter(r=>r.kind!=="structured"&&!populated.includes(r)&&r.when!==undefined&&capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match").length}));
  const best=Math.min(...scored.map(m=>m.missing));
  const accepting=scored.filter(m=>m.missing===best).map(m=>m.id);
  // Equivalent routes are not a product choice. Compare the actual declarative

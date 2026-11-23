@@ -26,9 +26,9 @@ export async function bindCapabilityContext(contract:CapabilityContract,paramete
    if(boundRoles[role]?.length&&!registeredResultName(contract,role))throw new Error(`Input role ${role} has both connected and inline values; choose one binding`);
    roles[role]=registeredResultName(contract,role)?uniqueResultBindings([...(inline[role]??[]),...(boundRoles[role]??[])]):inline[role];
   }
-  const inferred=inferredCapabilityContext(contract,{mode:effectiveCapabilityMode(contract,parameters.capabilityMode),settings:(parameters.capabilitySettings??{}) as Record<string,unknown>,prompt,roles});
+  const inferred=inferredCapabilityContext(contract,{mode:effectiveCapabilityMode(contract,parameters.capabilityMode),settings:(parameters.capabilitySettings??{}) as Record<string,unknown>,prompt,roles,connectedRoles:Object.keys(boundRoles).filter(role=>boundRoles[role]?.length)});
   const parsed=parseCapabilityParameters({...parameters,capabilityMode:inferred.mode});
-  return {...parsed,mode:inferred.mode,prompt,roles};
+  return {...parsed,mode:inferred.mode,prompt,roles,connectedRoles:inferred.connectedRoles};
 }
 export function validateBoundCapability(contract:CapabilityContract|undefined,context:CapabilityContext|undefined,prompt:string):void {
   if(!contract)return;
