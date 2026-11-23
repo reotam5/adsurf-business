@@ -1,5 +1,7 @@
 # AdSurf release & rollback runbook (v1, 2026-10-28)
 
+Scope note (2026-11-23): the deploy-only SSH statements in this runbook cover release deploys. Read-only production debugging (logs, container inspection, read-only DB) is a separate grant with its own login; see docs/production-debug-access.md. It does not change the PR and owner-merge release gate.
+
 Topology: repo checkout at /opt/adsurf-repo/adsurf-business (git, SSH deploy key, main).
 Live prod dir /opt/adsurf-business is NOT a git repo - it is a file copy with its own
 .env and Caddyfile. Never let a source sync touch prod .env / .env.* / Caddyfile.
