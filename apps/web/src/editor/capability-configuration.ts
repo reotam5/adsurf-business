@@ -2,17 +2,37 @@
 // shared capability evaluator, never to editor-specific model predicates.
 export type CapabilityParameters = Record<string, unknown>;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+import type {CapabilityContract} from "../lib/capability-contract";
+// Pre-selects the declared default, else the first (lowest-cost) enum option, of a
+// required setting that has no stored value. Only fills gaps for the given mode;
+// settings without an enum (e.g. a voice) stay empty and fail validation clearly.
+export function seedRequiredSettings(contract: CapabilityContract | undefined, parameters: CapabilityParameters): CapabilityParameters {
+  if (!contract || contract.execution === "constraints" || !object(parameters.capabilitySettings)) return parameters;
+  const mode = typeof parameters.capabilityMode === "string" ? parameters.capabilityMode : "";
+  const settings = { ...(parameters.capabilitySettings as Record<string, unknown>) };
+  let changed = false;
+  for (const setting of contract.settings) {
+    if (!setting.required || Object.hasOwn(settings, setting.key)) continue;
+    const schema = setting.schema as { enum?: unknown[]; default?: unknown } | undefined;
+    const first = schema?.default !== undefined ? schema.default : Array.isArray(schema?.enum) && schema.enum.length ? schema.enum[0] : undefined;
+    if (first === undefined) continue;
+    const modes = (setting.when as { properties?: { mode?: { enum?: unknown[] } } } | undefined)?.properties?.mode?.enum;
+    if (modes && !modes.includes(mode)) continue;
+    settings[setting.key] = first; changed = true;
+  }
+  return changed ? { ...parameters, capabilitySettings: settings } : parameters;
+}
 export const hasExplicitCapabilityConfiguration = (parameters: unknown): boolean => object(parameters) && parameters.capabilityVersion === 2;
 
 // Called only by an explicit user adoption action for a complete catalog v2
 // contract. Keep all legacy fields for history/undo; v2 dispatch is replacement,
 // not an overlay of these fields. No inference from old mode/settings.
-export function adoptCapabilityConfiguration(parameters: unknown, mode: string): CapabilityParameters {
-  return { ...(object(parameters) ? parameters : {}), capabilityVersion: 2, capabilityMode: mode, capabilitySettings: {}, capabilityInputs: {} };
+export function adoptCapabilityConfiguration(parameters: unknown, mode: string, contract?: CapabilityContract): CapabilityParameters {
+  return seedRequiredSettings(contract, { ...(object(parameters) ? parameters : {}), capabilityVersion: 2, capabilityMode: mode, capabilitySettings: {}, capabilityInputs: {} });
 }
-export function changeCapabilityMode(parameters: unknown, mode: string): CapabilityParameters {
+export function changeCapabilityMode(parameters: unknown, mode: string, contract?: CapabilityContract): CapabilityParameters {
   if (!object(parameters) || parameters.capabilityVersion !== 2) throw new Error("Adopt this capability configuration before changing its mode");
-  return { ...parameters, capabilityMode: mode };
+  return seedRequiredSettings(contract, { ...parameters, capabilityMode: mode });
 }
 export function changeCapabilitySetting(parameters: unknown, key: string, value: unknown): CapabilityParameters {
   if (!object(parameters) || parameters.capabilityVersion !== 2) throw new Error("Adopt this capability configuration before changing settings");

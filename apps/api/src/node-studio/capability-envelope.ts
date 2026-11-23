@@ -22,5 +22,8 @@ export function assertCapabilityEnvelope(route: CapabilityHttpRoute, body: {mode
   const matched = policies.filter(p => p.method === route.method && p.path === route.path && p.body === route.body && p.model === body.model && p.httpStatuses.includes(httpStatus) && numeric !== undefined && p.envelopeCodes.includes(numeric) && matchesCapabilityCondition(p.when, {raw, httpStatus, model:body.model}));
   if (matched.length === 1) return;
   if (matched.length > 1) refuse('unconfirmed', 'Ambiguous provider envelope qualification');
-  refuse([400,401,402,403,404,422,429].includes(numeric ?? httpStatus) ? 'refused' : 'unconfirmed', 'Provider response is not qualified for acceptance');
+  // Keep the provider's own code and message (short, same cap the legacy Kie path uses)
+  // so a refused task start says why (credits, input rejected, rate limit) instead of a generic line.
+  const providerMsg = raw && typeof raw === 'object' && typeof (raw as Record<string,unknown>).msg === 'string' ? ((raw as Record<string,unknown>).msg as string).replace(/\s+/g,' ').trim().slice(0, 200) : '';
+  refuse([400,401,402,403,404,422,429].includes(numeric ?? httpStatus) ? 'refused' : 'unconfirmed', `Provider response is not qualified for acceptance (provider code ${numeric ?? httpStatus}${providerMsg ? `: ${providerMsg}` : ''})`);
 }
