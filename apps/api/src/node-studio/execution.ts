@@ -25,7 +25,7 @@ import { publicCapabilityAsset } from "./capability-asset-view.js";
 import { activeCapabilityContract,bindCapabilityContext,validateBoundCapability,assertCapabilitySourceIdentity } from "./capability-binding.js";
 import { inspectStoredCapabilityInputs } from "./capability-inputs.js";
 import { resolveSelectedCapabilityResult,mapCapabilityResultInputError } from "./capability-results.js";
-import { buildCapabilityRequest,effectiveCapabilityMode,inactiveRolesWithInputs } from "./capability-evaluator.js";
+import { buildCapabilityRequest,effectiveCapabilityMode,resolveCapabilityMode } from "./capability-evaluator.js";
 import {COMMON_TASK_TRANSPORT} from "./declarative-operation-contracts.js";
 import {freeProviderActionPolicy,admitFreeProviderAction,executeFreeProviderAction,freeProviderActionQuote} from "./free-provider-action.js";
 import {dispatchCapabilityTransport,pollCapabilityTransport} from "./capability-transport-runtime.js";
@@ -439,9 +439,7 @@ async function attachCapabilityBindings(user:SessionUser,workflow:WorkflowRow,no
    asset:async id=>{const row=loadedAssets.get(id);if(!row)throw new Error("Selected structured media is unavailable");return view(row);},
    result:resolveResult,
   });
-  {const connected=Object.entries(bound.assets).filter(([,rows])=>rows.length>0).map(([role])=>role);
-   const unused=inactiveRolesWithInputs(contract,bound.capability,connected);
-   if(unused.length)throw new StudioError(400,"connected_input_unused",`Connected ${unused.map(u=>u.label).join(", ")} is not used in ${bound.capability.mode||"this"} mode. Switch the node to a mode that accepts it, or disconnect it.`);}
+  if(resolveCapabilityMode(contract,bound.capability).conflict)throw new StudioError(400,"input_mode_conflict","These inputs cannot be used together. Disconnect a conflicting input or change its settings.");
   try{assertCapabilitySourceIdentity(contract,bound.capability);}catch{throw new StudioError(400,"source_result_identity_mismatch","Connect the declared source output for this operation");}
   bound.capabilityAssets=[...loadedAssets.values()];bound.capabilityResultRuns=[...loadedRuns.values()];
   if(contract.execution==="constraints")validateBoundCapability(contract,bound.capability,bound.capability.prompt??"");

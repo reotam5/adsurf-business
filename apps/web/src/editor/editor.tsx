@@ -1,6 +1,5 @@
 import {useSocketSelectionGuard} from "./socket-selection-guard";
 import {switchModelConfiguration} from './model-configuration-bank';
-import {modeForConnectedRoles,type ConnectedRoleMode} from './capability-configuration';
 import {edgeOutputAsset,edgeOutputResult,parseOutputHandle} from './named-output';
 import type { CapabilityPreviewDescriptors } from '../api';
 import { capabilityPreviewContext, capabilityPreviewIssues, capabilityChoices } from "./capability-preview";
@@ -1769,17 +1768,6 @@ function Canvas() {
 
   // All entry paths use the same model-role validator. Invalid existing edges
   // remain in the graph and are shown explicitly, never silently dropped.
-  const autoModeFor=(list:Node[],edgeList:Edge[],targetId:string,role:string):ConnectedRoleMode|undefined=>{
-    const target=list.find(n=>n.id===targetId);if(!target)return undefined;
-    const model=catalog?.models?.find(m=>m.id===(target.data as any).modelId);
-    const roles=[...edgeList.filter(e=>e.target===targetId&&e.targetHandle).map(e=>e.targetHandle as string),role];
-    return modeForConnectedRoles(model?.capabilities?.contract as any,(target.data as any).parameters,roles);
-  };
-  const applyAutoMode=(list:Node[],targetId:string,r?:ConnectedRoleMode):Node[]=>r?.kind==="switch"?list.map(n=>n.id===targetId?{...n,data:{...n.data,parameters:r.parameters}}:n):list;
-  const announceAutoMode=(r?:ConnectedRoleMode)=>{
-    if(r?.kind==="switch")toast(t("画像が接続されたため、モードを「{{mode}}」に切り替えました。",{mode:r.label}));
-    else if(r?.kind==="conflict")toast(t("接続された入力（{{inputs}}）を同時に受け付けるモードがありません。いずれかの接続を外してください。",{inputs:r.inputs.join(", ")}),true);
-  };
   const onConnect = useCallback((conn: Connection) => {
     if (!authReadyRef.current || publishOpenRef.current || !conn.source || !conn.target) return;
     // A node's own output can never feed its own input (user CON follow-up).
@@ -1789,11 +1777,7 @@ function Canvas() {
     const intent=conn.targetHandle?inputIntent(target,conn.targetHandle,catalog?.models??[],nodesRef.current,edgesRef.current,descriptorRef.current):null;
     const normalized=intent?{...conn,targetHandle:intent.role}:conn;
     if(edgesRef.current.some(e=>e.source===normalized.source&&e.target===normalized.target&&(e.sourceHandle??"")===(normalized.sourceHandle??"")&&(e.targetHandle??"")===(normalized.targetHandle??"")))return;
-    // A connected media input whose role the node's current mode ignores would be dropped by the provider
-    // request. Decide the mode first, validate the connection against that candidate, and only then commit
-    // both together (a rejected connection changes nothing and announces nothing).
-    const auto=normalized.targetHandle?autoModeFor(nodesRef.current,edgesRef.current,conn.target,normalized.targetHandle):undefined;
-    const candidateNodes=applyAutoMode(nodesRef.current,conn.target,auto);
+    const candidateNodes=nodesRef.current;
     const test = { ...normalized, id: `e-${newId()}` } as Edge;
     const check = checkEdges(candidateNodes, [...edgesRef.current, test], catalog?.models ?? [],new Set(),descriptorRef.current);
     const result = check.find(c=>c.edge.id===test.id)!;
@@ -1803,7 +1787,6 @@ function Canvas() {
     const es = [...edgesRef.current, result.edge];
     const ns = markDownstreamStale(conn.target, candidateNodes.map(n=>n.id===conn.target?{...n,data:{...n.data,stale:((n.data as any).outputUrl||(n.data as any).outputText)?true:(n.data as any).stale}}:n),es);
     commit(ns,es);
-    announceAutoMode(auto);
   }, [catalog,commit,markDownstreamStale]);
 
   nodeCallbacks.onDeleteConnection = (edgeId,context,expected) => {
@@ -1898,15 +1881,13 @@ function Canvas() {
     };
     let es = edgesRef.current;
     let ns = [...nodesRef.current, node];
-    let autoAnnounce: ConnectedRoleMode | undefined;
     if(ctx?.toNodeId&&ctx.toRole&&ctx.suggestMedia){
       if(!ctx.session||usedConnectionMenu.current===ctx.session||activeConnectionMenu.current!==ctx.session)return;
       const target=nodesRef.current.find(n=>n.id===ctx.toNodeId),role=target?inputIntent(target,ctx.toRole,catalog?.models??[],nodesRef.current,edgesRef.current,descriptorRef.current):null;
       const valid=choice&&inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]).find(c=>c.key===choice.key);
       if(!choice||!valid||ctx.workflow!==workflowId||ctx.userId!==userIdRef.current||ctx.operationEpoch!==inputOperationEpoch.current||!target||String(target.data.modelId??"")!==ctx.targetModel||!role||role.accepts.length!==1||role.accepts[0]!==choice.wire){toast(t("入力の条件が変わりました。もう一度ドラッグしてください。"), true);return;}
       const edge:Edge={id:`e-${newId()}`,source:node.id,target:target.id,sourceHandle:choice.wire,targetHandle:role.role};
-      autoAnnounce=autoModeFor(ns,es,target.id,role.role);
-      const candidate=applyAutoMode(ns,target.id,autoAnnounce);
+      const candidate=ns;
       const old=checkEdges(nodesRef.current,es,catalog?.models??[],new Set(),descriptorRef.current),checks=checkEdges(candidate,[...es,edge],catalog?.models??[],new Set(),descriptorRef.current),result=checks.find(c=>c.edge.id===edge.id);
       if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid))){toast(result?.reason ?? t("入力の条件を確認してください。"), true);return;}
       es=[...es,result.edge];
@@ -1924,14 +1905,11 @@ function Canvas() {
       const old=checkEdges(nodesRef.current,es,catalog?.models??[],new Set(),descriptorRef.current),checks=checkEdges(ns,[...es,edge],catalog?.models??[],new Set(),descriptorRef.current),result=checks.find(c=>c.edge.id===edge.id);
       if(!result?.valid||checks.some(c=>!c.valid&&old.some(o=>o.edge.id===c.edge.id&&o.valid))){fail(result?.reason ?? t("接続の条件を確認してください。"));return;}
       es=[...es,result.edge];
-      autoAnnounce=autoModeFor(ns,es.filter(e=>e.id!==result.edge.id),node.id,choice.role);
-      ns=applyAutoMode(ns,node.id,autoAnnounce);
       usedConnectionMenu.current=ctx.session; // Consume synchronously, before React can render away a double selection.
     }
     closeConnectionMenu();
     rememberNodeConfig(userIdRef.current, node.data as FlowNodeData, catalog?.models ?? []);
     commit(ns, es);
-    announceAutoMode(autoAnnounce);
     // Reveal only this new card after measurement. Keep zoom and do not override a
     // viewport gesture made while React is mounting/measuring the node.
     const createdViewport = rf.getViewport();
