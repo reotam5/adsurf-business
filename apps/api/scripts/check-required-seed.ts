@@ -1,0 +1,18 @@
+import {AUDITED_MODEL_CONTRACTS as C} from "../src/node-studio/audited-model-contracts.ts";
+import {seedRequiredSettings} from "../../web/src/editor/capability-configuration.ts";
+import {validateCapabilityContext} from "../src/node-studio/capability-evaluator.ts";
+const get=(id:string)=>(C as any)[id];
+const eq=(a:unknown,b:unknown,m:string)=>{if(JSON.stringify(a)!==JSON.stringify(b)){console.error("FAIL",m,JSON.stringify(a));process.exit(1);}};
+const sp=seedRequiredSettings(get("seedream-5-pro-image-to-image"),{capabilityVersion:2,capabilityMode:"text",capabilitySettings:{aspect_ratio:"9:16"},capabilityInputs:{}}) as any;
+eq(sp.capabilitySettings,{aspect_ratio:"9:16",quality:"basic"},"seedream keeps aspect, seeds cheapest quality");
+const sn=seedRequiredSettings(get("seedream-5-lite"),{capabilityVersion:2,capabilityMode:"edit",capabilitySettings:{},capabilityInputs:{}}) as any;
+eq(sn.capabilitySettings,{aspect_ratio:"1:1",quality:"basic"},"seedream lite new");
+const el=seedRequiredSettings(get("elevenlabs/text-to-speech-turbo-2-5"),{capabilityVersion:2,capabilityMode:"tts",capabilitySettings:{},capabilityInputs:{}}) as any;
+eq(el.capabilitySettings.voice,undefined,"voice stays required, not guessed");
+const gi=seedRequiredSettings(get("gpt-image-2"),{capabilityVersion:2,capabilityMode:"text",capabilitySettings:{},capabilityInputs:{}}) as any;
+eq(gi.capabilitySettings.resolution,"1K","gpt-image-2 resolution");
+const keep=seedRequiredSettings(get("seedream-5-pro-image-to-image"),{capabilityVersion:2,capabilityMode:"text",capabilitySettings:{quality:"high"},capabilityInputs:{}}) as any;
+eq(keep.capabilitySettings.quality,"high","never overwrites a user choice");
+const issues=validateCapabilityContext(get("seedream-5-pro-image-to-image"),{mode:"text",settings:sp.capabilitySettings,inputs:{}} as any);
+eq(issues.filter((i:any)=>i.code==="required"||i.path?.includes("quality")).length,0,"seeded config has no required issue");
+console.log("ok: required-setting seeding");
