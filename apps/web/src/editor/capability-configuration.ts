@@ -3,6 +3,7 @@
 export type CapabilityParameters = Record<string, unknown>;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 import type {CapabilityContract} from "../lib/capability-contract";
+import {capabilityConditionState, effectiveCapabilityMode} from "../lib/capability-contract";
 // Pre-selects the declared default, else the first (lowest-cost) enum option, of a
 // required setting that has no stored value. Only fills gaps for the given mode;
 // settings without an enum (e.g. a voice) stay empty and fail validation clearly.
@@ -22,21 +23,30 @@ export function seedRequiredSettings(contract: CapabilityContract | undefined, p
   }
   return changed ? { ...parameters, capabilitySettings: settings } : parameters;
 }
-// When a media input is connected to a role that does not apply in the node's current mode, return the
-// parameters switched to the one mode that does accept it (settings seeded for that mode). Undefined when
-// nothing needs to change, or when zero or several modes accept the role (the user must choose; the
-// server rejects the unused connection with a clear message).
-export function modeForConnectedRole(contract: CapabilityContract | undefined, parameters: unknown, role: string): { parameters: CapabilityParameters; mode: string; label: string } | undefined {
-  if (!contract || contract.execution === "constraints" || !object(parameters) || parameters.capabilityVersion !== 2) return undefined;
-  const def = contract.roles.find(r => r.role === role);
-  if (!def || def.kind === "structured" || def.kind === "text") return undefined;
+// Decides the mode for a node after a media input is connected. `roles` is every media role the node
+// has connected, the new one included, so a switch never breaks an existing connection. Role
+// applicability uses the evaluator's own condition check (mode AND settings such as output format),
+// the same one the server uses to reject unused inputs.
+//  - undefined: the current mode already accepts every connected role, or several modes would (the
+//    user chooses; the server message guides).
+//  - switch: exactly one mode accepts every connected role (settings are seeded for that mode).
+//  - conflict: no mode accepts all of them at once; nothing changes and the user is told which inputs.
+export type ConnectedRoleMode =
+  | { kind: "switch"; parameters: CapabilityParameters; mode: string; label: string }
+  | { kind: "conflict"; inputs: string[] };
+export function modeForConnectedRoles(contract: CapabilityContract | undefined, parameters: unknown, roles: readonly string[]): ConnectedRoleMode | undefined {
+  if (!contract || contract.execution === "constraints" || !object(parameters) || parameters.capabilityVersion !== 2 || !object(parameters.capabilitySettings)) return undefined;
+  const defs = [...new Set(roles)].map(r => contract.roles.find(d => d.role === r)).filter((d): d is NonNullable<typeof d> => !!d && d.kind !== "structured" && d.kind !== "text");
+  if (!defs.length) return undefined;
   const current = typeof parameters.capabilityMode === "string" ? parameters.capabilityMode : "";
-  const accepts = (mode: string) => { if (!def.when) return true; const m = (def.when as { properties?: { mode?: { enum?: unknown[] } } }).properties?.mode?.enum; return !m || m.includes(mode); };
-  const effective = current || contract.defaultMode || "";
-  if (accepts(effective)) return undefined;
-  const candidates = contract.modes.filter(m => accepts(m.id));
-  if (candidates.length !== 1) return undefined;
-  return { parameters: seedRequiredSettings(contract, { ...parameters, capabilityMode: candidates[0].id }), mode: candidates[0].id, label: candidates[0].label };
+  const forMode = (mode: string) => seedRequiredSettings(contract, { ...parameters, capabilityMode: mode });
+  const rejected = (mode: string) => { const p = forMode(mode); const ctx = { mode, settings: p.capabilitySettings as Record<string, unknown>, roles: {} }; return defs.filter(d => capabilityConditionState(d.when, ctx, "dispatch") === "no-match"); };
+  const effective = effectiveCapabilityMode(contract, current) || contract.defaultMode || "";
+  if (!rejected(effective).length) return undefined;
+  const candidates = contract.modes.filter(m => !rejected(m.id).length);
+  if (candidates.length === 1) return { kind: "switch", parameters: forMode(candidates[0].id), mode: candidates[0].id, label: candidates[0].label };
+  if (candidates.length === 0) return { kind: "conflict", inputs: defs.map(d => d.label) };
+  return undefined;
 }
 export const hasExplicitCapabilityConfiguration = (parameters: unknown): boolean => object(parameters) && parameters.capabilityVersion === 2;
 
