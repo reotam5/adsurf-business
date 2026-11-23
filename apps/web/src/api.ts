@@ -142,6 +142,7 @@ export type ModelInfo = {
 };
 // Server nodeTypes carry no mediaType; the UI derives media from kind via its own registry.
 export type NodeTypeInfo = { kind: string; label?: string; models?: string[] } & Record<string, unknown>;
+export type AdminNodeTypeRow = {kind:string;enabled:boolean};
 export type Catalog = { uploadPolicy?: StudioUploadPolicy; files?: { reuseEnabled: boolean }; capabilityContractVersion?: number; models: ModelInfo[]; nodeTypes: NodeTypeInfo[] };
 
 export type MediaType = "image" | "video" | "audio" | "text" | "any";
@@ -370,6 +371,8 @@ export const studio = {
     const suffix = qs.toString();
     return api<AdminUsersResponse>(`/api/studio/admin/users${suffix ? `?${suffix}` : ""}`);
   },
+  adminNodeTypes: () => api<{nodeTypes:AdminNodeTypeRow[]}>("/api/studio/admin/node-types"),
+  adminSetNodeTypeEnabled: (kind:string,enabled:boolean) => api<{nodeType:AdminNodeTypeRow}>(`/api/studio/admin/node-types/${encodeURIComponent(kind)}`,{method:"PATCH",body:JSON.stringify({enabled})}),
   adminModels: () => api<{ models: AdminModelRow[] }>("/api/studio/admin/models"),
   adminSetModelValueFlags:(modelId:string,flags:{maxPreview?:boolean;freeImageEligible?:boolean})=>api<{model:AdminModelRow}>(`/api/studio/admin/models/${encodeURIComponent(modelId)}/value-flags`,{method:"PATCH",body:JSON.stringify(flags)}),
   adminSetModelEnabled: (modelId: string, enabled: boolean) =>
