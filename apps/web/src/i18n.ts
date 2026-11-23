@@ -600,6 +600,7 @@ const resources = {
     "オフ": "Off",
     "オン": "On",
     "モード": "Mode",
+    "画像が接続されたため、モードを「{{mode}}」に切り替えました。": "Switched to \"{{mode}}\" mode because an image was connected.",
     "保存された設定を確認できません。保存値は変更していません。": "Could not verify the saved settings. The saved values were not changed.",
     "指定なし": "Not set",
     "指定なしへの変更を元に戻す": "Undo change to unset",
