@@ -25,7 +25,7 @@ import { publicCapabilityAsset } from "./capability-asset-view.js";
 import { activeCapabilityContract,bindCapabilityContext,validateBoundCapability,assertCapabilitySourceIdentity } from "./capability-binding.js";
 import { inspectStoredCapabilityInputs } from "./capability-inputs.js";
 import { resolveSelectedCapabilityResult,mapCapabilityResultInputError } from "./capability-results.js";
-import { buildCapabilityRequest,effectiveCapabilityMode } from "./capability-evaluator.js";
+import { buildCapabilityRequest,effectiveCapabilityMode,inactiveRolesWithInputs } from "./capability-evaluator.js";
 import {COMMON_TASK_TRANSPORT} from "./declarative-operation-contracts.js";
 import {freeProviderActionPolicy,admitFreeProviderAction,executeFreeProviderAction,freeProviderActionQuote} from "./free-provider-action.js";
 import {dispatchCapabilityTransport,pollCapabilityTransport} from "./capability-transport-runtime.js";
@@ -439,6 +439,9 @@ async function attachCapabilityBindings(user:SessionUser,workflow:WorkflowRow,no
    asset:async id=>{const row=loadedAssets.get(id);if(!row)throw new Error("Selected structured media is unavailable");return view(row);},
    result:resolveResult,
   });
+  {const connected=Object.entries(bound.assets).filter(([,rows])=>rows.length>0).map(([role])=>role);
+   const unused=inactiveRolesWithInputs(contract,bound.capability,connected);
+   if(unused.length)throw new StudioError(400,"connected_input_unused",`Connected ${unused.map(u=>u.label).join(", ")} is not used in ${bound.capability.mode||"this"} mode. Switch the node to a mode that accepts it, or disconnect it.`);}
   try{assertCapabilitySourceIdentity(contract,bound.capability);}catch{throw new StudioError(400,"source_result_identity_mismatch","Connect the declared source output for this operation");}
   bound.capabilityAssets=[...loadedAssets.values()];bound.capabilityResultRuns=[...loadedRuns.values()];
   if(contract.execution==="constraints")validateBoundCapability(contract,bound.capability,bound.capability.prompt??"");
@@ -1458,7 +1461,7 @@ async function startNodeRunOwnedBody(deps: { billing: BillingService }, opts: { 
     // after fresh signed binding resolution as a separate dispatch check.
     validateResolvedAdmission(normNode, roleBound, paidInputs.texts);
     const bound = roleBound;
-    admissionAssets=[...paidInputs.assets,...Object.values(bound.assets).flat(),...(bound.capabilityAssets??[])];
+    admissionAssets=[...new Map([...paidInputs.assets,...Object.values(bound.assets).flat(),...(bound.capabilityAssets??[])].map(a=>[a.id,a])).values()];
     // Exact PAYLOAD order per role (edge order) - the provider receives an
     // ordered array, so a reorder is a different semantic input and must hash
     // differently (lead v5). Role NAMES are sorted for stability only.
