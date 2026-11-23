@@ -299,7 +299,7 @@ export const LEGAL_CONTENT = {
     "p": [
      "本サービスは以下の事業者に処理を委託し、目的の達成に必要な範囲で情報を送信します。これらの事業者のサーバーは国外に所在する場合があります。",
      "- Stripe（決済処理、クリエイター報酬の支払い）",
-     "- Kie.ai（AI生成の処理のため、プロンプト・素材等を送信）",
+     "- AI生成サービス提供事業者（AI生成の処理のため、プロンプト・素材等を送信）",
      "- Google（アカウント認証）",
      "- Google Analytics・Microsoft Clarity（利用状況の分析のため、閲覧・操作情報を送信）",
      "- Meta・TikTok・Google（広告の効果測定のため、広告実施時に、登録・購入等のイベントとハッシュ化した識別子・広告クリックIDを送信）",
@@ -371,7 +371,7 @@ export const LEGAL_CONTENT = {
     "p": [
      "The Service uses the following processors and sends them information as needed for those purposes. Their servers may be located outside Japan.",
      "- Stripe (payment processing, creator reward payouts)",
-     "- Kie.ai (AI generation; prompts and materials are sent for processing)",
+     "- AI generation service providers (prompts and materials are sent for processing)",
      "- Google (account authentication)",
      "- Google Analytics and Microsoft Clarity (usage analytics; browsing and interaction data)",
      "- Meta, TikTok, and Google (ad conversion measurement; when ads run, events such as sign-up and purchase are sent with hashed identifiers and ad click IDs)",

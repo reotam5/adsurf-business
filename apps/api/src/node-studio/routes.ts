@@ -1,3 +1,4 @@
+import { publicQuote, publicEstimate } from './public-provider-view.js';
 import {assertVedIncrementalSchemaReady} from "./ved-schema-readiness.js";
 import{GenerationLimitError}from'../node-billing/generation-limits.js';
 import {imageModelDef} from "../image-models.js";
@@ -445,7 +446,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         // ticket, no charge - bypass quoteGeneration/authorize/settle entirely.
         if (!deps.mediaProbe || !composeEnabled() || !(containedComposeConfigured())) throw new StudioError(503, "compose_unavailable", "合成機能は現在利用できません。しばらくしてから再度お試しください。");
         if (await composeAdmissionBlocked()) throw new StudioError(503, "compose_recovering", "合成機能は一時的に停止しています。復旧まで今しばらくお待ちください。"); // honest busy: never queue-forever
-        return { quote: null, estimate: { providerCredits: 0, exact: true, source: estimate.source, basis: estimate.basis ?? null } };
+        return { quote: null, estimate: { providerCredits: 0, exact: true, source: publicEstimate(estimate).source, basis: publicEstimate(estimate).basis ?? null } };
       }
       if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
       // Saved-PM gate (user original: generation is not possible without a valid payment
@@ -466,7 +467,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
       const countKey=imageModelDef(model.id)?.numImages?.key??"num_images";
       const requestedImages=normNode.data.kind==="image"?Number(capabilityContext?.estimateContext?.capabilityInput?.[countKey]??normNode.data.parameters?.numImages??imageModelDef(model.id)?.numImages?.default??1):0;
       const allowance=await quoteImageAllowance(user.id,model.id,requestedImages);
-      return { quote, ...(allowance?{allowance}:{}), estimate: { providerCredits: estimate.exact ? estimate.providerCredits : 0, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };
+      return { quote: publicQuote(quote), ...(allowance?{allowance}:{}), estimate: { providerCredits: estimate.exact ? estimate.providerCredits : 0, exact: estimate.exact, source: publicEstimate(estimate).source, basis: publicEstimate(estimate).basis ?? null } };
     } catch (e) { return handleError(reply, e); }
   });
 
