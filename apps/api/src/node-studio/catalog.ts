@@ -559,7 +559,7 @@ export function nodeTypeDef(kind: string) { return NODE_TYPES.find((t) => t.kind
 // Creation policy only. Definitions and saved-node execution stay independent.
 export function nodeTypeCreatable(kind:string) {
  const type=nodeTypeDef(kind);
- return !!type && (type.role === "generation"
+ return !!type && ((type.role === "generation" || STUDIO_MODELS.some(m=>m.kind===kind))
    ? STUDIO_MODELS.some(m=>m.kind===kind && m.selectable!==false && currentModelEnabled(m.id))
    : currentNodeTypeEnabled(kind));
 }
