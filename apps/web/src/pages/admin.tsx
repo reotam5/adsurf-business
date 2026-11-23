@@ -1,9 +1,10 @@
+import {kindLabel as nodeKindLabel, PALETTE_ORDER} from "../editor/node-definition";
 import{AdminAccessEditor}from"../admin-access-editor";
 import{AdminFreeModels}from'../admin-free-models';
 import{AdminPlanSales}from'../admin-plan-sales';
 import {api, StudioError, type AdminPayoutRow, type PackRefundEligibility, type PayoutFeeReadiness, type PayoutPolicyConfig, type PayoutStatus} from "../api";
 import { useEffect, useState } from "react";
-import { studio, type AdminIntegrationStatus, type AdminModelRow, type AdminReport, type AdminSettingsResponse, type AdminUsersResponse } from "../api";
+import { studio, type AdminIntegrationStatus, type AdminModelRow, type AdminNodeTypeRow, type AdminReport, type AdminSettingsResponse, type AdminUsersResponse } from "../api";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
 import { dateLocale } from "../i18n";
@@ -605,6 +606,7 @@ function AdminUsersTab() {
 function AdminModelsTab() {
   const { t } = useTranslation();
   const [models, setModels] = useState<AdminModelRow[] | null>(null);
+  const [nodeTypes,setNodeTypes]=useState<AdminNodeTypeRow[]>([]);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("all");
@@ -612,7 +614,7 @@ function AdminModelsTab() {
   const [busyId, setBusyId] = useState("");
 
   useEffect(() => {
-    studio.adminModels().then((r) => { setModels(r.models); setError(""); }).catch((e: any) => { setError(e.message); setModels([]); });
+    Promise.all([studio.adminModels(),studio.adminNodeTypes()]).then(([r,n]) => { setModels(r.models); setNodeTypes(n.nodeTypes); setError(""); }).catch((e: any) => { setError(e.message); setModels([]); });
   }, []);
 
   const kindLabel = (k: string) => (k === "image" ? t("画像") : k === "video" ? t("動画") : k === "voice" ? t("音声") : k === "sfx" ? t("効果音") : k === "bgm" ? t("BGM") : k === "text" || k === "llm" ? t("テキスト") : k);
@@ -630,11 +632,19 @@ function AdminModelsTab() {
     }
   };
 
+  const setNodeEnabled=async(row:AdminNodeTypeRow,enabled:boolean)=>{
+    if(busyId||row.enabled===enabled)return;
+    setBusyId(`node:${row.kind}`);
+    try{const r=await studio.adminSetNodeTypeEnabled(row.kind,enabled);setNodeTypes(prev=>prev.map(x=>x.kind===row.kind?r.nodeType:x));}
+    catch(e:any){toast(e.message,true);}finally{setBusyId("");}
+  };
+  const utilities=PALETTE_ORDER.flatMap(kind=>nodeTypes.filter(row=>row.kind===kind));
+  const filteredUtilities=utilities.filter(row=>(!q||`${nodeKindLabel(row.kind)} ${row.kind}`.toLowerCase().includes(q.toLowerCase()))&&(kind==="all"||kind===row.kind)&&(state==="all"||(state==="disabled"&&!row.enabled)));
   const setFlags=async(m:AdminModelRow,flags:{maxPreview?:boolean;freeImageEligible?:boolean})=>{if(busyId)return;setBusyId(m.id);try{const r=await studio.adminSetModelValueFlags(m.id,flags);setModels(prev=>prev?.map(x=>x.id===m.id?r.model:x)??null)}catch(e:any){toast(e.message,true)}finally{setBusyId("")}};
   if (error) return <div className="empty-note">{t("モデル一覧を開けません:")} {error}</div>;
   if (models === null) return <p className="muted">{t("読み込み中…")}</p>;
 
-  const kinds = Array.from(new Set(models.map((m) => m.kind)));
+  const kinds = Array.from(new Set([...models.map(m=>m.kind),...utilities.map(row=>row.kind)]));
   const filtered = models.filter((m) => {
     if (q && !`${m.label} ${m.id}`.toLowerCase().includes(q.toLowerCase())) return false;
     if (kind !== "all" && m.kind !== kind) return false;
@@ -642,14 +652,14 @@ function AdminModelsTab() {
     if (state !== "all" && m.readiness !== state) return false;
     return true;
   });
-  const groupNames = Array.from(new Set(filtered.map((m) => m.maker ?? "")));
+  const groupNames = Array.from(new Set([...filtered.map(m=>m.maker??""),...(filteredUtilities.length?[""]:[])]));
   return (
     <>
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
         <input className="input" style={{ maxWidth: 280 }} aria-label={t("モデル名で検索")} placeholder={t("モデル名で検索")} value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input" style={{ maxWidth: 160 }} aria-label={t("種類")} value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="all">{t("種類")}: {t("すべて")}</option>
-          {kinds.map((k) => <option key={k} value={k}>{kindLabel(k)}</option>)}
+          {kinds.map((k) => <option key={k} value={k}>{nodeTypes.some(row=>row.kind===k)?nodeKindLabel(k):kindLabel(k)}</option>)}
         </select>
         <select className="input" style={{ maxWidth: 160 }} aria-label={t("状態")} value={state} onChange={(e) => setState(e.target.value)}>
           <option value="all">{t("状態")}: {t("すべて")}</option>
@@ -674,6 +684,14 @@ function AdminModelsTab() {
               </span>
             </div>
           ))}
+          {!maker && filteredUtilities.map(row=><div key={`node:${row.kind}`} style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,border:"1px solid var(--line)",borderRadius:10,background:"var(--paper)",padding:"10px 14px",marginBottom:-1}}>
+            <span style={{fontWeight:600}}>{nodeKindLabel(row.kind)}</span>
+            <span className="badge">{nodeKindLabel(row.kind)}</span>
+            <span className="seg" role="group" aria-label={nodeKindLabel(row.kind)} style={{marginLeft:"auto",minWidth:140}}>
+              <button type="button" aria-pressed={row.enabled} className={row.enabled?"active":""} disabled={!!busyId} onClick={()=>void setNodeEnabled(row,true)}>{t("有効")}</button>
+              <button type="button" aria-pressed={!row.enabled} className={!row.enabled?"active":""} disabled={!!busyId} onClick={()=>void setNodeEnabled(row,false)}>{t("無効")}</button>
+            </span>
+          </div>)}
         </section>
       ))}
     </>

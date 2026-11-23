@@ -24,7 +24,7 @@ import {
 import { connectionEdgeTypes } from "./connection-edge";
 import { nodeTypes, nodeCallbacks, type DisplayQuote } from "./nodes";
 import { requiredParamMissing, roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors, inputIntent, SOURCE_OUTPUT_UNVERIFIED, normalizedAdvancedParameters } from "./model-ports";
-import { PALETTE_ORDER, kindIcon, kindLabel, nodeDefinition } from "./node-definition";
+import { canCreateNode, PALETTE_ORDER, kindIcon, kindLabel, nodeDefinition } from "./node-definition";
 import { toast } from "../toasts";
 import { PurchaseModal, purchaseRouteForCode } from "./purchase-modal";
 import { afterCheckoutReturn } from "../checkout-completion";
@@ -793,6 +793,15 @@ function Canvas() {
   const restoreHistory = (h:{nodes:Node[];edges:Edge[]}) => {
     if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;}
     const current=nodesRef.current,es=edgesRef.current;
+    // History cannot reintroduce an unavailable kind after its deletion was saved.
+    // Keep every unrelated historical edit and discard only blocked restorations.
+    const restorable=h.nodes.flatMap(node=>{
+      const existing=current.find(n=>n.id===node.id);
+      if(existing?.data.kind===node.data.kind||canCreateNode(catalog,String(node.data.kind)))return [node];
+      return existing?[existing]:[];
+    });
+    const retained=new Set(restorable.map(node=>node.id));
+    h={nodes:restorable,edges:h.edges.filter(edge=>retained.has(edge.source)&&retained.has(edge.target))};
     const signature=(n:Node,edges:Edge[])=>{const d=n.data;return canonicalDraftValue([{kind:d.kind,modelId:d.modelId??null,prompt:d.prompt??"",parameters:d.parameters??{},assetId:d.assetId??null},edges.filter(e=>e.target===n.id).map(e=>[e.source,e.sourceHandle??null,e.targetHandle??null])]);};
     const changed=h.nodes.filter(n=>{const old=current.find(x=>x.id===n.id);return !old||signature(old,es)!==signature(n,h.edges);});
     const affected=new Set(changed.flatMap(n=>[n.id,...related(n.id,[...es,...h.edges],"down")]));
@@ -1850,7 +1859,7 @@ function Canvas() {
   },[catalog,rf,workflowId]);
 
   const addNode = useCallback((kind: string, at?: { x: number; y: number }, choice?:ConnectionChoice, opts?: { autoPick?: boolean }): string | undefined => {
-    if(!authReadyRef.current||publishOpenRef.current)return;
+    if(!authReadyRef.current||publishOpenRef.current||!canCreateNode(catalog,kind))return;
     if (kind === "upload" && uploadBusyRef.current) { toast(t("アップロードが終わるまでお待ちください。")); return; }
     // The first node has no spatial relationship to preserve. Give it a stable
     // graph origin, not the screen-space palette button's right-edge anchor.
@@ -1934,7 +1943,7 @@ function Canvas() {
   }, [catalog, rf, ctx, commit, workflowId]);
 
   const reuseFile=async(asset:FileLibraryAsset,context:string,point?:{x:number;y:number})=>{
-    const current=()=>authReadyRef.current&&!publishOpenRef.current&&!uploadBusyRef.current&&catalog?.files?.reuseEnabled===true&&workflow?.id===workflowId&&context===JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]);
+    const current=()=>canCreateNode(catalog,"upload")&&authReadyRef.current&&!publishOpenRef.current&&!uploadBusyRef.current&&catalog?.files?.reuseEnabled===true&&workflow?.id===workflowId&&context===JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]);
     if(!current())return;
     const token=++reuseSequence.current;
     const owner=userIdRef.current;
@@ -2002,7 +2011,7 @@ function Canvas() {
   // Cmd/Ctrl+C/V. Only persistable data crosses the clipboard (kind/label/
   // prompt/modelId/parameters/assetId); run state, history pins and
   // display-derived fields never do. Edges between copied nodes are kept.
-  const clipReady = !!(nodeClipboardStore.current && nodeClipboardStore.current.userId === userId && nodeClipboardStore.current.nodes.length);
+  const clipReady = !!(nodeClipboardStore.current && nodeClipboardStore.current.userId === userId && nodeClipboardStore.current.nodes.length && nodeClipboardStore.current.nodes.every(node=>canCreateNode(catalog,node.kind)));
   const [nodeCtx, setNodeCtx] = useState<{ x: number; y: number } | null>(null);
 
   const copySelectedNodes = useCallback(() => {
@@ -2043,6 +2052,7 @@ function Canvas() {
     let clip = nodeClipboardStore.current;
     if (clip && clip.userId !== userId) { nodeClipboardStore.current = null; clip = null; }
     if (!clip || !clip.nodes.length) return;
+    if(clip.nodes.some(node=>!canCreateNode(catalog,node.kind)))return;
     clip.generation += 1;
     const off = 40 * clip.generation;
     const newIds = clip.nodes.map(() => `n-${newId()}`);
@@ -2243,8 +2253,8 @@ function Canvas() {
 
   if (!workflow) return <div className="auth-wrap"><span className="muted">{t("読み込み中…")}</span></div>;
 
-  const palette = PALETTE_ORDER.filter((k) => !catalog || catalog.nodeTypes.length === 0 || catalog.nodeTypes.some((t) => t.kind === k));
-  const typedChoices=ctx?.suggestMedia?(ctx.toNodeId?inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]):connectionChoices(ctx.suggestMedia,catalog?.models??[])):[];
+  const palette = PALETTE_ORDER.filter(k=>canCreateNode(catalog,k));
+  const typedChoices=ctx?.suggestMedia?(ctx.toNodeId?inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]):connectionChoices(ctx.suggestMedia,catalog?.models??[])).filter(choice=>canCreateNode(catalog,choice.kind)):[];
   // Human labels are matched on cards and choices; stable id sort is only an internal tie-breaker.
 
   return (
@@ -2340,7 +2350,7 @@ function Canvas() {
         {catalogErr && <div className="toast err" style={{ position: "absolute", top: 14, left: 14, zIndex: 50 }}>{t("カタログを取得できません:")} {catalogErr}</div>}
       </div>
 
-      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} currentWorkflowId={workflowId} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reloadSignal={filesVersion} onDropFiles={files=>void uploadToLibrary(files)} reuseEnabled={catalog?.files?.reuseEnabled===true} generatedDropsEnabled={catalog?.files?.reuseEnabled===true} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} onUpload={()=>libFileInput.current?.click()} />}
+      {filesOpen&&<FilesSidebar key={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} currentWorkflowId={workflowId} contextKey={JSON.stringify([userId,workflowId,inputOperationEpoch.current])} loadPage={loadFiles} active={authReady&&workflow.id===workflowId&&!publishOpen} onClose={()=>setFilesOpen(false)} reloadSignal={filesVersion} onDropFiles={files=>void uploadToLibrary(files)} creationAvailable={canCreateNode(catalog,"upload")} reuseEnabled={catalog?.files?.reuseEnabled===true&&canCreateNode(catalog,"upload")} generatedDropsEnabled={catalog?.files?.reuseEnabled===true&&canCreateNode(catalog,"upload")} onSelect={asset=>void reuseFile(asset,JSON.stringify([userId,workflowId,inputOperationEpoch.current]))} onSaveAsset={asset=>void saveAssetToFiles(asset.id)} onDragAsset={asset=>{draggedFile.current=asset?{asset,context:JSON.stringify([userId,workflowId,inputOperationEpoch.current])}:null;}} onUpload={()=>libFileInput.current?.click()} />}
       </div>
 
       <input ref={fileInput} type="file" accept={studioUploadAccept()} style={{ display: "none" }} onChange={(e) => { onUploadFile(e.target.files?.[0]); e.target.value = ""; }} />

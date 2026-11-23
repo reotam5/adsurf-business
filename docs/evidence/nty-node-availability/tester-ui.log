@@ -1,0 +1,128 @@
+buttons [
+  '',
+  'Independent NTY fixture',
+  '',
+  '100%',
+  '',
+  '',
+  'Publish & share',
+  'Saved Text',
+  '',
+  'Run from here',
+  '',
+  '',
+  '',
+  '',
+  '',
+  ''
+]
+FILE_REUSE_STATE { draggable: false, ariaDisabled: 'true' }
+TOOLBAR_ALL_UTILITIES_OFF [ 'Select', 'Pan', 'Image' ]
+MENU_ALL_UTILITIES_OFF [ 'Image' ]
+MENU_WITH_DISABLED_CLIPBOARD [ 'Image' ]
+PASS route permissions and invalid input
+HANDLES [
+  {
+    cls: 'react-flow__handle react-flow__handle-right nodrag nopan port t-text source connectable connectablestart connectableend connectionindicator',
+    id: 'text'
+  }
+]
+CONNECTED_MENU [ 'Image ›' ]
+PATCH_VIDEO bytedance/seedance-2-5 200 {"model":{"id":"bytedance/seedance-2-5","label":"Seedance 2.5","maker":"ByteDance","makerGroup":"Seedance","kind":"video","enabled":true,"maxPreview":false,"freeImageEligible":false,"configured":true,"readiness":"configured_unverified","readinessNote":"設定済み・実プロバイダー未検証","executable":true,"selectable":true}}
+DIRECT_VIDEO {
+  kind: 'video',
+  label: '動画生成',
+  role: 'generation',
+  executable: true,
+  creatable: true
+}
+PASS one enabled Video model reappears after focus refresh
+PASS Composite uses existing local-compose model row, no duplicate utility toggle; focus refresh works both ways.
+errors [] requests [
+  [ 'GET', '/api/studio/analytics-config' ],
+  [ 'GET', '/api/studio/analytics-config' ],
+  [ 'GET', '/api/auth/get-session' ],
+  [ 'GET', '/api/studio/admin/users' ],
+  [ 'POST', '/api/studio/billing/checkout/reconcile-pending' ],
+  [ 'GET', '/api/studio/billing/balance' ],
+  [ 'GET', '/api/me' ],
+  [ 'GET', '/api/studio/onboarding/timezone' ],
+  [ 'GET', '/api/studio/admin/users' ],
+  [ 'GET', '/api/studio/admin/models' ],
+  [ 'GET', '/api/studio/admin/node-types' ],
+  [ 'GET', '/api/studio/admin/models' ],
+  [ 'GET', '/api/studio/admin/node-types' ],
+  [ 'PATCH', '/api/studio/admin/node-types/upload' ],
+  [ 'GET', '/api/studio/analytics-config' ],
+  [ 'GET', '/api/studio/analytics-config' ],
+  [ 'GET', '/api/auth/get-session' ],
+  [ 'GET', '/api/studio/admin/users' ],
+  [ 'POST', '/api/studio/billing/checkout/reconcile-pending' ],
+  [ 'GET', '/api/studio/billing/balance' ],
+  [ 'GET', '/api/me' ],
+  [ 'GET', '/api/studio/onboarding/timezone' ],
+  [ 'GET', '/api/studio/admin/users' ],
+  [ 'GET', '/api/studio/admin/models' ],
+  [ 'GET', '/api/studio/admin/node-types' ],
+  [ 'GET', '/api/studio/admin/models' ],
+  [ 'GET', '/api/studio/admin/node-types' ],
+  [ 'GET', '/api/studio/analytics-config' ],
+  [ 'GET', '/api/studio/analytics-config' ],
+  [ 'GET', '/api/auth/get-session' ],
+  [ 'GET', '/api/studio/onboarding/survey' ],
+  [ 'GET', '/api/studio/onboarding/timezone' ],
+  [ 'GET', '/api/studio/billing/balance' ],
+  [ 'POST', '/api/studio/billing/checkout/reconcile-pending' ],
+  [
+    'GET',
+    '/api/studio/workflows/11111111-1111-4111-8111-111111111111'
+  ],
+  [ 'GET', '/api/studio/catalog' ],
+  [
+    'GET',
+    '/api/studio/workflows/11111111-1111-4111-8111-111111111111/runs'
+  ],
+  [ 'GET', '/api/studio/catalog' ],
+  [
+    'GET',
+    '/api/studio/workflows/11111111-1111-4111-8111-111111111111'
+  ],
+  [ 'GET', '/api/studio/catalog' ],
+  [
+    'GET',
+    '/api/studio/workflows/11111111-1111-4111-8111-111111111111/runs'
+  ],
+  [ 'GET', '/api/studio/catalog' ],
+  [
+    'GET',
+    '/api/studio/workflows/11111111-1111-4111-8111-111111111111'
+  ],
+  [
+    'GET',
+    '/api/studio/workflows/11111111-1111-4111-8111-111111111111'
+  ],
+  [ 'GET', '/api/studio/assets' ],
+  [ 'GET', '/api/studio/workflows' ],
+  [ 'GET', '/api/studio/assets' ],
+  [ 'GET', '/api/studio/workflows' ],
+  [ 'GET', '/api/studio/onboarding/survey' ],
+  [ 'GET', '/api/studio/catalog' ],
+  [ 'GET', '/api/studio/billing/balance' ],
+  [ 'GET', '/api/studio/assets' ],
+  [ 'GET', '/api/studio/workflows' ],
+  [
+    'GET',
+    '/api/studio/workflows/11111111-1111-4111-8111-111111111111'
+  ],
+  [ 'GET', '/api/studio/assets' ],
+  [ 'GET', '/api/studio/workflows' ],
+  [ 'GET', '/api/studio/onboarding/survey' ],
+  [ 'GET', '/api/studio/catalog' ],
+  [ 'GET', '/api/studio/billing/balance' ],
+  [ 'GET', '/api/studio/onboarding/survey' ],
+  [ 'GET', '/api/studio/catalog' ],
+  [ 'GET', '/api/studio/billing/balance' ],
+  [ 'GET', '/api/studio/onboarding/survey' ],
+  [ 'GET', '/api/studio/catalog' ],
+  [ 'GET', '/api/studio/billing/balance' ]
+]

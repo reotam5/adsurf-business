@@ -26,7 +26,8 @@ import { vedDocumentAssetIds, type VedNodeDocument } from "../ved-document-refs.
 import { pruneForeignAssetVersionIds, validateAssetVersionIds } from "../annotation-routes.js";
 import { lockWorkflowForOutput, withStorageQuota } from "../execution.js";
 import { validateGraph } from "../graph.js";
-import { studioCatalog, studioModel } from "../catalog.js";
+import { refreshAdminState } from "../admin-state.js";
+import { requireCreatableNodes, studioCatalog, studioModel } from "../catalog.js";
 import { applyOperations } from "../graph-operations.js";
 import { copyObject, deleteObject, putBytes, signedGetUrl, studioStorage } from "../storage.js";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
@@ -77,6 +78,8 @@ export async function createWorkflow(user: SessionUser, deps: StudioAppDeps, bod
   await requireNotSuspended(user.id);
   const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 200) : "無題のワークフロー";
   const graph = body.graph !== undefined ? validateGraph(body.graph) : { nodes: [], edges: [] };
+  await refreshAdminState();
+  requireCreatableNodes(graph);
   const [row] = await db.transaction(async tx=>{
     await lockGraphAssetReferences(tx,user.id,null,graphAssetIds(graph));
     await pruneForeignAssetVersionIds(tx,user.id,graph.nodes);
@@ -155,6 +158,8 @@ export async function saveWorkflow(user: SessionUser, deps: StudioAppDeps, id: s
     await lockGraphAssetReferences(tx,user.id,workflow.id,graphAssetIds(graph));
     await validateAssetVersionIds(tx,user.id,workflow.id,graph.nodes);
     const oldGraph = await lockWorkflowForOutput(tx, workflow.id);
+    await refreshAdminState(tx);
+    requireCreatableNodes(graph,oldGraph??undefined);
     await guardGraphAssetReferences(tx,user.id,graph,oldGraph);
     // Same user/workflow fence as enqueue/apply: no new pending job can
     // appear between the inventory check and the node-removal commit.
@@ -907,6 +912,7 @@ export async function reportWorkflow(session: SessionUser | null, _deps: StudioA
 // and the MCP get_catalog tool both call this, so plan-gated model projection
 // and the upload policy can never diverge between surfaces.
 export async function getCatalog(user: SessionUser | null, _deps?: StudioAppDeps) {
+  await refreshAdminState();
   const catalog=studioCatalog();
   if(user&&planValueEnabled(user.id)){
     const plans=await db.execute(sql`SELECT plan_key FROM studio_billing_customers WHERE user_id=${user.id} AND plan_current_period_end>now()`);
