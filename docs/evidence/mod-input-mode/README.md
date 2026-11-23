@@ -1,3 +1,5 @@
+> Superseded for current acceptance by [November 23 review-fix verification](review/README.md). The source and media below describe the earlier candidate only.
+
 # MOD verification
 
 Application source reviewed: `3853fe92298e793112cbf397330c6f237958772a`.
