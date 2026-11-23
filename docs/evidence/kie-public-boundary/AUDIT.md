@@ -40,3 +40,44 @@ These are product-code disclosure paths, not evidence of an unauthorized account
 ## Limits
 
 This is a code fix awaiting owner merge and deployment, not a claim that production is already scrubbed. Old cached/downloaded bundles cannot be recalled. No paid model generation was attempted. This was not a third-party security or legal audit.
+
+## Extended audit, November 23, 2026
+
+### MCP
+
+All 72 registered tools were traced to their response producers, not only catalog/inspection/quote. See [MCP response-path inventory](MCP.md). Shared run DTOs cover run creation, polling and workflow history; node history separately uses the capability-output projection. Media and video-render responses use owned-storage URLs; inline images are made from those assets. Transcription returns job/result fields rather than internal runtime identity. Font/license notices, sound catalog/favorites, account, billing, moderation and refund paths had no additional automatic Kie disclosure identified.
+
+The protocol suite now asserts provider-neutral discovery schemas, 401 rejection for calls to every tool without OAuth, and schema rejection for every tool's non-object arguments through the synthetic verified-subject transport. No successful production OAuth business calls, paid generation, mutations, payments or refunds were exercised. Detailed application errors remain unchanged by explicit owner choice. Those errors may identify an upstream provider, including through MCP. User-supplied text and generated content are not censored.
+
+### Other accounts and public surfaces
+
+- **Stripe:** live catalog showed 13 active/archived products with AdSurf names, no Kie in those names. Public business name is Adsurf and statement descriptor is ADSURF. Inspected the 1,800-credit product, Starter, Pro and Max product details and the Max annual price metadata, without finding Kie. These are bounded samples of descriptions and metadata, not an all-object Stripe export or a historical receipt/invoice audit. No settings changed.
+- **Google OAuth:** live branding in project `adsurf` uses Adsurf, support address `adsurf.support@gmail.com`, home `https://adsurf.store`, privacy `/privacy` and terms `/terms`. No Kie in those branding fields. The linked privacy page was the known disclosure, fixed in this PR. No branding settings changed.
+- **Outbound app mail:** source templates for password reset and Japanese/English OTP mail name AdSurf, not Kie. Live support sent-mail search and sender-focused searches in both connected mailboxes found no Kie match. This is not proof about every historical delivered email or every manually sent message.
+- **GitHub:** both AdSurf repositories were confirmed private through live repository metadata. A public code-search hit in a separate repository was only cookie code and package integrity text, not Kie integration or AdSurf. A search for the provider domain outside the private AdSurf/basetable repositories returned no matches. Search indexes can be incomplete and cannot prove no deleted historical public content.
+- **npm:** the matching `@adsurf/storefront-sdk` result belongs to a different owner/project. It is not evidence of this app's backend. No associated public package leak established.
+- **Search, listings and advertisements:** public web queries for the app domain and the app/provider pairing did not establish another relevant leak. Same-name businesses and unrelated product listings were excluded. No authenticated advertising-account creative/history export was reviewed, so this is not a complete historical ad audit.
+- **Archives/caches:** Wayback availability checks for the root and privacy URL returned no snapshot. A wildcard CDX query timed out. This does not establish that no archive, search cache, downloaded bundle or third-party copy exists. Already-distributed content cannot be recalled by this PR.
+- **Google Analytics:** confirmed the AdSurf property under the support account, not the unrelated property in the other account. The visible last-28-days pages report uses sanitized app paths. Source analytics events send page title/path and normal signup/checkout fields, with no generation-provider field found. Historical event payloads, exports and access grants were not fully enumerated.
+- **Clarity:** confirmed AdSurf project and Balanced masking. Recordings exist. Old public privacy-page text may remain in recorded DOM; this audit did not establish whether it was captured, shared or exported. No recordings, shares, masking settings or retention settings were changed.
+
+### Remaining dashboard/history checks, not completed actions
+
+If the goal includes retrospective erasure rather than stopping current app disclosures, separately review all Stripe product/price metadata and historical receipts, Clarity recordings/shared links/exports and account audiences, Analytics historical payloads/exports/access, advertising-account creatives/history, and archive/search removal options. These checks have not been performed exhaustively and no deletion or removal requests were submitted. Do not describe this audit as proof that nobody can discover the provider or that every past copy is gone.
+
+### Observed external sources
+
+- https://adsurf.store/
+- https://adsurf.store/privacy
+- https://adsurf.store/api/studio/catalog
+- https://dashboard.stripe.com/acct_1UQGKdL93bIxU0yp/settings/business-details
+- https://dashboard.stripe.com/acct_1UQGKdL93bIxU0yp/products/prod_VdHM2CRiimN94r
+- https://dashboard.stripe.com/acct_1UQGKdL93bIxU0yp/products/prod_Vd5dPgXTLZ5jhc
+- https://dashboard.stripe.com/acct_1UQGKdL93bIxU0yp/products/prod_Vd5dWkmeIVR6Yw
+- https://dashboard.stripe.com/acct_1UQGKdL93bIxU0yp/products/prod_Vd5dHlMnzA5mPF
+- https://dashboard.stripe.com/acct_1UQGKdL93bIxU0yp/prices/price_1UbpSQL93bIxU0ypdBA1V2Y0
+- https://console.cloud.google.com/auth/branding?project=adsurf
+- https://analytics.google.com/analytics/web/?authuser=1#/a412368060p559415629/reports/explorer?params=_u..nav%3Dmaui&ruid=all-pages-and-screens,business-objectives,examine-user-behavior&collectionId=business-objectives&r=all-pages-and-screens
+- https://clarity.microsoft.com/projects/view/z3mdpwsc18/settings?date=Last%203%20days
+- https://github.com/reotam5/adsurf
+- https://www.npmjs.com/package/@adsurf/storefront-sdk
