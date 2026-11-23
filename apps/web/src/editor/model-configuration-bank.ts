@@ -1,4 +1,5 @@
 import type {ModelInfo} from '../api';
+import {seedRequiredSettings} from './capability-configuration';
 import {effectiveCapabilityMode} from '../lib/capability-contract';
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const bankKey='modelConfigurations';
@@ -13,5 +14,5 @@ export function switchModelConfiguration(sourceId:unknown,target:ModelInfo,raw:u
  const contract=target.capabilities?.contract;
  const next=saved??(contract&&contract.execution!=='constraints'?{capabilityVersion:2,capabilityMode:contract.defaultMode??(contract.modes.length===1?contract.modes[0].id:''),capabilitySettings:{},capabilityInputs:{}}:{});
  if(next.capabilityVersion===2)next.capabilityMode=effectiveCapabilityMode(contract,next.capabilityMode);
- return {...next,[bankKey]:bank};
+ return {...(next.capabilityVersion===2?seedRequiredSettings(contract,next):next),[bankKey]:bank};
 }
