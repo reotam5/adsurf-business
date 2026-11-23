@@ -25,8 +25,14 @@ assert.equal(resolveCapabilityMode(veo,context({frames:[image],reference_images:
 assert.ok(validateCapabilityContext(veo,context({frames:[image],reference_images:[image]})).some(i=>i.code==='input_mode_conflict'));
 assert.throws(()=>buildCapabilityRequest(veo,context({frames:[image],reference_images:[image]})));
 const grok=C['grok-imagine-video-1-5-preview'];
-assert.deepEqual(resolveCapabilityMode(grok,context({first_frame:[image]},'image')).candidates,['image','first_only']);
-assert.equal(resolveCapabilityMode(grok,context({first_frame:[image]},'first_only')).mode,'first_only');
+assert.deepEqual(resolveCapabilityMode(grok,context({first_frame:[image]},'image')).candidates,['first_only']);
+const omni=C['kling-3.0-omni'];
+assert.equal(resolveCapabilityMode(omni,context({frames:[image]})).mode,'first');
+assert.equal(resolveCapabilityMode(omni,context({frames:[image,image]})).mode,'first_last');
+// Same accepted shape, genuinely different requested operation, keeps choice.
+const choice={...economy,schema:undefined,roles:economy.roles.map(r=>({...r,when:undefined}))};
+assert.deepEqual(resolveCapabilityMode(choice,context({reference_images:[image]},'edit')).candidates,['text','edit']);
+assert.equal(resolveCapabilityMode(choice,context({reference_images:[image]},'edit')).mode,'edit');
 assert.equal(resolveCapabilityMode(economy,context({},'removed-mode')).mode,'removed-mode');
 let checked=0;for(const c of Object.values(C)){if(c.execution==='constraints')continue;for(const mode of c.modes){const ctx=inferredCapabilityContext(c,context({},mode.id));assert.equal(ctx.mode,inferredCapabilityContext(c,ctx).mode);checked++;}}
 console.log('ok: input mode inference, binding, provider payload, disconnect, inline, saved data, conflicts, real choice and '+checked+' mode idempotence checks');

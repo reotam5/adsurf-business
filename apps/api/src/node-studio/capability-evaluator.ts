@@ -178,6 +178,32 @@ export function effectiveCapabilityMode(contract:CapabilityContract|undefined,mo
  if(stored==='')return contract.defaultMode??only??stored;
  return only??stored;
 }
+// Read only mode-discriminated role cardinality, never the provider's full
+// schema. This selects between e.g. one-frame/two-frame routes without locally
+// predicting format, prompt or settings validity. If all shapes are incomplete,
+// the best route remains available for the provider's own validation.
+function modeInputDistance(contract:CapabilityContract,context:CapabilityContext,mode:string):number {
+ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+ const schema=contract.schema;
+ if(!object(schema)||!Array.isArray(schema.anyOf))return 0;
+ const branches=schema.anyOf.filter(b=>{
+  if(!object(b)||!object(b.properties)||!object(b.properties.mode))return false;
+  const d=b.properties.mode;return d.const===mode||(Array.isArray(d.enum)&&d.enum.includes(mode));
+ });
+ if(branches.length!==1)return 0;
+ const branch=branches[0] as Record<string,unknown>,properties=branch.properties as Record<string,unknown>;
+ if(!object(properties.roles))return 0;
+ const roles=properties.roles,defs=object(roles.properties)?roles.properties:{};
+ const required=Array.isArray(roles.required)?roles.required:[];
+ let distance=0;
+ for(const role of contract.roles){
+  const count=context.roles?.[role.role]?.length??0,def=defs[role.role];
+  const min=object(def)&&typeof def.minItems==="number"?def.minItems:required.includes(role.role)?1:0;
+  const max=object(def)&&typeof def.maxItems==="number"?def.maxItems:Infinity;
+  distance+=Math.max(0,min-count)+Math.max(0,count-max);
+ }
+ return distance;
+}
 // Infer routing from populated inputs, not persisted UI state. Empty alternative
 // input families do not expose empty routing choices. With inputs, all
 // accepting modes remain real choices. Ties
@@ -192,9 +218,9 @@ export function resolveCapabilityMode(contract:CapabilityContract|undefined,cont
   const ctx={...context,mode:m.id};
   return capabilityConditionState(m.when,ctx,phase)!=="no-match"&&populated.every(r=>capabilityConditionState(r.when,ctx,phase)!=="no-match");
  });
- const scored=eligible.map(m=>({id:m.id,missing:inputs.filter(r=>!populated.includes(r)&&r.when!==undefined&&capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match").length}));
+ const scored=eligible.map(m=>({id:m.id,missing:modeInputDistance(contract,context,m.id)+inputs.filter(r=>!populated.includes(r)&&r.when!==undefined&&capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match").length}));
  const best=Math.min(...scored.map(m=>m.missing));
- const candidates=(populated.length?scored:scored.filter(m=>m.missing===best)).map(m=>m.id);
+ const candidates=scored.filter(m=>m.missing===best).map(m=>m.id);
  const mode=candidates.length===1?candidates[0]:candidates.includes(fallback)?fallback:candidates.includes(contract.defaultMode??"")?contract.defaultMode!:candidates[0]??fallback;
  return {mode,candidates,conflict:contract.modes.length>0&&eligible.length===0};
 }
