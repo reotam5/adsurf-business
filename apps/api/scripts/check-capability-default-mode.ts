@@ -23,10 +23,10 @@ assert.equal(effectiveCapabilityMode(noDefault, ""), "");
 // 4. saved node with capabilityMode "" now binds under the default (was: "Select a capability mode")
 const ctx = await bindCapabilityContext(seedream, { ...base, capabilityMode: "" }, {}, "p", store);
 assert.equal(ctx.mode, seedream.defaultMode);
-// 5. explicit mode survives binding
+// 5. routing-only stored mode is superseded by current inputs, without a data migration
 const other = seedream.modes.find((m) => m.id !== seedream.defaultMode)!.id;
-assert.equal((await bindCapabilityContext(seedream, { ...base, capabilityMode: other }, {}, "p", store)).mode, other);
-await assert.rejects(bindCapabilityContext(noDefault, { ...base, capabilityMode: "" }, {}, "p", store), /Select a capability mode/);
+assert.equal((await bindCapabilityContext(seedream, { ...base, capabilityMode: other }, {}, "p", store)).mode, seedream.defaultMode);
+assert.equal((await bindCapabilityContext(noDefault, { ...base, capabilityMode: "" }, {}, "p", store)).mode,"text");
 // 6. a stale non-empty mode binds unchanged and then fails dispatch validation (never rerouted to the default)
 const stale = await bindCapabilityContext(seedream, { ...base, capabilityMode: "removed-mode" }, {}, "p", store);
 assert.equal(stale.mode, "removed-mode");

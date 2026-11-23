@@ -178,8 +178,70 @@ export function effectiveCapabilityMode(contract:CapabilityContract|undefined,mo
  if(stored==='')return contract.defaultMode??only??stored;
  return only??stored;
 }
+// Read only mode-discriminated role cardinality, never the provider's full
+// schema. This selects between e.g. one-frame/two-frame routes without locally
+// predicting format, prompt or settings validity. If all shapes are incomplete,
+// the best route remains available for the provider's own validation.
+function modeInputDistance(contract:CapabilityContract,context:CapabilityContext,mode:string):number {
+ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+ const schema=contract.schema;
+ if(!object(schema)||!Array.isArray(schema.anyOf))return 0;
+ const branches=schema.anyOf.filter(b=>{
+  if(!object(b)||!object(b.properties)||!object(b.properties.mode))return false;
+  const d=b.properties.mode;return d.const===mode||(Array.isArray(d.enum)&&d.enum.includes(mode));
+ });
+ if(branches.length!==1)return 0;
+ const branch=branches[0] as Record<string,unknown>,properties=branch.properties as Record<string,unknown>;
+ if(!object(properties.roles))return 0;
+ const roles=properties.roles,defs=object(roles.properties)?roles.properties:{};
+ const required=Array.isArray(roles.required)?roles.required:[];
+ let distance=0;
+ for(const role of contract.roles){
+  if(role.kind==="structured")continue; // Structured fields need a reachable authoring mode before their first item.
+  const count=context.roles?.[role.role]?.length??0,def=defs[role.role];
+  const min=object(def)&&typeof def.minItems==="number"?def.minItems:required.includes(role.role)?1:0;
+  const max=object(def)&&typeof def.maxItems==="number"?def.maxItems:Infinity;
+  distance+=Math.max(0,min-count)+Math.max(0,count-max);
+ }
+ return distance;
+}
+// Infer routing from populated inputs, not persisted UI state. Empty alternative
+// input families do not expose empty routing choices. With inputs, all
+// accepting modes remain real choices. Ties
+// are real choices and retain the saved selection. No model IDs or labels here.
+export function resolveCapabilityMode(contract:CapabilityContract|undefined,context:CapabilityContext,phase:"dispatch"|"preview"="dispatch"):{mode:string;candidates:string[];conflict:boolean} {
+ const fallback=effectiveCapabilityMode(contract,context.mode);
+ if(!contract||contract.execution==="constraints")return {mode:fallback,candidates:[],conflict:false};
+ if(context.mode&&!contract.modes.some(m=>m.id===context.mode))return {mode:context.mode,candidates:[],conflict:false};
+ const inputs=contract.roles.filter(r=>r.kind!=="text");
+ const populated=inputs.filter(r=>(context.roles?.[r.role]?.length??0)>0&&(
+  context.connectedRoles?.includes(r.role)||contract.modes.some(m=>capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match")
+ ));
+ const eligible=contract.modes.filter(m=>{
+  const ctx={...context,mode:m.id};
+  return capabilityConditionState(m.when,ctx,phase)!=="no-match"&&populated.every(r=>capabilityConditionState(r.when,ctx,phase)!=="no-match");
+ });
+ const scored=eligible.map(m=>({id:m.id,missing:modeInputDistance(contract,context,m.id)+inputs.filter(r=>r.kind!=="structured"&&!populated.includes(r)&&r.when!==undefined&&capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match").length}));
+ const best=Math.min(...scored.map(m=>m.missing));
+ const accepting=scored.filter(m=>m.missing===best).map(m=>m.id);
+ // Equivalent routes are not a product choice. Compare the actual declarative
+ // request and its active projections, not mode names. A mode-valued binding
+ // remains distinct even when the rest of its mapping is identical.
+ const signatures=new Map<string,string[]>();
+ for(const mode of accepting){
+  const ctx={...context,mode},request=contract.requestsByMode?.[mode]??contract.request;
+  const signature=JSON.stringify({request,modeValue:request&&JSON.stringify(request.bindings).includes('"from":"mode')?mode:undefined,settings:contract.settings.filter(s=>capabilityConditionState(s.when,ctx,phase)!=="no-match").map(s=>s.key),roles:contract.roles.filter(r=>capabilityConditionState(r.when,ctx,phase)!=="no-match").map(r=>r.role)});
+  const group=signatures.get(signature)??[];group.push(mode);signatures.set(signature,group);
+ }
+ const candidates=[...signatures.values()].map(group=>group.includes(fallback)?fallback:group.includes(contract.defaultMode??"")?contract.defaultMode!:group[0]);
+ const mode=candidates.length===1?candidates[0]:candidates.includes(fallback)?fallback:candidates.includes(contract.defaultMode??"")?contract.defaultMode!:candidates[0]??fallback;
+ return {mode,candidates,conflict:contract.modes.length>0&&eligible.length===0};
+}
+export function inferredCapabilityContext(contract:CapabilityContract|undefined,context:CapabilityContext,phase:"dispatch"|"preview"="dispatch"):CapabilityContext {
+ return {...context,mode:resolveCapabilityMode(contract,context,phase).mode};
+}
 export function validateCapabilityContext(contract: CapabilityContract, context: CapabilityContext, options:{phase?:"dispatch"|"preview"}={}): CapabilityIssue[] {
-  context={...context,mode:effectiveCapabilityMode(contract,context.mode)};
+  context=inferredCapabilityContext(contract,context,options.phase??"dispatch");
   if (contract.execution==="constraints") return validateCapabilityContext({
     ...contract,execution:"replace",modes:[{id:context.mode,label:context.mode}],
     settings:Object.keys(context.settings).map(key=>({key,label:key,schema:true})),
@@ -189,6 +251,7 @@ export function validateCapabilityContext(contract: CapabilityContract, context:
   // update) is rejected here, never mapped to another mode's request.
   if (contract.modes.length>0&&!contract.modes.some(m=>m.id===context.mode)) return [{code:"unknown_mode",path:"mode",message:"Select a supported capability mode"}];
   const issues: CapabilityIssue[] = [];
+  if(resolveCapabilityMode(contract,context,options.phase??"dispatch").conflict)issues.push({code:"input_mode_conflict",path:"roles",message:"No mode accepts these inputs together. Disconnect a conflicting input or change its settings."});
   // A setting the contract declares required (the provider rejects the task without it, e.g. Seedream
   // quality, 422) must be chosen before dispatch: fail here with a field issue instead of sending a task
   // the provider refuses. Only settings applicable to the current mode/operation are checked. Declared
@@ -276,7 +339,7 @@ function mappedInput(bindings: readonly ContractRequestBinding[], root: unknown)
 }
 export function buildCapabilityRequest(contract: CapabilityContract, context: CapabilityContext): {model:string;input:Record<string,unknown>} {
   if(contract.execution==="constraints")throw new Error("Constraint-only contracts keep their native provider adapter");
-  context={...context,mode:effectiveCapabilityMode(contract,context.mode)};
+  context=inferredCapabilityContext(contract,context);
   assertCapabilityContext(contract,context);
   const mapping = contract.requestsByMode?.[context.mode] ?? contract.request;
   if (!mapping) throw new Error(`No qualified request mapping for mode ${context.mode}`);

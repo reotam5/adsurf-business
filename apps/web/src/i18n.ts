@@ -17,6 +17,7 @@ export function storedLang(): Lang {
 // ja needs no entries: a missing key renders the key itself, which is the Japanese copy.
 const resources = {
   ja: { translation: {
+    "ショット": "ショット",
     "プランを見る": "プランを見る",
     "表示できるプランはありません。": "表示できるプランはありません。",
     "表示できるクレジットパックはありません。": "表示できるクレジットパックはありません。",
@@ -200,6 +201,7 @@ const resources = {
     "auth.verifying": "確認中…"
   } },
   en: { translation: {
+    "ショット": "Shots",
     "プランを見る": "View plans",
     "表示できるプランはありません。": "No plans are available to display.",
     "表示できるクレジットパックはありません。": "No credit packs are available to display.",
@@ -599,6 +601,8 @@ const resources = {
     "このモードでは使いません。保存値は保持されます。": "Not used in this mode. The saved value is kept.",
     "オフ": "Off",
     "オン": "On",
+    "これらの入力は同時に使えません。競合する入力を外すか、設定を変更してください。": "These inputs cannot be used together. Disconnect a conflicting input or change its settings.",
+    "保存されたモードは使えません。選び直してください。": "The saved mode is unavailable. Choose a supported mode.",
     "モード": "Mode",
     "画像が接続されたため、モードを「{{mode}}」に切り替えました。": "Switched to \"{{mode}}\" mode because an image was connected.",
     "接続された入力（{{inputs}}）を同時に受け付けるモードがありません。いずれかの接続を外してください。": "No mode accepts all connected inputs ({{inputs}}) at once. Disconnect one of them.",

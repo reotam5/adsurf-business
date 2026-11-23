@@ -4,7 +4,7 @@ import {useEffect,useLayoutEffect,useId,useRef,useState} from 'react';
 import {ChevronDown,ChevronUp} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import type {CapabilityContract,CapabilityContext,CapabilityIssue,ContractSetting} from '../lib/capability-contract';
-import {capabilityConditionState} from '../lib/capability-contract';
+import {capabilityConditionState,resolveCapabilityMode} from '../lib/capability-contract';
 import type {CapabilityChoice} from './capability-preview';
 import {CapabilityField} from './capability-field';
 import {type AdvancedFieldPresentation,CapabilityAdvancedField} from './capability-advanced-field';
@@ -33,7 +33,10 @@ export function CapabilityCompactControls(props:CompactCapabilityProps){
   // Flat media bindings stay at their sockets. Structured/nested roles and
   // already saved inline bindings keep a real authoring/recovery path here.
   const extraRoles=contract.roles.filter(r=>r.kind==='structured'||r.presentation?.kind==='registered'||r.presentation?.kind==='webpage');
-  const extras=inventory.additionalSettings.length>0||extraRoles.some(r=>!registeredResultName(contract,r.role))||contract.modes.length>1;
+  const unknownMode=!!context.mode&&!contract.modes.some(mode=>mode.id===context.mode);
+  const modeChoices=unknownMode?contract.modes.map(mode=>mode.id):resolveCapabilityMode(contract,context,"preview").candidates;
+  const showMode=unknownMode||modeChoices.length>1;
+  const extras=inventory.additionalSettings.length>0||extraRoles.some(r=>!registeredResultName(contract,r.role))||showMode;
   const emit=(next:Record<string,unknown>)=>{if(!disabled)onChange(next);};
   useEffect(()=>{if(explicit)onAttentionChange?.(issues.some(i=>i.severity!=='unverified'&&!/^\/?prompt(?:[./]|$)/.test(i.path)));},[explicit,JSON.stringify(issues),onAttentionChange]);
   const reset=(next:Record<string,unknown>)=>{setUndo(parameters);emit(next);};
@@ -86,7 +89,7 @@ export function CapabilityCompactControls(props:CompactCapabilityProps){
       <div id={id} ref={body} className="capability-details cfg-advanced-body" hidden={!advanced}>
 
         {damaged?<div role="status"><p>{t('保存された設定を確認できません。保存値は変更していません。')}</p><button type="button" disabled={disabled} onClick={()=>setResetConfirmed(true)}>{t('新しい設定の再入力を確認')}</button>{resetConfirmed&&<><p>{t('新しい設定と入力を空にします。元の保存値はそのまま残ります。')}</p><button type="button" disabled={disabled} onClick={()=>reset({...parameters,capabilitySettings:{},capabilityInputs:{}})}>{t('新しい設定と入力を空にする')}</button></>}</div>:!explicit?<button type="button" disabled={disabled} onClick={()=>{const mode=contract.defaultMode??contract.modes[0]?.id;if(mode)emit(adoptCapabilityConfiguration(parameters,mode,contract));}}>{t('追加設定を使う（これまでの保存値は消えませんが、この設定では使われません）')}</button>:<>
-          {contract.modes.length>1&&<div className="cfg-mode-field"><span className="cfg-basic-label">{t('モード')}</span><OptionMenu title={t('モード')} fieldLabel={t('モード')} value={context.mode} disabled={disabled} onChange={e=>emit(changeCapabilityMode(parameters,e.target.value,contract))}>{contract.modes.map(mode=><option key={mode.id} value={mode.id} >{mode.label}</option>)}</OptionMenu></div>}
+          {showMode&&<div className="cfg-mode-field"><span className="cfg-basic-label">{t('モード')}</span><OptionMenu title={t('モード')} fieldLabel={t('モード')} value={context.mode} disabled={disabled} onChange={e=>emit(changeCapabilityMode(parameters,e.target.value,contract))}>{unknownMode&&<option value={context.mode} disabled>{t("保存されたモードは使えません。選び直してください。")}</option>}{contract.modes.filter(mode=>modeChoices.includes(mode.id)).map(mode=><option key={mode.id} value={mode.id} >{mode.label}</option>)}</OptionMenu></div>}
           {inventory.additionalSettings.map(field)}
           {extraRoles.map(role=>{const active=capabilityConditionState(role.when,context,'preview')!=='no-match';const present=Object.hasOwn(storedInputs,role.role);if(!active)return null;if(registeredResultName(contract,role.role))return null;return <section key={role.role} data-capability-group={`roles.${role.role}`}><CapabilityAdvancedField label={t(role.label==='Elements'?'エレメント':role.label==='Shots'?'ショット':role.label==='Keyframes'?'キーフレーム':role.label==='Voices'?'ボイス':role.presentation?.kind==='registered'?(role.presentation.references?.some(r=>r.resultName==='characterId')?'登録済みキャラクター':role.presentation.references?.some(r=>r.resultName==='audioId')?'登録済み音声':role.label):role.label)} path={`roles.${role.role}`} schema={capabilityModeFieldSchema(contract.schema,context.mode,'roles',role.role,role.schema)} fieldPresentation={record(legacyParameters.capabilityFieldPresentation)?legacyParameters.capabilityFieldPresentation[role.role] as Record<string,AdvancedFieldPresentation>:undefined} value={storedInputs[role.role]} references={role.presentation?.references} choices={choices} errors={issues.filter(capabilityIssueNeedsAttention).flatMap(i=>[i.path,...i.paths??[]]).map(normalize)} disabled={disabled||!active} onChange={value=>emit(changeCapabilityInput(parameters,role.role,Array.isArray(value)?value:undefined))}/>{present&&role.presentation?.kind!=='registered'&&<details className="cfg-collection-actions"><summary aria-label={t('{{label}}の操作',{label:role.label})}>{t('操作')}</summary><button type="button" disabled={disabled} onClick={()=>reset(changeCapabilityInput(parameters,role.role,undefined))}>{t('{{label}}の保存入力をすべて外す',{label:role.label})}</button></details>}{!active&&present&&<small>{t('このモードでは使いません。保存値は保持されます。')}</small>}{messages(`roles.${role.role}`)}</section>;})}
           {issues.filter(i=>!i.path||!/^\/?(settings|roles)[./]/.test(i.path)).map((issue,index)=><p key={index} role="status">{capabilityFieldIssueLabel(issue,undefined,undefined,context,contract)}</p>)}

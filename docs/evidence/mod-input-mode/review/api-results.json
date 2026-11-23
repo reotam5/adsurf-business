@@ -1,0 +1,85 @@
+{
+  "head": "c085ea956f1d0b3a1696021615407500d13e2d24",
+  "assertions": 55,
+  "registryContracts": 39,
+  "registryScenarios": 995,
+  "ambiguousShapes": [
+    {
+      "id": "kling-3.0",
+      "roles": [],
+      "candidates": [
+        "single",
+        "multi"
+      ]
+    },
+    {
+      "id": "kling-3.0",
+      "roles": [
+        "frames"
+      ],
+      "candidates": [
+        "single",
+        "multi"
+      ]
+    },
+    {
+      "id": "kling-3.0",
+      "roles": [
+        "elements"
+      ],
+      "candidates": [
+        "single",
+        "multi"
+      ]
+    },
+    {
+      "id": "kling-3.0",
+      "roles": [
+        "frames",
+        "elements"
+      ],
+      "candidates": [
+        "single",
+        "multi"
+      ]
+    },
+    {
+      "id": "wan-2.7",
+      "roles": [
+        "first_frame"
+      ],
+      "candidates": [
+        "reference",
+        "image_or_clip"
+      ]
+    },
+    {
+      "id": "wan-2.7",
+      "roles": [
+        "reference_audio",
+        "first_frame"
+      ],
+      "candidates": [
+        "reference",
+        "image_or_clip"
+      ]
+    },
+    {
+      "id": "pixverse-v6",
+      "roles": [],
+      "candidates": [
+        "text",
+        "reference"
+      ]
+    }
+  ],
+  "conflictModels": [
+    "veo-3.1-lite",
+    "veo-3.1-fast",
+    "kling-3.0-omni",
+    "kling-4.0",
+    "kling-4.0-flash",
+    "wan-2.7",
+    "pixverse-v6"
+  ]
+}
