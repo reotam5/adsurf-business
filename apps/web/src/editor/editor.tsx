@@ -1,5 +1,6 @@
 import {useSocketSelectionGuard} from "./socket-selection-guard";
 import {switchModelConfiguration} from './model-configuration-bank';
+import {modeForConnectedRole} from './capability-configuration';
 import {edgeOutputAsset,edgeOutputResult,parseOutputHandle} from './named-output';
 import type { CapabilityPreviewDescriptors } from '../api';
 import { capabilityPreviewContext, capabilityPreviewIssues, capabilityChoices } from "./capability-preview";
@@ -1768,6 +1769,11 @@ function Canvas() {
     const intent=conn.targetHandle?inputIntent(target,conn.targetHandle,catalog?.models??[],nodesRef.current,edgesRef.current,descriptorRef.current):null;
     const normalized=intent?{...conn,targetHandle:intent.role}:conn;
     if(edgesRef.current.some(e=>e.source===normalized.source&&e.target===normalized.target&&(e.sourceHandle??"")===(normalized.sourceHandle??"")&&(e.targetHandle??"")===(normalized.targetHandle??"")))return;
+    // A connected media input whose role the node's current mode ignores would be dropped by the provider
+    // request. Switch to the single mode that accepts it, visibly; the user can switch back in settings.
+    const targetModel=catalog?.models?.find(m=>m.id===(target.data as any).modelId);
+    const autoMode=normalized.targetHandle?modeForConnectedRole(targetModel?.capabilities?.contract as any,(target.data as any).parameters,normalized.targetHandle):undefined;
+    if(autoMode){nodesRef.current=nodesRef.current.map(n=>n.id===conn.target?{...n,data:{...n.data,parameters:autoMode.parameters}}:n);toast(t("画像が接続されたため、モードを「{{mode}}」に切り替えました。",{mode:autoMode.label}));}
     const test = { ...normalized, id: `e-${newId()}` } as Edge;
     const check = checkEdges(nodesRef.current, [...edgesRef.current, test], catalog?.models ?? [],new Set(),descriptorRef.current);
     const result = check.find(c=>c.edge.id===test.id)!;

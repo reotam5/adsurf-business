@@ -1461,7 +1461,7 @@ async function startNodeRunOwnedBody(deps: { billing: BillingService }, opts: { 
     // after fresh signed binding resolution as a separate dispatch check.
     validateResolvedAdmission(normNode, roleBound, paidInputs.texts);
     const bound = roleBound;
-    admissionAssets=[...paidInputs.assets,...Object.values(bound.assets).flat(),...(bound.capabilityAssets??[])];
+    admissionAssets=[...new Map([...paidInputs.assets,...Object.values(bound.assets).flat(),...(bound.capabilityAssets??[])].map(a=>[a.id,a])).values()];
     // Exact PAYLOAD order per role (edge order) - the provider receives an
     // ordered array, so a reorder is a different semantic input and must hash
     // differently (lead v5). Role NAMES are sorted for stability only.
