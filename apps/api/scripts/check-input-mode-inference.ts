@@ -33,6 +33,13 @@ assert.equal(resolveCapabilityMode(omni,context({frames:[image,image]})).mode,'f
 const choice={...economy,schema:undefined,roles:economy.roles.map(r=>({...r,when:undefined}))};
 assert.deepEqual(resolveCapabilityMode(choice,context({reference_images:[image]},'edit')).candidates,['text','edit']);
 assert.equal(resolveCapabilityMode(choice,context({reference_images:[image]},'edit')).mode,'edit');
+const seedance=C['bytedance/seedance-2-5'];
+for(const mode of seedance.modes)for(const roles of [{},{first_frame:[image]},{reference_images:[image]}]){
+ const result=resolveCapabilityMode(seedance,context(roles,mode.id));
+ assert.equal(result.candidates.length,1);assert.equal(result.mode,mode.id);
+}
+const wan=C['wan-2.7'];
+assert.deepEqual(resolveCapabilityMode(wan,context({first_frame:[image]},'reference')).candidates,['reference','image_or_clip']);
 assert.equal(resolveCapabilityMode(economy,context({},'removed-mode')).mode,'removed-mode');
 let checked=0;for(const c of Object.values(C)){if(c.execution==='constraints')continue;for(const mode of c.modes){const ctx=inferredCapabilityContext(c,context({},mode.id));assert.equal(ctx.mode,inferredCapabilityContext(c,ctx).mode);checked++;}}
 console.log('ok: input mode inference, binding, provider payload, disconnect, inline, saved data, conflicts, real choice and '+checked+' mode idempotence checks');
