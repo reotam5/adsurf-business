@@ -5,7 +5,7 @@ type Bounds = { left: number; top: number; right: number; bottom: number };
 /** Keep the active originating trigger readable without changing its DOM,
  * stacking context or interactions. A clipped backdrop leaves its
  * actual screen rectangle unfiltered, including on a transformed canvas. */
-export function MenuVeil({ anchor }: { anchor: RefObject<HTMLElement | null> }) {
+export function MenuVeil({ anchor, lightOnly = false }: { anchor: RefObject<HTMLElement | null>; lightOnly?: boolean }) {
   const [bounds, setBounds] = useState<Bounds | null>(null);
   useLayoutEffect(() => {
     let frame = 0;
@@ -26,12 +26,13 @@ export function MenuVeil({ anchor }: { anchor: RefObject<HTMLElement | null> }) 
     measure();
     return () => cancelAnimationFrame(frame);
   }, [anchor]);
-  if (!bounds) return createPortal(<div className="popup-veil popup-veil--menu" aria-hidden="true" />, document.body);
+  const lightStyle = lightOnly ? { background: "transparent", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)" } : {};
+  if (!bounds) return createPortal(<div className="popup-veil popup-veil--menu" style={lightStyle} aria-hidden="true" />, document.body);
   const { left, top, right, bottom } = bounds;
   return createPortal(<div data-menu-veil="trigger-excluded" aria-hidden="true">
     {/* Preserve the original full-screen hit surface. Only the visual filter
         has a hole; modal pointer blocking and Radix outside dismissal do not. */}
     <div className="popup-veil popup-veil--menu" data-menu-veil-hitguard="true" style={{ pointerEvents: "auto", background: "transparent", backdropFilter: "none", WebkitBackdropFilter: "none" }} />
-    <div className="popup-veil popup-veil--menu" data-menu-veil-visual="true" style={{ pointerEvents: "none", clipPath: `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)` }} />
+    <div className="popup-veil popup-veil--menu" data-menu-veil-visual="true" style={{ ...lightStyle, pointerEvents: "none", clipPath: `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)` }} />
   </div>, document.body);
 }
