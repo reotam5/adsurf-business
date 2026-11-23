@@ -11,7 +11,7 @@ export function switchModelConfiguration(sourceId:unknown,target:ModelInfo,raw:u
  if(typeof sourceId==='string'&&sourceId)bank[sourceId]=source;
  const saved=record(bank[target.id])?{...(bank[target.id] as Record<string,unknown>)}:undefined;
  const contract=target.capabilities?.contract;
- const next=saved??(contract&&contract.execution!=='constraints'?{capabilityVersion:2,capabilityMode:contract.modes.length===1?contract.modes[0].id:'',capabilitySettings:{},capabilityInputs:{}}:{});
+ const next=saved??(contract&&contract.execution!=='constraints'?{capabilityVersion:2,capabilityMode:contract.defaultMode??(contract.modes.length===1?contract.modes[0].id:''),capabilitySettings:{},capabilityInputs:{}}:{});
  if(next.capabilityVersion===2)next.capabilityMode=effectiveCapabilityMode(contract,next.capabilityMode);
  return {...next,[bankKey]:bank};
 }
