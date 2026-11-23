@@ -17,6 +17,7 @@ export function storedLang(): Lang {
 // ja needs no entries: a missing key renders the key itself, which is the Japanese copy.
 const resources = {
   ja: { translation: {
+    "ショット": "ショット",
     "プランを見る": "プランを見る",
     "表示できるプランはありません。": "表示できるプランはありません。",
     "表示できるクレジットパックはありません。": "表示できるクレジットパックはありません。",
@@ -200,6 +201,7 @@ const resources = {
     "auth.verifying": "確認中…"
   } },
   en: { translation: {
+    "ショット": "Shots",
     "プランを見る": "View plans",
     "表示できるプランはありません。": "No plans are available to display.",
     "表示できるクレジットパックはありません。": "No credit packs are available to display.",
