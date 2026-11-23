@@ -2024,7 +2024,7 @@ function Canvas() {
   // Cmd/Ctrl+C/V. Only persistable data crosses the clipboard (kind/label/
   // prompt/modelId/parameters/assetId); run state, history pins and
   // display-derived fields never do. Edges between copied nodes are kept.
-  const clipReady = !!(nodeClipboardStore.current && nodeClipboardStore.current.userId === userId && nodeClipboardStore.current.nodes.length);
+  const clipReady = !!(nodeClipboardStore.current && nodeClipboardStore.current.userId === userId && nodeClipboardStore.current.nodes.length && nodeClipboardStore.current.nodes.every(node=>canCreateNode(catalog,node.kind)));
   const [nodeCtx, setNodeCtx] = useState<{ x: number; y: number } | null>(null);
 
   const copySelectedNodes = useCallback(() => {
