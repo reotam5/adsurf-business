@@ -18,8 +18,8 @@ import { registerNodeHistoryRoutes } from "./history-routes.js";
 // Contract: docs/node-studio/coordination.md. Access rules: access.ts.
 // Money paths go through the injected BillingService only (node-billing owns
 // ledger/purchases); this module never imports payment code.
-import { graphAssetIds, lockGraphAssetReferences, guardGraphAssetReferences, guardAdmissionAssets, currentGeneratedReferences } from "./graph-asset-references.js";
-import { pruneForeignAssetVersionIds, validateAssetVersionIds } from "./annotation-routes.js";
+import { guardAdmissionAssets, currentGeneratedReferences } from "./graph-asset-references.js";
+import { validateAssetVersionIds } from "./annotation-routes.js";
 import { registerAssetLibraryRoutes } from "./asset-library-routes.js";
 import { registerVedFontRoutes } from "./ved-font-routes.js";
 import { registerAssetDeleteRoutes } from "./asset-delete-routes.js";
@@ -35,7 +35,7 @@ import { db } from "../db/index.js";
 import { studioMarketplacePublications, studioAssets, studioNodeRuns, studioReports, studioUserSuspensions, studioWorkflows, studioWorkflowViews } from "../db/node-studio-schema.js";
 import { users } from "../db/schema.js";
 import { accessError, accessFor, canRun, canView, getSessionUser, isAdminUser, loadWorkflow, lookupStudioWorkflow, requireAdmin, requireNotSuspended, requireUser, toWorkflowFull, toWorkflowRestricted, type SessionUser, type WorkflowRow, ensureShareId } from "./access.js";
-import { getCatalog as getCatalogForSurfaces, saveWorkflow, deleteWorkflow, copyWorkflow, publishWorkflow, renameWorkflow } from "./app/workflows.js";
+import { getCatalog as getCatalogForSurfaces, createWorkflow, saveWorkflow, deleteWorkflow, copyWorkflow, publishWorkflow, renameWorkflow } from "./app/workflows.js";
 import { runDto as sharedRunDto } from "./app/run-dto.js";
 import { unimplementedBilling, type BillingService } from "./billing-service.js";
 import { nodeTypeDef, normalizeNode, studioCatalog, studioModel } from "./catalog.js";
@@ -46,7 +46,6 @@ import { videoModelDef } from "../video-models.js";
 import { findSavedPaymentMethod } from "../node-billing/recovery.js";
 import { composeEnabled } from "./compose.js";
 import { studioRunsEnabled } from "./providers/registry.js";
-import { validateGraph } from "./graph.js";
 import { copyObject, deleteObject, putBytes, signedGetUrl } from "./storage.js";
 import { StudioError, studioErrorBody, type RunDto, type StudioGraph } from "./types.js";
 
@@ -207,17 +206,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   app.post("/api/studio/workflows", async (req: any, reply) => {
     try {
       const user = await requireUser(req);
-      await requireNotSuspended(user.id);
-      const body = (req.body ?? {}) as { name?: unknown; graph?: unknown };
-      const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 200) : "無題のワークフロー";
-      const graph = body.graph !== undefined ? validateGraph(body.graph) : { nodes: [], edges: [] };
-      const [row] = await db.transaction(async tx=>{
-        await lockGraphAssetReferences(tx,user.id,null,graphAssetIds(graph));
-        await pruneForeignAssetVersionIds(tx,user.id,graph.nodes);
-        await guardGraphAssetReferences(tx,user.id,graph,null);
-        return tx.insert(studioWorkflows).values({ ownerId: user.id, name, graph }).returning();
-      });
-      return { workflow: toWorkflowFull(row, saleCap()) };
+      return await createWorkflow(user, appDeps, req.body ?? {});
     } catch (e) { return handleError(reply, e); }
   });
 

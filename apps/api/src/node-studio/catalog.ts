@@ -1,5 +1,6 @@
+import { StudioError } from "./types.js";
 import { publicModelData } from './public-provider-view.js';
-import {currentModelValueFlags,currentModelEnabled} from "./admin-state.js";
+import {currentModelValueFlags,currentModelEnabled,currentNodeTypeEnabled} from "./admin-state.js";
 import {llmOrdinaryControls,llmUsesTools,validateLlmParameters} from '../chat-models.js';
 import {KLING_OMNI_ELEMENT_ROLE_SCHEMA,KLING_OMNI_ELEMENT_BINDINGS,KLING_OMNI_ELEMENT_RULES} from "./audited-model-contracts.js";
 import { imageQuoteParameters } from "./image-quote-parameters.js";
@@ -555,6 +556,18 @@ export const NODE_TYPES: readonly { kind: NodeKind; label: string; role: "genera
 export function studioModel(id: string) { return STUDIO_MODELS.find((m) => m.id === id); }
 export function nodeTypeDef(kind: string) { return NODE_TYPES.find((t) => t.kind === kind); }
 
+// Creation policy only. Definitions and saved-node execution stay independent.
+export function nodeTypeCreatable(kind:string) {
+ const type=nodeTypeDef(kind);
+ return !!type && ((type.role === "generation" || STUDIO_MODELS.some(m=>m.kind===kind))
+   ? STUDIO_MODELS.some(m=>m.kind===kind && m.selectable!==false && currentModelEnabled(m.id))
+   : currentNodeTypeEnabled(kind));
+}
+export function requireCreatableNodes(graph:{nodes:{id:string;data:{kind:string}}[]}, previous?:{nodes:{id:string;data:{kind:string}}[]}) {
+ const existing=new Map(previous?.nodes.map(n=>[n.id,n.data.kind])??[]);
+ for(const node of graph.nodes) if(existing.get(node.id)!==node.data.kind && !nodeTypeCreatable(node.data.kind))
+   throw new StudioError(403,"node_type_unavailable","この種類のノードは現在追加できません。");
+}
 export function studioCatalog() {
   return {
     capabilityContractVersion: CAPABILITY_CONTRACT_VERSION,
@@ -567,7 +580,7 @@ export function studioCatalog() {
       parameters: m.parameters,
       capabilities: m.capabilities, // exact path: model.capabilities.{inputs,output,exclusiveGroups,unsupportedModes}
     })),
-    nodeTypes: NODE_TYPES,
+    nodeTypes: NODE_TYPES.map(type=>({...type,creatable:nodeTypeCreatable(type.kind)})),
   };
 }
 

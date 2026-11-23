@@ -4,9 +4,12 @@ const environmentAdmins=new Set((process.env.ADMIN_EMAILS??'reotamai5@gmail.com'
 let adminIds=new Set<string>(),disabledModels=new Set<string>(),valueFlags=new Map<string,{maxPreview:boolean}>();
 export const currentModelValueFlags=(id:string)=>valueFlags.get(id)??{maxPreview:false};
 export const currentAdmin=(u:{id:string;email?:string|null}|null)=>!!u&&(adminIds.has(u.id)||environmentAdmins.has(String(u.email??'').trim().toLowerCase()));
+export const currentNodeTypeEnabled=(kind:string)=>!disabledNodeTypes.has(kind);
+let disabledNodeTypes=new Set<string>();
 export const currentModelEnabled=(id:string)=>!disabledModels.has(id);
-export async function refreshAdminState(){
- const [a,m]=await Promise.all([db.execute(sql`SELECT user_id FROM studio_admin_memberships`),db.execute(sql`SELECT model_id,enabled,max_preview,free_image_eligible FROM studio_admin_model_overrides`)]);
+export async function refreshAdminState(connection:Pick<typeof db,"execute">=db){
+ const [n,a,m]=await Promise.all([connection.execute(sql`SELECT key FROM studio_admin_settings WHERE key LIKE 'node_type_enabled:%' AND value_int=0`),connection.execute(sql`SELECT user_id FROM studio_admin_memberships`),connection.execute(sql`SELECT model_id,enabled,max_preview,free_image_eligible FROM studio_admin_model_overrides`)]);
+ disabledNodeTypes=new Set(n.map((r:any)=>String(r.key).slice("node_type_enabled:".length)));
  adminIds=new Set(a.map((r:any)=>String(r.user_id)));disabledModels=new Set(m.filter((r:any)=>r.enabled===false).map((r:any)=>String(r.model_id)));valueFlags=new Map(m.map((r:any)=>[String(r.model_id),{maxPreview:r.max_preview===true}]));
 }
 export async function requireModelEnabled(id:string,userId?:string){if(userId&&planValueEnabled(userId)){const flags=await db.execute(sql`SELECT max_preview FROM studio_admin_model_overrides WHERE model_id=${id}`);if(flags[0]?.max_preview===true){const plan=await db.execute(sql`SELECT plan_key FROM studio_billing_customers WHERE user_id=${userId} AND plan_current_period_end>now()`);if(plan[0]?.plan_key!=="plan_pro")throw new StudioError(403,"max_plan_required","このモデルにはMaxプランが必要です。");}}const r=await db.execute(sql`SELECT enabled FROM studio_admin_model_overrides WHERE model_id=${id}`);if(r[0]?.enabled===false)throw new StudioError(403,'model_disabled','このモデルは現在利用できません。');}
