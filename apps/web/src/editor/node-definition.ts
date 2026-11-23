@@ -1,6 +1,6 @@
 import { Image, Video, Mic, Music, Sparkles, Type, Bot, Upload, Layers, Diff, Film, type LucideIcon } from "lucide-react";
 import i18n from "../i18n";
-import type { MediaType, ModelInfo, ModelInputRole, WireType } from "../api";
+import type { Catalog, MediaType, ModelInfo, ModelInputRole, WireType } from "../api";
 
 /**
  * NodeDefinition: the object-oriented base for every node kind on the canvas.
@@ -155,3 +155,7 @@ export const mediaOfKind = (kind: string): MediaType => nodeDefinition(kind).med
 
 /** Palette order for the add-node menu and toolbar. */
 export const PALETTE_ORDER = ["image", "video", "voice", "sfx", "bgm", "llm", "text", "upload", "preview", "video_edit", "image-diff"];
+
+/** Server policy is shared by every creation entry point, never by saved-node rendering. */
+export const canCreateNode=(catalog:Catalog|null,kind:string):boolean=>
+  catalog?.nodeTypes.some(type=>type.kind===kind && type.creatable===true)===true;

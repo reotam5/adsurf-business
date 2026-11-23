@@ -25,7 +25,7 @@ import {
 import { connectionEdgeTypes } from "./connection-edge";
 import { nodeTypes, nodeCallbacks, type DisplayQuote } from "./nodes";
 import { requiredParamMissing, roleLabel, capabilities, outputType, usableMedia, checkEdges, nodePortErrors, inputIntent, SOURCE_OUTPUT_UNVERIFIED, normalizedAdvancedParameters } from "./model-ports";
-import { PALETTE_ORDER, kindIcon, kindLabel, nodeDefinition } from "./node-definition";
+import { canCreateNode, PALETTE_ORDER, kindIcon, kindLabel, nodeDefinition } from "./node-definition";
 import { toast } from "../toasts";
 import { PurchaseModal, purchaseRouteForCode } from "./purchase-modal";
 import { afterCheckoutReturn } from "../checkout-completion";
@@ -1867,7 +1867,7 @@ function Canvas() {
   },[catalog,rf,workflowId]);
 
   const addNode = useCallback((kind: string, at?: { x: number; y: number }, choice?:ConnectionChoice, opts?: { autoPick?: boolean }): string | undefined => {
-    if(!authReadyRef.current||publishOpenRef.current)return;
+    if(!authReadyRef.current||publishOpenRef.current||!canCreateNode(catalog,kind))return;
     if (kind === "upload" && uploadBusyRef.current) { toast(t("アップロードが終わるまでお待ちください。")); return; }
     // The first node has no spatial relationship to preserve. Give it a stable
     // graph origin, not the screen-space palette button's right-edge anchor.
@@ -1956,7 +1956,7 @@ function Canvas() {
   }, [catalog, rf, ctx, commit, workflowId]);
 
   const reuseFile=async(asset:FileLibraryAsset,context:string,point?:{x:number;y:number})=>{
-    const current=()=>authReadyRef.current&&!publishOpenRef.current&&!uploadBusyRef.current&&catalog?.files?.reuseEnabled===true&&workflow?.id===workflowId&&context===JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]);
+    const current=()=>canCreateNode(catalog,"upload")&&authReadyRef.current&&!publishOpenRef.current&&!uploadBusyRef.current&&catalog?.files?.reuseEnabled===true&&workflow?.id===workflowId&&context===JSON.stringify([userIdRef.current,workflowId,inputOperationEpoch.current]);
     if(!current())return;
     const token=++reuseSequence.current;
     const owner=userIdRef.current;
@@ -2065,6 +2065,7 @@ function Canvas() {
     let clip = nodeClipboardStore.current;
     if (clip && clip.userId !== userId) { nodeClipboardStore.current = null; clip = null; }
     if (!clip || !clip.nodes.length) return;
+    if(clip.nodes.some(node=>!canCreateNode(catalog,node.kind)))return;
     clip.generation += 1;
     const off = 40 * clip.generation;
     const newIds = clip.nodes.map(() => `n-${newId()}`);
@@ -2265,8 +2266,8 @@ function Canvas() {
 
   if (!workflow) return <div className="auth-wrap"><span className="muted">{t("読み込み中…")}</span></div>;
 
-  const palette = PALETTE_ORDER.filter((k) => !catalog || catalog.nodeTypes.length === 0 || catalog.nodeTypes.some((t) => t.kind === k));
-  const typedChoices=ctx?.suggestMedia?(ctx.toNodeId?inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]):connectionChoices(ctx.suggestMedia,catalog?.models??[])):[];
+  const palette = PALETTE_ORDER.filter(k=>canCreateNode(catalog,k));
+  const typedChoices=ctx?.suggestMedia?(ctx.toNodeId?inputConnectionChoices(ctx.suggestMedia,catalog?.models??[]):connectionChoices(ctx.suggestMedia,catalog?.models??[])).filter(choice=>canCreateNode(catalog,choice.kind)):[];
   // Human labels are matched on cards and choices; stable id sort is only an internal tie-breaker.
 
   return (
