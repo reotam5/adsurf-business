@@ -74,7 +74,7 @@ export async function runDto(run: typeof studioNodeRuns.$inferSelect, user:Sessi
     resultActions:availableResultActions(run).map(a=>({id:a.id,label:a.label})),
     id: run.id, workflowId: run.workflowId, nodeId: run.nodeId, status: finalizationBlocked ? "recovery_required" : run.status as RunDto["status"],
     stale: !current, output, error: finalizationBlocked ? blockedError : run.errorMessage ?? undefined, creditsCharged: run.creditsCharged,
-    createdAt: run.createdAt.toISOString(), modelId: run.modelId, usagePending: run.usagePending, kieCreditsProvenance: run.kieCreditsProvenance ?? null,
+    createdAt: run.createdAt.toISOString(), modelId: run.modelId, usagePending: run.usagePending, providerCreditsProvenance: run.kieCreditsProvenance ?? null,
     billingStatus: run.billingStatus, storageBlocked: run.storageBlocked, composePaused: run.composePaused,
   };
 }
