@@ -216,6 +216,15 @@ export function validateCapabilityContext(contract: CapabilityContract, context:
   // Model-input acceptance belongs to the provider. Keep document identity security only.
   return issues;
 }
+// Roles that hold connected inputs but do not apply in the effective mode. Their request
+// bindings are not sent, so the provider would silently never see them (Seedream 5 Pro in
+// Text mode generated from the prompt alone while an image was connected). Callers raise a
+// clear error instead of dropping the input.
+export function inactiveRolesWithInputs(contract:CapabilityContract,context:CapabilityContext,connected:readonly string[]):{role:string;label:string}[]{
+ if(contract.execution==="constraints")return [];
+ const ctx={...context,mode:effectiveCapabilityMode(contract,context.mode)};
+ return contract.roles.filter(r=>r.kind!=="structured"&&r.kind!=="text"&&connected.includes(r.role)&&capabilityConditionState(r.when,ctx,"dispatch")==="no-match").map(r=>({role:r.role,label:r.label}));
+}
 export class CapabilityValidationError extends Error {
   constructor(public readonly issues: CapabilityIssue[]) { super(issues.map(i=>`${i.path}: ${i.message}`).join("; ")); }
 }
