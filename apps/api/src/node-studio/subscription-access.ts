@@ -24,6 +24,7 @@ export function subscriptionGateExempt(method:string,path:string):boolean{
  if(["/api/studio/onboarding/survey","/api/studio/onboarding/timezone"].includes(path)&&["GET","POST"].includes(method))return true;
  if(path.startsWith("/api/studio/billing/"))return true;
  if(path.startsWith("/api/studio/admin/"))return true; // each route requires admin
+ if(method==="GET"&&path==="/api/studio/analytics-config")return true; // TRK #58: public by design - the SPA fetches it signed-out at boot to decide which tags load; it exposes only browser-public IDs
  if(method==="GET"&&["/api/studio/catalog","/api/studio/marketplace"].includes(path))return true;
  if(method==="GET"&&/^\/api\/studio\/shared\/[^/]+$/.test(path))return true;
  if(method==="POST"&&/^\/api\/studio\/shared\/[^/]+\/report$/.test(path))return true;
