@@ -34,6 +34,8 @@ export type CapabilityContext = {
   mode: string;
   settings: Record<string, unknown>;
   roles: Record<string, readonly unknown[]>;
+  // Graph-bound roles must never be treated as retained inactive inline state.
+  connectedRoles?: readonly string[];
   prompt?: string;
   // forEach rule evaluation only, never persisted caller context.
   item?: unknown;

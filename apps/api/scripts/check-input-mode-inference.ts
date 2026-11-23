@@ -38,6 +38,20 @@ for(const mode of seedance.modes)for(const roles of [{},{first_frame:[image]},{r
  const result=resolveCapabilityMode(seedance,context(roles,mode.id));
  assert.equal(result.candidates.length,1);assert.equal(result.mode,mode.id);
 }
+// Review regressions: author the first structured item, repair stale modes,
+// and retain explicitly disabled inline inputs without blocking dispatch.
+const kling=C['kling-3.0'];
+assert.deepEqual(resolveCapabilityMode(kling,context({},'multi')).candidates,['single','multi']);
+assert.equal(resolveCapabilityMode(kling,context({},'multi')).mode,'multi');
+const shots=[{prompt:'A bird',duration:3}];
+const disabledShots={...context({shots},'text'),settings:{customize_multi_shots:false,duration:5}};
+assert.equal(resolveCapabilityMode(omni,disabledShots).conflict,false);
+assert.equal(buildCapabilityRequest(omni,disabledShots).input.multi_prompt,undefined);
+assert.equal(resolveCapabilityMode(omni,{...disabledShots,connectedRoles:['shots']}).conflict,true);
+assert.equal(resolveCapabilityMode(omni,{...disabledShots,settings:{...disabledShots.settings,customize_multi_shots:true}}).conflict,false);
+const staleContext=context({},'removed-mode');
+assert.equal(resolveCapabilityMode(economy,staleContext).mode,'removed-mode');
+assert.equal(resolveCapabilityMode(economy,{...staleContext,mode:'text'}).mode,'text');
 const wan=C['wan-2.7'];
 assert.deepEqual(resolveCapabilityMode(wan,context({first_frame:[image]},'reference')).candidates,['reference','image_or_clip']);
 assert.equal(resolveCapabilityMode(economy,context({},'removed-mode')).mode,'removed-mode');

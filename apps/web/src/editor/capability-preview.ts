@@ -102,7 +102,7 @@ export function capabilityPreviewContext(node:Node,nodes:Node[],edges:Edge[],des
     if(value!==undefined)(roles[edge.targetHandle]??=[]).push(value);
   }
   for(const role of Object.keys(roles))if(registeredResultName(capabilityContractFor(node,models),role))roles[role]=uniqueResultBindings(roles[role]);
-  return inferredCapabilityContext(capabilityContractFor(node,models),{mode:effectiveCapabilityMode(capabilityContractFor(node,models),parameters.capabilityMode),settings,roles,prompt:capabilityPromptPreview(node,nodes,edges).prompt},"preview");
+  return inferredCapabilityContext(capabilityContractFor(node,models),{mode:effectiveCapabilityMode(capabilityContractFor(node,models),parameters.capabilityMode),settings,roles,connectedRoles:edges.filter(e=>e.target===node.id&&e.targetHandle).map(e=>e.targetHandle!),prompt:capabilityPromptPreview(node,nodes,edges).prompt},"preview");
 }
 export function capabilityPreviewIssues(node:Node,nodes:Node[],edges:Edge[],models:ModelInfo[],descriptors:CapabilityPreviewDescriptors={}):CapabilityIssue[] {
   const contract=capabilityContractFor(node,models);
