@@ -1,6 +1,16 @@
+# Current review follow-up
+
+Application source `39cf419` supersedes `4bad2a8`. Independent targeted tester PASS on all three review fixes. Earlier UI evidence below remains valid for unchanged screens; review/verification.webm and review screenshots show the changed undo behavior on 39cf419.
+
+- P1 transaction pool: admin settings reads use the existing transaction connection, not the global pool. Targeted adapter check passed; not a real Postgres saturation test.
+- P2 HTTP creation: registered HTTP POST /workflows now uses the same createWorkflow function as MCP. Actual route test returned 403 for disabled Text and 200 for enabled Image.
+- P2 disabled undo: Undo/Redo skip reintroducing unavailable kinds while preserving unrelated edits and removing dangling edges. Browser checks covered delete/autosave/undo, subsequent edits/autosaves and mixed-kind history. No user message is added.
+
+Independent recheck uses local DB/auth fixtures, no real MCP client session and no paid run. API/web typechecks, all 10 API checks, MCP protocol/auth suite, 127 release safety tests and secret scan pass. Hosted CI remains unreadable and unverified.
+
 # NTY validation
 
-Application source reviewed: `4bad2a8`. Evidence-only commits after this revision do not change application behavior.
+Original application source reviewed: `4bad2a8`. See current follow-up above for changed behavior and current evidence.
 
 ## Behavior
 
