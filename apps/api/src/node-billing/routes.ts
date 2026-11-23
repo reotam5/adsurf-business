@@ -213,10 +213,16 @@ app.post("/api/studio/billing/checkout/reconcile-plan-session",async(req:any,rep
       const expectedLivemode = await routeExpectedLivemode(deps);
       // Recover packs first so optional plan provider reads cannot delay pack fulfillment.
       const recover = await recoverPendingPackCheckouts(client, { userId: user.id, expectedLivemode });
-      // Canonical expired/unpaid plan cleanup grants nothing and creates no session.
-      // Unverifiable plan state must not prevent returning the pack recovery result.
-      try { await recoverExpiredPendingPlanCheckouts(client, { userId: user.id, expectedLivemode }); }
-      catch { req.log.warn({ code: "expired_plan_cleanup_unverified" }, "Expired plan checkout cleanup could not complete"); }
+      // Canonical expired/unpaid plan cleanup grants nothing and creates no session. It runs
+      // AFTER the pack result is returned, never on the response path: its budget bounds work,
+      // but pool admission is not a caller deadline, so no await here. Best-effort by design;
+      // a skipped pass is retried by the next normal recovery call after the durable cooldown.
+      void (async () => {
+        try {
+          const plan = await recoverExpiredPendingPlanCheckouts(client, { userId: user.id, expectedLivemode });
+          if (plan.unverified > 0) req.log.warn({ code: "expired_plan_cleanup_unverified", ...plan }, "Expired plan checkout cleanup could not verify every candidate");
+        } catch { req.log.warn({ code: "expired_plan_cleanup_unverified" }, "Expired plan checkout cleanup could not complete"); }
+      })();
       return { recover };
     } catch (e) { return handleError(reply, e); }
   });
