@@ -301,6 +301,8 @@ export const LEGAL_CONTENT = {
      "- Stripe（決済処理、クリエイター報酬の支払い）",
      "- Kie.ai（AI生成の処理のため、プロンプト・素材等を送信）",
      "- Google（アカウント認証）",
+     "- Google Analytics・Microsoft Clarity（利用状況の分析のため、閲覧・操作情報を送信）",
+     "- Meta・TikTok・Google（広告の効果測定のため、広告実施時に、登録・購入等のイベントとハッシュ化した識別子・広告クリックIDを送信）",
      "- Resend（メール送信）",
      "- Cloudflare（ホスティング・コンテンツ保存）",
      "上記以外で、法令に基づく場合を除き、本人の同意なく個人情報を第三者に提供しません。"
@@ -371,6 +373,8 @@ export const LEGAL_CONTENT = {
      "- Stripe (payment processing, creator reward payouts)",
      "- Kie.ai (AI generation; prompts and materials are sent for processing)",
      "- Google (account authentication)",
+     "- Google Analytics and Microsoft Clarity (usage analytics; browsing and interaction data)",
+     "- Meta, TikTok, and Google (ad conversion measurement; when ads run, events such as sign-up and purchase are sent with hashed identifiers and ad click IDs)",
      "- Resend (email delivery)",
      "- Cloudflare (hosting and content storage)",
      "Except as required by law, personal information is not shared with third parties without consent."

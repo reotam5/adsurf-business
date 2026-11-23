@@ -1,4 +1,5 @@
 import { qualifyBillingCatalog } from "./billing-response";
+import { getCheckoutAttribution, trackCheckoutStart } from "./analytics";
 import type { CapabilityContract, CapabilityAsset } from "./lib/capability-contract";
 // Typed client for the canonical /api/studio contract (docs/node-studio/coordination.md).
 // Never fabricate data: every render path reflects real backend state or an honest error.
@@ -378,6 +379,12 @@ export const studio = {
     api<AdminSettingsResponse>("/api/studio/admin/settings", { method: "PATCH", body: JSON.stringify({ usageRewardPercent }) }),
   adminAddAdmin: (email: string) =>
     api<{ admin: AdminUserEntry; alreadyAdmin: boolean }>("/api/studio/admin/admins", { method: "POST", body: JSON.stringify({ email }) }),
+  // TRK #58: analytics/ad destination keys (masked status only; tokens never returned).
+  adminIntegrations: () => api<{ integrations: AdminIntegrationStatus[] }>("/api/studio/admin/integrations"),
+  adminSetIntegration: (name: string, value: string) =>
+    api<{ integration: AdminIntegrationStatus }>(`/api/studio/admin/integrations/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ value }) }),
+  adminClearIntegration: (name: string) =>
+    api<{ integration: AdminIntegrationStatus }>(`/api/studio/admin/integrations/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
   // ---- FIL (2026-11-08): Files panel reference check + delete. Append-only. ----
   assetReferences: (id: string) => api<{ references: { workflowId: string; name: string }[] }>(`/api/studio/assets/${id}/references`),
@@ -402,6 +409,8 @@ export type AdminUsersResponse = { users: AdminUserRow[]; page: number; pageSize
 export type AdminModelRow = { id: string; label: string; maker: string | null; kind: string; enabled: boolean; maxPreview?:boolean; freeImageEligible?:boolean; configured: boolean; readiness: "configured_unverified" | "not_configured"; readinessNote: string | null };
 export type AdminUserEntry = { id: string; email: string; name: string | null; createdAt: string };
 export type AdminSettingsResponse = { usageRewardPercent: number; admins: AdminUserEntry[] };
+// TRK #58: masked status of one analytics/ad destination key (server never returns values).
+export type AdminIntegrationStatus = { name: string; label: string; configured: boolean; source: "admin" | "environment" | null; maskedSuffix: string | null; updatedAt: string | null };
 
 // ---- billing v2 (actual backend shapes; UI surfaces backend errors verbatim, no fallbacks) ----
 export type BillingBalance = {
@@ -640,8 +649,16 @@ export const billing = {
       { method: "POST", body: JSON.stringify({ requestId }) }
     ),
   catalog: async () => qualifyBillingCatalog(await api<unknown>("/api/studio/billing/catalog")),
-  checkout: (itemKey: string, returnTo?: string, interval?: "month"|"year") =>
-    api<{ checkout: { id: string; url: string | null; clientSecret: string | null; publishableKey: string | null } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey, ...(interval?{interval}:{}), ...(returnTo ? { returnTo } : {}) }) }),
+  // TRK #58: every checkout start carries the stored ad-click attribution (server stamps
+  // it into Stripe metadata for the purchase conversion) and fires the browser
+  // begin_checkout / InitiateCheckout event once the session exists.
+  checkout: async (itemKey: string, returnTo?: string, interval?: "month"|"year") => {
+    const attribution = getCheckoutAttribution();
+    const result = await api<{ checkout: { id: string; url: string | null; clientSecret: string | null; publishableKey: string | null; amountMinor?: number; currency?: string } }>("/api/studio/billing/checkout", { method: "POST", body: JSON.stringify({ item: itemKey, ...(interval?{interval}:{}), ...(returnTo ? { returnTo } : {}), ...(attribution ? { attribution } : {}) }) });
+    // Deduped by session id inside: resuming the same open session never double-fires.
+    if (result.checkout?.id) trackCheckoutStart(itemKey, { sessionId: result.checkout.id, amountMinor: result.checkout.amountMinor, currency: result.checkout.currency });
+    return result;
+  },
   // CRD: server-verified fulfillment of a completed PACK checkout session (plans: unsupported).
   reconcile: (sessionId: string) =>
     api<{ reconcile: { status: "fulfilled" | "pending" | "expired" | "unsupported"; kind: "pack" | "plan"; itemKey: string; newlyGranted?: boolean; reason?: string } }>("/api/studio/billing/checkout/reconcile", { method: "POST", body: JSON.stringify({ sessionId }) }),
