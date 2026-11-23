@@ -1,3 +1,4 @@
+import { publicModelData } from './public-provider-view.js';
 import {currentModelValueFlags,currentModelEnabled} from "./admin-state.js";
 import {llmOrdinaryControls,llmUsesTools,validateLlmParameters} from '../chat-models.js';
 import {KLING_OMNI_ELEMENT_ROLE_SCHEMA,KLING_OMNI_ELEMENT_BINDINGS,KLING_OMNI_ELEMENT_RULES} from "./audited-model-contracts.js";
@@ -558,7 +559,7 @@ export function studioCatalog() {
   return {
     capabilityContractVersion: CAPABILITY_CONTRACT_VERSION,
     files: { reuseEnabled: filesReuseEnabled() },
-    models: STUDIO_MODELS.filter((m) => m.selectable !== false && currentModelEnabled(m.id)).map((m) => ({
+    models: STUDIO_MODELS.filter((m) => m.selectable !== false && currentModelEnabled(m.id)).map((m) => publicModelData({
       id: m.id, label: m.label, kind: m.kind, executable: m.executable,...currentModelValueFlags(m.id),
       ...(m.maker ? { maker: m.maker } : {}),
       ...(m.makerGroup ? { makerGroup: m.makerGroup } : {}),

@@ -1,3 +1,4 @@
+import { publicQuote, publicEstimate } from '../public-provider-view.js';
 // Shared generation application functions - quote, run, run status, workflow
 // runs, per-node history. Derived from the FRESH REGULAR 1558 source (bundle
 // mcp-regular-source1558-8c11502b.tgz SHA a3fa5197f5fb4822bb532a38dd4e6153577e88564c90938c2f5a18ca7adfc1bc):
@@ -103,7 +104,7 @@ export async function quoteNode(user: SessionUser, deps: StudioAppDeps, workflow
     // ticket, no charge - bypass quoteGeneration/authorize/settle entirely.
     if (!deps.mediaProbe || !composeEnabled() || !(containedComposeConfigured())) throw new StudioError(503, "compose_unavailable", "合成機能は現在利用できません。しばらくしてから再度お試しください。");
     if (await composeAdmissionBlocked()) throw new StudioError(503, "compose_recovering", "合成機能は一時的に停止しています。復旧まで今しばらくお待ちください。"); // honest busy: never queue-forever
-    return { quote: null, estimate: { providerCredits: 0, exact: true, source: estimate.source, basis: estimate.basis ?? null } };
+    return { quote: null, estimate: { providerCredits: 0, exact: true, source: publicEstimate(estimate).source, basis: publicEstimate(estimate).basis ?? null } };
   }
   if (!studioRunsEnabled()) throw new StudioError(503, "runs_disabled", "生成機能は現在メンテナンス中です。もうしばらくお待ちください。");
   // Saved-PM gate (user original: generation is not possible without a valid payment
@@ -121,7 +122,7 @@ export async function quoteNode(user: SessionUser, deps: StudioAppDeps, workflow
     providerCredits: estimate.exact ? estimate.providerCredits : 0, parametersHash: quoteBindingHash(workflow, normNode, effectivePrompt,mentionIdentity,videoContext?.identity ?? operationContext?.identity ?? imageContext?.identity),
     allowZeroEstimate: !estimate.exact,
   });
-  return { quote, estimate: { providerCredits: estimate.exact ? estimate.providerCredits : 0, exact: estimate.exact, source: estimate.source, basis: estimate.basis ?? null } };
+  return { quote: publicQuote(quote), estimate: { providerCredits: estimate.exact ? estimate.providerCredits : 0, exact: estimate.exact, source: publicEstimate(estimate).source, basis: publicEstimate(estimate).basis ?? null } };
 }
 
 // POST /api/studio/workflows/:id/nodes/:nodeId/run (regular routes.ts:660)

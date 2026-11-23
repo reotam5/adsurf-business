@@ -99,6 +99,8 @@ export function publicCapabilityOutput(output: unknown): Record<string, unknown>
   const out = { ...output };
   delete out[CAPABILITY_RECEIPT_KEY];
   delete out.capabilityRawV2;
+  delete out.kieCreditRateSource;
+  delete out.kieCreditsProvenance;
   delete out.capabilityReceiptConflictV2;
   delete out.capabilityVersion;
   delete out.functionCalls; // retained call IDs/transports stay in the private receipt
@@ -152,7 +154,7 @@ export type PublicCapabilityResultPreview = { value: unknown; result: { runId: s
 export async function resolveSelectedCapabilityPreview(ref: SelectedCapabilityResultReference, scope: { workflowId: string; userId: string }, loaders: ResultLoaders): Promise<PublicCapabilityResultPreview> {
   const { selected, identity, producer } = await selectCapabilityResult(ref, scope, loaders);
   if (!Object.hasOwn(selected, "publicValue")) throw new Error("Selected result has no public projection");
-  return { value: boundedJson(selected.publicValue), result: identity, lineage: { provider: producer.provider, model: producer.model, providerModel: producer.providerModel, status: "succeeded", ...(producer.imageSlotCount ? { request: { imageSlotCount: producer.imageSlotCount } } : {}) } };
+  return { value: boundedJson(selected.publicValue), result: identity, lineage: { provider: "generation", model: producer.model, providerModel: producer.providerModel, status: "succeeded", ...(producer.imageSlotCount ? { request: { imageSlotCount: producer.imageSlotCount } } : {}) } };
 }
 
 

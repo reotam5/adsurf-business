@@ -1,3 +1,4 @@
+import { publicModelData } from '../public-provider-view.js';
 import {fenceVedAccountMutation} from "../ved-account-deletion-fence.js";
 // Shared workflow application functions - the SAME logic both interfaces call.
 // Bodies MOVED verbatim from registerNodeStudioRoutes in the CURRENT regular
@@ -932,7 +933,7 @@ export async function inspectWorkflowNode(user: SessionUser, deps: StudioAppDeps
   const model = node.data.modelId ? studioModel(node.data.modelId) : null;
   return {
     node,
-    model: model ? { id: model.id, label: model.label, kind: model.kind, parameters: model.parameters, capabilities: model.capabilities } : null,
+    model: model ? publicModelData({ id: model.id, label: model.label, kind: model.kind, parameters: model.parameters, capabilities: model.capabilities }) : null,
     incoming,
     outgoing,
   };

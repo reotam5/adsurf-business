@@ -3,7 +3,7 @@ import {sql} from "drizzle-orm";
 import {planChangeSchemaReady,currentBinding} from "./plan-current-binding.js";
 import {approvedPackDisplay} from "./approved-pack-display.js";
 import type {NodeBillingDeps} from "./routes.js";
-import {USD_PACKS,KIE_CREDITS_PER_APP_CREDIT,SIGNUP_BONUS_CREDITS} from "./catalog.js";
+import {USD_PACKS,SIGNUP_BONUS_CREDITS} from "./catalog.js";
 import {subscriptionAllowsAppUse} from "../node-studio/subscription-access.js";
 import {getPlanState} from "./helpers.js";
 import {BillingError} from "./errors.js";
@@ -89,7 +89,6 @@ export async function getCurrentBillingCatalog(user:CheckoutUser){
     }
     const effectsNote="決済機能はまだ有効化されていません。";
     return {
-      kieCreditsPerAppCredit: KIE_CREDITS_PER_APP_CREDIT,
       signupBonusCredits: SIGNUP_BONUS_CREDITS,
       purchasesEnabled: effects,
       planChangesEnabled: !!(changes&&binding),
