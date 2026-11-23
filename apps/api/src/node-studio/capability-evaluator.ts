@@ -168,7 +168,13 @@ export function capabilityConditionState(schema:ContractSchema|undefined,context
 export function effectiveCapabilityMode(contract:CapabilityContract|undefined,mode:unknown):string {
  const stored=typeof mode==='string'?mode:'';
  if(!contract||contract.execution==='constraints'||contract.modes.some(m=>m.id===stored))return stored;
- return contract.modes.length===1?contract.modes[0].id:stored;
+ // A stored mode that names no declared mode (including an unset mode) resolves
+ // to the contract's declared default. defaultMode is part of every reviewed
+ // multi-mode contract (the adopt and result-action flows already default to
+ // it); single-mode contracts keep their sole mode. With no default and
+ // multiple modes the invalid stored value is returned unchanged so dispatch
+ // still rejects it instead of guessing.
+ return contract.defaultMode??(contract.modes.length===1?contract.modes[0].id:stored);
 }
 export function validateCapabilityContext(contract: CapabilityContract, context: CapabilityContext, options:{phase?:"dispatch"|"preview"}={}): CapabilityIssue[] {
   context={...context,mode:effectiveCapabilityMode(contract,context.mode)};

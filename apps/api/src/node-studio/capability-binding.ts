@@ -17,7 +17,11 @@ export function activeCapabilityContract(contract:CapabilityContract|undefined,p
 }
 export async function bindCapabilityContext(contract:CapabilityContract,parameters:Record<string,unknown>,boundRoles:Record<string,readonly any[]>,prompt:string,store:CapabilityBindingStore):Promise<CapabilityContext>{
   if(contract.execution==="constraints")return {mode:"legacy",settings:parameters,roles:boundRoles,prompt};
-  const parsed=parseCapabilityParameters(parameters);
+  // Resolve the effective mode BEFORE the strict parse so a saved node whose
+  // mode was never chosen (pre-fix model switches stored capabilityMode:"")
+  // runs under the contract's declared defaultMode instead of failing with
+  // "Select a capability mode". Parse still rejects a mode no default covers.
+  const parsed=parseCapabilityParameters({...parameters,capabilityMode:effectiveCapabilityMode(contract,parameters.capabilityMode)});
   inspectStoredCapabilityInputs(parameters.capabilityInputs);
   const inline=await resolveStoredCapabilityInputs(parameters.capabilityInputs,{asset:store.asset,result:store.result});
   const roles:Record<string,readonly any[]>={...boundRoles};
