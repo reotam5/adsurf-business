@@ -7,8 +7,8 @@ export const currentAdmin=(u:{id:string;email?:string|null}|null)=>!!u&&(adminId
 export const currentNodeTypeEnabled=(kind:string)=>!disabledNodeTypes.has(kind);
 let disabledNodeTypes=new Set<string>();
 export const currentModelEnabled=(id:string)=>!disabledModels.has(id);
-export async function refreshAdminState(){
- const [n,a,m]=await Promise.all([db.execute(sql`SELECT key FROM studio_admin_settings WHERE key LIKE 'node_type_enabled:%' AND value_int=0`),db.execute(sql`SELECT user_id FROM studio_admin_memberships`),db.execute(sql`SELECT model_id,enabled,max_preview,free_image_eligible FROM studio_admin_model_overrides`)]);
+export async function refreshAdminState(connection:Pick<typeof db,"execute">=db){
+ const [n,a,m]=await Promise.all([connection.execute(sql`SELECT key FROM studio_admin_settings WHERE key LIKE 'node_type_enabled:%' AND value_int=0`),connection.execute(sql`SELECT user_id FROM studio_admin_memberships`),connection.execute(sql`SELECT model_id,enabled,max_preview,free_image_eligible FROM studio_admin_model_overrides`)]);
  disabledNodeTypes=new Set(n.map((r:any)=>String(r.key).slice("node_type_enabled:".length)));
  adminIds=new Set(a.map((r:any)=>String(r.user_id)));disabledModels=new Set(m.filter((r:any)=>r.enabled===false).map((r:any)=>String(r.model_id)));valueFlags=new Map(m.map((r:any)=>[String(r.model_id),{maxPreview:r.max_preview===true}]));
 }
