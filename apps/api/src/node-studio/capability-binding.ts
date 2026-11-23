@@ -1,6 +1,6 @@
 import {registeredResultName,uniqueResultBindings} from './registered-result.js';
 import type { CapabilityAsset,CapabilityContext,CapabilityContract,CapabilityLineage } from "./capability-contract.js";
-import { assertCapabilityContext,effectiveCapabilityMode } from "./capability-evaluator.js";
+import { assertCapabilityContext,effectiveCapabilityMode,inferredCapabilityContext } from "./capability-evaluator.js";
 import { parseCapabilityParameters,resolveStoredCapabilityInputs,inspectStoredCapabilityInputs, type StoredCapabilityValueReference } from "./capability-inputs.js";
 export type CapabilityBoundResult = { value:unknown; lineage:CapabilityLineage; result:StoredCapabilityValueReference["$result"] };
 export type CapabilityBindingStore = {
@@ -17,11 +17,8 @@ export function activeCapabilityContract(contract:CapabilityContract|undefined,p
 }
 export async function bindCapabilityContext(contract:CapabilityContract,parameters:Record<string,unknown>,boundRoles:Record<string,readonly any[]>,prompt:string,store:CapabilityBindingStore):Promise<CapabilityContext>{
   if(contract.execution==="constraints")return {mode:"legacy",settings:parameters,roles:boundRoles,prompt};
-  // Resolve the effective mode BEFORE the strict parse so a saved node whose
-  // mode was never chosen (pre-fix model switches stored capabilityMode:"")
-  // runs under the contract's declared defaultMode instead of failing with
-  // "Select a capability mode". Parse still rejects a mode no default covers.
-  const parsed=parseCapabilityParameters({...parameters,capabilityMode:effectiveCapabilityMode(contract,parameters.capabilityMode)});
+  // Resolve owned inline values and current graph bindings first. Stored routing
+  // hints are retained in the graph, but cannot override unambiguous inputs.
   inspectStoredCapabilityInputs(parameters.capabilityInputs);
   const inline=await resolveStoredCapabilityInputs(parameters.capabilityInputs,{asset:store.asset,result:store.result});
   const roles:Record<string,readonly any[]>={...boundRoles};
@@ -29,7 +26,9 @@ export async function bindCapabilityContext(contract:CapabilityContract,paramete
    if(boundRoles[role]?.length&&!registeredResultName(contract,role))throw new Error(`Input role ${role} has both connected and inline values; choose one binding`);
    roles[role]=registeredResultName(contract,role)?uniqueResultBindings([...(inline[role]??[]),...(boundRoles[role]??[])]):inline[role];
   }
-  return {...parsed,mode:effectiveCapabilityMode(contract,parsed.mode),prompt,roles};
+  const inferred=inferredCapabilityContext(contract,{mode:effectiveCapabilityMode(contract,parameters.capabilityMode),settings:(parameters.capabilitySettings??{}) as Record<string,unknown>,prompt,roles});
+  const parsed=parseCapabilityParameters({...parameters,capabilityMode:inferred.mode});
+  return {...parsed,mode:inferred.mode,prompt,roles};
 }
 export function validateBoundCapability(contract:CapabilityContract|undefined,context:CapabilityContext|undefined,prompt:string):void {
   if(!contract)return;

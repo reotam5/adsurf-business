@@ -1,0 +1,32 @@
+// No network, DB, paid provider calls or writes. Runtime and editor share this resolver.
+import assert from 'node:assert/strict';
+import {AUDITED_MODEL_CONTRACTS as C} from '../src/node-studio/audited-model-contracts.js';
+import {resolveCapabilityMode,inferredCapabilityContext,buildCapabilityRequest,validateCapabilityContext} from '../src/node-studio/capability-evaluator.js';
+import {bindCapabilityContext} from '../src/node-studio/capability-binding.js';
+const image={assetId:'11111111-1111-4111-8111-111111111111',kind:'image' as const,contentType:'image/png',sizeBytes:10,url:'https://example.invalid/test.png'};
+const context=(roles:Record<string,unknown[]>,mode='text')=>({mode,roles,settings:{},prompt:'test'});
+const economy=C['gpt-image-2-6-economy'];
+assert.deepEqual(resolveCapabilityMode(economy,context({reference_images:[image]})),{mode:'edit',candidates:['edit'],conflict:false});
+assert.equal(resolveCapabilityMode(economy,context({},'edit')).mode,'text');
+const saved={capabilityVersion:2,capabilityMode:'text',capabilitySettings:{aspect_ratio:'9:16'},capabilityInputs:{}};
+const before=JSON.stringify(saved);
+const store={asset:async()=>image,result:async()=>{throw Error('not used');}};
+const bound=await bindCapabilityContext(economy,saved,{reference_images:[image]},'test',store);
+assert.equal(bound.mode,'edit');assert.equal(JSON.stringify(saved),before);
+const request=buildCapabilityRequest(economy,{...context({reference_images:[image]}),settings:{aspect_ratio:'9:16'}});
+assert.ok(JSON.stringify(request.input).includes(image.url));
+const inline=await bindCapabilityContext(economy,{...saved,capabilityInputs:{reference_images:[{$asset:image.assetId}]}},{},'test',store);
+assert.equal(inline.mode,'edit');
+assert.equal((await bindCapabilityContext(economy,{...saved,capabilityMode:''},{reference_images:[image]},'test',store)).mode,'edit');
+const veo=C['veo-3.1-lite'];
+assert.equal(resolveCapabilityMode(veo,context({frames:[image]})).mode,'frames');
+assert.equal(resolveCapabilityMode(veo,context({reference_images:[image]})).mode,'reference');
+assert.equal(resolveCapabilityMode(veo,context({frames:[image],reference_images:[image]})).conflict,true);
+assert.ok(validateCapabilityContext(veo,context({frames:[image],reference_images:[image]})).some(i=>i.code==='input_mode_conflict'));
+assert.throws(()=>buildCapabilityRequest(veo,context({frames:[image],reference_images:[image]})));
+const grok=C['grok-imagine-video-1-5-preview'];
+assert.deepEqual(resolveCapabilityMode(grok,context({first_frame:[image]},'image')).candidates,['image','first_only']);
+assert.equal(resolveCapabilityMode(grok,context({first_frame:[image]},'first_only')).mode,'first_only');
+assert.equal(resolveCapabilityMode(economy,context({},'removed-mode')).mode,'removed-mode');
+let checked=0;for(const c of Object.values(C)){if(c.execution==='constraints')continue;for(const mode of c.modes){const ctx=inferredCapabilityContext(c,context({},mode.id));assert.equal(ctx.mode,inferredCapabilityContext(c,ctx).mode);checked++;}}
+console.log('ok: input mode inference, binding, provider payload, disconnect, inline, saved data, conflicts, real choice and '+checked+' mode idempotence checks');

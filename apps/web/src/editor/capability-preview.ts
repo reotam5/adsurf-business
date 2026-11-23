@@ -1,5 +1,5 @@
 import {registeredResultName,uniqueResultBindings} from '../../../api/src/node-studio/registered-result.js';
-import {effectiveCapabilityMode} from '../lib/capability-contract';
+import {effectiveCapabilityMode,inferredCapabilityContext,resolveCapabilityMode} from '../lib/capability-contract';
 import {edgeOutputAsset,edgeOutputResult,parseOutputHandle} from './named-output';
 import type { CapabilityPreviewDescriptors } from '../api';
 import type { Node, Edge } from '@xyflow/react';
@@ -97,12 +97,12 @@ export function capabilityPreviewContext(node:Node,nodes:Node[],edges:Edge[],des
       const typed=edgeOutputResult(source,edge.sourceHandle);if(typed){value={value:typed.value,result:typed.result};(roles[edge.targetHandle]??=[]).push(value);continue;}
       const edgeAsset=edgeOutputAsset(source,edge.sourceHandle);const assetId=d.kind==='upload'?d.assetId:edgeAsset?.id??(!parseOutputHandle(edge.sourceHandle)&&selected.status==='ok'?selected.asset.id:undefined);
       const choice=choices.find(c=>c.id===assetId && !c.result);
-      value=choice?.asset ?? (assetId?{assetId}:undefined);
+      value=choice?.asset ?? (assetId?{assetId}:{pending:true});
     }
     if(value!==undefined)(roles[edge.targetHandle]??=[]).push(value);
   }
   for(const role of Object.keys(roles))if(registeredResultName(capabilityContractFor(node,models),role))roles[role]=uniqueResultBindings(roles[role]);
-  return {mode:effectiveCapabilityMode(capabilityContractFor(node,models),parameters.capabilityMode),settings,roles,prompt:capabilityPromptPreview(node,nodes,edges).prompt};
+  return inferredCapabilityContext(capabilityContractFor(node,models),{mode:effectiveCapabilityMode(capabilityContractFor(node,models),parameters.capabilityMode),settings,roles,prompt:capabilityPromptPreview(node,nodes,edges).prompt},"preview");
 }
 export function capabilityPreviewIssues(node:Node,nodes:Node[],edges:Edge[],models:ModelInfo[],descriptors:CapabilityPreviewDescriptors={}):CapabilityIssue[] {
   const contract=capabilityContractFor(node,models);
@@ -111,6 +111,8 @@ export function capabilityPreviewIssues(node:Node,nodes:Node[],edges:Edge[],mode
   const parameters=node.data.parameters;
   if(!record(parameters)||!record(parameters.capabilitySettings)||!record(parameters.capabilityInputs))return [{code:'invalid_saved_capability',path:'',message:'Saved capability settings/inputs must be objects; saved values have not been changed.'}];
   const unresolved:CapabilityIssue[]=[...capabilityPromptPreview(node,nodes,edges).issues];
+  const context=capabilityPreviewContext(node,nodes,edges,descriptors,models);
+  if(resolveCapabilityMode(contract,context,"preview").conflict)unresolved.push({code:"input_mode_conflict",path:"roles",message:"These inputs cannot be used together. Disconnect a conflicting input or change its settings."});
   const inspect=(value:unknown,path:string):void=>{if(Array.isArray(value)){value.forEach((v,i)=>inspect(v,`${path}.${i}`));return;}if(!record(value))return;if(typeof value.$asset==='string'){if(!capabilityChoices(nodes,descriptors).some(c=>c.id===value.$asset&&c.asset))unresolved.push({code:'unresolved_reference',path,message:'保存されたファイルを確認できません。保存後に再読み込みするか、ファイルを選び直してください。'});return;}if(record(value.$result)){const ref=value.$result,entry=descriptors.capabilityResults?.[`${ref.runId}:${ref.name}:${ref.index}`];if(entry?.status!=='ok')unresolved.push({code:'unresolved_reference',path,message:'登録済み結果を確認できません。保存後に再読み込みするか、結果を選び直してください。'});return;}for(const[k,v]of Object.entries(value))inspect(v,`${path}.${k}`);};
   for(const[role,value]of Object.entries(parameters.capabilityInputs))inspect(value,`roles.${role}`);
   try{return unresolved;}

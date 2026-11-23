@@ -39,6 +39,7 @@ export function capabilityNumericBound(issue:CapabilityIssue,contract?:Capabilit
   const unique=[...new Set(bounds)];return unique.length===1?unique[0]:undefined;
 }
 export function capabilityFieldIssueLabel(issue: CapabilityIssue, fieldLabel?:string, fieldPath?:string, context?:CapabilityContext, contract?:CapabilityContract): string {
+  if(issue.code==='input_mode_conflict')return i18n.t('これらの入力は同時に使えません。競合する入力を外すか、設定を変更してください。');
   if(capabilityIssueIsDeferredPrivateFact(issue))return i18n.t('選択したファイルの生成元との適合性は、実行時にサーバーで確認します。入力の追加は不要です。');
   const path=issue.path.replace(/^\//,'').replaceAll('/','.');
   const label=fieldPath===path?fieldLabel:undefined;
