@@ -29,7 +29,7 @@ import { studioNodeRuns, studioWorkflows, studioWorkflowViews } from "../db/node
 import { BillingError, WebhookPermanent, billingErrorBody } from "./errors.js";
 import { createConnectRecipientAccountV2, expectedStripeLivemode, getPublishableKey, getStripe, getTestStripe, getTestWebhookSecret, getWebhookSecret, resolvePackPriceId, getBoundStripeCredential } from "./stripe.js";
 import { processStripeEvent, resolveCheckoutSession } from "./webhook.js";
-import { reconcileCheckoutSession, recoverPendingPackCheckouts } from "./reconcile.js";
+import { reconcileCheckoutSession, recoverPendingPackCheckouts, recoverExpiredPendingPlanCheckouts } from "./reconcile.js";
 import { createHash } from "node:crypto";
 import { isMoneySchemaReady } from "./money-stripe.js";
 import { ensureSignupBonus, getBalanceSummary, getCreatorEarnings, getPlanState, hasWorkflowPurchase, listPurchases } from "./helpers.js";
@@ -211,7 +211,13 @@ app.post("/api/studio/billing/checkout/reconcile-plan-session",async(req:any,rep
       requireEffectsEnabled();
       const client = await (deps.getStripeClient ?? getStripe)();
       const expectedLivemode = await routeExpectedLivemode(deps);
-      return { recover: await recoverPendingPackCheckouts(client, { userId: user.id, expectedLivemode }) };
+      // Recover packs first so optional plan provider reads cannot delay pack fulfillment.
+      const recover = await recoverPendingPackCheckouts(client, { userId: user.id, expectedLivemode });
+      // Canonical expired/unpaid plan cleanup grants nothing and creates no session.
+      // Unverifiable plan state must not prevent returning the pack recovery result.
+      try { await recoverExpiredPendingPlanCheckouts(client, { userId: user.id, expectedLivemode }); }
+      catch { req.log.warn({ code: "expired_plan_cleanup_unverified" }, "Expired plan checkout cleanup could not complete"); }
+      return { recover };
     } catch (e) { return handleError(reply, e); }
   });
 

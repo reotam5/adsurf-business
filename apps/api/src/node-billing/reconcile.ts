@@ -7,7 +7,7 @@
 // Plans are NOT reconciled here: subscription association, invoice binding and the plan
 // grant policy gates are webhook-owned, so this route never claims plan credits.
 // Setup sessions have no intent and are never found.
-import { and, asc, count, eq, isNotNull } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { db } from "../db/index.js";
 import { studioBillingCheckoutIntents } from "../db/node-billing-schema.js";
@@ -156,6 +156,97 @@ export async function recoverPendingPackCheckouts(
       out.unverified++;
       try { await settle(r.id, null); } catch { /* rotation is best effort */ }
     }
+  }
+  return out;
+}
+
+
+// Terminal-state cleanup only. A local deadline selects candidates, never proves expiry.
+// Paid/completed plan fulfillment remains webhook-owned and is never invoked here.
+export const PLAN_CLEANUP_BUDGET_MS = 1500;
+export const PLAN_CLEANUP_RETRY_MS = 5 * 60 * 1000;
+// One optional candidate per request. A durable timestamp claim prevents duplicate
+// provider reads from concurrent calls and suppresses repeated visits for five minutes.
+export type ExpiredPlanRecovery = { checked: number; expired: number; retained: number; unverified: number };
+export async function recoverExpiredPendingPlanCheckouts(
+  client: Stripe,
+  input: { userId: string; expectedLivemode: boolean },
+): Promise<ExpiredPlanRecovery> {
+  const deadline = performance.now() + PLAN_CLEANUP_BUDGET_MS;
+  // Each database statement/lock wait is bounded locally, without changing pool config.
+  // Connection admission follows the existing application's pool limits.
+  const boundedDb = <T>(run: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<T>) =>
+    db.transaction(async (tx) => { await tx.execute(sql`SET LOCAL statement_timeout = '250ms'`); return run(tx); });
+  const rows = await boundedDb((tx) => tx.select().from(studioBillingCheckoutIntents).where(and(
+    eq(studioBillingCheckoutIntents.userId, input.userId),
+    eq(studioBillingCheckoutIntents.kind, "plan"),
+    eq(studioBillingCheckoutIntents.status, "pending"),
+    isNotNull(studioBillingCheckoutIntents.sessionId),
+    isNull(studioBillingCheckoutIntents.stripeSubscriptionId),
+    lte(studioBillingCheckoutIntents.expiresAt, new Date()),
+    lte(studioBillingCheckoutIntents.updatedAt, new Date(Date.now() - PLAN_CLEANUP_RETRY_MS)),
+  )).orderBy(asc(studioBillingCheckoutIntents.updatedAt), asc(studioBillingCheckoutIntents.createdAt), asc(studioBillingCheckoutIntents.id)).limit(1));
+  const out: ExpiredPlanRecovery = { checked: 0, expired: 0, retained: 0, unverified: 0 };
+  for (const intent of rows) {
+    if (performance.now() >= deadline) break;
+    out.checked++;
+    // Every conditional write compares the originally read identity. A concurrent
+    // webhook completion, session replacement or subscription association wins.
+    const unchanged = and(
+      eq(studioBillingCheckoutIntents.id, intent.id),
+      eq(studioBillingCheckoutIntents.userId, input.userId),
+      eq(studioBillingCheckoutIntents.kind, "plan"),
+      eq(studioBillingCheckoutIntents.status, "pending"),
+      eq(studioBillingCheckoutIntents.sessionId, intent.sessionId!),
+      isNull(studioBillingCheckoutIntents.stripeSubscriptionId),
+      intent.stripeCustomerId ? eq(studioBillingCheckoutIntents.stripeCustomerId, intent.stripeCustomerId) : isNull(studioBillingCheckoutIntents.stripeCustomerId),
+      intent.stripePriceId ? eq(studioBillingCheckoutIntents.stripePriceId, intent.stripePriceId) : isNull(studioBillingCheckoutIntents.stripePriceId),
+      eq(studioBillingCheckoutIntents.itemKey, intent.itemKey),
+    );
+    // Compare-and-set a persistent attempt claim BEFORE external reads. Commit it
+    // immediately; no transaction or row lock is held across provider requests.
+    const claimedAt = new Date();
+    const claimed = await boundedDb((tx) => tx.update(studioBillingCheckoutIntents)
+      .set({ updatedAt: claimedAt }).where(and(unchanged,
+        lte(studioBillingCheckoutIntents.updatedAt, new Date(Date.now() - PLAN_CLEANUP_RETRY_MS))))
+      .returning({ id: studioBillingCheckoutIntents.id }));
+    if (claimed.length !== 1) { out.retained++; continue; }
+    const stillClaimed = and(unchanged, eq(studioBillingCheckoutIntents.updatedAt, claimedAt));
+    try {
+      if (!intent.sessionId || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(intent.sessionId)
+        || !intent.stripeCustomerId || !intent.stripePriceId) throw refuse("購入情報を確認できません。");
+      // Optional cleanup reads share one short budget and never automatically retry. A timeout
+      // preserves pending state and can be revisited on a later normal recovery call.
+      const readOptions = (): Stripe.RequestOptions => {
+        const remaining = Math.floor(deadline - performance.now());
+        if (remaining <= 0) throw refuse("決済セッションの確認を後で再試行します。");
+        return { timeout: Math.min(750, remaining), maxNetworkRetries: 0 };
+      };
+      const session = await client.checkout.sessions.retrieve(intent.sessionId, {}, readOptions());
+      const customer = typeof session.customer === "string" ? session.customer : session.customer?.id ?? null;
+      if (session.id !== intent.sessionId || session.livemode !== input.expectedLivemode || session.mode !== "subscription"
+        || session.metadata?.userId !== input.userId || session.metadata?.itemKey !== intent.itemKey
+        || customer !== intent.stripeCustomerId) throw refuse("決済セッションの紐付けを確認できません。");
+      if (session.status !== "expired") { out.retained++; }
+      else {
+        // Expired must also be unpaid and have no associated financial object.
+        // Even an unfamiliar non-null reference is uncertainty, never absence.
+        if (session.payment_status !== "unpaid" || session.subscription !== null
+          || session.payment_intent !== null || session.invoice !== null) throw refuse("決済セッションの状態を確認できません。");
+        const items = await client.checkout.sessions.listLineItems(intent.sessionId, { limit: 3 }, readOptions());
+        const line = items.data.length === 1 && !items.has_more ? items.data[0] : null;
+        const price = typeof line?.price === "string" ? line.price : line?.price?.id;
+        if (!line || line.quantity !== 1 || price !== intent.stripePriceId
+          || line.currency !== "usd" || session.currency !== "usd") throw refuse("購入明細が一致しません。");
+        if (performance.now() >= deadline) { out.retained++; continue; }
+        const changed = await boundedDb((tx) => tx.update(studioBillingCheckoutIntents)
+          .set({ status: "expired", updatedAt: new Date() }).where(stillClaimed)
+          .returning({ id: studioBillingCheckoutIntents.id }));
+        if (changed.length === 1) out.expired++; else out.retained++;
+        continue;
+      }
+    } catch { out.unverified++; }
+    // The durable claim already records cooldown/fair rotation even after timeout.
   }
   return out;
 }
