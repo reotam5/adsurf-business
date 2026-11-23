@@ -721,11 +721,24 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
   // shorten with an ellipsis; a genuinely narrow track still wraps naturally.
   useLayoutEffect(()=>{
     const track=controlsRef.current;if(!track)return;let live=true;
-    const pack=()=>{if(!live)return;const primary=track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control');const model=track.querySelector<HTMLElement>(':scope>.node-model-select');if(!primary||!model)return;
+    let labelWidth=0;
+    const pack=()=>{if(!live)return;const model=track.querySelector<HTMLElement>(':scope>.node-model-select');if(!model)return;
+      // CFR: the first control beside the model comes from either render path
+      // (capability basic grid or legacy parameter controls). The action zone
+      // lives outside this wrapping track, so it never joins the line packing.
+      const primary=track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control,:scope>.parameter-controls>.param-control');
+      if(!primary){if(track.style.getPropertyValue('--cfg-model-pack-max'))track.style.removeProperty('--cfg-model-pack-max');return;}
       const css=getComputedStyle(track),gap=parseFloat(css.columnGap)||0;
       const available=track.clientWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
-      const budget=Math.floor(available-primary.offsetWidth-gap-1);
-      const next=budget>=96?`${budget}px`:'100%';if(track.style.getPropertyValue('--cfg-model-pack-max')!==next)track.style.setProperty('--cfg-model-pack-max',next);
+      const label=primary.querySelector<HTMLElement>('.option-field-label');
+      if(label&&label.offsetWidth>0)labelWidth=label.offsetWidth;
+      let budget=Math.floor(available-primary.offsetWidth-gap-1);
+      // Degradation as the bar narrows: the model name truncates first (a
+      // ~48px floor), then the setting label drops - its value, unit and
+      // chevron always stay. Hysteresis keeps the label from flickering.
+      if(track.dataset.barTight!=='true'&&budget<120){track.dataset.barTight='true';budget=Math.floor(available-(primary.offsetWidth-labelWidth)-gap-1);}
+      else if(track.dataset.barTight==='true'&&Math.floor(available-(primary.offsetWidth+labelWidth)-gap-1)>=160){track.dataset.barTight='false';budget=Math.floor(available-(primary.offsetWidth+labelWidth)-gap-1);}
+      const next=`${Math.max(budget,48)}px`;if(track.style.getPropertyValue('--cfg-model-pack-max')!==next)track.style.setProperty('--cfg-model-pack-max',next);
     };
     pack();const resize=new ResizeObserver(pack);resize.observe(track);const mutation=new MutationObserver(pack);mutation.observe(track,{childList:true,subtree:true,characterData:true});document.fonts.addEventListener('loadingdone',pack);void document.fonts.ready.then(pack);
     return()=>{live=false;resize.disconnect();mutation.disconnect();document.fonts.removeEventListener('loadingdone',pack);};
@@ -736,7 +749,7 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
   useLayoutEffect(() => {
     const track = controlsRef.current;
     if (!track) return;
-    const getSegments = () => Array.from(track.querySelectorAll<HTMLElement>(":scope > .option-trigger, :scope > .parameter-controls > .param-control, :scope > .capability-compact-controls .cfg-basic-grid > .param-control, :scope > .capability-compact-controls > .cfg-advanced-section, :scope > a[download]"));
+    const getSegments = () => Array.from(track.querySelectorAll<HTMLElement>(":scope > .option-trigger, :scope > .parameter-controls > .param-control, :scope > .capability-compact-controls .cfg-basic-grid > .param-control, :scope > .capability-compact-controls > .cfg-advanced-section"));
     const markRows = () => {
       let rowTop: number | undefined;
       for (const segment of getSegments()) {
@@ -798,13 +811,16 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
       })()}
       {model && !replacement && explicit ? <LegacyCapabilityRecovery id={id} data={data} model={model}/> : model && !replacement && !explicit && <ParamControls key={`${controlScope}:${data.modelId}`} id={id} model={model} data={data} expanded={paramsExpanded} onExpandedChange={setParamsExpanded} hideToggle onAttentionChange={setAttention} onOverflowChange={setParamsOverflow} />}
       {model && replacement && contract && data.capabilityContext && <CapabilityCompactControls connectedInputs={data.portInputs} onDisconnect={(edgeId,sourceId,role)=>nodeCallbacks.onDeleteConnection(edgeId,data.modelPickerContext,{source:sourceId,target:id,role})} key={`${controlScope}:${data.modelId}`} contract={contract} legacyParameters={model.parameters??{}} parameters={data.parameters??{}} context={data.capabilityContext} issues={data.capabilityIssues??[]} choices={data.capabilityChoices??[]} disabled={data.modelPickerDisabled} expanded={paramsExpanded} reveal={revealRequest} onAttentionChange={setAttention} onChange={next=>nodeCallbacks.onParamsChange(id,next,data.modelPickerContext,model.id,true)}/>}
+      </div>
       {/* VIS: secondary actions are subordinate to required settings - when
           the download is what crowds a required control out of the row, it
-          leaves the row for the "..." menu instead. */}
+          leaves the row for the "..." menu instead.
+          CFR: the action zone sits outside the wrapping controls track as a
+          strip-level sibling, pinned to the right of the first row, so it can
+          never wrap onto a second row at any width. */}
       {data.outputUrl && !secondaryDemoted && (
         <MediaDownload className="icon-btn nodrag" url={data.outputUrl} downloadUrl={data.outputDownloadUrl} title={t("ダウンロード")} aria-label={t("出力をダウンロード")}><Download size={14} /></MediaDownload>
       )}
-      </div>
       {(overflow || secondaryDemoted) && (
       <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenu.Trigger asChild><button ref={moreRef} className="icon-btn nodrag anode-strip-more" title={attention ? `${t("その他の操作")} - ${t("要確認")}` : t("その他の操作")} aria-label={attention ? `${t("その他の操作")} - ${t("要確認")}` : t("その他の操作")} data-attention={attention || undefined} aria-expanded={paramsExpanded}><MoreHorizontal size={14} /></button></DropdownMenu.Trigger>
