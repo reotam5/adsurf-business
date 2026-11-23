@@ -608,3 +608,13 @@
    boundary, so it forced 375px/390px pages to ~417px and clipped. Let it wrap
    anywhere (JA has no spaces) instead of widening the page. EN unchanged. */
 .land-locale-ja .land-final h2 { overflow-wrap: anywhere; }
+
+
+/* CLP: JA keep-all headings are single unbreakable runs. WebKit honors
+   word-break:keep-all strictly, so the hero headline 「つくったAI動画を、収益に。」
+   (and long JA section headings) could not wrap, overflowed the hero text column,
+   and clipped/widened the page (owner screenshot 11-22). Restore standard JA line
+   breaking and allow an emergency wrap anywhere, matching the P57 final-CTA fix.
+   EN text is unaffected (breaks on spaces as before). */
+.land-locale-ja h1, .land-locale-ja h2 { word-break: normal; overflow-wrap: anywhere; }
+.land-locale-ja h1.land-brand-title { word-break: normal; overflow-wrap: anywhere; }
