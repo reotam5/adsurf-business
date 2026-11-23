@@ -220,7 +220,17 @@ export function resolveCapabilityMode(contract:CapabilityContract|undefined,cont
  });
  const scored=eligible.map(m=>({id:m.id,missing:modeInputDistance(contract,context,m.id)+inputs.filter(r=>!populated.includes(r)&&r.when!==undefined&&capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match").length}));
  const best=Math.min(...scored.map(m=>m.missing));
- const candidates=scored.filter(m=>m.missing===best).map(m=>m.id);
+ const accepting=scored.filter(m=>m.missing===best).map(m=>m.id);
+ // Equivalent routes are not a product choice. Compare the actual declarative
+ // request and its active projections, not mode names. A mode-valued binding
+ // remains distinct even when the rest of its mapping is identical.
+ const signatures=new Map<string,string[]>();
+ for(const mode of accepting){
+  const ctx={...context,mode},request=contract.requestsByMode?.[mode]??contract.request;
+  const signature=JSON.stringify({request,modeValue:request&&JSON.stringify(request.bindings).includes('"from":"mode')?mode:undefined,settings:contract.settings.filter(s=>capabilityConditionState(s.when,ctx,phase)!=="no-match").map(s=>s.key),roles:contract.roles.filter(r=>capabilityConditionState(r.when,ctx,phase)!=="no-match").map(r=>r.role)});
+  const group=signatures.get(signature)??[];group.push(mode);signatures.set(signature,group);
+ }
+ const candidates=[...signatures.values()].map(group=>group.includes(fallback)?fallback:group.includes(contract.defaultMode??"")?contract.defaultMode!:group[0]);
  const mode=candidates.length===1?candidates[0]:candidates.includes(fallback)?fallback:candidates.includes(contract.defaultMode??"")?contract.defaultMode!:candidates[0]??fallback;
  return {mode,candidates,conflict:contract.modes.length>0&&eligible.length===0};
 }
