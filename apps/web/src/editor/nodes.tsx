@@ -35,6 +35,7 @@ import { studioUploadLimitLabel } from "../api";
 import { paramUnavailableWithCurrentInputs, roleLabel, boundMediaRoles, resolveVideoEndpoint, normalizedAdvancedParameters } from "./model-ports";
 import { nodeDefinition } from "./node-definition";
 import i18n from "../i18n";
+import { runFailureCopy } from "./run-failure-copy";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
 
@@ -1192,7 +1193,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {!!data.connectedText?.length && <ConnectedTextContext items={data.connectedText} />}
           {def.promptPlaceholder !== null && data.kind !== "upload" && !data.connectedText?.length && <ScrollArea.Root type="always" className="anode-prompt-scroll nodrag nowheel nopan"><ScrollArea.Viewport className="anode-prompt-viewport"><textarea className="anode-prompt nodrag" ref={el => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }} placeholder={def.promptPlaceholder} value={data.prompt ?? ""} onChange={e => { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; nodeCallbacks.onPromptChange(id, e.target.value); }} /></ScrollArea.Viewport><ScrollArea.Scrollbar className="anode-scrollbar" orientation="vertical"><ScrollArea.Thumb className="anode-scrollbar-thumb" /></ScrollArea.Scrollbar></ScrollArea.Root>}
 
-          {(data.run?.status === "failed" || data.run?.status === "recovery_required") && data.run.error ? <p className="err-line" role="status">{data.kind === "preview" ? composeUserMessage(data.run) : data.run.error}</p> : null}
+          {(data.run?.status === "failed" || data.run?.status === "recovery_required") && data.run.error ? <p className="err-line" role="status">{data.kind === "preview" ? composeUserMessage(data.run) : runFailureCopy(data.run.error)}</p> : null}
           {data.composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{data.composeNotice}</p> : null}
           {runAttempted && !busy && !!data.portErrors?.length && (!v2Active||!capabilityAttentionLabel) && <p className="run-block-reason" role="status">{t("実行できません: {{errors}}", { errors: [...new Set(data.portErrors)].join(" / ") })}</p>}
           {data.kind === "text" ? <button className="run-btn text-run-from nodrag" disabled={!!data.modelPickerDisabled || busy} onClick={() => nodeCallbacks.onRun(id, "from")}>{t("ここから実行")}</button> : renderRun()}
