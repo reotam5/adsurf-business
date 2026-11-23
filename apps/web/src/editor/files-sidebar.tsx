@@ -19,6 +19,7 @@ export type FilesSidebarProps = {
   onDropFiles?: (files: File[]) => void; reloadSignal?: number;
   generatedDropsEnabled?: boolean;
   reuseEnabled?: boolean;
+  creationAvailable?: boolean;
 };
 
 // Project folder key: assets keep their owning workflow id; uploads and legacy rows
@@ -35,7 +36,7 @@ type DeleteDialog = {
 };
 
 // Sibling of the canvas in a flex row, NOT a modal or canvas overlay.
-export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, onClose, onSelect, onDragAsset, onUpload, uploadDisabledReason, onDropFiles, reloadSignal, generatedDropsEnabled = false, reuseEnabled = false }: FilesSidebarProps) {
+export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, onClose, onSelect, onDragAsset, onUpload, uploadDisabledReason, onDropFiles, reloadSignal, generatedDropsEnabled = false, reuseEnabled = false, creationAvailable = true }: FilesSidebarProps) {
   const { t } = useTranslation();
   const library=useFilesLibrary({contextKey,loadPage,active});
   const [searchOpen,setSearchOpen]=useState(false);
@@ -131,7 +132,7 @@ export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, 
     const failed=failedPreviews.has(asset.id+':'+asset.previewUrl);
     const expired=Date.parse(asset.previewExpiresAt)<=clock || (asset.expiresAt!==null&&Date.parse(asset.expiresAt)<=clock);
     const ready=reuseEnabled&&(asset.source!=='generated'||generatedDropsEnabled)&&!!fileLibraryDragData(asset,contextKey);
-    const reason=failed ? t('プレビューを読み込めません。ファイル一覧を更新してください。') : !reuseEnabled ? t('再利用は現在確認中です') : expired ? t('プレビュー期限切れです。 一覧を更新.') : asset.source==='generated'&&!generatedDropsEnabled ? t('生成ファイルの再利用は現在確認中です') : asset.unavailableReason ?? asset.name;
+    const reason=!creationAvailable ? asset.name : failed ? t('プレビューを読み込めません。ファイル一覧を更新してください。') : !reuseEnabled ? t('再利用は現在確認中です') : expired ? t('プレビュー期限切れです。 一覧を更新.') : asset.source==='generated'&&!generatedDropsEnabled ? t('生成ファイルの再利用は現在確認中です') : asset.unavailableReason ?? asset.name;
     return <div className="flow-files-item" key={asset.id}>
       <button type="button" className={`flow-files-row${draggingId===asset.id?" is-dragging":""}`} draggable={ready} aria-disabled={!ready} title={reason}
         onDragStart={e=>startDrag(e,asset)} onDragEnd={()=>{setDraggingId(null);onDragAsset?.(null);}} onClick={()=>{if(ready)onSelect?.(asset);}}>
@@ -157,7 +158,7 @@ export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, 
       <button type="button" aria-label={t("ファイルを閉じる")} onClick={onClose}><X size={15}/></button>
     </div></header>
     {searchOpen&&<div className="flow-files-search"><Search size={14}/><input ref={searchInput} aria-label={t("読み込み済みファイルを検索")} placeholder={t("ファイルを検索")} value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" aria-label={t("検索をクリア")} onClick={()=>setSearch('')}><X size={13}/></button>}</div>}
-    {!reuseEnabled&&<p className="flow-files-status" role="status">{t("表示のみ。入力としての再利用は確認中です。")}</p>}
+    {!reuseEnabled&&creationAvailable&&<p className="flow-files-status" role="status">{t("表示のみ。入力としての再利用は確認中です。")}</p>}
     {searchOpen&&<p className="flow-files-status">{t("読み込み済みのファイルだけを検索します。")}</p>}
       {library.assets.some(a=>failedPreviews.has(a.id+':'+a.previewUrl))&&<div className="flow-files-status" role="status">{t("プレビューを読み込めません。")}<button type="button" onClick={()=>void library.reload()}>{t("一覧を更新")}</button></div>}
     <div className="flow-files-list" aria-busy={library.loading}>
