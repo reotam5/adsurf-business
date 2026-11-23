@@ -54,6 +54,7 @@ try {
     assert.deepEqual(ping.data.result, {});
     const list = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} }, version);
     assert.equal(list.response.status, 200, JSON.stringify(list.data));
+    assert(!/kie\.ai|\bkie\b|kieCredits/i.test(JSON.stringify(list.data)), 'Tool descriptions and schemas do not identify the generation backend');
     const current = list.data.result.tools.map((t: { name: string }) => t.name).sort();
     assert(current.includes('create_workflow'));
     if (names) assert.deepEqual(current, names); else names = current;
@@ -70,6 +71,18 @@ try {
   console.log('PASS malformed modern envelope and unsupported modern revision rejected');
   const denied = await rpc({ jsonrpc: '2.0', id: 7, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'unauthenticated', version: '1' } } }, undefined, '/unauthenticated');
   assert.equal(denied.response.status, 401);
+  for (const name of names ?? []) {
+    const blocked = await rpc({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name, arguments: {} } }, '2025-06-18', '/unauthenticated');
+    assert.equal(blocked.response.status, 401, name);
+    assert(!/kie\.ai|\bkie\b|kieCredits/i.test(JSON.stringify(blocked.data)), name);
+  }
+  console.log(`PASS all ${names?.length} tools reject unauthenticated calls without provider identity or execution`);
+  for (const name of names ?? []) {
+    const invalidArgs = await rpc({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: [] } }, '2025-06-18');
+    assert(invalidArgs.data.error || invalidArgs.data.result?.isError, name);
+    assert(!/kie\.ai|\bkie\b|kieCredits/i.test(JSON.stringify(invalidArgs.data)), name);
+  }
+  console.log(`PASS all ${names?.length} tools reject non-object arguments in the verified-subject transport fixture`);
   for (const method of ['GET', 'DELETE']) assert.equal((await fetch(origin + '/fixture', { method })).status, 405);
   console.log('PASS missing OAuth denied; GET/DELETE remain 405; fixture database unreachable, no provider calls or workflow writes');
 } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }

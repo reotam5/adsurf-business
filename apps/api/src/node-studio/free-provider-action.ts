@@ -61,5 +61,5 @@ export async function executeFreeProviderAction<T>(admission: FreeActionAdmissio
 // Route response is explicitly free, not an unknown-price sentinel and never
 // described as a local operation. Existing paid quote behavior is unchanged.
 export function freeProviderActionQuote(policy: FreeProviderActionPolicy) {
-  return { quote: null, billing: { kind: "documented-free-provider-action" as const, source: policy.source }, estimate: { providerCredits: 0, exact: true, source: policy.source, basis: "documented_free_registration" } };
+  return { quote: null, billing: { kind: "documented-free-provider-action" as const, source: "AdSurf generation pricing" }, estimate: { providerCredits: 0, exact: true, source: "AdSurf generation pricing", basis: "documented_free_registration" } };
 }
