@@ -737,6 +737,8 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectKey: "aspect_ratio",
     aspectRatios: ["2:3", "3:2", "1:1", "16:9", "9:16"],
     aspectRequired: true,
+    // Legacy edit endpoint has no aspect_ratio input; text-to-image still does.
+    editAspectRatios: [],
     fixedInput: { nsfw_checker: false },
     pricing: { kind: "flat", exact: false, flat: 4, source: "https://kie.ai/pricing (grok-imagine, image-to-image: 4 credits per generation, verified 2026-11-05)", basis: "estimate_unit_ambiguity: 4 credits is the official per-GENERATION row, but the owner page says per IMAGE and a task may emit 2 images (text-to-image sibling bills per 2 images); actual settle can exceed this estimate - it is not an upper bound" },
     advanced: [{key:"enable_pro",label:"品質優先モード",type:"boolean",textOnly:true,hint:"オン: 品質優先、オフ: 速度優先。テキストからの画像生成用。料金は実際の使用量で確定します。"}],

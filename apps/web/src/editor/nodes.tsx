@@ -293,7 +293,8 @@ function ParamControls({ id, model, data, expanded: expandedProp, onExpandedChan
     const spec = params[k] as any;
     const saved = (data.parameters as any)?.[k];
     const epSpec = epSpecFor(spec);
-    const required = spec && typeof spec === "object" && (spec.required === true || (hasRefs && spec.requiredWithReferences === true) || epSpec?.required === true);
+    const unavailableWithRefs = hasRefs && spec?.availableWithReferences === false;
+    const required = !unavailableWithRefs && spec && typeof spec === "object" && (spec.required === true || (hasRefs && spec.requiredWithReferences === true) || epSpec?.required === true);
     const parameterLabel=spec?.label?t(String(spec.label)):labelJa(k);
     const title = required ? `${parameterLabel}${t("（必須）")}` : parameterLabel;
     // UNT: strip labels appear only for unit-less parameters (aspect ratio,
@@ -315,7 +316,7 @@ function ParamControls({ id, model, data, expanded: expandedProp, onExpandedChan
     // mode, so offer no values (never fall back to the full list); the clear
     // option / conflict row below is the reset path.
     const epDeclared = !!epSpec && Array.isArray(epSpec.values);
-    const opts: (string | number)[] | null = epDeclared ? (epSpec.values as (string | number)[]) : refGated ? (spec.valuesWithReferences as (string | number)[]) : allOpts;
+    const opts: (string | number)[] | null = unavailableWithRefs ? [] : epDeclared ? (epSpec.values as (string | number)[]) : refGated ? (spec.valuesWithReferences as (string | number)[]) : allOpts;
     // Inactive aspect is retained for switching back, and projected out by
     // the shared server endpoint builder. Do not show a false conflict/reset.
     if(k==="aspectRatio"&&epDeclared&&opts?.length===0)return null;
@@ -333,7 +334,7 @@ function ParamControls({ id, model, data, expanded: expandedProp, onExpandedChan
           style={undefined}>
           {!hasValue && <option value="">{required ? t("未選択") : t("自動")}</option>}
           {opts.map((o) => <option key={String(o)} value={String(o)}>{formatValue(k, o)}</option>)}
-          {currentUnavailable && <option value={current} disabled>{formatValue(k, current)}{epDeclared ? t("（現在のモードでは選択不可）") : refGated ? t("（参照画像接続時は選択不可）") : t("（このモデルでは選択不可）")}</option>}
+          {currentUnavailable && <option value={current} disabled>{formatValue(k, current)}{epDeclared ? t("（現在のモードでは選択不可）") : refGated || unavailableWithRefs ? t("（参照画像接続時は選択不可）") : t("（このモデルでは選択不可）")}</option>}
           {currentUnavailable && <option value="">{t("設定を外す（保存値：{{value}}）", { value: formatValue(k, current) })}</option>}
         </OptionMenu>
       );
