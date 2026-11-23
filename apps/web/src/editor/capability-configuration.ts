@@ -22,6 +22,22 @@ export function seedRequiredSettings(contract: CapabilityContract | undefined, p
   }
   return changed ? { ...parameters, capabilitySettings: settings } : parameters;
 }
+// When a media input is connected to a role that does not apply in the node's current mode, return the
+// parameters switched to the one mode that does accept it (settings seeded for that mode). Undefined when
+// nothing needs to change, or when zero or several modes accept the role (the user must choose; the
+// server rejects the unused connection with a clear message).
+export function modeForConnectedRole(contract: CapabilityContract | undefined, parameters: unknown, role: string): { parameters: CapabilityParameters; mode: string; label: string } | undefined {
+  if (!contract || contract.execution === "constraints" || !object(parameters) || parameters.capabilityVersion !== 2) return undefined;
+  const def = contract.roles.find(r => r.role === role);
+  if (!def || def.kind === "structured" || def.kind === "text") return undefined;
+  const current = typeof parameters.capabilityMode === "string" ? parameters.capabilityMode : "";
+  const accepts = (mode: string) => { if (!def.when) return true; const m = (def.when as { properties?: { mode?: { enum?: unknown[] } } }).properties?.mode?.enum; return !m || m.includes(mode); };
+  const effective = current || contract.defaultMode || "";
+  if (accepts(effective)) return undefined;
+  const candidates = contract.modes.filter(m => accepts(m.id));
+  if (candidates.length !== 1) return undefined;
+  return { parameters: seedRequiredSettings(contract, { ...parameters, capabilityMode: candidates[0].id }), mode: candidates[0].id, label: candidates[0].label };
+}
 export const hasExplicitCapabilityConfiguration = (parameters: unknown): boolean => object(parameters) && parameters.capabilityVersion === 2;
 
 // Called only by an explicit user adoption action for a complete catalog v2
