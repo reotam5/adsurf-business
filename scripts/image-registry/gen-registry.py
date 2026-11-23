@@ -472,8 +472,9 @@ model('gpt-image-2-6-sunburst','GPT Image 2.6 Sunburst',OAI,'gpt/gpt-image-2-6-s
       unsupported=['gif/svg output formats + frame_count/frame_duration_ms/svg params (animation/vector output contract)','mask_url (edit; mask role pending)','markup (edit annotation)','moderation (policy, not a model control)'])
 
 # --- xAI ---
+# Legacy edit schema has no aspect_ratio; keep the text endpoint's choices only.
 model('grok-imagine-image-to-image','Grok Imagine',XAI,'grok-imagine/text-to-image','grok-imagine/image-to-image',
-      ref=('image_urls',False,None),fixedInput={'nsfw_checker':False},
+      ref=('image_urls',False,None),editAspect=[],fixedInput={'nsfw_checker':False},
       pricing=dict(kind='flat',exact=False,flat=4,
                    source='https://kie.ai/pricing (grok-imagine, image-to-image: 4 credits per generation, verified 2026-11-05)',
                    basis='estimate_unit_ambiguity: 4 credits is the official per-GENERATION row, but the owner page says per IMAGE and a task may emit 2 images (text-to-image sibling bills per 2 images); actual settle can exceed this estimate - it is not an upper bound'),

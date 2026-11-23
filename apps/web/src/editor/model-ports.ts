@@ -55,6 +55,9 @@ export const requiredParamMissing=(key:string,spec:any,data:{parameters?:unknown
   // while reference_images edges are bound (e.g. edit-only aspect pickers); the plain
   // spec.required path is unchanged.
   const hasRefsMP=hasMediaRefs(data);
+  // A text-only required control cannot also be required while it is unavailable.
+  // Keep saved-value conflicts separate so the existing clear action can recover.
+  if(hasRefsMP&&spec&&typeof spec==="object"&&spec.availableWithReferences===false)return false;
   // VID: endpoint-resolved requiredness - a per-endpoint override narrows both
   // the offered values AND whether the parameter is required in the active
   // mode; an endpoint that offers NO values for the key hides it (not missing).

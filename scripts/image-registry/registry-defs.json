@@ -1195,6 +1195,7 @@
    "9:16"
   ],
   "aspectRequired": true,
+  "editAspectRatios": [],
   "advanced": [],
   "fixedInput": {
    "nsfw_checker": false
