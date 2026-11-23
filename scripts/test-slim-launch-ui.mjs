@@ -34,6 +34,7 @@ async function setup(lang,width,record=false){
    }
    if(u.pathname==='/api/me')return reply({isAdmin:false,user:{id:'slc-fixture'}});
    if(u.pathname==='/api/studio/onboarding/timezone')return reply({enabled:false});
+   if(u.pathname==='/api/studio/analytics-config')return reply({googleAnalyticsId:null,microsoftClarityId:null,metaPixelId:null,tiktokPixelId:null,googleAdsId:null});
    if(u.pathname==='/api/studio/onboarding/survey')return reply({completed:true,answers:null,completedAt:null});
    if(u.pathname==='/api/studio/billing/balance')return reply({balance:{balance:1200,canGenerate:true},plan:{planKey:'plan_mid',activeUntil:'2099-01-01T00:00:00.000Z'}});
    if(u.pathname==='/api/studio/billing/catalog')return reply(catalog);

@@ -19,6 +19,7 @@ import { LegalPage } from "./pages/legal";
 import { LandingPage } from "./pages/landing";
 import { Toasts } from "./toasts";
 import { onCreditsRefresh, refetchBalanceThroughSettle, creditsRefreshSignaledRecently, loadBalanceOnce } from "./credits-refresh";
+import { AnalyticsRuntime, resetPendingOnAccountSwitch, trackSignupIfNewAccount } from "./analytics";
 import { useTranslation } from "react-i18next";
 import { useCheckoutRecovery } from "./checkout-recovery";
 
@@ -136,7 +137,19 @@ function Shell() {
 
 function Root() {
   const {session}=useSession(),zone=usePlanValueTimezone(session?.user?.id??""),{t}=useTranslation();
-  return (<>{zone.error&&<div className="val-timezone-error" role="alert"><span>{t("週間無料枠のタイムゾーン設定を完了できませんでした。")}</span><button type="button" className="btn" onClick={zone.retry}>{t("srv.retry")}</button></div>}<Outlet /><Toasts /></>);
+  // TRK #58: sign_up conversion, once per new account (deduplicated inside). Also retry
+  // when tags finish installing: the tracker refuses to mark before a destination exists,
+  // so a slow analytics-config fetch never loses the signup.
+  useEffect(() => {
+    // Account switch on this browser: drop the previous account's queued events before
+    // anything fires under the new session.
+    resetPendingOnAccountSwitch(session?.user?.id);
+    const fire = () => trackSignupIfNewAccount(session?.user as { id: string; createdAt?: string } | undefined);
+    fire();
+    window.addEventListener("adsurf:analytics-ready", fire);
+    return () => window.removeEventListener("adsurf:analytics-ready", fire);
+  }, [session?.user?.id]);
+  return (<>{zone.error&&<div className="val-timezone-error" role="alert"><span>{t("週間無料枠のタイムゾーン設定を完了できませんでした。")}</span><button type="button" className="btn" onClick={zone.retry}>{t("srv.retry")}</button></div>}<AnalyticsRuntime /><Outlet /><Toasts /></>);
 }
 
 const rootRoute = createRootRoute({ component: Root });

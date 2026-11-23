@@ -2,7 +2,7 @@
 // Lists CONFIRMED credit movements only: settled generation charges (actual usage),
 // refunds, grants, purchases and adjustments. Pre-run quotes/estimates and unsettled
 // tickets never appear here, and this module never writes to the ledger or balances.
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, ne, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { db } from "../db/index.js";
 import { studioBillingLedger, studioBillingQuotes, studioBillingTickets } from "../db/node-billing-schema.js";
@@ -135,6 +135,8 @@ export function registerBillingHistoryRoutes(app: FastifyInstance) {
     }).from(studioBillingLedger)
       .where(and(
         eq(studioBillingLedger.userId, user.id),
+        // Internal conversion exactly-once markers are not credit events; never shown.
+        ne(studioBillingLedger.entryType, "conversion_reported"),
         cursor ? or(
           lt(studioBillingLedger.createdAt, cursor.t),
           and(eq(studioBillingLedger.createdAt, cursor.t), lt(studioBillingLedger.id, cursor.id)),
