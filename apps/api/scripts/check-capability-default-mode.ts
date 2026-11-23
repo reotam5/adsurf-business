@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { AUDITED_MODEL_CONTRACTS } from "../src/node-studio/audited-model-contracts.js";
 import { effectiveCapabilityMode } from "../src/node-studio/capability-evaluator.js";
-import { bindCapabilityContext } from "../src/node-studio/capability-binding.js";
+import { bindCapabilityContext, validateBoundCapability } from "../src/node-studio/capability-binding.js";
 import type { CapabilityContract } from "../src/node-studio/capability-contract.js";
 
 const seedream = AUDITED_MODEL_CONTRACTS["seedream-5-pro-image-to-image"];
@@ -13,7 +13,8 @@ const base = { capabilityVersion: 2, capabilitySettings: {}, capabilityInputs: {
 // 1. unset / unknown mode resolves to the declared default
 assert.equal(effectiveCapabilityMode(seedream, ""), seedream.defaultMode);
 assert.equal(effectiveCapabilityMode(seedream, undefined), seedream.defaultMode);
-assert.equal(effectiveCapabilityMode(seedream, "nonsense"), seedream.defaultMode);
+// 1b. a stale NON-EMPTY mode (no longer declared) is NOT defaulted: it stays invalid so dispatch rejects it
+assert.equal(effectiveCapabilityMode(seedream, "nonsense"), "nonsense");
 // 2. an explicit declared mode is preserved
 for (const m of seedream.modes) assert.equal(effectiveCapabilityMode(seedream, m.id), m.id);
 // 3. multi-mode with no default still rejects (never guesses)
@@ -26,4 +27,8 @@ assert.equal(ctx.mode, seedream.defaultMode);
 const other = seedream.modes.find((m) => m.id !== seedream.defaultMode)!.id;
 assert.equal((await bindCapabilityContext(seedream, { ...base, capabilityMode: other }, {}, "p", store)).mode, other);
 await assert.rejects(bindCapabilityContext(noDefault, { ...base, capabilityMode: "" }, {}, "p", store), /Select a capability mode/);
+// 6. a stale non-empty mode binds unchanged and then fails dispatch validation (never rerouted to the default)
+const stale = await bindCapabilityContext(seedream, { ...base, capabilityMode: "removed-mode" }, {}, "p", store);
+assert.equal(stale.mode, "removed-mode");
+assert.throws(() => validateBoundCapability(seedream, stale, "p"));
 console.log("capability default-mode checks passed (default:", seedream.defaultMode, "explicit:", other + ")");
