@@ -599,6 +599,7 @@ const resources = {
     "このモードでは使いません。保存値は保持されます。": "Not used in this mode. The saved value is kept.",
     "オフ": "Off",
     "オン": "On",
+    "これらの入力は同時に使えません。競合する入力を外すか、設定を変更してください。": "These inputs cannot be used together. Disconnect a conflicting input or change its settings.",
     "モード": "Mode",
     "画像が接続されたため、モードを「{{mode}}」に切り替えました。": "Switched to \"{{mode}}\" mode because an image was connected.",
     "接続された入力（{{inputs}}）を同時に受け付けるモードがありません。いずれかの接続を外してください。": "No mode accepts all connected inputs ({{inputs}}) at once. Disconnect one of them.",

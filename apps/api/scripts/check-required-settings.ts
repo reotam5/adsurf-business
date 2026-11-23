@@ -1,7 +1,7 @@
 // No network, no provider calls. Run from apps/api: npx tsx scripts/check-required-settings.ts
 import assert from "node:assert/strict";
 import { AUDITED_MODEL_CONTRACTS } from "../src/node-studio/audited-model-contracts.js";
-import { buildCapabilityRequest, validateCapabilityContext, capabilityConditionState } from "../src/node-studio/capability-evaluator.js";
+import { buildCapabilityRequest, validateCapabilityContext, inferredCapabilityContext, capabilityConditionState } from "../src/node-studio/capability-evaluator.js";
 
 // 1. the reported case: Seedream 5.0 Pro with aspect set but quality unset must not reach the provider
 const pro = AUDITED_MODEL_CONTRACTS["seedream-5-pro-image-to-image"];
@@ -15,12 +15,12 @@ let checked = 0;
 for (const [id, c] of Object.entries(AUDITED_MODEL_CONTRACTS)) {
   if (c.execution === "constraints") continue;
   for (const mode of c.modes.map((m) => m.id)) {
-    const empty = { mode, settings: {}, roles: {}, prompt: "p" } as never;
+    const empty = inferredCapabilityContext(c,{ mode, settings: {}, roles: {}, prompt: "p" });
     const reqs = c.settings.filter((s) => s.required && capabilityConditionState(s.when, empty) === "match");
     const missing = validateCapabilityContext(c, empty).filter((i) => i.keyword === "required" && i.path.startsWith("settings."));
     assert.deepEqual(missing.map((i) => i.missingProperty).sort(), reqs.map((s) => s.key).sort(), `${id}/${mode}`);
     const filled = Object.fromEntries(reqs.map((s) => [s.key, (s.schema as any)?.enum?.[0] ?? "x"]));
-    assert.equal(validateCapabilityContext(c, { mode, settings: filled, roles: {}, prompt: "p" } as never).filter((i) => i.keyword === "required" && i.path.startsWith("settings.")).length, 0, `${id}/${mode} filled`);
+    assert.equal(validateCapabilityContext(c, { mode:empty.mode, settings: filled, roles: {}, prompt: "p" } as never).filter((i) => i.keyword === "required" && i.path.startsWith("settings.")).length, 0, `${id}/${mode} filled`);
     checked += reqs.length;
   }
 }

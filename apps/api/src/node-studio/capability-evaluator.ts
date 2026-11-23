@@ -178,8 +178,31 @@ export function effectiveCapabilityMode(contract:CapabilityContract|undefined,mo
  if(stored==='')return contract.defaultMode??only??stored;
  return only??stored;
 }
+// Infer routing from populated inputs, not persisted UI state. Empty alternative
+// input families do not expose empty routing choices. With inputs, all
+// accepting modes remain real choices. Ties
+// are real choices and retain the saved selection. No model IDs or labels here.
+export function resolveCapabilityMode(contract:CapabilityContract|undefined,context:CapabilityContext,phase:"dispatch"|"preview"="dispatch"):{mode:string;candidates:string[];conflict:boolean} {
+ const fallback=effectiveCapabilityMode(contract,context.mode);
+ if(!contract||contract.execution==="constraints")return {mode:fallback,candidates:[],conflict:false};
+ if(context.mode&&!contract.modes.some(m=>m.id===context.mode))return {mode:context.mode,candidates:[],conflict:false};
+ const inputs=contract.roles.filter(r=>r.kind!=="text");
+ const populated=inputs.filter(r=>(context.roles?.[r.role]?.length??0)>0);
+ const eligible=contract.modes.filter(m=>{
+  const ctx={...context,mode:m.id};
+  return capabilityConditionState(m.when,ctx,phase)!=="no-match"&&populated.every(r=>capabilityConditionState(r.when,ctx,phase)!=="no-match");
+ });
+ const scored=eligible.map(m=>({id:m.id,missing:inputs.filter(r=>!populated.includes(r)&&r.when!==undefined&&capabilityConditionState(r.when,{...context,mode:m.id},phase)!=="no-match").length}));
+ const best=Math.min(...scored.map(m=>m.missing));
+ const candidates=(populated.length?scored:scored.filter(m=>m.missing===best)).map(m=>m.id);
+ const mode=candidates.length===1?candidates[0]:candidates.includes(fallback)?fallback:candidates.includes(contract.defaultMode??"")?contract.defaultMode!:candidates[0]??fallback;
+ return {mode,candidates,conflict:contract.modes.length>0&&eligible.length===0};
+}
+export function inferredCapabilityContext(contract:CapabilityContract|undefined,context:CapabilityContext,phase:"dispatch"|"preview"="dispatch"):CapabilityContext {
+ return {...context,mode:resolveCapabilityMode(contract,context,phase).mode};
+}
 export function validateCapabilityContext(contract: CapabilityContract, context: CapabilityContext, options:{phase?:"dispatch"|"preview"}={}): CapabilityIssue[] {
-  context={...context,mode:effectiveCapabilityMode(contract,context.mode)};
+  context=inferredCapabilityContext(contract,context,options.phase??"dispatch");
   if (contract.execution==="constraints") return validateCapabilityContext({
     ...contract,execution:"replace",modes:[{id:context.mode,label:context.mode}],
     settings:Object.keys(context.settings).map(key=>({key,label:key,schema:true})),
@@ -189,6 +212,7 @@ export function validateCapabilityContext(contract: CapabilityContract, context:
   // update) is rejected here, never mapped to another mode's request.
   if (contract.modes.length>0&&!contract.modes.some(m=>m.id===context.mode)) return [{code:"unknown_mode",path:"mode",message:"Select a supported capability mode"}];
   const issues: CapabilityIssue[] = [];
+  if(resolveCapabilityMode(contract,context,options.phase??"dispatch").conflict)issues.push({code:"input_mode_conflict",path:"roles",message:"No mode accepts these inputs together. Disconnect a conflicting input or change its settings."});
   // A setting the contract declares required (the provider rejects the task without it, e.g. Seedream
   // quality, 422) must be chosen before dispatch: fail here with a field issue instead of sending a task
   // the provider refuses. Only settings applicable to the current mode/operation are checked. Declared
@@ -276,7 +300,7 @@ function mappedInput(bindings: readonly ContractRequestBinding[], root: unknown)
 }
 export function buildCapabilityRequest(contract: CapabilityContract, context: CapabilityContext): {model:string;input:Record<string,unknown>} {
   if(contract.execution==="constraints")throw new Error("Constraint-only contracts keep their native provider adapter");
-  context={...context,mode:effectiveCapabilityMode(contract,context.mode)};
+  context=inferredCapabilityContext(contract,context);
   assertCapabilityContext(contract,context);
   const mapping = contract.requestsByMode?.[context.mode] ?? contract.request;
   if (!mapping) throw new Error(`No qualified request mapping for mode ${context.mode}`);
