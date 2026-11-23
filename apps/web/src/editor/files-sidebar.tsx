@@ -139,7 +139,7 @@ export function FilesSidebar({ contextKey, loadPage, active, currentWorkflowId, 
         <span className="flow-files-thumb">{asset.kind==='image'&&!expired&&!failed?<img src={asset.previewUrl} alt="" loading="lazy" draggable={false} onError={()=>setFailedPreviews(previous=>new Set([...previous,asset.id+':'+asset.previewUrl]))}/>:asset.kind==='video'?<Film size={15}/>:asset.kind==='audio'?<AudioLines size={15}/>:(asset.kind==='document'||asset.kind==='midi')?<FileText size={15}/>:<FileImage size={15}/>}</span>
         <span className="flow-files-name">{asset.name}</span>
         <span className={`flow-files-badge${asset.source==='generated'?' is-generated':''}`}>{asset.source==='generated'?t('生成'):t('アップロード')}</span>
-        {(!ready||failed)&&<span className="flow-files-unavailable" aria-label={expired ? t('プレビュー期限切れです。 一覧を更新.') : t('現在の入力には利用できません')}>!</span>}
+        {(failed||(creationAvailable&&!ready))&&<span className="flow-files-unavailable" aria-label={expired ? t('プレビュー期限切れです。 一覧を更新.') : t('現在の入力には利用できません')}>!</span>}
       </button>
       <button type="button" className="flow-files-menu-btn" aria-label={t('ファイルメニュー')} aria-expanded={menuFor===asset.id}
         onPointerDown={e=>e.stopPropagation()}
