@@ -45,9 +45,6 @@
 .cfg-item-disclosure small{display:block;font-size:9px;color:var(--muted)}
 .cfg-item-editor{border-left:1px solid var(--line);margin:5px 0 8px 7px;padding:0 0 0 9px;min-width:0}
 .cfg-object{display:flex;flex-direction:column;gap:7px}
-.cfg-scalar-field{display:flex;flex-direction:column;gap:4px;font-size:10px;color:var(--muted)}
-.cfg-scalar-field input,.cfg-scalar-field textarea{box-sizing:border-box;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:11px;padding:5px 6px;width:100%;min-width:0;min-height:28px;border-radius:0;resize:vertical}
-.cfg-scalar-field textarea{min-height:48px;max-height:180px}
 .cfg-scalar-fallback .capability-field{margin:2px 0;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
 .cfg-scalar-fallback .capability-field>label{display:block;flex:1;font-size:10px}
 .cfg-scalar-fallback .capability-field>input{width:86px;min-height:28px;padding:4px 6px}
@@ -204,14 +201,14 @@
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select>span:first-child{display:block;flex:1 1 auto;min-width:0;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select>svg{flex:0 0 12px;width:12px}
 
-/* Plain text and URL values need their full shared field width. Labels sit
-   above them instead of shrinking to a wrapped column beside a wide input. */
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=text]),
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=url]){flex-direction:column;align-items:stretch;gap:3px}
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=text])>label,
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=url])>label{width:100%;max-width:none;white-space:normal;overflow-wrap:normal}
-
 /* Scalar text in the compact bar uses the same single-line box as selects.
    A full CapabilityField stacks its label/input and exceeds the bar height. */
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid>.param-control>.cfg-basic-text{display:inline-block;box-sizing:border-box;flex:0 0 72px;width:72px;min-width:48px;max-width:120px;height:28px;min-height:28px;margin:0;padding:3px 6px;border:1px solid var(--line);border-radius:0;background:var(--paper);color:var(--ink);font:inherit;font-size:12px;line-height:20px;align-self:center}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid>.param-control:has(>.cfg-basic-text)>.cfg-basic-label{display:inline!important;font-size:10px;font-weight:400;white-space:nowrap;color:var(--muted);margin-right:4px;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+
+/* Text and dropdown rows share their inset and rhythm. */
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger{min-height:var(--cfg-row-height)!important;padding-left:var(--cfg-row-inset)!important;padding-right:var(--cfg-row-inset)!important;border-bottom:1px solid #f4f4f4;gap:var(--cfg-row-gap)}
+
+/* Text children express hierarchy in their labels, without a second box. */
+.cfg-item-editor:has(.cfg-text-field){border:0;margin-left:0;padding-left:0}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>section>.cfg-collection .cfg-item-editor:has(.cfg-text-field){padding-left:0}

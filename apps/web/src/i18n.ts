@@ -202,6 +202,7 @@ const resources = {
   } },
   en: { translation: {
     "ショット": "Shots",
+    "編集指示画像URL": "Edit instruction image URL",
     "プランを見る": "View plans",
     "表示できるプランはありません。": "No plans are available to display.",
     "表示できるクレジットパックはありません。": "No credit packs are available to display.",
