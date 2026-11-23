@@ -794,6 +794,15 @@ function Canvas() {
   const restoreHistory = (h:{nodes:Node[];edges:Edge[]}) => {
     if(histTimer.current){clearTimeout(histTimer.current);histTimer.current=null;}
     const current=nodesRef.current,es=edgesRef.current;
+    // History cannot reintroduce an unavailable kind after its deletion was saved.
+    // Keep every unrelated historical edit and discard only blocked restorations.
+    const restorable=h.nodes.flatMap(node=>{
+      const existing=current.find(n=>n.id===node.id);
+      if(existing?.data.kind===node.data.kind||canCreateNode(catalog,String(node.data.kind)))return [node];
+      return existing?[existing]:[];
+    });
+    const retained=new Set(restorable.map(node=>node.id));
+    h={nodes:restorable,edges:h.edges.filter(edge=>retained.has(edge.source)&&retained.has(edge.target))};
     const signature=(n:Node,edges:Edge[])=>{const d=n.data;return canonicalDraftValue([{kind:d.kind,modelId:d.modelId??null,prompt:d.prompt??"",parameters:d.parameters??{},assetId:d.assetId??null},edges.filter(e=>e.target===n.id).map(e=>[e.source,e.sourceHandle??null,e.targetHandle??null])]);};
     const changed=h.nodes.filter(n=>{const old=current.find(x=>x.id===n.id);return !old||signature(old,es)!==signature(n,h.edges);});
     const affected=new Set(changed.flatMap(n=>[n.id,...related(n.id,[...es,...h.edges],"down")]));

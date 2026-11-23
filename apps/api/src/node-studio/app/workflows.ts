@@ -158,7 +158,7 @@ export async function saveWorkflow(user: SessionUser, deps: StudioAppDeps, id: s
     await lockGraphAssetReferences(tx,user.id,workflow.id,graphAssetIds(graph));
     await validateAssetVersionIds(tx,user.id,workflow.id,graph.nodes);
     const oldGraph = await lockWorkflowForOutput(tx, workflow.id);
-    await refreshAdminState();
+    await refreshAdminState(tx);
     requireCreatableNodes(graph,oldGraph??undefined);
     await guardGraphAssetReferences(tx,user.id,graph,oldGraph);
     // Same user/workflow fence as enqueue/apply: no new pending job can
