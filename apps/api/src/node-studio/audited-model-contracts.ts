@@ -12459,7 +12459,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       }
     ],
     "schema": {
@@ -13967,7 +13968,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       }
     ],
     "schema": {
@@ -15319,7 +15321,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       }
     ],
     "schema": {
@@ -19181,7 +19184,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "duration",
@@ -19219,7 +19223,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "aspect_ratio",
@@ -19275,7 +19280,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       }
     ],
     "schema": {
@@ -23459,7 +23465,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       }
     ],
     "schema": {
@@ -42056,7 +42063,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
             }
           ]
         },
-        "inactivePolicy": "retain"
+        "inactivePolicy": "retain",
+          "required": true
       },
       {
         "key": "aspect_ratio",
@@ -44808,7 +44816,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
             }
           ]
         },
-        "inactivePolicy": "retain"
+        "inactivePolicy": "retain",
+          "required": true
       },
       {
         "key": "aspect_ratio",
@@ -53000,7 +53009,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "quality",
@@ -53022,7 +53032,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "aspect_ratio",
@@ -56182,7 +56193,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "quality",
@@ -56212,7 +56224,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "duration",
@@ -56275,7 +56288,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
               }
             }
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "generate_audio_switch",
@@ -59783,7 +59797,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "quality",
@@ -59812,7 +59827,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "duration",
@@ -59837,7 +59853,8 @@ export const AUDITED_MODEL_CONTRACTS: Readonly<Record<string,CapabilityContract>
           "required": [
             "mode"
           ]
-        }
+        },
+          "required": true
       },
       {
         "key": "generate_audio_switch",

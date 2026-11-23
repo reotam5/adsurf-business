@@ -189,6 +189,15 @@ export function validateCapabilityContext(contract: CapabilityContract, context:
   // update) is rejected here, never mapped to another mode's request.
   if (contract.modes.length>0&&!contract.modes.some(m=>m.id===context.mode)) return [{code:"unknown_mode",path:"mode",message:"Select a supported capability mode"}];
   const issues: CapabilityIssue[] = [];
+  // A setting the contract declares required (the provider rejects the task without it, e.g. Seedream
+  // quality, 422) must be chosen before dispatch: fail here with a field issue instead of sending a task
+  // the provider refuses. Only settings applicable to the current mode/operation are checked. Declared
+  // schema defaults are provider-side documentation and are never sent, so they do not satisfy this.
+  for (const setting of contract.settings) {
+    if (!setting.required || capabilityConditionState(setting.when, context, "dispatch") !== "match") continue;
+    const value = context.settings[setting.key];
+    if (value === undefined || value === null || value === "") issues.push({code:"schema",path:`settings.${setting.key}`,keyword:"required",missingProperty:setting.key,message:`${setting.label} is required`});
+  }
   // All asset references are resolved to server-owned views before validation,
   // including assets inside settings. MIME is not document identity evidence.
   const checkDocuments=(value:unknown,path:string):void=>{
