@@ -331,11 +331,13 @@ function ParamControls({ id, model, data, expanded: expandedProp, onExpandedChan
       const currentUnavailable = current !== "" && !opts.some((o) => String(o) === current);
       return (
         <OptionMenu key={k} disabled={data.modelPickerDisabled} className="nodrag" title={title} fieldLabel={fieldLabel} value={current} onChange={(e) => change(k, e.target.value === "" ? undefined : e.target.value)}
+          triggerLabel={unavailableWithRefs && currentUnavailable ? `${formatValue(k, current)} · ${t("利用不可")}` : undefined}
+          menuNote={unavailableWithRefs && currentUnavailable ? <><div>{t("このモデルでは参照画像がある場合、{{label}}を設定できません。", {label:parameterLabel})}</div><div style={{marginTop:6}}>{t("保存値：{{value}}", {value:formatValue(k,current)})}</div></> : undefined}
           style={undefined}>
           {!hasValue && <option value="">{required ? t("未選択") : t("自動")}</option>}
           {opts.map((o) => <option key={String(o)} value={String(o)}>{formatValue(k, o)}</option>)}
-          {currentUnavailable && <option value={current} disabled>{formatValue(k, current)}{epDeclared ? t("（現在のモードでは選択不可）") : refGated || unavailableWithRefs ? t("（参照画像接続時は選択不可）") : t("（このモデルでは選択不可）")}</option>}
-          {currentUnavailable && <option value="">{t("設定を外す（保存値：{{value}}）", { value: formatValue(k, current) })}</option>}
+          {currentUnavailable && <option value={current} disabled>{unavailableWithRefs ? `${t("保存値：{{value}}", {value:formatValue(k,current)})} · ${t("利用不可")}` : formatValue(k, current)}{unavailableWithRefs ? null : epDeclared ? t("（現在のモードでは選択不可）") : refGated ? t("（参照画像接続時は選択不可）") : t("（このモデルでは選択不可）")}</option>}
+          {currentUnavailable && <option value="">{unavailableWithRefs ? t("{{label}}をクリア", {label:parameterLabel.toLocaleLowerCase()}) : t("設定を外す（保存値：{{value}}）", { value: formatValue(k, current) })}</option>}
         </OptionMenu>
       );
     }
