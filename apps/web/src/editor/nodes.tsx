@@ -810,8 +810,8 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
     };
     const modelTrigger = track.querySelector<HTMLElement>(".node-model-select");
     if (modelTrigger && model) {
-      modelTrigger.setAttribute("aria-label", `${t("モデル")}: ${model.label}`);
-      modelTrigger.title = model.label;
+      modelTrigger.setAttribute("aria-label", `${t("モデル")}: ${t(model.label)}`);
+      modelTrigger.title = t(model.label);
     }
     markRows();
     const ro = new ResizeObserver(markRows);
@@ -841,8 +841,8 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
         const groupedAll = models.every((m) => typeof (m as any).maker === "string" && (m as any).maker);
         if (!groupedAll) {
           return (
-            <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} selectedLabel={model?.label} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
-              {models.map(m => <option key={m.id} value={m.id} disabled={!!modelDisabled(m)}>{m.label}{m.accessRestriction === "max_required" ? " (Max)" : ""}</option>)}
+            <OptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} selectedLabel={model?.label?t(model.label):undefined} disabled={data.modelPickerDisabled} onChange={e => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")}>
+              {models.map(m => <option key={m.id} value={m.id} disabled={!!modelDisabled(m)}>{t(m.label)}{m.accessRestriction === "max_required" ? " (Max)" : ""}</option>)}
             </OptionMenu>
           );
         }
@@ -851,9 +851,9 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
           const gLabel = (m as any).makerGroup ? `${(m as any).maker}・${(m as any).makerGroup}` : String((m as any).maker);
           let g = groups.find((x) => x.label === gLabel);
           if (!g) { g = { label: gLabel, items: [] }; groups.push(g); }
-          g.items.push({ value: m.id, label: m.label, disabled: !!modelDisabled(m), ...(m.accessRestriction === "max_required" ? {note:t("Maxプラン限定"),locked:true} : {}) });
+          g.items.push({ value: m.id, label: t(m.label), disabled: !!modelDisabled(m), ...(m.accessRestriction === "max_required" ? {note:t("Maxプラン限定"),locked:true} : {}) });
         }
-        return <GroupedOptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} selectedLabel={model?.label} disabled={data.modelPickerDisabled} onChange={(e) => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")} groups={groups} />;
+        return <GroupedOptionMenu key={data.modelPickerContext} title={t("モデル")} className="node-model-select" value={data.modelId ?? ""} selectedLabel={model?.label?t(model.label):undefined} disabled={data.modelPickerDisabled} onChange={(e) => nodeCallbacks.onModelChange(id, e.target.value, data.modelPickerContext ?? "")} groups={groups} />;
       })()}
       {model && !replacement && explicit ? <LegacyCapabilityRecovery id={id} data={data} model={model}/> : model && !replacement && !explicit && <ParamControls key={`${controlScope}:${data.modelId}`} id={id} model={model} data={data} expanded={paramsExpanded} onExpandedChange={setParamsExpanded} hideToggle onAttentionChange={setAttention} onOverflowChange={setParamsOverflow} />}
       {model && replacement && contract && data.capabilityContext && <CapabilityCompactControls connectedInputs={data.portInputs} onDisconnect={(edgeId,sourceId,role)=>nodeCallbacks.onDeleteConnection(edgeId,data.modelPickerContext,{source:sourceId,target:id,role})} key={`${controlScope}:${data.modelId}`} contract={contract} legacyParameters={model.parameters??{}} parameters={data.parameters??{}} context={data.capabilityContext} issues={data.capabilityIssues??[]} choices={data.capabilityChoices??[]} disabled={data.modelPickerDisabled} expanded={paramsExpanded} reveal={revealRequest} onAttentionChange={setAttention} onChange={next=>nodeCallbacks.onParamsChange(id,next,data.modelPickerContext,model.id,true)}/>}
