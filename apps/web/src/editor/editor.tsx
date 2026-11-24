@@ -1,3 +1,4 @@
+import {modelCreatable} from "./model-discovery";
 import {useSocketSelectionGuard} from "./socket-selection-guard";
 import {switchModelConfiguration} from './model-configuration-bank';
 import {edgeOutputAsset,edgeOutputResult,parseOutputHandle} from './named-output';
@@ -974,7 +975,7 @@ function Canvas() {
   nodeCallbacks.onModelChange = useCallback((id: string, modelId: string, context: string) => {
     const node=nodesRef.current.find(n=>n.id===id);
     const model=catalog?.models.find(m=>m.id===modelId && m.kind===node?.data.kind);
-    if(!authReady || publishOpenRef.current || uploadBusyRef.current || !workflow || workflow.id!==workflowId || context!==JSON.stringify([userId,workflowId,inputOperationEpoch.current]) || !node || node.data.modelId===modelId || !model || model.executable===false || model.disabledReason) return;
+    if(!authReady || publishOpenRef.current || uploadBusyRef.current || !workflow || workflow.id!==workflowId || context!==JSON.stringify([userId,workflowId,inputOperationEpoch.current]) || !node || node.data.modelId===modelId || !model || model.executable===false || model.disabledReason || !modelCreatable(model)) return;
     // Touch selection closes the portaled menu and clicks the node in the same
     // event. Publish the new graph ref before that selection/focus callback can
     // read it. Keep history/save side effects out of React's state updater.
@@ -1867,7 +1868,7 @@ function Canvas() {
     const prefer = nodesRef.current.length === 0 ? { x: 0, y: 0 } : at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
     const reverseTarget=ctx?.toNodeId?nodesRef.current.find(n=>n.id===ctx.toNodeId):null;
     const placement=reverseTarget?{x:Math.min(prefer.x-NODE_W,reverseTarget.position.x-NODE_W-GAP),y:prefer.y}:prefer;
-    const defaults = catalog?.models.filter((m) => m.kind === kind && m.executable !== false && !m.disabledReason);
+    const defaults = catalog?.models.filter((m) => m.kind === kind && modelCreatable(m) && m.executable !== false && !m.disabledReason);
     const modelBased = nodeDefinition(kind).executable;
     const remembered = modelBased ? readNodeConfig(userIdRef.current, kind, catalog?.models ?? []) : {};
     const selectedModelId = modelBased ? (choice?.modelId || remembered.config?.modelId || (remembered.unavailable ? undefined : defaults?.[0]?.id)) : undefined;

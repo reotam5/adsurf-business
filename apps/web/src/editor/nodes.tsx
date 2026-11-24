@@ -1,3 +1,4 @@
+import {modelCreatable} from "./model-discovery";
 import {CompactSelectionButton} from './compact-selection-button';
 import {namedOutputPorts,outputLabel} from './named-output';
 import './compact-selection-button.css';
@@ -701,7 +702,7 @@ function LegacyCapabilityRecovery({id,data,model}:{id:string;data:StudioNodeType
  *  to files) collapse into a "..." menu so the bar stays one clean row. */
 function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0, onAttentionChange }: { id: string; data: StudioNodeType["data"]; model: ModelInfo | undefined; models: ModelInfo[]; revealRequest?: number; onAttentionChange?: (attention: boolean) => void }) {
   const { t } = useTranslation();
-  const models = allModels.filter(m => !modelDisabled(m) || m.accessRestriction === "max_required");
+  const models = allModels.filter(m => modelCreatable(m) && (!modelDisabled(m) || m.accessRestriction === "max_required"));
   // Metadata refresh invalidates action receipts, not the user's open editors.
   const controlScope=(()=>{try{const x=JSON.parse(data.modelPickerContext??'');return Array.isArray(x)?JSON.stringify(x.slice(0,2)):data.modelPickerContext;}catch{return data.modelPickerContext;}})();
   const [paramsExpanded, setParamsExpanded] = useState(false);
@@ -833,6 +834,7 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
   return (
     <div className={`anode-strip ${replacement?"cfg-capability-config":""}`} data-params-expanded={paramsExpanded}>
       <div className="anode-strip-controls" ref={controlsRef}>
+      {models.length === 0 && model && <span className="node-model-select" title={model.label} style={{display:"flex",alignItems:"center",minWidth:0,overflow:"hidden",whiteSpace:"nowrap"}}><span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{model.label}</span></span>}
       {models.length > 0 && (() => {
         // IMG: registry-declared maker/makerGroup drives a two-level picker (company
         // -> models; Alibaba splits into Wan/Qwen/Tongyi subfamily groups). Models
