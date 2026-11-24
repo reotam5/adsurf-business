@@ -1,3 +1,4 @@
+import {resultActionSettings} from './result-operation.js';
 import {and,eq} from 'drizzle-orm';
 import {db} from '../db/index.js';
 import {studioNodeRuns,studioAssets} from '../db/node-studio-schema.js';
@@ -25,9 +26,7 @@ export async function prepareResultAction(user:SessionUser,workflow:WorkflowRow,
  if(!asset||asset.kind!==action.sourceKind||asset.stale||(asset.expiresAt&&asset.expiresAt.getTime()<=Date.now())||(!identity||!('outputName' in identity)||identity.outputName!==action.sourceOutput))throw new StudioError(400,'result_action_unavailable','元の結果を確認できません。');
  const operation=studioModel(action.operationModel);
  if(!operation?.executable||!operation.capabilities?.contract||operation.kind!==node.data.kind)throw new StudioError(400,'result_action_unavailable','この操作は現在利用できません。');
- const settings:Record<string,unknown>={...action.settings};
- const sourceInput=(run.requestSnapshot as any).input??{};
- for(const [target,source]of Object.entries(action.copySettings??{}) as [string,string][])if(sourceInput[source]!==undefined)settings[target]=sourceInput[source];
+ const settings=resultActionSettings(operation.capabilities.contract,action,(run.requestSnapshot as any).input??{});
  const next:StudioNode={...node,data:{...node.data,modelId:action.operationModel,prompt:'',promptReferences:undefined,parameters:{capabilityVersion:2,capabilityMode:operation.capabilities.contract.defaultMode??operation.capabilities.contract.modes[0]?.id,capabilitySettings:settings,capabilityInputs:{[action.sourceRole]:[{$asset:asset.id}]}}}};
  const graph=workflow.graph as StudioGraph;
  return {node:next,graph:{...graph,nodes:graph.nodes.map(n=>n.id===node.id?next:n),edges:graph.edges.filter(e=>e.target!==node.id)},currency:{node,graph},source:{id:action.id,runId:run.id,assetId:asset.id}};

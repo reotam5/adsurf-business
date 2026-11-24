@@ -132,7 +132,10 @@ const draftRole = produced("source_video", "Seedance 2.5ドラフト", ["bytedan
   item.properties.lineage.properties.ageSeconds = { type: "number", minimum: 0, exclusiveMaximum: 604800 };
   item.properties.lineage.properties.request = { type: "object", required: ["draft"], properties: { draft: { const: true } } };
 }
-const draftUpgrade = contract("bytedance/seedance-2-5-draft", [draftRole], [enumSetting("resolution", "解像度", ["1080p"], true, "1080p"), enumSetting("outputFormat", "ファイル形式", ["mp4", "mov"]), boolSetting("returnLastFrame", "最終フレームも保存", false), nsfw], [bind("draft_task_id", "roles.source_video.*.lineage.taskId", true), bind("resolution", "settings.resolution", true), bind("output_format", "settings.outputFormat"), bind("return_last_frame", "settings.returnLastFrame"), bind("nsfw_checker", "settings.nsfwChecker")]);
+// Provider 422 reported 2026-11-23 requires output_format despite the official
+// schema omitting it from required. MP4 is an explicit action default, not an
+// evaluator-wide provider-default injection; a source MOV choice is preserved.
+const draftUpgrade = contract("bytedance/seedance-2-5-draft", [draftRole], [enumSetting("resolution", "解像度", ["1080p"], true, "1080p"), enumSetting("outputFormat", "ファイル形式", ["mp4", "mov"], true, "mp4"), boolSetting("returnLastFrame", "最終フレームも保存", false), nsfw], [bind("draft_task_id", "roles.source_video.*.lineage.taskId", true), bind("resolution", "settings.resolution", true), bind("output_format", "settings.outputFormat", true), bind("return_last_frame", "settings.returnLastFrame"), bind("nsfw_checker", "settings.nsfwChecker")]);
 draftUpgrade.outputs = [...draftUpgrade.outputs!, { name: "last_frame", kind: "image", path: "payload.resultJson.lastFrameUrl.*", primary: false }];
 // High-resolution source pages retain conflicting callback variants. Keep each
 // documented selector explicit; none is relabeled as another output's meaning.
