@@ -1,0 +1,20 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {ReactFlow, ReactFlowProvider} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import '../../apps/web/src/style.css';
+import i18n from '../../apps/web/src/i18n';
+import {nodeTypes,nodeCallbacks} from '../../apps/web/src/editor/nodes';
+import {inferredCapabilityContext} from '../../apps/web/src/lib/capability-contract';
+import type {ModelInfo} from '../../apps/web/src/api';
+const catalog: ModelInfo[] = await (await fetch('/__config-locale-catalog')).json();
+nodeCallbacks.models=catalog;
+nodeCallbacks.isExecutable=()=>true;
+const root=createRoot(document.getElementById('root')!);
+(window as any).renderLocaleNode=async(modelId:string,lang:string,customLabel?:string)=>{
+  await i18n.changeLanguage(lang);
+  const model=catalog.find(m=>m.id===modelId)!;
+  const node={id:'review',type:'studio',position:{x:40,y:40},data:{kind:model.kind,modelId,label:customLabel??model.label,parameters:{},portCaps:model.capabilities,portOutput:model.capabilities?.output.type,prompt:'A bird on a branch',capabilityContext:model.capabilities?.contract?inferredCapabilityContext(model.capabilities.contract,{mode:undefined,settings:{},roles:{},connectedRoles:[],prompt:'A bird on a branch'},'preview'):undefined}};
+  root.render(<ReactFlowProvider key={modelId+lang+customLabel}><main className="editor-root" style={{height:1000,width:760}}><ReactFlow nodes={[node as any]} edges={[]} nodeTypes={nodeTypes} minZoom={1} maxZoom={1}/></main></ReactFlowProvider>);
+  await new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())));
+};
