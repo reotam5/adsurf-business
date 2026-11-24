@@ -29,6 +29,31 @@ const editor=path.join(root,'apps/web/src/editor');
 // enum tokens are not. Nested/dynamic labels are supplied by the registry walk.
 for(const filename of fs.readdirSync(editor).filter(f=>/^capability-.*\.tsx?$/.test(f))){const source=ts.createSourceFile(filename,fs.readFileSync(path.join(editor,filename),'utf8'),ts.ScriptTarget.Latest,true);const visit=(node:ts.Node)=>{if(ts.isStringLiteral(node)&&(/[\u3040-\u30ff\u3400-\u9fff]/u.test(node.text)||(ts.isCallExpression(node.parent)&&node.parent.arguments[0]===node&&/^(?:i18n\.)?t$/.test(node.parent.expression.getText(source)))))add(node.text,filename);ts.forEachChild(node,visit);};visit(source);}
 function literal(node:ts.Expression|undefined):any {if(!node)return undefined;if(ts.isStringLiteral(node))return node.text;if(ts.isObjectLiteralExpression(node))return Object.fromEntries(node.properties.flatMap(p=>ts.isPropertyAssignment(p)?[[p.name.getText().replace(/^['"]|['"]$/g,''),literal(p.initializer)]]:[]));return undefined;}
+// Legacy Node controls use web-side fallbacks when the catalog omits label.
+// Audit all four parameter label/value/unit maps, plus the role/media maps
+// used around model configuration. AST values are data, never executed.
+const parameterFallbackMaps = new Set([
+  'PARAM_LABEL_JA', 'PARAM_LABEL_SHORT_JA', 'VALUE_LABEL_JA', 'PARAM_VALUE_UNIT_JA',
+]);
+for (const filename of ['nodes.tsx', 'model-ports.ts', 'model-presentation.ts', 'named-output.ts']) {
+  const src = ts.createSourceFile(filename, fs.readFileSync(path.join(editor, filename), 'utf8'), ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node) => {
+    if (filename === 'nodes.tsx') {
+      if (ts.isVariableDeclaration(node) && parameterFallbackMaps.has(node.name.getText(src)) && node.initializer) {
+        const sourceName = filename + ':' + node.name.getText(src);
+        const collect = (child: ts.Node) => {
+          if (ts.isStringLiteral(child)) add(child.text, sourceName);
+          ts.forEachChild(child, collect);
+        };
+        collect(node.initializer);
+      }
+    } else if (ts.isStringLiteral(node) && /[\u3040-\u30ff\u3400-\u9fff]/u.test(node.text)) {
+      add(node.text, filename);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(src);
+}
 const source=ts.createSourceFile('i18n.ts',fs.readFileSync(path.join(root,'apps/web/src/i18n.ts'),'utf8'),ts.ScriptTarget.Latest,true);let existing:any;const find=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(source)==='resources')existing=literal(node.initializer);ts.forEachChild(node,find);};find(source);
 const config=JSON.parse(fs.readFileSync(path.join(root,'apps/web/src/config-locales.json'),'utf8'));
 if(/kie(?:[\s_-]*ai)?/i.test(JSON.stringify(config)))throw new Error('Provider name found in shipped configuration locale keys or values');
