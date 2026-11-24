@@ -738,7 +738,13 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
       const primary=cfgPrimary??track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control,:scope>.parameter-controls>.param-control');
       if(!primary){if(track.style.getPropertyValue('--cfg-model-pack-max'))track.style.removeProperty('--cfg-model-pack-max');return;}
       const css=getComputedStyle(track),gap=parseFloat(css.columnGap)||0;
-      const available=track.clientWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
+      // Capability strips overlay an absolutely positioned download action on
+      // the model row; the track's right padding only reserves the "..." menu,
+      // so the download's box joins the budget here to keep the model and the
+      // primary setting clear of it.
+      const dl=track.closest('.anode-strip')?.querySelector<HTMLElement>(':scope>a[download]');
+      const dlReserve=dl&&getComputedStyle(dl).position==='absolute'?dl.offsetWidth+2:0;
+      const available=track.clientWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0)-dlReserve;
       // The collapsed cell flex-shrinks under pressure, so its rendered width
       // cannot size the budget (circular). Measure its natural max-content
       // width instead: the setting keeps its full label and value text and
@@ -756,13 +762,26 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
         primaryW=primary.offsetWidth;
         label=primary.querySelector<HTMLElement>('.option-field-label');
       }
-      if(label&&label.offsetWidth>0)labelWidth=label.offsetWidth;
+      // The label width joins the budget only while the label is rendered;
+      // once tight mode has dropped it, the measured control width is already
+      // label-free and subtracting again would over-widen the model and
+      // strand the control on a wrapped row.
+      const labelVisible=!!(label&&label.offsetWidth>0);
+      if(labelVisible&&label)labelWidth=label.offsetWidth;
       let budget=Math.floor(available-primaryW-gap-1);
       // Degradation as the bar narrows: the model name truncates first (a
       // ~48px floor), then the setting label drops - its value, unit and
-      // chevron always stay. Hysteresis keeps the label from flickering.
-      if(track.dataset.barTight!=='true'&&budget<120){track.dataset.barTight='true';budget=Math.floor(available-(primary.offsetWidth-labelWidth)-gap-1);}
-      else if(track.dataset.barTight==='true'&&Math.floor(available-(primary.offsetWidth+labelWidth)-gap-1)>=160){track.dataset.barTight='false';budget=Math.floor(available-(primary.offsetWidth+labelWidth)-gap-1);}
+      // chevron always stay. Hysteresis keeps the label from flickering. A
+      // trailing re-measure lets the budget converge on the post-toggle
+      // layout instead of sticking on the pre-toggle one.
+      if(track.dataset.barTight!=='true'&&budget<120){
+        track.dataset.barTight='true';
+        budget=Math.floor(available-(primaryW-(labelVisible?labelWidth:0))-gap-1);
+        requestAnimationFrame(()=>{if(live)pack();});
+      }else if(track.dataset.barTight==='true'){
+        const restored=Math.floor(available-(primaryW+(labelVisible?0:labelWidth))-gap-1);
+        if(restored>=160){track.dataset.barTight='false';budget=restored;requestAnimationFrame(()=>{if(live)pack();});}
+      }
       const next=`${Math.max(budget,48)}px`;if(track.style.getPropertyValue('--cfg-model-pack-max')!==next)track.style.setProperty('--cfg-model-pack-max',next);
     };
     pack();const resize=new ResizeObserver(pack);resize.observe(track);const mutation=new MutationObserver(pack);mutation.observe(track,{childList:true,subtree:true,characterData:true});document.fonts.addEventListener('loadingdone',pack);void document.fonts.ready.then(pack);

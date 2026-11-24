@@ -109,7 +109,7 @@
 .editor-root .anode .anode-strip.cfg-capability-config:has(>a[download])>.anode-strip-controls>.node-model-select{width:calc(100% - 64px)!important;max-width:calc(100% - 64px)!important}
 /* Content-fit model highlight, with an inset on both sides of its text. */
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select,
-.editor-root .anode .anode-strip.cfg-capability-config:has(>a[download])>.anode-strip-controls>.node-model-select{width:max-content!important;max-width:calc(100% - 64px)!important;min-height:32px!important;height:32px!important;margin:3px 0;padding:0 6px!important;flex:0 0 auto!important;box-sizing:border-box}
+.editor-root .anode .anode-strip.cfg-capability-config:has(>a[download])>.anode-strip-controls>.node-model-select{width:max-content!important;max-width:min(var(--cfg-model-pack-max,100%),calc(100% - 64px))!important;min-height:32px!important;height:32px!important;margin:3px 0;padding:0 6px!important;flex:0 0 auto!important;box-sizing:border-box}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select:focus-visible{outline:2px solid var(--ed-ink,#111);outline-offset:1px}
 /* One shared inset system: 12px strip gutter + 6px control padding = 18px text inset. */
 .editor-root .anode .anode-strip.cfg-capability-config{--cfg-control-inset:6px}
@@ -147,11 +147,15 @@
 .editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:2px;padding-right:35px}
 .editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls>.node-model-select{margin:0;max-width:var(--cfg-model-pack-max,100%)!important;flex:0 1 auto!important}
 .editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"] .capability-compact-controls{flex:1 1 145px;width:auto;min-width:min(100%,145px)}
-.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls[data-bar-tight="true"] .cfg-basic-grid .option-field-label{display:none!important}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls[data-bar-tight="true"] .cfg-basic-grid>.param-control:first-child .option-field-label{display:none!important}
+/* Tight expanded bar: once the primary cell's label has dropped, let the
+   cell shrink below its comfortable minimum so it stays beside the model
+   instead of wrapping onto a second row. */
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="true"]>.anode-strip-controls[data-bar-tight="true"]>.capability-compact-controls{min-width:0}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body[hidden]{display:none!important}
 /* Primary row does not move when more settings are expanded. */
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:2px;padding-right:35px}
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select{margin:0;max-width:100%!important;flex:0 1 auto!important}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select{margin:0;max-width:var(--cfg-model-pack-max,100%)!important;flex:0 1 auto!important}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls{flex:1 1 145px;width:auto;min-width:min(100%,145px)}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-additional-controls{flex:0 0 100%;min-width:0;padding-top:2px}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls{align-self:flex-start}
