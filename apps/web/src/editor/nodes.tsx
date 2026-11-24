@@ -834,7 +834,7 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
   return (
     <div className={`anode-strip ${replacement?"cfg-capability-config":""}`} data-params-expanded={paramsExpanded}>
       <div className="anode-strip-controls" ref={controlsRef}>
-      {models.length === 0 && model && <span className="node-model-select" title={model.label}>{model.label}</span>}
+      {models.length === 0 && model && <span className="node-model-select" title={model.label} style={{display:"flex",alignItems:"center",minWidth:0,overflow:"hidden",whiteSpace:"nowrap"}}><span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{model.label}</span></span>}
       {models.length > 0 && (() => {
         // IMG: registry-declared maker/makerGroup drives a two-level picker (company
         // -> models; Alibaba splits into Wan/Qwen/Tongyi subfamily groups). Models
