@@ -1631,8 +1631,14 @@ async function startNodeRunOwnedBody(deps: { billing: BillingService }, opts: { 
   }
 }
 
+// Provider-declared timeout failures carry a stable code prefix so clients can
+// render localized copy (JA/EN) instead of raw provider English. The redacted
+// detail stays after the code for diagnostics. Message-only: billing, status
+// transitions and other failure details are unchanged.
+export const PROVIDER_TIMEOUT_ERROR_CODE = "provider_timeout";
 function failureMessage(failMsg: unknown): string {
   const detail = String(failMsg ?? "").replace(/https?:\/\/[^\s)]+/g,"[URL]").replace(/(?:Bearer\s+|sk-)[A-Za-z0-9_.-]+/gi,"[redacted]").replace(/[\x00-\x1f]/g," ").slice(0, 500);
+  if (/\btimeout\b|\btimed out\b/i.test(detail)) return `${PROVIDER_TIMEOUT_ERROR_CODE}:${detail}`;
   return `生成に失敗しました。クレジットは請求されません。${detail ? ` (${detail})` : ""}時間をおいて再生成してください。`;
 }
 

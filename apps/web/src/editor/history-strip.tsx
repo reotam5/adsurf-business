@@ -2,6 +2,7 @@ import { runTypedResults } from "./retained-output";
 import { isPermanentlyRejectedMedia } from "./media-rejection";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { runFailureCopy } from "./run-failure-copy";
 import { AudioLines, FileText } from "lucide-react";
 import { studio, type Run } from "../api";
 import { historySeenKey, useHistorySeen, initializeHistorySeen } from "./history-seen";
@@ -139,7 +140,7 @@ export function HistoryStrip({ nodeId, context, selectedRunId, latestRunId, late
       {pending && <div className="anode-history-item anode-history-pending" role="status" aria-label={t(pending.status === "queued" ? "待機中" : "生成中")} key={pending.id}>
         {pending.status === "running" ? <span className="anode-history-spinner" aria-hidden="true" /> : <span className="anode-history-queued" aria-hidden="true" />}
       </div>}
-      {failed && <div className="anode-history-item anode-history-pending" role="status" title={failed.error ?? t("生成に失敗しました")} aria-label={t("生成に失敗しました")} key={failed.id}>!</div>}
+      {failed && <div className="anode-history-item anode-history-pending" role="status" title={failed.error ? runFailureCopy(failed.error) : t("生成に失敗しました")} aria-label={t("生成に失敗しました")} key={failed.id}>!</div>}
       {visibleItems.map((run) => {
         const i = items.findIndex(r => r.id === run.id);
         const asset = run.output?.assets?.[0];

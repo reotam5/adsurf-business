@@ -202,6 +202,7 @@ const resources = {
   } },
   en: { translation: {
     "ショット": "Shots",
+    "編集指示画像URL": "Edit instruction image URL",
     "プランを見る": "View plans",
     "表示できるプランはありません。": "No plans are available to display.",
     "表示できるクレジットパックはありません。": "No credit packs are available to display.",
@@ -1471,6 +1472,7 @@ const resources = {
     "生成に失敗しました。この実行ではクレジットは消費されていません。": "Generation failed. No credits were consumed for this run.",
     "生成に失敗しました。クレジットの状況は残高・履歴で確認してください。": "Generation failed. Check your balance and history for credit status.",
     "生成に失敗しました。クレジットは返却されました。": "Generation failed. Credits were refunded.",
+    "プロバイダの生成がタイムアウトしました。料金は発生せず、クレジットは返却されました。時間をおいて再生成してください。": "The provider timed out during generation. You were not charged; your credits were refunded. Wait a moment and regenerate.",
     "生成の課金は実際の使用量に基づき確定します。失敗がサーバーで確定した生成は返却対象です。最終的な課金・返却は履歴と残高で確認できます。": "Generation charges are finalized from actual usage. Generations confirmed as failed on the server are refunded. Final charges and refunds can be checked in your history and balance.",
     "生成ファイルの再利用は現在確認中です": "Reuse of generated files is being verified",
     "生成中": "Generating",

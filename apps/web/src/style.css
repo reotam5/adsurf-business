@@ -1036,14 +1036,12 @@ html[data-theme="dark"] .vid-player :is(button,a,input[type=range]):focus-visibl
 }
 .editor-root .anode .anode-strip .anode-strip-controls > .parameter-controls { display:contents; }
 .editor-root .anode .anode-strip .anode-strip-controls > .option-trigger,
-.editor-root .anode .anode-strip .anode-strip-controls .param-control,
-.editor-root .anode .anode-strip .anode-strip-controls > a[download] {
+.editor-root .anode .anode-strip .anode-strip-controls .param-control {
   position:relative; display:inline-flex; align-items:center;
   flex:0 0 auto; max-width:100%; min-width:0; min-height:32px; height:auto;
   align-self:stretch; box-sizing:border-box;
 }
-.editor-root .anode .anode-strip .anode-strip-controls > .option-trigger,
-.editor-root .anode .anode-strip .anode-strip-controls > a[download] {
+.editor-root .anode .anode-strip .anode-strip-controls > .option-trigger {
   border:0; border-radius:0; background:transparent; padding:0 12px;
   font-size:13px; font-weight:500; color:var(--ed-ink,#111);
 }
@@ -1073,8 +1071,7 @@ html[data-theme="dark"] .vid-player :is(button,a,input[type=range]):focus-visibl
   white-space:normal; line-height:1.4;
 }
 .editor-root .anode .anode-strip .anode-strip-controls > .option-trigger:hover,
-.editor-root .anode .anode-strip .anode-strip-controls > .option-trigger[data-state="open"],
-.editor-root .anode .anode-strip .anode-strip-controls > a[download]:hover {
+.editor-root .anode .anode-strip .anode-strip-controls > .option-trigger[data-state="open"] {
   background:var(--ed-ink,#111); color:var(--ed-sheet,#fff);
 }
 .editor-root .anode .anode-strip[data-priority-overflow="true"],
@@ -1106,6 +1103,34 @@ html[data-theme="dark"] .vid-player :is(button,a,input[type=range]):focus-visibl
   content:""; position:absolute; width:5px; height:5px; right:5px; top:5px;
   border-radius:50%; background:var(--ed-ink,#111);
 }
+
+/* CFR (one row, always): the action zone is a strip-level sibling pinned to
+   the right of the first row - it never wraps onto a second row, never
+   truncates and keeps at least a 28px hit area at every width. */
+.editor-root .anode .anode-strip > a[download] {
+  flex:0 0 auto; min-width:28px; height:32px; min-height:32px;
+  align-self:flex-start; justify-content:center; margin-left:auto;
+  box-sizing:border-box;
+}
+.editor-root .anode .anode-strip[data-params-expanded="true"] > a[download] { align-self:flex-start; }
+/* Expanded first row: the model name gives up width first (ellipsis, ~48px
+   floor); setting labels drop next; values, units and chevrons always stay.
+   The controls track wraps only for the full-width rows revealed below. */
+.editor-root .anode .anode-strip[data-params-expanded="true"] .anode-strip-controls > .node-model-select {
+  flex:0 1 auto; min-width:48px; max-width:var(--cfg-model-pack-max,100%)!important;
+}
+.editor-root .anode .anode-strip[data-params-expanded="true"] .anode-strip-controls .node-model-select > span {
+  white-space:nowrap!important; overflow:hidden; text-overflow:ellipsis; overflow-wrap:normal;
+}
+.editor-root .anode .anode-strip[data-params-expanded="true"] .anode-strip-controls .parameter-controls .param-control {
+  flex:0 1 auto; min-width:0;
+}
+/* Collapsed bar: the model gives up width first here too - the measured pack
+   budget caps it so the primary setting always stays visible beside it. */
+.editor-root .anode .anode-strip[data-params-expanded="false"] .anode-strip-controls > .node-model-select {
+  max-width:var(--cfg-model-pack-max,100%)!important;
+}
+.editor-root .anode .anode-strip .anode-strip-controls[data-bar-tight="true"] > .parameter-controls > .param-control[data-bar-row="0"] .option-field-label { display:none!important; }
 
 
 /* BLR: each parameter trigger fills its own row-height wrapper. Do not use a
