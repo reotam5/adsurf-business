@@ -1125,7 +1125,12 @@ html[data-theme="dark"] .vid-player :is(button,a,input[type=range]):focus-visibl
 .editor-root .anode .anode-strip[data-params-expanded="true"] .anode-strip-controls .parameter-controls .param-control {
   flex:0 1 auto; min-width:0;
 }
-.editor-root .anode .anode-strip .anode-strip-controls[data-bar-tight="true"] .option-field-label { display:none!important; }
+/* Collapsed bar: the model gives up width first here too - the measured pack
+   budget caps it so the primary setting always stays visible beside it. */
+.editor-root .anode .anode-strip[data-params-expanded="false"] .anode-strip-controls > .node-model-select {
+  max-width:var(--cfg-model-pack-max,100%)!important;
+}
+.editor-root .anode .anode-strip .anode-strip-controls[data-bar-tight="true"] > .parameter-controls > .param-control[data-bar-row="0"] .option-field-label { display:none!important; }
 
 
 /* BLR: each parameter trigger fills its own row-height wrapper. Do not use a

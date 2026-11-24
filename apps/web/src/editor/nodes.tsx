@@ -726,13 +726,38 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
       // CFR: the first control beside the model comes from either render path
       // (capability basic grid or legacy parameter controls). The action zone
       // lives outside this wrapping track, so it never joins the line packing.
-      const primary=track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control,:scope>.parameter-controls>.param-control');
+      // Collapsed capability strips flex the whole basic grid beside the
+      // model, so the budget reserves the grid itself; expanded rows reserve
+      // only their first control, which shares the model's row.
+      const collapsed=track.closest('.anode-strip')?.getAttribute('data-params-expanded')==='false';
+      // Collapsed capability strips place the first basic control beside the
+      // model (the rest demote into the overflow menu), so the budget reserves
+      // that one cell; expanded rows reserve their first control, which shares
+      // the model's row.
+      const cfgPrimary=collapsed?track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control'):null;
+      const primary=cfgPrimary??track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control,:scope>.parameter-controls>.param-control');
       if(!primary){if(track.style.getPropertyValue('--cfg-model-pack-max'))track.style.removeProperty('--cfg-model-pack-max');return;}
       const css=getComputedStyle(track),gap=parseFloat(css.columnGap)||0;
       const available=track.clientWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
-      const label=primary.querySelector<HTMLElement>('.option-field-label');
+      // The collapsed cell flex-shrinks under pressure, so its rendered width
+      // cannot size the budget (circular). Measure its natural max-content
+      // width instead: the setting keeps its full label and value text and
+      // the model takes the rest.
+      let primaryW:number, label:HTMLElement|null;
+      if(cfgPrimary){
+        const prevFlex=cfgPrimary.style.flex,prevWidth=cfgPrimary.style.width;
+        cfgPrimary.style.flex='none';cfgPrimary.style.width='max-content';
+        primaryW=cfgPrimary.offsetWidth;
+        cfgPrimary.style.flex=prevFlex;cfgPrimary.style.width=prevWidth;
+        // The collapsed grid label drops under tight pressure (same designed
+        // degradation as the legacy bar), so it joins the hysteresis.
+        label=cfgPrimary.querySelector<HTMLElement>('.option-field-label');
+      }else{
+        primaryW=primary.offsetWidth;
+        label=primary.querySelector<HTMLElement>('.option-field-label');
+      }
       if(label&&label.offsetWidth>0)labelWidth=label.offsetWidth;
-      let budget=Math.floor(available-primary.offsetWidth-gap-1);
+      let budget=Math.floor(available-primaryW-gap-1);
       // Degradation as the bar narrows: the model name truncates first (a
       // ~48px floor), then the setting label drops - its value, unit and
       // chevron always stay. Hysteresis keeps the label from flickering.
@@ -752,14 +777,16 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
     const getSegments = () => Array.from(track.querySelectorAll<HTMLElement>(":scope > .option-trigger, :scope > .parameter-controls > .param-control, :scope > .capability-compact-controls .cfg-basic-grid > .param-control, :scope > .capability-compact-controls > .cfg-advanced-section"));
     const markRows = () => {
       let rowTop: number | undefined;
+      let rowIndex = -1;
       for (const segment of getSegments()) {
         const top = segment.getBoundingClientRect().top;
         const offrow = !paramsExpanded && top - track.getBoundingClientRect().top > 30;
         segment.inert = offrow;
         segment.style.visibility = offrow ? "hidden" : "";
         const startsRow = rowTop === undefined || Math.abs(top - rowTop) > 0.5;
+        if (startsRow) { rowIndex += 1; rowTop = top; }
         segment.dataset.barRowStart = String(startsRow);
-        if (startsRow) rowTop = top;
+        segment.dataset.barRow = String(rowIndex);
       }
     };
     const modelTrigger = track.querySelector<HTMLElement>(".node-model-select");
