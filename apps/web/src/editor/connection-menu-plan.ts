@@ -1,3 +1,4 @@
+import {modelCreatable} from "./model-discovery";
 import type { ModelInfo, WireType } from "../api";
 import i18n from "../i18n";
 export type ConnectionChoice = { key:string; kind:string; modelId:string; role:string; wire:WireType; label:string };
@@ -8,7 +9,7 @@ export function connectionChoices(wire:WireType,models:ModelInfo[]):ConnectionCh
  // DIF: utility (model-less) creation choice - drag any image output onto the
  // canvas to start a comparison node with that image wired as a compare input.
  const utility:ConnectionChoice[]=wire==="image"?[{key:"image-diff:compare_images:image",kind:"image-diff",modelId:"",role:"compare_images",wire:"image",label:i18n.t("画像比較")}]:[];
- const modelChoices=kinds.flatMap(kind=>models.filter(m=>m.kind===kind&&m.executable!==false).flatMap(m=>{
+ const modelChoices=kinds.flatMap(kind=>models.filter(m=>m.kind===kind&&modelCreatable(m)&&m.executable!==false).flatMap(m=>{
   const inputs=m.capabilities?.inputs??[];
   const matching=inputs.filter(r=>r.enabled!==false&&r.accepts.includes(wire));
   const roles=wire==="image"&&kind==="video"?matching:matching.length===1?matching:[];
@@ -35,5 +36,5 @@ export function connectionEndPoint(event:MouseEvent|TouchEvent):{x:number;y:numb
 export function inputConnectionChoices(wire:WireType,models:ModelInfo[]):ConnectionChoice[]{
  if(wire==="text")return [{key:"input:plain-text",kind:"text",modelId:"",role:"",wire:"text",label: i18n.t("テキスト")}];
  const kinds=wire==="audio"?["voice","sfx"]:wire==="image"?["image"]:wire==="video"?["video"]:[];
- return kinds.flatMap(kind=>models.filter(m=>m.kind===kind&&m.executable!==false&&m.capabilities?.output.type===wire&&!(m.capabilities.inputs??[]).some(r=>r.enabled!==false&&(r.required||r.min>0))).map(m=>({key:`input:${m.id}:${wire}`,kind,modelId:m.id,role:"",wire,label: `${(({ image: i18n.t("画像生成"), video: i18n.t("動画生成"), voice: i18n.t("音声生成"), sfx: i18n.t("効果音") } as Record<string, string>)[kind] ?? kind)} · ${m.label}`})));
+ return kinds.flatMap(kind=>models.filter(m=>m.kind===kind&&modelCreatable(m)&&m.executable!==false&&m.capabilities?.output.type===wire&&!(m.capabilities.inputs??[]).some(r=>r.enabled!==false&&(r.required||r.min>0))).map(m=>({key:`input:${m.id}:${wire}`,kind,modelId:m.id,role:"",wire,label: `${(({ image: i18n.t("画像生成"), video: i18n.t("動画生成"), voice: i18n.t("音声生成"), sfx: i18n.t("効果音") } as Record<string, string>)[kind] ?? kind)} · ${m.label}`})));
 }

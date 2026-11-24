@@ -1,3 +1,4 @@
+import { resultOnlyOperationIds, requiredOperationSettings } from "./result-operation.js";
 import { StudioError } from "./types.js";
 import { publicModelData } from './public-provider-view.js';
 import {currentModelValueFlags,currentModelEnabled,currentNodeTypeEnabled} from "./admin-state.js";
@@ -537,6 +538,10 @@ for(const operation of [...DECLARATIVE_OPERATIONS,...reviewedRetrievalOperations
  const capabilities:ModelCapabilities={inputs:[],output:{type:output&&output!=="structured"?output:"text",doc:"Declared named results"},contract};
  (STUDIO_MODELS as StudioModel[]).push({id:operation.id,label:operation.label,maker:operation.maker,kind:operation.kind,provider:"kie",execution:"kie-task",executable:true,parameters:{},capabilities,...(operation.billing==="common-task-actual-credits"?{settlement:"provider-actual-credits" as const}:{}),estimateProviderCredits:()=>operation.billing==="documented-free"?{providerCredits:0,exact:true,source:operation.sourceUrls[0],basis:"documented_free_registration"}:null});
 }
+// Keep lookup/execution and historical runs intact. Only create-node discovery
+// excludes operations already exposed beside Run on their source model.
+const resultOnlyModels = resultOnlyOperationIds(STUDIO_MODELS);
+
 export const NODE_TYPES: readonly { kind: NodeKind; label: string; role: "generation" | "input" | "utility"; executable: boolean }[] = [
   { kind: "image", label: "画像生成・編集", role: "generation", executable: true },
   { kind: "video", label: "動画生成", role: "generation", executable: true },
@@ -573,7 +578,7 @@ export function studioCatalog() {
     capabilityContractVersion: CAPABILITY_CONTRACT_VERSION,
     files: { reuseEnabled: filesReuseEnabled() },
     models: STUDIO_MODELS.filter((m) => m.selectable !== false && currentModelEnabled(m.id)).map((m) => publicModelData({
-      id: m.id, label: m.label, kind: m.kind, executable: m.executable,...currentModelValueFlags(m.id),
+      id: m.id, label: m.label, kind: m.kind, executable: m.executable,...(resultOnlyModels.has(m.id) ? { creatable: false } : {}),...currentModelValueFlags(m.id),
       ...(m.maker ? { maker: m.maker } : {}),
       ...(m.makerGroup ? { makerGroup: m.makerGroup } : {}),
       ...(m.disabledReason ? { disabledReason: m.disabledReason } : {}),
@@ -592,7 +597,16 @@ export function normalizeParameters(modelId: string, kind: string, raw: Record<s
   const p = { ...(raw ?? {}) };
   // Explicit v2 settings are validated by the shared contract, not v1 default
   // injection or key remapping. Old saved settings are preserved untouched.
-  if (p.capabilityVersion === 2) return p;
+  if (p.capabilityVersion === 2) {
+    // Saved result-operation nodes retry without a fresh resultAction selection.
+    // Quote, run, hash and dispatch all pass here. Materialize only this class's
+    // declared required defaults; never mutate saved data or overwrite choices.
+    const contract = resultOnlyModels.has(modelId) ? studioModel(modelId)?.capabilities.contract : undefined;
+    const settings = p.capabilitySettings;
+    if (contract && settings && typeof settings === "object" && !Array.isArray(settings))
+      return {...p, capabilitySettings: requiredOperationSettings(contract, settings as Record<string, unknown>)};
+    return p;
+  }
   if (kind === "video" && videoModelDef(modelId)) {
     const def = videoModelDef(modelId)!;
     // Only defaults that are actually sent to the provider are filled, so the
