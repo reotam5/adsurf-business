@@ -34,7 +34,7 @@ const config=JSON.parse(fs.readFileSync(path.join(root,'apps/web/src/config-loca
 if(/kie(?:[\s_-]*ai)?/i.test(JSON.stringify(config)))throw new Error('Provider name found in shipped configuration locale keys or values');
 const resources={en:{...existing.en.translation,...config.en},ja:{...existing.ja.translation,...config.ja}};
 const missing:string[]=[];
-for(const [key,sources]of entries){const jaSource=/[\u3040-\u30ff\u3400-\u9fff]/u.test(key);for(const lang of ['en','ja'] as const){if(lang==='ja'&&jaSource)continue;const value=resources[lang][key];if(typeof value!=='string'||!value.trim())missing.push(`${lang}: ${JSON.stringify(key)} (${[...sources].join(', ')})`);}}
+for(const [key,sources]of entries){for(const lang of ['en','ja'] as const){const value=resources[lang][key];if(typeof value!=='string'||!value.trim())missing.push(`${lang}: ${JSON.stringify(key)} (${[...sources].join(', ')})`);}}
 if(process.argv.includes('--inventory'))console.log(JSON.stringify([...entries.keys()].sort(),null,2));
 else if(missing.length){console.error(`Missing config translations (${missing.length}):\n${missing.join('\n')}`);process.exitCode=1;}
 else console.log(`ok: ${entries.size} configuration labels, modes, schema titles and helpers checked in EN and JA`);

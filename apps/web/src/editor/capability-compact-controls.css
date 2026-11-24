@@ -220,5 +220,5 @@
 
 /* Keep translated advanced labels from crowding a short selected value.
    The trigger title preserves the full label at narrow node widths. */
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger>span:first-child{display:flex;align-items:center;min-width:0;flex:1 1 auto;white-space:nowrap!important;overflow:hidden!important;gap:4px}
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-field-label{display:inline-block;flex:0 1 auto;min-width:0;max-width:calc(100% - 48px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .cfg-field-wrap>.capability-field>.option-trigger>span:first-child{display:flex;align-items:center;min-width:0;flex:1 1 auto;white-space:nowrap!important;overflow:hidden!important;gap:4px}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .cfg-field-wrap>.capability-field>.option-trigger .option-field-label{display:inline-block;flex:0 1 auto;min-width:0;max-width:calc(100% - 48px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important}
