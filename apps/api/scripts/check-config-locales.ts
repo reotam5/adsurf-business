@@ -31,6 +31,7 @@ for(const filename of fs.readdirSync(editor).filter(f=>/^capability-.*\.tsx?$/.t
 function literal(node:ts.Expression|undefined):any {if(!node)return undefined;if(ts.isStringLiteral(node))return node.text;if(ts.isObjectLiteralExpression(node))return Object.fromEntries(node.properties.flatMap(p=>ts.isPropertyAssignment(p)?[[p.name.getText().replace(/^['"]|['"]$/g,''),literal(p.initializer)]]:[]));return undefined;}
 const source=ts.createSourceFile('i18n.ts',fs.readFileSync(path.join(root,'apps/web/src/i18n.ts'),'utf8'),ts.ScriptTarget.Latest,true);let existing:any;const find=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(source)==='resources')existing=literal(node.initializer);ts.forEachChild(node,find);};find(source);
 const config=JSON.parse(fs.readFileSync(path.join(root,'apps/web/src/config-locales.json'),'utf8'));
+if(/kie(?:[\s_-]*ai)?/i.test(JSON.stringify(config)))throw new Error('Provider name found in shipped configuration locale keys or values');
 const resources={en:{...existing.en.translation,...config.en},ja:{...existing.ja.translation,...config.ja}};
 const missing:string[]=[];
 for(const [key,sources]of entries){const jaSource=/[\u3040-\u30ff\u3400-\u9fff]/u.test(key);for(const lang of ['en','ja'] as const){if(lang==='ja'&&jaSource)continue;const value=resources[lang][key];if(typeof value!=='string'||!value.trim())missing.push(`${lang}: ${JSON.stringify(key)} (${[...sources].join(', ')})`);}}
