@@ -145,8 +145,9 @@
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-field-reset{top:0;right:0;width:22px;min-width:22px;height:34px;min-height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
 /* Collapsed configuration stays inline when model, primary setting and actions fit. */
 .editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:2px;padding-right:35px}
-.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls>.node-model-select{margin:0;max-width:100%!important;flex:0 1 auto!important}
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls>.node-model-select{margin:0;max-width:var(--cfg-model-pack-max,100%)!important;flex:0 1 auto!important}
 .editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"] .capability-compact-controls{flex:1 1 145px;width:auto;min-width:min(100%,145px)}
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls[data-bar-tight="true"] .cfg-basic-grid .option-field-label{display:none!important}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body[hidden]{display:none!important}
 /* Primary row does not move when more settings are expanded. */
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:2px;padding-right:35px}
