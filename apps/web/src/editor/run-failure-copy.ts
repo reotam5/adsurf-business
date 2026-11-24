@@ -7,7 +7,7 @@ import i18n from "../i18n";
 // with an embedded English timeout detail. All other failures render the
 // server message unchanged. Message-only: no billing or status change.
 export const PROVIDER_TIMEOUT_ERROR_CODE = "provider_timeout";
-const PROVIDER_TIMEOUT_COPY_JA = "プロバイダの生成がタイムアウトしました。料金は発生せず、クレジットは返金されました。時間をおいて再生成してください。";
+const PROVIDER_TIMEOUT_COPY_JA = "プロバイダの生成がタイムアウトしました。料金は発生せず、クレジットは返却されました。時間をおいて再生成してください。";
 const LEGACY_FAILURE_PREFIX_JA = "生成に失敗しました。クレジットは請求されません。";
 
 export function isProviderTimeoutError(error: string): boolean {

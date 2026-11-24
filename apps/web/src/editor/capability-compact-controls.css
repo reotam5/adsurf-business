@@ -61,7 +61,7 @@
 .cfg-collection-actions{font-size:9px;color:var(--muted);margin:3px 0 8px}
 .cfg-collection-actions>summary{cursor:pointer;width:max-content}
 .cfg-collection-actions>button{font:inherit;padding:5px;background:transparent;border:1px solid var(--line);color:inherit}
-@media(pointer:coarse){.cfg-item-disclosure,.cfg-quiet-button,.cfg-quiet-icon,.cfg-more-fields,.cfg-item-summary>.option-trigger,.cfg-media-row>.option-trigger{min-height:44px}.cfg-quiet-icon,.cfg-item-summary>.option-trigger{min-width:36px}.cfg-scalar-field input,.cfg-scalar-fallback .capability-field>input{min-height:34px}}
+@media(pointer:coarse){.cfg-item-disclosure,.cfg-quiet-button,.cfg-quiet-icon,.cfg-more-fields,.cfg-item-summary>.option-trigger,.cfg-media-row>.option-trigger{min-height:44px}.cfg-quiet-icon,.cfg-item-summary>.option-trigger{min-width:36px}.cfg-scalar-fallback .capability-field>input{min-height:34px}}
 .cfg-selection-hint{display:block;margin:1px 0 4px;font-size:10px;color:var(--muted)}
 .cfg-optional-fields:has(>.cfg-paired-scalar){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .cfg-optional-fields:has(>.cfg-paired-scalar)>:not(.cfg-paired-scalar){grid-column:1/-1}
@@ -207,7 +207,7 @@
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid>.param-control:has(>.cfg-basic-text)>.cfg-basic-label{display:inline!important;font-size:10px;font-weight:400;white-space:nowrap;color:var(--muted);margin-right:4px;max-width:96px;overflow:hidden;text-overflow:ellipsis}
 
 /* Text and dropdown rows share their inset and rhythm. */
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger{min-height:var(--cfg-row-height)!important;padding-left:var(--cfg-row-inset)!important;padding-right:var(--cfg-row-inset)!important;border-bottom:1px solid #f4f4f4;gap:var(--cfg-row-gap)}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger{min-height:var(--cfg-row-height)!important;padding-left:var(--cfg-row-inset)!important;padding-right:var(--cfg-row-inset)!important;border-bottom:1px solid var(--cfg-row-line,color-mix(in srgb,var(--ed-ink,var(--ink)) 5%,transparent));gap:var(--cfg-row-gap)}
 
 /* Text children express hierarchy in their labels, without a second box. */
 .cfg-item-editor:has(.cfg-text-field){border:0;margin-left:0;padding-left:0}

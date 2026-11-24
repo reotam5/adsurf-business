@@ -1,12 +1,14 @@
 /* Shared text rows. No node-wide input styles or value semantics. */
-.cfg-text-field{display:flex;align-items:center;gap:var(--cfg-row-gap,8px);box-sizing:border-box;width:100%;min-width:0;min-height:var(--cfg-row-height,32px);padding:0 var(--cfg-row-inset,12px);border-bottom:1px solid #f4f4f4}
-.cfg-text-field>label{flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8a8a8a;font-size:13px;font-weight:400;line-height:20px}
-.cfg-text-field>input,.cfg-text-field>textarea{appearance:none;box-sizing:border-box;flex:1 1 96px;width:0;min-width:min(96px,50%);max-width:100%;height:26px;min-height:0;margin:0;padding:0;border:0;border-radius:0;outline:none;box-shadow:none;background:transparent;color:#111;font:inherit;font-size:13px;font-weight:600;line-height:24px}
+.cfg-text-field{display:flex;align-items:center;gap:var(--cfg-row-gap,8px);box-sizing:border-box;width:100%;min-width:0;min-height:var(--cfg-row-height,32px);padding:0 var(--cfg-row-inset,12px);border-bottom:1px solid var(--cfg-row-line,color-mix(in srgb,var(--ed-ink,var(--ink)) 5%,transparent))}
+.cfg-text-field>label{flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ed-mute,var(--muted));font-size:13px;font-weight:400;line-height:20px}
+.cfg-text-field>input,.cfg-text-field>textarea{appearance:none;box-sizing:border-box;flex:1 1 96px;width:0;min-width:min(96px,50%);max-width:100%;height:26px;min-height:0;margin:0;padding:0;border:0;border-radius:0;outline:none;box-shadow:none;background:transparent;color:var(--ed-ink,var(--ink));font:inherit;font-size:13px;font-weight:600;line-height:24px}
 .cfg-text-field>textarea{resize:none;overflow:auto;white-space:pre-wrap;max-height:82px}
-.cfg-text-field>input::placeholder,.cfg-text-field>textarea::placeholder{color:#b3b3b3;font-weight:400;opacity:1}
-.editor-root .cfg-text-field>input:focus,.editor-root .cfg-text-field>textarea:focus,.cfg-text-field>input:focus-visible,.cfg-text-field>textarea:focus-visible{border:0!important;outline:none!important;box-shadow:inset 0 -1.5px #111!important}
+.cfg-text-field>input::placeholder,.cfg-text-field>textarea::placeholder{color:color-mix(in srgb,var(--ed-ink,var(--ink)) 45%,transparent);font-weight:400;opacity:1}
+.editor-root .cfg-text-field>input:focus,.editor-root .cfg-text-field>textarea:focus,.cfg-text-field>input:focus-visible,.cfg-text-field>textarea:focus-visible{border:0!important;outline:none!important;box-shadow:inset 0 -1.5px var(--ed-ink,var(--ink))!important}
 .cfg-text-field>input:disabled,.cfg-text-field>textarea:disabled{opacity:.45;cursor:not-allowed}
 /* Match sibling controls' row rhythm, using the same row tokens. */
 .cfg-advanced-body{--cfg-row-height:32px;--cfg-row-inset:12px;--cfg-row-gap:8px}
 
 .cfg-text-field.is-nested>label{padding-left:12px;box-sizing:border-box}
+
+@media(pointer:coarse){.cfg-text-field{min-height:44px}.cfg-text-field>input,.cfg-text-field>textarea{min-height:34px}}
