@@ -1,3 +1,4 @@
+import {modelCreatable} from "./model-discovery";
 import type { ModelInfo, FlowNodeData } from "../api";
 type Config = { modelId: string; parameters?: Record<string, unknown> };
 const blockedKey = /prompt|text|image|audio|video|url|asset|reference|file|mask|input/i;
@@ -25,7 +26,7 @@ export function configParameters(model: ModelInfo, input: unknown): Record<strin
 const key = (user: string, kind: string) => `adsurf:last-node-config:v1:${user}:${kind}`;
 export function rememberNodeConfig(user: string | null | undefined, data: Pick<FlowNodeData,"kind"|"modelId"|"parameters">, models: ModelInfo[]): void {
   if (!user || !data.modelId) return;
-  const model = models.find(m => m.id === data.modelId && m.kind === data.kind && m.executable !== false && !m.disabledReason);
+  const model = models.find(m => m.id === data.modelId && m.kind === data.kind && modelCreatable(m) && m.executable !== false && !m.disabledReason);
   if (!model) return;
   try { localStorage.setItem(key(user,data.kind), JSON.stringify({modelId:model.id, parameters:configParameters(model,data.parameters)})); } catch { /* a private browser may disable storage */ }
 }
@@ -34,8 +35,12 @@ export function readNodeConfig(user: string | null | undefined, kind: string, mo
   try {
     const raw = localStorage.getItem(key(user,kind)); if (!raw) return {};
     const value = JSON.parse(raw); if (typeof value?.modelId !== "string") return {};
-    const model = models.find(m => m.id === value.modelId && m.kind === kind && m.executable !== false && !m.disabledReason);
-    if (!model) return {unavailable:true};
+    const model = models.find(m => m.id === value.modelId && m.kind === kind && modelCreatable(m) && m.executable !== false && !m.disabledReason);
+    if (!model) {
+      // A remembered result-only operation must not create another action node.
+      if(models.some(m=>m.id===value.modelId && !modelCreatable(m))) return {};
+      return {unavailable:true};
+    }
     return {config:{modelId:model.id, parameters:configParameters(model,value.parameters)}};
   } catch { return {}; }
 }

@@ -31,6 +31,8 @@ jobs:
         run: |
           npm run build -w opencut-core
           node --import tsx scripts/test-mcp-protocol.mts
+      - name: Result operation discovery and serialization regression
+        run: node --import tsx apps/api/scripts/check-result-operations.ts
       - name: Release safety tests
         run: |
           python3 -m venv "$RUNNER_TEMP/release-tests"
