@@ -1,4 +1,4 @@
-import { resultOnlyOperationIds } from "./result-operation.js";
+import { resultOnlyOperationIds, requiredOperationSettings } from "./result-operation.js";
 import { StudioError } from "./types.js";
 import { publicModelData } from './public-provider-view.js';
 import {currentModelValueFlags,currentModelEnabled,currentNodeTypeEnabled} from "./admin-state.js";
@@ -597,7 +597,16 @@ export function normalizeParameters(modelId: string, kind: string, raw: Record<s
   const p = { ...(raw ?? {}) };
   // Explicit v2 settings are validated by the shared contract, not v1 default
   // injection or key remapping. Old saved settings are preserved untouched.
-  if (p.capabilityVersion === 2) return p;
+  if (p.capabilityVersion === 2) {
+    // Saved result-operation nodes retry without a fresh resultAction selection.
+    // Quote, run, hash and dispatch all pass here. Materialize only this class's
+    // declared required defaults; never mutate saved data or overwrite choices.
+    const contract = resultOnlyModels.has(modelId) ? studioModel(modelId)?.capabilities.contract : undefined;
+    const settings = p.capabilitySettings;
+    if (contract && settings && typeof settings === "object" && !Array.isArray(settings))
+      return {...p, capabilitySettings: requiredOperationSettings(contract, settings as Record<string, unknown>)};
+    return p;
+  }
   if (kind === "video" && videoModelDef(modelId)) {
     const def = videoModelDef(modelId)!;
     // Only defaults that are actually sent to the provider are filled, so the

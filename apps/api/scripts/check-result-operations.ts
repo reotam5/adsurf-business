@@ -66,3 +66,16 @@ memory.set('adsurf:last-node-config:v1:test:video',JSON.stringify({modelId:actio
 assert.deepEqual(readNodeConfig('test','video',clientModels),{},'old remembered operation falls back to normal model default');
 for(const o of operations.filter(o=>o.id!==action.operationModel))assert.ok(modelCreatable(clientModels.find((m:any)=>m.id===o.id)),`${o.id} remains discoverable`);
 console.log('PASS: connection-create menus, remembered creation config and other 16 operations');
+
+// Saved operation nodes do not include a resultAction selection on retry.
+const {normalizeParameters}=await import('../src/node-studio/catalog.js');
+for(const format of [undefined,'mp4','mov']) {
+ const saved={capabilityVersion:2,capabilityMode:'default',capabilitySettings:{resolution:'1080p',...(format?{outputFormat:format}:{})},capabilityInputs:{}};
+ const before=JSON.stringify(saved);
+ const normalized=normalizeParameters(action.operationModel,'video',saved);
+ const request=buildCapabilityRequest(operation.contract,{mode:'default',settings:normalized.capabilitySettings as Record<string,unknown>,roles:{source_video:[source]},prompt:''});
+ assert.equal(request.input.output_format,format??'mp4','ordinary saved operation retry format');
+ assert.equal(JSON.stringify(saved),before,'saved node untouched');
+ assert.deepEqual(normalizeParameters(action.operationModel,'video',normalized),normalized,'quote/run normalization idempotence');
+}
+console.log('PASS: saved operation retry MP4/MOV/default, quote/run normalization and saved-data immutability');
