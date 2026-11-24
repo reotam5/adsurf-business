@@ -577,8 +577,8 @@ export function studioCatalog() {
   return {
     capabilityContractVersion: CAPABILITY_CONTRACT_VERSION,
     files: { reuseEnabled: filesReuseEnabled() },
-    models: STUDIO_MODELS.filter((m) => m.selectable !== false && !resultOnlyModels.has(m.id) && currentModelEnabled(m.id)).map((m) => publicModelData({
-      id: m.id, label: m.label, kind: m.kind, executable: m.executable,...currentModelValueFlags(m.id),
+    models: STUDIO_MODELS.filter((m) => m.selectable !== false && currentModelEnabled(m.id)).map((m) => publicModelData({
+      id: m.id, label: m.label, kind: m.kind, executable: m.executable,...(resultOnlyModels.has(m.id) ? { creatable: false } : {}),...currentModelValueFlags(m.id),
       ...(m.maker ? { maker: m.maker } : {}),
       ...(m.makerGroup ? { makerGroup: m.makerGroup } : {}),
       ...(m.disabledReason ? { disabledReason: m.disabledReason } : {}),

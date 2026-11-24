@@ -1,3 +1,4 @@
+import {modelCreatable} from "./model-discovery";
 import {CompactSelectionButton} from './compact-selection-button';
 import {namedOutputPorts,outputLabel} from './named-output';
 import './compact-selection-button.css';
@@ -701,7 +702,7 @@ function LegacyCapabilityRecovery({id,data,model}:{id:string;data:StudioNodeType
  *  to files) collapse into a "..." menu so the bar stays one clean row. */
 function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0, onAttentionChange }: { id: string; data: StudioNodeType["data"]; model: ModelInfo | undefined; models: ModelInfo[]; revealRequest?: number; onAttentionChange?: (attention: boolean) => void }) {
   const { t } = useTranslation();
-  const models = allModels.filter(m => !modelDisabled(m) || m.accessRestriction === "max_required");
+  const models = allModels.filter(m => modelCreatable(m) && (!modelDisabled(m) || m.accessRestriction === "max_required"));
   // Metadata refresh invalidates action receipts, not the user's open editors.
   const controlScope=(()=>{try{const x=JSON.parse(data.modelPickerContext??'');return Array.isArray(x)?JSON.stringify(x.slice(0,2)):data.modelPickerContext;}catch{return data.modelPickerContext;}})();
   const [paramsExpanded, setParamsExpanded] = useState(false);
