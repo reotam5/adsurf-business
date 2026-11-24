@@ -1,3 +1,4 @@
+import {CapabilityTextField} from './capability-text-field';
 import {capabilityStructureLabel,capabilityArrayItemLabel,isFixedNumericTuple} from './capability-structure-presentation';
 import {capabilityPresentationSchema} from "./capability-schema-view";
 import { capabilityValueLabel } from "./capability-messages";
@@ -66,6 +67,6 @@ export function CapabilityField(props:CapabilityFieldProps) {
   }
   if(s.type==='boolean')return control(<OptionMenu title={label} fieldLabel={label} value={value===true?'true':value===false?'false':''} disabled={disabled} onChange={e=>onChange(e.target.value===''?undefined:e.target.value==='true')}><option value="">{t('指定なし')}</option><option value="true">{t("オン")}</option><option value="false">{t("オフ")}</option></OptionMenu>);
   if(s.type==='number'||s.type==='integer')return control(<input id={id} type="number" disabled={disabled} value={typeof value==='number'?value:''} step={typeof s.multipleOf==='number'?s.multipleOf:s.type==='integer'?1:'any'} onChange={e=>onChange(e.target.value===''?undefined:e.target.valueAsNumber)} />);
-  if(s.type==='string')return control(s.format==='uri'?<input id={id} type="url" value={typeof value==='string'?value:''} disabled={disabled} placeholder="https://" onChange={e=>onChange(e.target.value)}/>:<input id={id} type="text" value={typeof value==='string'?value:''} disabled={disabled} onChange={e=>onChange(e.target.value)}/>);
+  if(s.type==='string')return <CapabilityTextField label={label} path={path} type={s.format==='uri'?'url':'text'} value={value} disabled={disabled} onChange={onChange}/>;
   return <div className="capability-opaque" {...common}><button type="button" onClick={()=>setExpanded(!expanded)}>{t('{{label}} · 保存値を確認',{label})}</button>{expanded&&<pre>{display(value)??t('未設定')}</pre>}<small>{t('この保存値はこの項目では開けません。値はそのまま保持しています。')}</small></div>;
 }

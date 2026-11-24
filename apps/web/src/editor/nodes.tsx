@@ -35,6 +35,7 @@ import { studioUploadLimitLabel } from "../api";
 import { paramUnavailableWithCurrentInputs, roleLabel, boundMediaRoles, resolveVideoEndpoint, normalizedAdvancedParameters } from "./model-ports";
 import { nodeDefinition } from "./node-definition";
 import i18n from "../i18n";
+import { runFailureCopy } from "./run-failure-copy";
 import { toast } from "../toasts";
 import { useTranslation } from "react-i18next";
 
@@ -720,11 +721,68 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
   // shorten with an ellipsis; a genuinely narrow track still wraps naturally.
   useLayoutEffect(()=>{
     const track=controlsRef.current;if(!track)return;let live=true;
-    const pack=()=>{if(!live)return;const primary=track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control');const model=track.querySelector<HTMLElement>(':scope>.node-model-select');if(!primary||!model)return;
+    let labelWidth=0;
+    const pack=()=>{if(!live)return;const model=track.querySelector<HTMLElement>(':scope>.node-model-select');if(!model)return;
+      // CFR: the first control beside the model comes from either render path
+      // (capability basic grid or legacy parameter controls). The action zone
+      // lives outside this wrapping track, so it never joins the line packing.
+      // Collapsed capability strips flex the whole basic grid beside the
+      // model, so the budget reserves the grid itself; expanded rows reserve
+      // only their first control, which shares the model's row.
+      const collapsed=track.closest('.anode-strip')?.getAttribute('data-params-expanded')==='false';
+      // Collapsed capability strips place the first basic control beside the
+      // model (the rest demote into the overflow menu), so the budget reserves
+      // that one cell; expanded rows reserve their first control, which shares
+      // the model's row.
+      const cfgPrimary=collapsed?track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control'):null;
+      const primary=cfgPrimary??track.querySelector<HTMLElement>('.capability-compact-controls .cfg-basic-grid>.param-control,:scope>.parameter-controls>.param-control');
+      if(!primary){if(track.style.getPropertyValue('--cfg-model-pack-max'))track.style.removeProperty('--cfg-model-pack-max');return;}
       const css=getComputedStyle(track),gap=parseFloat(css.columnGap)||0;
-      const available=track.clientWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
-      const budget=Math.floor(available-primary.offsetWidth-gap-1);
-      const next=budget>=96?`${budget}px`:'100%';if(track.style.getPropertyValue('--cfg-model-pack-max')!==next)track.style.setProperty('--cfg-model-pack-max',next);
+      // Capability strips overlay an absolutely positioned download action on
+      // the model row; the track's right padding only reserves the "..." menu,
+      // so the download's box joins the budget here to keep the model and the
+      // primary setting clear of it.
+      const dl=track.closest('.anode-strip')?.querySelector<HTMLElement>(':scope>a[download]');
+      const dlReserve=dl&&getComputedStyle(dl).position==='absolute'?dl.offsetWidth+2:0;
+      const available=track.clientWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0)-dlReserve;
+      // The collapsed cell flex-shrinks under pressure, so its rendered width
+      // cannot size the budget (circular). Measure its natural max-content
+      // width instead: the setting keeps its full label and value text and
+      // the model takes the rest.
+      let primaryW:number, label:HTMLElement|null;
+      if(cfgPrimary){
+        const prevFlex=cfgPrimary.style.flex,prevWidth=cfgPrimary.style.width;
+        cfgPrimary.style.flex='none';cfgPrimary.style.width='max-content';
+        primaryW=cfgPrimary.offsetWidth;
+        cfgPrimary.style.flex=prevFlex;cfgPrimary.style.width=prevWidth;
+        // The collapsed grid label drops under tight pressure (same designed
+        // degradation as the legacy bar), so it joins the hysteresis.
+        label=cfgPrimary.querySelector<HTMLElement>('.option-field-label');
+      }else{
+        primaryW=primary.offsetWidth;
+        label=primary.querySelector<HTMLElement>('.option-field-label');
+      }
+      // The label width joins the budget only while the label is rendered;
+      // once tight mode has dropped it, the measured control width is already
+      // label-free and subtracting again would over-widen the model and
+      // strand the control on a wrapped row.
+      const labelVisible=!!(label&&label.offsetWidth>0);
+      if(labelVisible&&label)labelWidth=label.offsetWidth;
+      let budget=Math.floor(available-primaryW-gap-1);
+      // Degradation as the bar narrows: the model name truncates first (a
+      // ~48px floor), then the setting label drops - its value, unit and
+      // chevron always stay. Hysteresis keeps the label from flickering. A
+      // trailing re-measure lets the budget converge on the post-toggle
+      // layout instead of sticking on the pre-toggle one.
+      if(track.dataset.barTight!=='true'&&budget<120){
+        track.dataset.barTight='true';
+        budget=Math.floor(available-(primaryW-(labelVisible?labelWidth:0))-gap-1);
+        requestAnimationFrame(()=>{if(live)pack();});
+      }else if(track.dataset.barTight==='true'){
+        const restored=Math.floor(available-(primaryW+(labelVisible?0:labelWidth))-gap-1);
+        if(restored>=160){track.dataset.barTight='false';budget=restored;requestAnimationFrame(()=>{if(live)pack();});}
+      }
+      const next=`${Math.max(budget,48)}px`;if(track.style.getPropertyValue('--cfg-model-pack-max')!==next)track.style.setProperty('--cfg-model-pack-max',next);
     };
     pack();const resize=new ResizeObserver(pack);resize.observe(track);const mutation=new MutationObserver(pack);mutation.observe(track,{childList:true,subtree:true,characterData:true});document.fonts.addEventListener('loadingdone',pack);void document.fonts.ready.then(pack);
     return()=>{live=false;resize.disconnect();mutation.disconnect();document.fonts.removeEventListener('loadingdone',pack);};
@@ -735,17 +793,19 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
   useLayoutEffect(() => {
     const track = controlsRef.current;
     if (!track) return;
-    const getSegments = () => Array.from(track.querySelectorAll<HTMLElement>(":scope > .option-trigger, :scope > .parameter-controls > .param-control, :scope > .capability-compact-controls .cfg-basic-grid > .param-control, :scope > .capability-compact-controls > .cfg-advanced-section, :scope > a[download]"));
+    const getSegments = () => Array.from(track.querySelectorAll<HTMLElement>(":scope > .option-trigger, :scope > .parameter-controls > .param-control, :scope > .capability-compact-controls .cfg-basic-grid > .param-control, :scope > .capability-compact-controls > .cfg-advanced-section"));
     const markRows = () => {
       let rowTop: number | undefined;
+      let rowIndex = -1;
       for (const segment of getSegments()) {
         const top = segment.getBoundingClientRect().top;
         const offrow = !paramsExpanded && top - track.getBoundingClientRect().top > 30;
         segment.inert = offrow;
         segment.style.visibility = offrow ? "hidden" : "";
         const startsRow = rowTop === undefined || Math.abs(top - rowTop) > 0.5;
+        if (startsRow) { rowIndex += 1; rowTop = top; }
         segment.dataset.barRowStart = String(startsRow);
-        if (startsRow) rowTop = top;
+        segment.dataset.barRow = String(rowIndex);
       }
     };
     const modelTrigger = track.querySelector<HTMLElement>(".node-model-select");
@@ -797,13 +857,16 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
       })()}
       {model && !replacement && explicit ? <LegacyCapabilityRecovery id={id} data={data} model={model}/> : model && !replacement && !explicit && <ParamControls key={`${controlScope}:${data.modelId}`} id={id} model={model} data={data} expanded={paramsExpanded} onExpandedChange={setParamsExpanded} hideToggle onAttentionChange={setAttention} onOverflowChange={setParamsOverflow} />}
       {model && replacement && contract && data.capabilityContext && <CapabilityCompactControls connectedInputs={data.portInputs} onDisconnect={(edgeId,sourceId,role)=>nodeCallbacks.onDeleteConnection(edgeId,data.modelPickerContext,{source:sourceId,target:id,role})} key={`${controlScope}:${data.modelId}`} contract={contract} legacyParameters={model.parameters??{}} parameters={data.parameters??{}} context={data.capabilityContext} issues={data.capabilityIssues??[]} choices={data.capabilityChoices??[]} disabled={data.modelPickerDisabled} expanded={paramsExpanded} reveal={revealRequest} onAttentionChange={setAttention} onChange={next=>nodeCallbacks.onParamsChange(id,next,data.modelPickerContext,model.id,true)}/>}
+      </div>
       {/* VIS: secondary actions are subordinate to required settings - when
           the download is what crowds a required control out of the row, it
-          leaves the row for the "..." menu instead. */}
+          leaves the row for the "..." menu instead.
+          CFR: the action zone sits outside the wrapping controls track as a
+          strip-level sibling, pinned to the right of the first row, so it can
+          never wrap onto a second row at any width. */}
       {data.outputUrl && !secondaryDemoted && (
         <MediaDownload className="icon-btn nodrag" url={data.outputUrl} downloadUrl={data.outputDownloadUrl} title={t("ダウンロード")} aria-label={t("出力をダウンロード")}><Download size={14} /></MediaDownload>
       )}
-      </div>
       {(overflow || secondaryDemoted) && (
       <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenu.Trigger asChild><button ref={moreRef} className="icon-btn nodrag anode-strip-more" title={attention ? `${t("その他の操作")} - ${t("要確認")}` : t("その他の操作")} aria-label={attention ? `${t("その他の操作")} - ${t("要確認")}` : t("その他の操作")} data-attention={attention || undefined} aria-expanded={paramsExpanded}><MoreHorizontal size={14} /></button></DropdownMenu.Trigger>
@@ -1192,7 +1255,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
           {!!data.connectedText?.length && <ConnectedTextContext items={data.connectedText} />}
           {def.promptPlaceholder !== null && data.kind !== "upload" && !data.connectedText?.length && <ScrollArea.Root type="always" className="anode-prompt-scroll nodrag nowheel nopan"><ScrollArea.Viewport className="anode-prompt-viewport"><textarea className="anode-prompt nodrag" ref={el => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }} placeholder={def.promptPlaceholder} value={data.prompt ?? ""} onChange={e => { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; nodeCallbacks.onPromptChange(id, e.target.value); }} /></ScrollArea.Viewport><ScrollArea.Scrollbar className="anode-scrollbar" orientation="vertical"><ScrollArea.Thumb className="anode-scrollbar-thumb" /></ScrollArea.Scrollbar></ScrollArea.Root>}
 
-          {(data.run?.status === "failed" || data.run?.status === "recovery_required") && data.run.error ? <p className="err-line" role="status">{data.kind === "preview" ? composeUserMessage(data.run) : data.run.error}</p> : null}
+          {(data.run?.status === "failed" || data.run?.status === "recovery_required") && data.run.error ? <p className="err-line" role="status">{data.kind === "preview" ? composeUserMessage(data.run) : runFailureCopy(data.run.error)}</p> : null}
           {data.composeNotice ? <p className="muted" style={{ fontSize: 11, margin: 0 }}>{data.composeNotice}</p> : null}
           {runAttempted && !busy && !!data.portErrors?.length && (!v2Active||!capabilityAttentionLabel) && <p className="run-block-reason" role="status">{t("実行できません: {{errors}}", { errors: [...new Set(data.portErrors)].join(" / ") })}</p>}
           {data.kind === "text" ? <button className="run-btn text-run-from nodrag" disabled={!!data.modelPickerDisabled || busy} onClick={() => nodeCallbacks.onRun(id, "from")}>{t("ここから実行")}</button> : renderRun()}

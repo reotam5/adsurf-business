@@ -45,9 +45,6 @@
 .cfg-item-disclosure small{display:block;font-size:9px;color:var(--muted)}
 .cfg-item-editor{border-left:1px solid var(--line);margin:5px 0 8px 7px;padding:0 0 0 9px;min-width:0}
 .cfg-object{display:flex;flex-direction:column;gap:7px}
-.cfg-scalar-field{display:flex;flex-direction:column;gap:4px;font-size:10px;color:var(--muted)}
-.cfg-scalar-field input,.cfg-scalar-field textarea{box-sizing:border-box;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:11px;padding:5px 6px;width:100%;min-width:0;min-height:28px;border-radius:0;resize:vertical}
-.cfg-scalar-field textarea{min-height:48px;max-height:180px}
 .cfg-scalar-fallback .capability-field{margin:2px 0;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
 .cfg-scalar-fallback .capability-field>label{display:block;flex:1;font-size:10px}
 .cfg-scalar-fallback .capability-field>input{width:86px;min-height:28px;padding:4px 6px}
@@ -64,7 +61,7 @@
 .cfg-collection-actions{font-size:9px;color:var(--muted);margin:3px 0 8px}
 .cfg-collection-actions>summary{cursor:pointer;width:max-content}
 .cfg-collection-actions>button{font:inherit;padding:5px;background:transparent;border:1px solid var(--line);color:inherit}
-@media(pointer:coarse){.cfg-item-disclosure,.cfg-quiet-button,.cfg-quiet-icon,.cfg-more-fields,.cfg-item-summary>.option-trigger,.cfg-media-row>.option-trigger{min-height:44px}.cfg-quiet-icon,.cfg-item-summary>.option-trigger{min-width:36px}.cfg-scalar-field input,.cfg-scalar-fallback .capability-field>input{min-height:34px}}
+@media(pointer:coarse){.cfg-item-disclosure,.cfg-quiet-button,.cfg-quiet-icon,.cfg-more-fields,.cfg-item-summary>.option-trigger,.cfg-media-row>.option-trigger{min-height:44px}.cfg-quiet-icon,.cfg-item-summary>.option-trigger{min-width:36px}.cfg-scalar-fallback .capability-field>input{min-height:34px}}
 .cfg-selection-hint{display:block;margin:1px 0 4px;font-size:10px;color:var(--muted)}
 .cfg-optional-fields:has(>.cfg-paired-scalar){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .cfg-optional-fields:has(>.cfg-paired-scalar)>:not(.cfg-paired-scalar){grid-column:1/-1}
@@ -108,11 +105,11 @@
 .editor-root .anode .cfg-capability-config .cfg-basic-grid:empty{display:none}
 @media(pointer:coarse){.editor-root .anode .cfg-capability-config .option-trigger,.editor-root .anode .cfg-capability-config .cfg-advanced-toggle{min-height:44px!important;height:44px!important}}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-more{position:absolute;right:8px;top:3px}
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]{position:absolute;right:44px;top:3px;width:30px;height:32px;min-height:32px;padding:0;justify-content:center}
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls:has(>a[download])>.node-model-select{width:calc(100% - 64px)!important;max-width:calc(100% - 64px)!important}
+.editor-root .anode .anode-strip.cfg-capability-config>a[download]{position:absolute;right:44px;top:3px;width:30px;height:32px;min-height:32px;padding:0;justify-content:center}
+.editor-root .anode .anode-strip.cfg-capability-config:has(>a[download])>.anode-strip-controls>.node-model-select{width:calc(100% - 64px)!important;max-width:calc(100% - 64px)!important}
 /* Content-fit model highlight, with an inset on both sides of its text. */
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select,
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls:has(>a[download])>.node-model-select{width:max-content!important;max-width:calc(100% - 64px)!important;min-height:32px!important;height:32px!important;margin:3px 0;padding:0 6px!important;flex:0 0 auto!important;box-sizing:border-box}
+.editor-root .anode .anode-strip.cfg-capability-config:has(>a[download])>.anode-strip-controls>.node-model-select{width:max-content!important;max-width:min(var(--cfg-model-pack-max,100%),calc(100% - 64px))!important;min-height:32px!important;height:32px!important;margin:3px 0;padding:0 6px!important;flex:0 0 auto!important;box-sizing:border-box}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select:focus-visible{outline:2px solid var(--ed-ink,#111);outline-offset:1px}
 /* One shared inset system: 12px strip gutter + 6px control padding = 18px text inset. */
 .editor-root .anode .anode-strip.cfg-capability-config{--cfg-control-inset:6px}
@@ -130,9 +127,9 @@
 /* Equal box padding on all four sides; rows themselves stay compact. */
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{padding:12px}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select,
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls:has(>a[download])>.node-model-select{margin:0 0 6px}
+.editor-root .anode .anode-strip.cfg-capability-config:has(>a[download])>.anode-strip-controls>.node-model-select{margin:0 0 6px}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-more,
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]{top:12px}
+.editor-root .anode .anode-strip.cfg-capability-config>a[download]{top:12px}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body{padding-bottom:0;scrollbar-gutter:auto}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>.cfg-field-wrap:not(:has(>.cfg-field-reset)){padding-right:0}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -140,20 +137,25 @@
 /* User's slim correction: match the earlier small top inset, not the large side inset. */
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{padding:3px}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-more,
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]{top:3px}
+.editor-root .anode .anode-strip.cfg-capability-config>a[download]{top:3px}
 /* Actions share the slim box origin and model-row hitbox, without extra side inset. */
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-more{right:3px;top:3px;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;box-sizing:border-box}
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]{right:35px;top:3px;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;box-sizing:border-box}
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>a[download]::before{content:none!important}
+.editor-root .anode .anode-strip.cfg-capability-config>a[download]{right:35px;top:3px;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;box-sizing:border-box}
+.editor-root .anode .anode-strip.cfg-capability-config>a[download]::before{content:none!important}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-field-reset{top:0;right:0;width:22px;min-width:22px;height:34px;min-height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
 /* Collapsed configuration stays inline when model, primary setting and actions fit. */
 .editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:2px;padding-right:35px}
-.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls>.node-model-select{margin:0;max-width:100%!important;flex:0 1 auto!important}
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"]>.anode-strip-controls>.node-model-select{margin:0;max-width:var(--cfg-model-pack-max,100%)!important;flex:0 1 auto!important}
 .editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="false"] .capability-compact-controls{flex:1 1 145px;width:auto;min-width:min(100%,145px)}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls[data-bar-tight="true"] .cfg-basic-grid>.param-control:first-child .option-field-label{display:none!important}
+/* Tight expanded bar: once the primary cell's label has dropped, let the
+   cell shrink below its comfortable minimum so it stays beside the model
+   instead of wrapping onto a second row. */
+.editor-root .anode .anode-strip.cfg-capability-config[data-params-expanded="true"]>.anode-strip-controls[data-bar-tight="true"]>.capability-compact-controls{min-width:0}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body[hidden]{display:none!important}
 /* Primary row does not move when more settings are expanded. */
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:2px;padding-right:35px}
-.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select{margin:0;max-width:100%!important;flex:0 1 auto!important}
+.editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select{margin:0;max-width:var(--cfg-model-pack-max,100%)!important;flex:0 1 auto!important}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls{flex:1 1 145px;width:auto;min-width:min(100%,145px)}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-additional-controls{flex:0 0 100%;min-width:0;padding-top:2px}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.capability-compact-controls{align-self:flex-start}
@@ -204,14 +206,14 @@
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select>span:first-child{display:block;flex:1 1 auto;min-width:0;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 .editor-root .anode .anode-strip.cfg-capability-config>.anode-strip-controls>.node-model-select>svg{flex:0 0 12px;width:12px}
 
-/* Plain text and URL values need their full shared field width. Labels sit
-   above them instead of shrinking to a wrapped column beside a wide input. */
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=text]),
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=url]){flex-direction:column;align-items:stretch;gap:3px}
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=text])>label,
-.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .capability-field:has(>input[type=url])>label{width:100%;max-width:none;white-space:normal;overflow-wrap:normal}
-
 /* Scalar text in the compact bar uses the same single-line box as selects.
    A full CapabilityField stacks its label/input and exceeds the bar height. */
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid>.param-control>.cfg-basic-text{display:inline-block;box-sizing:border-box;flex:0 0 72px;width:72px;min-width:48px;max-width:120px;height:28px;min-height:28px;margin:0;padding:3px 6px;border:1px solid var(--line);border-radius:0;background:var(--paper);color:var(--ink);font:inherit;font-size:12px;line-height:20px;align-self:center}
 .editor-root .anode .anode-strip.cfg-capability-config .cfg-basic-grid>.param-control:has(>.cfg-basic-text)>.cfg-basic-label{display:inline!important;font-size:10px;font-weight:400;white-space:nowrap;color:var(--muted);margin-right:4px;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+
+/* Text and dropdown rows share their inset and rhythm. */
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body .option-trigger{min-height:var(--cfg-row-height)!important;padding-left:var(--cfg-row-inset)!important;padding-right:var(--cfg-row-inset)!important;border-bottom:1px solid var(--cfg-row-line,color-mix(in srgb,var(--ed-ink,var(--ink)) 5%,transparent));gap:var(--cfg-row-gap)}
+
+/* Text children express hierarchy in their labels, without a second box. */
+.cfg-item-editor:has(.cfg-text-field){border:0;margin-left:0;padding-left:0}
+.editor-root .anode .anode-strip.cfg-capability-config .cfg-advanced-body>section>.cfg-collection .cfg-item-editor:has(.cfg-text-field){padding-left:0}
