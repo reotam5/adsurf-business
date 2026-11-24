@@ -35,7 +35,34 @@ console.log(`PASS: result-only discovery, future model, MP4/MOV/default, boolean
 process.env.DATABASE_URL ??= 'postgres://unused:unused@127.0.0.1:1/unused';
 const {studioCatalog,studioModel}=await import('../src/node-studio/catalog.js');
 const publicCatalog=studioCatalog();
-assert.ok(!publicCatalog.models.some(m=>hidden.has(m.id)), 'all result-only entries absent from public discovery');
+assert.ok(publicCatalog.models.filter(m=>hidden.has(m.id)).every(m=>(m as any).creatable===false), 'result-only entries not creatable');
+assert.ok(publicCatalog.models.find(m=>m.id===action.operationModel)?.capabilities.contract, 'client contract retained');
 assert.ok(studioModel(action.operationModel)?.executable, 'operation execution lookup retained');
 for(const id of ['grok-imagine/upscale','grok-imagine/extend','wan/2-7-videoedit','topaz/video-upscale'])assert.ok(publicCatalog.models.some(m=>m.id===id),`${id} standalone offering retained`);
 console.log('PASS: actual public catalog discovery and server lookup');
+
+const {modelCreatable}=await import('../../web/src/editor/model-discovery.js');
+// Minimal document for i18n language metadata in this Node-only regression.
+(globalThis as any).document ??= {documentElement:{lang:''}};
+const {nodePortErrors}=await import('../../web/src/editor/model-ports.js');
+const {capabilityContractFor,capabilityPreviewIssues}=await import('../../web/src/editor/capability-preview.js');
+const clientModels=publicCatalog.models as any;
+const converted={id:'converted',type:'studio',position:{x:0,y:0},data:{kind:'video',modelId:action.operationModel,parameters:{capabilityVersion:2,capabilityMode:'default',capabilitySettings:resultActionSettings(operation.contract,action,{}),capabilityInputs:{}}}};
+assert.ok(capabilityContractFor(converted,clientModels),'converted-node client contract');
+assert.deepEqual(nodePortErrors(converted,[],clientModels,[converted]),[],'converted-node port errors');
+assert.deepEqual(capabilityPreviewIssues(converted,[converted],[],clientModels),[],'converted-node preview');
+assert.ok(!clientModels.filter(modelCreatable).some((m:any)=>m.id===action.operationModel),'picker excludes action');
+assert.ok(clientModels.find((m:any)=>m.id===action.operationModel).label,'converted-node label');
+console.log('PASS: converted-node client contract, label and no blocking port/preview errors; discovery excludes operation');
+
+const {connectionChoices,inputConnectionChoices}=await import('../../web/src/editor/connection-menu-plan.js');
+for(const wire of ['image','video','audio','text'] as const)assert.ok(![...connectionChoices(wire,clientModels),...inputConnectionChoices(wire,clientModels)].some(c=>c.modelId===action.operationModel),'connection discovery excludes operation');
+const memory=new Map<string,string>();
+(globalThis as any).localStorage={getItem:(key:string)=>memory.get(key)??null,setItem:(key:string,value:string)=>memory.set(key,value)};
+const {rememberNodeConfig,readNodeConfig}=await import('../../web/src/editor/last-node-config.js');
+rememberNodeConfig('test',converted.data,clientModels);
+assert.equal(readNodeConfig('test','video',clientModels).config,undefined,'operation not remembered for new-node creation');
+memory.set('adsurf:last-node-config:v1:test:video',JSON.stringify({modelId:action.operationModel}));
+assert.deepEqual(readNodeConfig('test','video',clientModels),{},'old remembered operation falls back to normal model default');
+for(const o of operations.filter(o=>o.id!==action.operationModel))assert.ok(modelCreatable(clientModels.find((m:any)=>m.id===o.id)),`${o.id} remains discoverable`);
+console.log('PASS: connection-create menus, remembered creation config and other 16 operations');

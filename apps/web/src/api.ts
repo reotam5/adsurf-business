@@ -125,6 +125,8 @@ export type ModelCapabilities = {
 };
 
 export type ModelInfo = {
+  /** false: result-only operation, retained for existing-node resolution. */
+  creatable?: boolean;
   /** IMG: company that made the model (registry-declared); drives the grouped
    *  two-level picker. makerGroup is the subfamily label (e.g. Wan/Qwen/Tongyi). */
   maker?: string;
