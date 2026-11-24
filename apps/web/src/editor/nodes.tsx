@@ -1,3 +1,4 @@
+import {nodeDisplayLabel} from './node-label';
 import {modelCreatable} from "./model-discovery";
 import {CompactSelectionButton} from './compact-selection-button';
 import {namedOutputPorts,outputLabel} from './named-output';
@@ -834,7 +835,7 @@ function NodeConfigStrip({ id, data, model, models: allModels, revealRequest = 0
   return (
     <div className={`anode-strip ${replacement?"cfg-capability-config":""}`} data-params-expanded={paramsExpanded}>
       <div className="anode-strip-controls" ref={controlsRef}>
-      {models.length === 0 && model && <span className="node-model-select" title={model.label} style={{display:"flex",alignItems:"center",minWidth:0,overflow:"hidden",whiteSpace:"nowrap"}}><span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{model.label}</span></span>}
+      {models.length === 0 && model && <span className="node-model-select" title={t(model.label)} style={{display:"flex",alignItems:"center",minWidth:0,overflow:"hidden",whiteSpace:"nowrap"}}><span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t(model.label)}</span></span>}
       {models.length > 0 && (() => {
         // IMG: registry-declared maker/makerGroup drives a two-level picker (company
         // -> models; Alibaba splits into Wan/Qwen/Tongyi subfamily groups). Models
@@ -915,7 +916,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
   const presentedRef = useVisibleHistoryReceipt(historySeenKey(data.modelPickerContext, id), data.outputRun?.id ?? data.run?.id ?? null, previewNeedsReadiness && mediaIsReady && !data.runBusy && data.run?.status !== "queued" && data.run?.status !== "running");
   const openMediaPreview = (kind: "image" | "video" | "audio") => {
     if (!data.outputUrl || !mediaIsReady || selectedRejected) return;
-    const target: MediaPreviewTarget = { kind, url: data.outputUrl, downloadUrl: data.outputDownloadUrl, label: data.displayLabel ?? data.label ?? def.label };
+    const target: MediaPreviewTarget = { kind, url: data.outputUrl, downloadUrl: data.outputDownloadUrl, label: nodeDisplayLabel(data.displayLabel ?? data.label, model?.label, def.label) };
     // ANN (ADS-91): image clicks open the annotation editor directly; it needs
     // the owning workflow/node and the currently displayed source asset.
     if (kind === "image") {
@@ -1065,7 +1066,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         title={data.composeNotice ?? modelDisabled(model) ?? (hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost.allowance ? (hoverCost.allowance.positiveBalanceRequired?t("無料画像生成にはプラスのクレジット残高が必要です。"):t("無料枠 {{free}} 枚 / 通常 {{paid}} 枚（開始時に確定）",{free:hoverCost.allowance.freeImages,paid:hoverCost.allowance.paidImages})) : hoverCost?.usageBased ? t("この実行は従量課金です（実測使用量で確定・請求）") : t("この実行には {{credits}} クレジットかかります（見積もり）", { credits: hoverCost?.credits })) : undefined)}>
         {data.run?.composePaused ? t("停止中") : busy ? <span className="run-loading"><span className="run-spinner" aria-hidden="true" />{data.run?.status === "queued" ? t("待機中") : t("生成中")}</span> : modelDisabled(model) ? (model?.accessRestriction === "max_required" ? t("Maxプラン限定") : t("このモデルは現在利用できません")) : hoverCost !== null && hoverCost.until > Date.now() ? (hoverCost.allowance?.freeImages ? <span className="run-cost-label">{t("実行")}<span className="run-cost">{t("無料枠 {{count}} 枚",{count:hoverCost.allowance.freeImages})}{hoverCost.allowance.paidImages>0?` + ${t("通常")} ${hoverCost.allowance.paidImages}`:""}</span></span> : hoverCost?.usageBased ? t("実行") : <span className="run-cost-label">{t("実行")}<span className="run-cost"><Sparkles size={11} strokeWidth={2.25} aria-hidden="true" />{hoverCost?.credits}</span></span>) : t("実行")}
       </button>
-      <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={t("{{label}}の実行方法", { label: data.label || def.label })} disabled={busy || !!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
+      <DropdownMenu.Trigger asChild><button className="run-caret" aria-label={t("{{label}}の実行方法", { label: nodeDisplayLabel(data.label, model?.label, def.label) })} disabled={busy || !!data.run?.composePaused}><ChevronDown size={12} /></button></DropdownMenu.Trigger>
     </div>{menuOpen && createPortal(<div className="popup-veil popup-veil--menu" aria-hidden="true" />, document.body)}<DropdownMenu.Portal><DropdownMenu.Content className="option-menu nodrag nopan nowheel" side="bottom" align="end" sideOffset={6} collisionPadding={12} onKeyDown={e => e.stopPropagation()} style={{ minWidth: 260, maxWidth: "calc(100vw - 24px)", fontSize: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" }}>
         {([["one", t("このノードだけ実行"), t("{{count}} ノード", { count: 1 })], ["from", t("ここから実行"), scopeDetail("from")], ["till", t("ここまで実行"), scopeDetail("till")]] as const).map(([scope, label, detail]) => <DropdownMenu.Item className="option-item" key={scope} onSelect={() => { setMenuOpen(false); nodeCallbacks.onRun(id, scope); }} style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", gap: 3, minHeight: 52, padding: "10px 12px", borderRadius: 5, cursor: "pointer", outlineOffset: -2 }}><span style={{ fontWeight: 600 }}>{label}</span><small className="run-scope-quote" style={{ fontSize: 11, color: "var(--muted)" }}>{detail}</small></DropdownMenu.Item>)}
       </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
@@ -1077,7 +1078,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
         <Icon size={12} />
         {rename
           ? <input className="node-rename nodrag nopan" autoFocus maxLength={200} aria-label={t("{{label}}の名前", { label: def.label })} value={rename.value} onFocus={e => e.currentTarget.select()} onChange={e => setRename({ ...rename, value: e.target.value })} onBlur={finishRename} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finishRename(); } if (e.key === "Escape") { e.preventDefault(); setRename(null); } }} />
-          : <span className="renameable-node-title nopan" data-rename-hint={t("ダブルクリックで名前を変更")} tabIndex={0} role="button" aria-label={t("{{label}} の名前を変更", { label: data.displayLabel ?? data.label ?? def.label })} onDoubleClick={e => { e.stopPropagation(); startRename(); }} onKeyDown={e => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); e.stopPropagation(); startRename(); } }}>{data.displayLabel ?? data.label ?? def.label}</span>}
+          : <span className="renameable-node-title nopan" data-rename-hint={t("ダブルクリックで名前を変更")} tabIndex={0} role="button" aria-label={t("{{label}} の名前を変更", { label: nodeDisplayLabel(data.displayLabel ?? data.label, model?.label, def.label) })} onDoubleClick={e => { e.stopPropagation(); startRename(); }} onKeyDown={e => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); e.stopPropagation(); startRename(); } }}>{nodeDisplayLabel(data.displayLabel ?? data.label, model?.label, def.label)}</span>}
         {data.kind === "upload" && data.uploadResolved && <button aria-label={t("ファイルを変更")} title={t("ファイルを変更")} className="asset-replace nodrag" disabled={!!data.uploadBusy || data.modelPickerDisabled} onClick={() => nodeCallbacks.onChooseUpload(id)}>{t("ファイルを変更")}</button>}
         {status && (data.run?.status === "failed" || data.run?.status === "recovery_required" || data.run?.composePaused) && <span role="status">{status.label}</span>}
         {status && !busy && <span className={`status-dot ${status.cls}`} title={status.label} />}

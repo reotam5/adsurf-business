@@ -35,9 +35,10 @@ function literal(node:ts.Expression|undefined):any {if(!node)return undefined;if
 const parameterFallbackMaps = new Set([
   'PARAM_LABEL_JA', 'PARAM_LABEL_SHORT_JA', 'VALUE_LABEL_JA', 'PARAM_VALUE_UNIT_JA',
 ]);
-for (const filename of ['nodes.tsx', 'model-ports.ts', 'model-presentation.ts', 'named-output.ts']) {
+for (const filename of ['nodes.tsx', 'model-ports.ts', 'model-presentation.ts', 'named-output.ts', 'node-label.ts', 'connection-menu-plan.ts', 'capability-preview.ts', 'editor.tsx']) {
   const src = ts.createSourceFile(filename, fs.readFileSync(path.join(editor, filename), 'utf8'), ts.ScriptTarget.Latest, true);
   const visit = (node: ts.Node) => {
+    if (ts.isStringLiteral(node) && ts.isCallExpression(node.parent) && node.parent.arguments[0] === node && /^(?:i18n\.)?t$/.test(node.parent.expression.getText(src))) add(node.text, filename + ':translation call');
     if (filename === 'nodes.tsx') {
       if (ts.isVariableDeclaration(node) && parameterFallbackMaps.has(node.name.getText(src)) && node.initializer) {
         const sourceName = filename + ':' + node.name.getText(src);
@@ -47,7 +48,7 @@ for (const filename of ['nodes.tsx', 'model-ports.ts', 'model-presentation.ts', 
         };
         collect(node.initializer);
       }
-    } else if (ts.isStringLiteral(node) && /[\u3040-\u30ff\u3400-\u9fff]/u.test(node.text)) {
+    } else if (['model-ports.ts','model-presentation.ts','named-output.ts'].includes(filename) && ts.isStringLiteral(node) && /[\u3040-\u30ff\u3400-\u9fff]/u.test(node.text)) {
       add(node.text, filename);
     }
     ts.forEachChild(node, visit);
