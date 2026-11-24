@@ -288,7 +288,7 @@ function ParamControls({ id, model, data, expanded: expandedProp, onExpandedChan
     const labeled = VALUE_LABEL_JA[String(v)];
     if (labeled) return t(labeled);
     const unit = PARAM_VALUE_UNIT_JA[k];
-    return unit ? t(unit, { value: v }) : String(v);
+    return unit ? t(unit, { value: v }) : t(String(v));
   };
   const render = (k: string) => {
     const spec = params[k] as any;

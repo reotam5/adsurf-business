@@ -1,4 +1,5 @@
 import i18n from "i18next";
+import configLocales from "./config-locales.json";
 import { initReactI18next } from "react-i18next";
 
 export type Lang = "ja" | "en";
@@ -1903,6 +1904,9 @@ const resources = {
 
   } },
 };
+
+Object.assign(resources.en.translation, configLocales.en);
+Object.assign(resources.ja.translation, configLocales.ja);
 
 i18n.use(initReactI18next).init({
   resources,
