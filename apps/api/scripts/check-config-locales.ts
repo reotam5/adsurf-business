@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import {fileURLToPath} from 'node:url';
-import {AUDITED_MODEL_CONTRACTS} from '../src/node-studio/audited-model-contracts.js';
-import {DECLARATIVE_OPERATIONS,VEO_RETRIEVAL_OPERATIONS,REGISTRATION_OPERATIONS} from '../src/node-studio/declarative-operation-contracts.js';
-import {IMAGE_MODELS} from '../src/image-models.js';
-import {VIDEO_MODELS} from '../src/video-models.js';
+// Catalog imports initialize a lazy DB client but never query it here. A
+// non-routable placeholder keeps this offline check independent of secrets.
+process.env.DATABASE_URL ??= 'postgres://unused:unused@127.0.0.1:1/unused';
+const {STUDIO_MODELS}=await import('../src/node-studio/catalog.js');
+
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 const entries=new Map<string,Set<string>>();
@@ -16,10 +17,9 @@ const schema=(value:unknown,source:string):void=>{if(!value||typeof value!=='obj
 // Enumerate actual declarations, including generated/audited contracts, rather
 // than a fixed model list. Transport docs, rule IDs, model brands and saved
 // user text are not configuration copy and are deliberately not collected.
-const contracts=[...Object.entries(AUDITED_MODEL_CONTRACTS),...[...DECLARATIVE_OPERATIONS,...VEO_RETRIEVAL_OPERATIONS,...REGISTRATION_OPERATIONS].map(o=>[o.id,o.contract] as const)];
-for(const operation of [...DECLARATIVE_OPERATIONS,...VEO_RETRIEVAL_OPERATIONS,...REGISTRATION_OPERATIONS])add(operation.label,`${operation.id}:operation label`);
+const contracts=STUDIO_MODELS.flatMap(model=>model.capabilities?.contract?[[model.id,model.capabilities.contract] as const]:[]);
+for(const model of STUDIO_MODELS){const presentation=(v:unknown):void=>{if(!v||typeof v!=='object')return;if(Array.isArray(v)){v.forEach(presentation);return;}for(const [key,value]of Object.entries(v)){if(['label','hint','helper'].includes(key))add(value,`${model.id}:parameters`);else if(key!=='doc')presentation(value);}};presentation(model.parameters);add(model.label,`${model.id}:catalog label`);const advanced=model.parameters.advanced;if(Array.isArray(advanced))for(const field of advanced){add(field.label,`${model.id}:legacy`);add(field.hint,`${model.id}:hint`);}}
 for(const [id,c]of contracts){for(const action of c.resultActions??[])add(action.label,`${id}:result action`);for(const m of c.modes)add(m.label,`${id}:mode`);for(const f of [...c.roles,...c.settings]){add(f.label,`${id}:field`);schema(f.schema,`${id}:schema`);}schema(c.schema,`${id}:schema`);for(const setting of c.settings){const options=(v:unknown):void=>{if(!v||typeof v!=='object')return;if(Array.isArray(v)){v.forEach(options);return;}for(const [k,x]of Object.entries(v)){if(k==='enum'&&Array.isArray(x))x.filter(v=>typeof v==='string'&&!/(?:voice|model|template|persona)/i.test(setting.key)&&!/^(?:[\d.:]+(?:[pPkK])?|(?:mp4|mov|png|webp|jpeg|gif|svg))$/.test(v)).forEach(v=>add(v,`${id}:option`));else options(x);}};options(setting.schema);}}
-for(const m of [...IMAGE_MODELS,...VIDEO_MODELS])for(const f of m.advanced??[]){add(f.label,`${m.id}:legacy`);add(f.hint,`${m.id}:hint`);}
 // Catalog presentation overrides are user-facing too (e.g. trim helper text).
 const catalog=ts.createSourceFile('catalog.ts',fs.readFileSync(path.join(root,'apps/api/src/node-studio/catalog.ts'),'utf8'),ts.ScriptTarget.Latest,true);
 const catalogVisit=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(catalog)==='capabilityFieldPresentation'&&node.initializer){const visit=(child:ts.Node)=>{if(ts.isPropertyAssignment(child)&&['label','helper'].includes(child.name.getText(catalog).replace(/^['"]|['"]$/g,''))&&ts.isStringLiteral(child.initializer))add(child.initializer.text,'catalog presentation');ts.forEachChild(child,visit);};visit(node.initializer);}ts.forEachChild(node,catalogVisit);};catalogVisit(catalog);
