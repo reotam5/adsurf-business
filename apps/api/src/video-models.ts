@@ -1291,7 +1291,7 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "runway/gen4-aleph",
     // https://docs.kie.ai/runway-api/generate-aleph-video.md: Discontinued.
     selectable: false,
-    disabledReason: "Runway AlephはKie AIで提供を終了しました。過去の実行と出力は保持されます。",
+    disabledReason: "Runway Alephは提供を終了しました。過去の実行と出力は保持されます。",
     unsupportedModes: ["upload_cn パラメータ"],
   },
   {

@@ -1,3 +1,4 @@
+import {nodeDisplayLabel} from './node-label';
 import {registeredResultName,uniqueResultBindings} from '../../../api/src/node-studio/registered-result.js';
 import {effectiveCapabilityMode,inferredCapabilityContext,resolveCapabilityMode} from '../lib/capability-contract';
 import {edgeOutputAsset,edgeOutputResult,parseOutputHandle} from './named-output';
@@ -13,11 +14,11 @@ const record = (v: unknown): v is Record<string,unknown> => !!v && typeof v==='o
 export function capabilityContractFor(node: Node, models: ModelInfo[]) {
   return models.find(m=>m.id===node.data.modelId)?.capabilities?.contract;
 }
-export function capabilityChoices(nodes: Node[],descriptors:CapabilityPreviewDescriptors={}): CapabilityChoice[] {
+export function capabilityChoices(nodes: Node[],descriptors:CapabilityPreviewDescriptors={},models:ModelInfo[]=[]): CapabilityChoice[] {
   const choices: CapabilityChoice[]=[];
   for (const n of nodes) {
     const data=n.data as FlowNodeData & {uploadResolved?:boolean;outputRun?:Run|null};
-    const label=data.label || String(data.kind);
+    const label=nodeDisplayLabel(data.label,models.find(m=>m.id===data.modelId)?.label,String(data.kind));
     if(data.kind==='upload' && data.assetId && data.uploadResolved===true) {
       const view=(n.data.capabilityAsset as CapabilityChoice['asset']|undefined);
       choices.push({id:data.assetId,label,kind:String(data.outputKind??''),url:typeof data.outputUrl==='string'?data.outputUrl:undefined,asset:view});
