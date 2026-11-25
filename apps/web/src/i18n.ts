@@ -874,7 +874,7 @@ const resources = {
     "リセット": "Reset",
     "元のサイズ {{size}} px": "Original {{size}} px",
     "新しいサイズ {{size}} px": "New size {{size}} px",
-    "サイズは1〜8192px・2400万画素までです。": "Size must be 1-8192 px and up to 24 MP.",
+    "サイズは1〜8192pxの範囲で、約2,400万画素までです。": "Choose a size from 1 to 8192 px, up to about 24 megapixels.",
     "縦横比は固定されます。幅か高さを変えると、もう一方も自動で変わります。": "Width and height change together to keep the picture's proportions.",
     "プレビューは元のサイズのままです。保存すると新しいサイズで書き出されます。": "The preview stays at the original size. The new size is used when you save.",
     "選択を削除": "Delete selection",

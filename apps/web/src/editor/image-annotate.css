@@ -57,4 +57,7 @@
    the editor's primary-button hover), not the black default on wide layouts. */
 .image-annotate .ia-resize-bar .ia-resize-actions .btn-primary:not(:disabled) { background: var(--ed-lime, #D9FF4F); border: 1px solid var(--ed-ink, #111); color: #0A0A0A; opacity: 1; }
 .image-annotate .ia-resize-bar .ia-resize-actions .btn-primary:hover:not(:disabled) { background: var(--ed-lime, #D9FF4F); box-shadow: none; }
+.image-annotate .ia-resize-bar .ia-resize-actions .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.ia-resize-input.ia-resize-invalid { border-color: var(--red, #d33); }
+.ia-resize-input.ia-resize-invalid:focus-visible { outline-color: var(--red, #d33); }
 .ia-tool.ia-resize-set:not(.active) { outline: 1px dashed var(--ed-line, var(--line)); outline-offset: -3px; }

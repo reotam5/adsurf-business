@@ -316,6 +316,10 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
   // inputs would export differs from the current state (the pending export
   // size, or the native size when none is pending). Typing back to the
   // applied or native size disables Apply instead of re-applying a no-op.
+  // Which field is bad, for the error border: the field whose own value is
+  // empty/out of range; both when only the combination breaks the pixel cap.
+  const resizeWBad = resizeW.trim() === "" || !Number.isFinite(resizeWNum) || resizeWNum < 1 || resizeWNum > MAX_SIDE || (resizeValid === false && resizeWNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum >= 1 && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum > MAX_PIXELS);
+  const resizeHBad = resizeH.trim() === "" || !Number.isFinite(resizeHNum) || resizeHNum < 1 || resizeHNum > MAX_SIDE || (resizeValid === false && resizeWNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum >= 1 && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum > MAX_PIXELS);
   const resizePending = (() => {
     const nat = nativeSize.current;
     if (!nat || !resizeValid) return false;
@@ -450,11 +454,11 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
       {tool === "resize" ? <div className="ia-area-hint ia-resize-bar" role="group" aria-label={t("リサイズ")}>
         <span className="ia-resize-fields">
           <label className="ia-resize-field">{t("幅")}
-            <input className="ia-resize-input" type="number" min={1} max={MAX_SIDE} step={1} value={resizeW} onChange={(e) => onResizeW(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("幅")} />
+            <input className={`ia-resize-input${resizeWBad ? " ia-resize-invalid" : ""}`} type="number" min={1} max={MAX_SIDE} step={1} value={resizeW} onChange={(e) => onResizeW(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("幅")} />
           </label>
           <span aria-hidden="true">×</span>
           <label className="ia-resize-field">{t("高さ")}
-            <input className="ia-resize-input" type="number" min={1} max={MAX_SIDE} step={1} value={resizeH} onChange={(e) => onResizeH(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("高さ")} />
+            <input className={`ia-resize-input${resizeHBad ? " ia-resize-invalid" : ""}`} type="number" min={1} max={MAX_SIDE} step={1} value={resizeH} onChange={(e) => onResizeH(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("高さ")} />
           </label>
           <span className="ia-resize-current">
             {t("元のサイズ {{size}} px", { size: `${nativeSize.current?.w ?? 0} × ${nativeSize.current?.h ?? 0}` })}
@@ -465,7 +469,7 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
             <button type="button" className="btn btn-sm btn-primary" onClick={applyResize} disabled={saving || undoing || !resizePending}>{t("適用")}</button>
           </span>
         </span>
-        {!resizeValid ? <span className="ia-resize-note" role="alert">{t("サイズは1〜8192px・2400万画素までです。")}</span> : <span className="ia-resize-note">{t("縦横比は固定されます。幅か高さを変えると、もう一方も自動で変わります。")}</span>}
+        {!resizeValid ? <span className="ia-resize-note" role="alert">{t("サイズは1〜8192pxの範囲で、約2,400万画素までです。")}</span> : <span className="ia-resize-note">{t("縦横比は固定されます。幅か高さを変えると、もう一方も自動で変わります。")}</span>}
         {exportSize ? <span className="ia-resize-note">{t("プレビューは元のサイズのままです。保存すると新しいサイズで書き出されます。")}</span> : null}
       </div> : null}
       {tool === "transparent" ? <div className="ia-area-hint" role="status" aria-live="polite">
