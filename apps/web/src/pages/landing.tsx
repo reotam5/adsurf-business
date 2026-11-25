@@ -346,7 +346,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
             </div>
           </section>
 
-<section id="pricing"><div className="land-sec-label land-tag">{t("料金")}</div><div className="land-grid land-two"><div className="land-cell"><h2>{headlineParts(t("プランを選んで、制作をはじめて、インセンティブ。"))}</h2><p className="land-lead">{t("AdSurfのご利用には有料プランへの登録が必要です。お支払いは月払い・年払いから選べます。")}</p></div><div className="land-cell">
+<section id="pricing"><div className="land-sec-label land-tag">{t("料金")}</div><div className="land-grid land-two"><div className="land-cell"><h2>{headlineParts(t("プランを選んで、制作をはじめて、インセンティブ。"))}</h2><p className="land-lead land-lead-pricing">{t("AdSurfのご利用には有料プランへの登録が必要です。お支払いは月払い・年払いから選べます。")}</p></div><div className="land-cell">
   <div className="land-offer-slots" aria-busy={offersStatus === "loading"}>
   {[0, 1, 2].map(index => {
     const plan = publishedOffers[index];
