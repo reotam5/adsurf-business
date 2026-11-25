@@ -308,7 +308,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
             <div className="land-sec-label land-tag">{t("報酬のしくみ")}</div>
             <div className="land-grid">
               <div className="land-cell">
-                <h2>{t("動画をつくる。つくり方を共有する。使われたらインセンティブ。")}</h2>
+                <h2 className="land-loop-h2">{t("動画をつくる。つくり方を共有する。使われたらインセンティブ。").split(/(?<=[。.])\s*/).filter(Boolean).map((part, i) => <span className="land-nowrap-phrase" key={i}>{part}{" "}</span>)}</h2>
               </div>
             </div>
             <div className="land-grid land-steps land-creation-steps">
@@ -317,7 +317,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
                 <p>{t("アイデアを入力したり、商品写真をアップロードしたりして、AIで動画をつくります。")}</p>
               </div>
               <div className="land-step">
-                <h3>{t("つくり方を共有する")}</h3>
+                <h3><span className="land-nowrap-phrase">{t("つくり方を共有する")}</span></h3>
                 <p>{t("制作手順をワークフローとして保存し、報酬をオンにして共有します。ほかのクリエイターは、自分の素材で同じ手順を使えます。")}</p>
               </div>
               <div className="land-step">
