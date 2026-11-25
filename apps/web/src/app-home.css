@@ -450,6 +450,11 @@
 .sub-wall{position:relative;inset:auto;min-height:calc(100dvh - 80px);padding:64px 20px;box-sizing:border-box;display:grid;place-items:center;isolation:isolate}
 .sub-wall-content{position:relative;z-index:1;width:100%;max-width:940px;margin:0 auto}
 .sub-wall-header{text-align:center;margin-bottom:48px}
+/* CVS #83: the anonymous login wall's lone CTA sits under a centered header;
+keep it centered too (mobile switches the whole block to left-align below),
+and balance short headings/subcopy so no one-word orphans at small widths. */
+@media(min-width:701px){.sub-wall-content>.btn-primary{display:block;margin:0 auto}}
+.sub-wall-header h1{text-wrap:balance}
 .sub-wall-eyebrow{font-size:11px;font-weight:700;letter-spacing:.22em;color:var(--ink-2,#4b4a46);text-transform:uppercase}
 .sub-wall-header h1{font-size:42px;font-weight:800;line-height:1.17;letter-spacing:-1px;margin:16px 0 20px;color:var(--ink)}
 .sub-wall-header h1 span{background:linear-gradient(transparent 62%,var(--accent-lime,#d9ff45) 62%)}
@@ -473,7 +478,7 @@
 
 .share-body:has(.sub-wall){overflow:auto}.share-body>.locked-wrap:has(.sub-wall){position:relative;inset:auto;padding:0;display:block}.share-body .sub-wall{min-height:calc(100dvh - 56px)}
 
-.sub-wall-header p{text-wrap:pretty;max-width:550px}
+.sub-wall-header p{text-wrap:balance;max-width:550px}
 
 .sub-wall .locked-canvas,.sub-wall .locked-canvas .react-flow{background:var(--canvas)!important}.sub-wall .locked-canvas .react-flow__background{background:var(--canvas)!important}.sub-wall .plan-cta{border-color:var(--ink)}
 .sub-wall .locked-canvas,.sub-wall .locked-canvas .react-flow,.sub-wall .locked-canvas .react-flow__background{background:var(--ap-tile)!important}
