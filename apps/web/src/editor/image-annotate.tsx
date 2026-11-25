@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Canvas, FabricImage, IText, PencilBrush } from "fabric";
-import { Check, LassoSelect, MousePointer2, Pen, RotateCcw, Trash2, Type, X } from "lucide-react";
+import { Check, LassoSelect, MousePointer2, Pen, RotateCcw, Scaling, Trash2, Type, X } from "lucide-react";
 import { AnnotationHistory, TransparentAreaBrush } from "./transparent-area";
 import { studio, StudioError, type Asset, type Run } from "../api";
 
@@ -56,7 +56,7 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
   const canvasEl = useRef<HTMLCanvasElement | null>(null);
   const fabricRef = useRef<Canvas | null>(null);
   const displayScale = useRef(1); // css px per backing px
-  const [tool, setTool] = useState<"pen" | "transparent" | "text" | "select">("pen");
+  const [tool, setTool] = useState<"pen" | "transparent" | "text" | "select" | "resize">("pen");
   const areaBrush = useRef<TransparentAreaBrush | null>(null);
   const history = useRef<AnnotationHistory | null>(null);
   const [canUndo, setCanUndo] = useState(false);
@@ -77,6 +77,17 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
   // One token per editor session: retries after an ambiguous failure return
   // the version the first attempt created instead of duplicating it.
   const saveToken = useRef(crypto.randomUUID());
+  // RSZ (#87): the resizer only changes the EXPORT size. The backing store
+  // and every annotation stay at native resolution (vector objects re-render
+  // crisp on upscale); at save the canvas is exported with multiplier
+  // targetW/backingW. Aspect stays locked to the source: one number in,
+  // the other follows. Null = export at native size, exactly as before.
+  const nativeSize = useRef<{ w: number; h: number } | null>(null);
+  const [exportSize, setExportSize] = useState<{ w: number; h: number } | null>(null);
+  const exportSizeRef = useRef(exportSize);
+  exportSizeRef.current = exportSize;
+  const [resizeW, setResizeW] = useState("");
+  const [resizeH, setResizeH] = useState("");
   const toolRef = useRef(tool);
   const colorRef = useRef(color);
   const widthRef = useRef(brushWidth);
@@ -160,6 +171,9 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
         img.set({ originX: "left", originY: "top", left: 0, top: 0 });
         canvas.backgroundImage = img;
         canvas.renderAll();
+        nativeSize.current = { w, h };
+        setResizeW(String(w));
+        setResizeH(String(h));
         setReady(true);
       } catch {
         if (!disposed) setLoadError(t("画像を読み込めませんでした。再読み込みしてください。"));
@@ -262,6 +276,59 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
     finally { undoingRef.current = false; if (fabricRef.current === canvas) setUndoing(false); }
   };
 
+  const applyResize = () => {
+    const nat = nativeSize.current;
+    if (!nat) return;
+    const w = Math.round(Number(resizeW)), h = Math.round(Number(resizeH));
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS) return;
+    // The export multiplies the native canvas uniformly (canvas
+    // .toCanvasElement floors each side), so the chip shows the floored size
+    // the PNG will actually get - what you see is what saves.
+    const mult = w / nat.w;
+    const size = { w: Math.floor(nat.w * mult), h: Math.floor(nat.h * mult) };
+    // Applying the native size clears the pending resize instead of pinning
+    // a no-op "new size" that matches the original.
+    setExportSize(size.w === nat.w && size.h === nat.h ? null : size);
+  };
+  const resetResize = () => {
+    const nat = nativeSize.current;
+    setExportSize(null);
+    if (nat) { setResizeW(String(nat.w)); setResizeH(String(nat.h)); }
+  };
+  // Aspect stays locked to the source: editing one side derives the other,
+  // snapped to the size uniform scaling will actually export (floor), so the
+  // inputs, the chip and the saved PNG always agree.
+  const onResizeW = (v: string) => {
+    setResizeW(v);
+    const nat = nativeSize.current, w = Number(v);
+    if (nat && Number.isFinite(w) && w > 0) setResizeH(String(Math.max(1, Math.floor((w * nat.h) / nat.w))));
+  };
+  const onResizeH = (v: string) => {
+    const nat = nativeSize.current, h = Number(v);
+    if (!nat || !Number.isFinite(h) || h <= 0) { setResizeH(v); return; }
+    const w = Math.max(1, Math.floor((h * nat.w) / nat.h));
+    setResizeW(String(w));
+    setResizeH(String(Math.max(1, Math.floor((w * nat.h) / nat.w))));
+  };
+  const resizeWNum = Math.round(Number(resizeW)), resizeHNum = Math.round(Number(resizeH));
+  const resizeValid = Number.isFinite(resizeWNum) && Number.isFinite(resizeHNum) && resizeWNum >= 1 && resizeHNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum <= MAX_PIXELS;
+  // Apply only when applying would change something: the floored size the
+  // inputs would export differs from the current state (the pending export
+  // size, or the native size when none is pending). Typing back to the
+  // applied or native size disables Apply instead of re-applying a no-op.
+  // Which field is bad, for the error border: the field whose own value is
+  // empty/out of range; both when only the combination breaks the pixel cap.
+  const resizeWBad = resizeW.trim() === "" || !Number.isFinite(resizeWNum) || resizeWNum < 1 || resizeWNum > MAX_SIDE || (resizeValid === false && resizeWNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum >= 1 && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum > MAX_PIXELS);
+  const resizeHBad = resizeH.trim() === "" || !Number.isFinite(resizeHNum) || resizeHNum < 1 || resizeHNum > MAX_SIDE || (resizeValid === false && resizeWNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum >= 1 && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum > MAX_PIXELS);
+  const resizePending = (() => {
+    const nat = nativeSize.current;
+    if (!nat || !resizeValid) return false;
+    const mult = resizeWNum / nat.w;
+    const w = Math.floor(nat.w * mult), h = Math.floor(nat.h * mult);
+    const cur = exportSize ?? nat;
+    return w !== cur.w || h !== cur.h;
+  })();
+
   const removeSelected = () => {
     const canvas = fabricRef.current;
     if (!canvas) return;
@@ -298,9 +365,13 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
     };
     try {
       // multiplier 1: export at the backing store's native source resolution.
-      // Native toBlob avoids the dataURL string copy; a null blob is how some
-      // devices (e.g. iOS canvas area caps) report they cannot encode this size.
-      const el = canvas.toCanvasElement(1);
+      // RSZ: with a resize pending, export at multiplier targetW/backingW so
+      // the saved PNG is the chosen size (background + annotations scale
+      // together). Native toBlob avoids the dataURL string copy; a null blob
+      // is how some devices (e.g. iOS canvas area caps) report they cannot
+      // encode this size.
+      const multiplier = exportSizeRef.current ? exportSizeRef.current.w / canvas.getWidth() : 1;
+      const el = canvas.toCanvasElement(multiplier);
       const blob = await new Promise<Blob | null>((res) => el.toBlob(res, "image/png"));
       if (!blob || !blob.size) {
         setSaveError(t("このデバイスではこの画像サイズを編集できません。"));
@@ -367,8 +438,9 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
         <button type="button" className={`icon-btn ia-tool ia-area-tool${tool === "transparent" ? " active" : ""}`} aria-label={t("透明ペン")} aria-pressed={tool === "transparent"} title={t("透明ペン")} onClick={() => setTool("transparent")} disabled={saving || undoing}><LassoSelect size={15} /><span>{tool === "transparent" ? t("透明ペン") : null}</span></button>
         <button type="button" className={`icon-btn ia-tool${tool === "text" ? " active" : ""}`} aria-label={t("テキストを追加")} title={t("テキストを追加")} onClick={() => setTool("text")} disabled={saving || undoing}><Type size={15} /></button>
         <button type="button" className={`icon-btn ia-tool${tool === "select" ? " active" : ""}`} aria-label={t("選択・移動")} title={t("選択・移動")} onClick={() => setTool("select")} disabled={saving || undoing}><MousePointer2 size={15} /></button>
+        <button type="button" className={`icon-btn ia-tool${tool === "resize" ? " active" : ""}${exportSize ? " ia-resize-set" : ""}`} aria-label={t("リサイズ")} aria-pressed={tool === "resize"} title={t("リサイズ")} onClick={() => setTool("resize")} disabled={saving || undoing}><Scaling size={15} /></button>
         <span className="ia-sep" aria-hidden="true" />
-        {tool !== "transparent" ? <>
+        {tool !== "transparent" && tool !== "resize" ? <>
         {COLORS.map((c) => (
           <button key={c} type="button" className={`ia-color${color === c ? " active" : ""}`} style={{ background: c }} aria-label={t("色を選択")} onClick={() => setColor(c)} />
         ))}
@@ -379,6 +451,27 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
         <button type="button" className="icon-btn ia-tool" aria-label={t("元に戻す")} title={t("元に戻す")} onClick={undo} disabled={saving || undoing || !canUndo}><RotateCcw size={15} /></button>
         <button type="button" className="icon-btn ia-tool" aria-label={t("選択を削除")} title={t("選択を削除")} onClick={removeSelected} disabled={saving || undoing}><Trash2 size={15} /></button>
       </div>
+      {tool === "resize" ? <div className="ia-area-hint ia-resize-bar" role="group" aria-label={t("リサイズ")}>
+        <span className="ia-resize-fields">
+          <label className="ia-resize-field">{t("幅")}
+            <input className={`ia-resize-input${resizeWBad ? " ia-resize-invalid" : ""}`} type="number" min={1} max={MAX_SIDE} step={1} value={resizeW} onChange={(e) => onResizeW(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("幅")} />
+          </label>
+          <span aria-hidden="true">×</span>
+          <label className="ia-resize-field">{t("高さ")}
+            <input className={`ia-resize-input${resizeHBad ? " ia-resize-invalid" : ""}`} type="number" min={1} max={MAX_SIDE} step={1} value={resizeH} onChange={(e) => onResizeH(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("高さ")} />
+          </label>
+          <span className="ia-resize-current">
+            {t("元のサイズ {{size}} px", { size: `${nativeSize.current?.w ?? 0} × ${nativeSize.current?.h ?? 0}` })}
+            {exportSize ? <>{" → "}{t("新しいサイズ {{size}} px", { size: `${exportSize.w} × ${exportSize.h}` })}</> : null}
+          </span>
+          <span className="ia-resize-actions">
+            <button type="button" className="btn btn-sm" onClick={resetResize} disabled={saving || undoing || !exportSize}>{t("リセット")}</button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={applyResize} disabled={saving || undoing || !resizePending}>{t("適用")}</button>
+          </span>
+        </span>
+        {!resizeValid ? <span className="ia-resize-note" role="alert">{t("サイズは1〜8192pxの範囲で、約2,400万画素までです。")}</span> : <span className="ia-resize-note">{t("縦横比は固定されます。幅か高さを変えると、もう一方も自動で変わります。")}</span>}
+        {exportSize ? <span className="ia-resize-note">{t("プレビューは元のサイズのままです。保存すると新しいサイズで書き出されます。")}</span> : null}
+      </div> : null}
       {tool === "transparent" ? <div className="ia-area-hint" role="status" aria-live="polite">
         <span>{areaRejected ? t("始点まで戻って囲んでください。開いた線や小さすぎる範囲は変更されません。") : t("囲んで始点に戻ると、内側が透明になります。")}</span>
         <button type="button" className="btn btn-sm" disabled={saving || undoing || !drawingArea} onClick={() => areaBrush.current?.cancel()}>{t("描画をキャンセル")}</button>
