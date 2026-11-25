@@ -1142,7 +1142,7 @@ const resources = {
     "ループ": "Loop",
     "ログアウト": "Log out",
     "ログイン": "Log in",
-    "ログイン / 無料登録": "Log in / Sign up free",
+    "ログイン / 新規登録": "Log in / Sign up",
     "ログインして中身を見る": "Log in to see what's inside",
     "ログインして購入へ進む": "Log in to buy",
     "ローカル合成のため、クレジットは発生しません。": "Local compositing - no credits are charged.",
