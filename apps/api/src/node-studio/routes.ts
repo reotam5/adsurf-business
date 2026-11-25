@@ -18,12 +18,12 @@ import { registerNodeHistoryRoutes } from "./history-routes.js";
 // Contract: docs/node-studio/coordination.md. Access rules: access.ts.
 // Money paths go through the injected BillingService only (node-billing owns
 // ledger/purchases); this module never imports payment code.
-import { guardAdmissionAssets, currentGeneratedReferences } from "./graph-asset-references.js";
+import { guardAdmissionAssets, currentGeneratedReferences, graphAssetIds, vedSnapshotAssetIds } from "./graph-asset-references.js";
 import { validateAssetVersionIds } from "./annotation-routes.js";
 import { registerAssetLibraryRoutes } from "./asset-library-routes.js";
 import { registerVedFontRoutes } from "./ved-font-routes.js";
 import { registerAssetDeleteRoutes } from "./asset-delete-routes.js";
-import { registerAssetMediaRoutes } from "./asset-media-route.js";
+import { registerAssetMediaRoutes, registerSharedMediaRoutes } from "./asset-media-route.js";
 import { registerAssetRasterRoutes } from "./asset-raster-route.js";
 import { registerVideoEditRoutes } from "./video-edit-routes.js"; // VED (HIS v10 point 9)
 import { registerVedSoundFavoritesRoutes } from "./ved-sound-favorites-routes.js"; // VED sound favorites (issue #5 parity)
@@ -170,6 +170,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
   registerAssetReuseRoutes(app, billing);
   registerNodeHistoryRoutes(app, {billing});
   registerAssetMediaRoutes(app, billing);
+  registerSharedMediaRoutes(app);
   registerAssetRasterRoutes(app, billing, () => deps.mediaConverter, () => deps.mediaProbe);
   const saleCap = () => deps.saleCapability?.() ?? { enabled: false, note: "購入機能はまだ接続されていません。" };
   const appDeps = { ...deps, billing }; // StudioAppDeps view for the unified application functions
@@ -342,6 +343,34 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
 
   // Shared link view. Restricted responses carry metadata only: never graph,
   // prompts, asset URLs or outputs (the blur is client-side; content stays here).
+  // CVS #83: public locked-view DTO. The restricted metadata PLUS the
+  // publication graph and a media manifest pointing at the public proxy.
+  // Editor-facing fields only (labels, prompts, parameters, asset ids) - no
+  // provider internals, run payloads or quote data.
+  const toWorkflowPublic = async (workflow: WorkflowRow, shareKey: string) => {
+    const graph = (workflow.graph as StudioGraph) ?? { nodes: [], edges: [] };
+    let refIds: string[] = [];
+    try {
+      refIds = [...graphAssetIds(graph), ...vedSnapshotAssetIds((workflow as { videoEdits?: unknown }).videoEdits)];
+    } catch { refIds = []; }
+    const rows = refIds.length
+      ? await db.select({ id: studioAssets.id, kind: studioAssets.kind, objectKey: studioAssets.objectKey, userId: studioAssets.userId }).from(studioAssets).where(inArray(studioAssets.id, refIds))
+      : [];
+    const assets = rows.filter((a) => a.userId === workflow.ownerId)
+      .map((a) => ({ id: a.id, kind: a.kind, url: `/api/studio/shared/${shareKey}/media/${a.objectKey}` }));
+    return { ...toWorkflowRestricted(workflow, saleCap()), graph, assets };
+  };
+
+  // CVS #83: shell nav config. The Explore tab is hidden unless an admin
+  // explicitly enables it (studio_admin_settings key nav_explore_enabled).
+  app.get("/api/studio/nav-config", async (req: any, reply) => {
+    try {
+      await requireUser(req);
+      const rows = await db.execute(sql`SELECT value_int FROM studio_admin_settings WHERE key='nav_explore_enabled'`);
+      return { exploreEnabled: Number(rows[0]?.value_int ?? 0) === 1 };
+    } catch (e) { return handleError(reply, e); }
+  });
+
   app.get("/api/studio/shared/:id", async (req: any, reply) => {
     try {
       const session = await getSessionUser(req);
@@ -356,9 +385,22 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
         void db.insert(studioWorkflowViews).values({ workflowId: workflow.id, viewerId: session?.id ?? null, viewerIp: String(req.ip ?? "").slice(0, 100) }).catch((e: unknown) => req.log.warn({ err: e }, "workflow view count write failed"));
       }
       if (canRun(access)) {
-        return { workflow: toWorkflowFull(workflow, saleCap()), access: "granted", canCopy: !!session };
+        // CVS #83: opening a shared link lands the viewer in their own copy.
+        // existingCopyId lets the client reuse an earlier copy instead of
+        // duplicating on every revisit.
+        let existingCopyId: string | null = null;
+        if (session && workflow.ownerId !== session.id) {
+          const copies = await db.execute(sql`SELECT id FROM studio_workflows WHERE owner_id=${session.id} AND copied_from_id=${workflow.id}::uuid AND status='active' ORDER BY created_at LIMIT 1`);
+          existingCopyId = copies[0] ? String(copies[0].id) : null;
+        }
+        return { workflow: toWorkflowFull(workflow, saleCap()), access: "granted", canCopy: !!session, existingCopyId };
       }
-      return { workflow: toWorkflowRestricted(workflow, saleCap()), access, canCopy: false };
+      // CVS #83: the locked shared view renders the REAL publication canvas
+      // under a frontend-only blur, so the response now carries the publication
+      // graph plus a media manifest whose URLs stream through the public proxy
+      // (each key re-validated against the publication there). Editor-facing
+      // fields only - no provider internals, run payloads or quote data.
+      return { workflow: await toWorkflowPublic(workflow, String(req.params.id)), access, canCopy: false };
     } catch (e) { return handleError(reply, e); }
   });
 

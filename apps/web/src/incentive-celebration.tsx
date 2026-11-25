@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { studio } from "./api";
+
+// CVS #83: one-time confetti screen after a creator's first settled incentive.
+// Pure canvas confetti (no new dependency) over a centered card. Any close path
+// acks exactly once; the server flag makes sure it never shows again.
+type Piece = { x: number; y: number; w: number; h: number; r: number; vr: number; vx: number; vy: number; color: string };
+const COLORS = ["#d9ff45", "#111111", "#ffffff", "#9ecb2d", "#45443f"];
+
+export function IncentiveCelebration({ amountUsdMicros, name, onClose }: { amountUsdMicros: number; name: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const acked = useRef(false);
+  const [closing, setClosing] = useState(false);
+
+  const close = () => {
+    if (acked.current) return;
+    acked.current = true;
+    setClosing(true);
+    void studio.ackIncentiveCelebration().catch(() => {});
+    setTimeout(onClose, 180);
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const resize = () => { canvas.width = window.innerWidth * dpr; canvas.height = window.innerHeight * dpr; };
+    resize();
+    window.addEventListener("resize", resize);
+    const pieces: Piece[] = Array.from({ length: 160 }, () => ({
+      x: Math.random() * canvas.width, y: -20 * dpr - Math.random() * canvas.height * 0.5,
+      w: (5 + Math.random() * 6) * dpr, h: (8 + Math.random() * 8) * dpr,
+      r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.25,
+      vx: (Math.random() - 0.5) * 1.6 * dpr, vy: (2 + Math.random() * 2.5) * dpr,
+      color: COLORS[(Math.random() * COLORS.length) | 0],
+    }));
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // New pieces stop entering after 3.5s; existing ones fall until gone.
+      if (elapsed < 3500) {
+        for (let i = 0; i < 3; i++) {
+          const p = pieces[(Math.random() * pieces.length) | 0];
+          if (p.y > canvas.height) { p.y = -20 * dpr; p.x = Math.random() * canvas.width; }
+        }
+      }
+      for (const p of pieces) {
+        p.x += p.vx + Math.sin((now / 400 + p.r) * 2) * 0.6 * dpr;
+        p.y += p.vy; p.r += p.vr;
+        if (p.y - p.h > canvas.height) continue;
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
+  const amount = `$${(amountUsdMicros / 1_000_000).toFixed(2)}`;
+  return (
+    <div className={`dialog-veil incentive-celebration${closing ? " closing" : ""}`} role="dialog" aria-modal="true" aria-label={t("おめでとうございます！")}
+      style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(17,17,17,.45)", opacity: closing ? 0 : 1, transition: "opacity .18s" }}
+      onClick={close}>
+      <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} aria-hidden="true" />
+      <div className="dialog" onClick={(e) => e.stopPropagation()}
+        style={{ position: "relative", textAlign: "center", maxWidth: 420, padding: 32 }}>
+        <p style={{ fontSize: 44, margin: 0 }} aria-hidden="true">🎉</p>
+        <h2 style={{ margin: "8px 0 12px" }}>{t("おめでとうございます！")}</h2>
+        <p style={{ margin: 0, lineHeight: 1.8 }}>
+          {name
+            ? t("誰かがあなたのワークフローを使い、{{amount}}のインセンティブを受け取りました。{{name}}さん、すばらしい仕事です！", { amount, name })
+            : t("誰かがあなたのワークフローを使い、{{amount}}のインセンティブを受け取りました。すばらしい仕事です！", { amount })}
+        </p>
+        <button className="btn btn-primary" style={{ marginTop: 20 }} onClick={close} autoFocus>{t("ありがとう")}</button>
+      </div>
+    </div>
+  );
+}
