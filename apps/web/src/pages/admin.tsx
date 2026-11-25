@@ -709,6 +709,8 @@ function AdminSettingsTab() {
   const [addBusy, setAddBusy] = useState(false);
   const [addNote, setAddNote] = useState("");
   const [meEmail, setMeEmail] = useState("");
+  const [exploreBusy, setExploreBusy] = useState(false);
+  const [exploreNote, setExploreNote] = useState("");
 
   useEffect(() => {
     studio.adminSettings().then((r) => { setSettings(r); setPercent(String(r.usageRewardPercent)); setError(""); }).catch((e: any) => { setError(e.message); });
@@ -726,6 +728,19 @@ function AdminSettingsTab() {
       setSaveNote(e.message);
     } finally {
       setSaveBusy(false);
+    }
+  };
+
+  const toggleExplore = async () => {
+    if (exploreBusy || !settings) return;
+    setExploreBusy(true); setExploreNote("");
+    try {
+      const r = await studio.adminSetExploreEnabled(!settings.exploreEnabled);
+      setSettings(r); setExploreNote(t("保存しました。"));
+    } catch (e: any) {
+      setExploreNote(e.message);
+    } finally {
+      setExploreBusy(false);
     }
   };
 
@@ -759,6 +774,15 @@ function AdminSettingsTab() {
         </div>
         {saveNote && <p role="status">{saveNote}</p>}
         <p className="muted" style={{ marginBottom: 0 }}>{t("変更は保存後の報酬計算から適用されます。過去の報酬は変わりません。")}</p>
+      </section>
+      <section style={{ border: "1px solid var(--line)", borderRadius: 12, background: "var(--paper)", padding: 20, maxWidth: 640, marginBottom: 24 }}>
+        <h3 style={{ margin: "0 0 4px" }}>{t("みんなのワークフロー (Explore)")}</h3>
+        <p className="muted" style={{ marginTop: 0 }}>{t("アプリのナビゲーションにExploreタブを表示するかどうかを切り替えます。")}</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button className="btn" disabled={exploreBusy} onClick={toggleExplore}>{exploreBusy ? t("保存") + "…" : settings.exploreEnabled ? t("非表示にする") : t("表示する")}</button>
+          <span className="muted">{settings.exploreEnabled ? t("現在: 表示中") : t("現在: 非表示")}</span>
+        </div>
+        {exploreNote && <p role="status">{exploreNote}</p>}
       </section>
       <section style={{ border: "1px solid var(--line)", borderRadius: 12, background: "var(--paper)", padding: 20, maxWidth: 640 }}>
         <h3 style={{ margin: "0 0 4px" }}>{t("管理者")}</h3>

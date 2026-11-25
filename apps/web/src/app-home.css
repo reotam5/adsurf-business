@@ -450,6 +450,11 @@
 .sub-wall{position:relative;inset:auto;min-height:calc(100dvh - 80px);padding:64px 20px;box-sizing:border-box;display:grid;place-items:center;isolation:isolate}
 .sub-wall-content{position:relative;z-index:1;width:100%;max-width:940px;margin:0 auto}
 .sub-wall-header{text-align:center;margin-bottom:48px}
+/* CVS #83: the anonymous login wall's lone CTA sits under a centered header;
+keep it centered too (mobile switches the whole block to left-align below),
+and balance short headings/subcopy so no one-word orphans at small widths. */
+@media(min-width:701px){.sub-wall-content>.btn-primary{display:block;margin:0 auto}}
+.sub-wall-header h1{text-wrap:balance}
 .sub-wall-eyebrow{font-size:11px;font-weight:700;letter-spacing:.22em;color:var(--ink-2,#4b4a46);text-transform:uppercase}
 .sub-wall-header h1{font-size:42px;font-weight:800;line-height:1.17;letter-spacing:-1px;margin:16px 0 20px;color:var(--ink);text-wrap:balance}
 .sub-wall-header h1 .sub-wall-title-accent{background:linear-gradient(transparent 62%,var(--accent-lime,#d9ff45) 62%)}
@@ -648,4 +653,88 @@
 .acct-modal-veil .acct-dialog-input { width: 100%; min-height: 44px; }
 @media (max-width: 700px) {
   .shell .acct-delete-cta { width: 100%; }
+}
+
+/* CVS #83 user feedback: the first-incentive celebration card uses the app
+   design language - hairline ink border, sharp corners, display heading with
+   the lime marker, mono uppercase button (inherited from .shell .btn). */
+.shell .incentive-celebration .dialog {
+  /* Sits above the confetti canvas, and matches the shell's themed modals
+     (.shell-modal): same hard offset shadow, same heading size. */
+  position: relative;
+  z-index: 1;
+  border: 1px solid var(--ap-line);
+  border-radius: 0;
+  background: var(--ap-sheet);
+  box-shadow: 6px 6px 0 var(--ap-ink);
+  width: min(440px, 100%);
+  padding: 32px 28px;
+  gap: 14px;
+  align-items: center;
+  text-align: center;
+}
+.shell .incentive-celebration .dialog h2 {
+  margin: 0;
+  font: 800 1.15rem/1.25 var(--ap-display);
+  letter-spacing: -.01em;
+  color: var(--ap-ink);
+}
+.shell .incentive-celebration .dialog h2 span {
+  background: linear-gradient(transparent 62%, var(--ap-lime) 62%);
+}
+.shell .incentive-celebration .dialog p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ap-mute);
+}
+.shell .incentive-celebration .dialog .btn-primary { margin-top: 8px; }
+/* No second ring around the card itself: the generic .dialog:focus-within
+   outline reads as a double frame on this one-shot dialog. Keyboard focus
+   lands on the button, which keeps its own visible outline. */
+.shell .incentive-celebration .dialog:focus,
+.shell .incentive-celebration .dialog:focus-visible,
+.shell .incentive-celebration .dialog:focus-within { outline: none; }
+.shell .incentive-celebration .dialog .btn-primary:focus-visible {
+  outline: 2px solid var(--ap-ink);
+  outline-offset: 2px;
+}
+
+/* CVS #83 user feedback: the anonymous wall presents its login prompt as a
+   dialog card over the canvas instead of bare text on the blur. The card also
+   keeps the copy readable where saturated nodes sit behind it. */
+.sub-wall.srv-anon-wall .sub-wall-content {
+  max-width: 580px;
+  background: var(--ap-sheet);
+  border: 1px solid var(--ap-line);
+  /* Same hard offset shadow as the app's themed modals (.shell-modal). */
+  box-shadow: 6px 6px 0 var(--ap-ink);
+  padding: clamp(30px, 5vw, 48px);
+}
+/* The login CTA uses the app's sharp mono uppercase dialog button style,
+   same as the celebration card's button. */
+.sub-wall.srv-anon-wall .sub-wall-content > .btn-primary {
+  border-radius: 0;
+  border: 1px solid var(--ap-line);
+  background: var(--ap-ink);
+  color: var(--ap-sheet);
+  font: 600 11.5px/1 var(--ap-mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  padding: 13px 20px;
+}
+.sub-wall.srv-anon-wall .sub-wall-content > .btn-primary:hover {
+  background: var(--ap-lime);
+  border-color: var(--ap-ink);
+  color: #0A0A0A;
+  opacity: 1;
+}
+.sub-wall.srv-anon-wall .sub-wall-content > .btn-primary:focus-visible {
+  outline: 2px solid var(--ap-ink);
+  outline-offset: 2px;
+}
+.sub-wall.srv-anon-wall .sub-wall-header { margin-bottom: 26px; }
+.sub-wall.srv-anon-wall .sub-wall-header h1 { font-size: clamp(26px, 4vw, 34px); }
+@media (max-width: 700px) {
+  .sub-wall.srv-anon-wall .sub-wall-content { width: auto; margin: 0 20px; padding: 28px 22px; }
 }
