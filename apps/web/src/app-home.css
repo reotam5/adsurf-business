@@ -456,8 +456,8 @@ and balance short headings/subcopy so no one-word orphans at small widths. */
 @media(min-width:701px){.sub-wall-content>.btn-primary{display:block;margin:0 auto}}
 .sub-wall-header h1{text-wrap:balance}
 .sub-wall-eyebrow{font-size:11px;font-weight:700;letter-spacing:.22em;color:var(--ink-2,#4b4a46);text-transform:uppercase}
-.sub-wall-header h1{font-size:42px;font-weight:800;line-height:1.17;letter-spacing:-1px;margin:16px 0 20px;color:var(--ink)}
-.sub-wall-header h1 span{background:linear-gradient(transparent 62%,var(--accent-lime,#d9ff45) 62%)}
+.sub-wall-header h1{font-size:42px;font-weight:800;line-height:1.17;letter-spacing:-1px;margin:16px 0 20px;color:var(--ink);text-wrap:balance}
+.sub-wall-header h1 .sub-wall-title-accent{background:linear-gradient(transparent 62%,var(--accent-lime,#d9ff45) 62%)}
 .sub-wall-header p{font-size:13px;line-height:1.8;max-width:570px;margin:0 auto;color:var(--muted)}
 .sub-wall .plan-grid{padding-top:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .sub-wall .plan-card{border:1px solid var(--ink);border-radius:0;padding:26px 24px 24px;box-shadow:none}
@@ -478,16 +478,16 @@ and balance short headings/subcopy so no one-word orphans at small widths. */
 
 .share-body:has(.sub-wall){overflow:auto}.share-body>.locked-wrap:has(.sub-wall){position:relative;inset:auto;padding:0;display:block}.share-body .sub-wall{min-height:calc(100dvh - 56px)}
 
-.sub-wall-header p{text-wrap:balance;max-width:550px}
+.sub-wall-header p{text-wrap:pretty;max-width:550px;word-break:auto-phrase}
 
 .sub-wall .locked-canvas,.sub-wall .locked-canvas .react-flow{background:var(--canvas)!important}.sub-wall .locked-canvas .react-flow__background{background:var(--canvas)!important}.sub-wall .plan-cta{border-color:var(--ink)}
 .sub-wall .locked-canvas,.sub-wall .locked-canvas .react-flow,.sub-wall .locked-canvas .react-flow__background{background:var(--ap-tile)!important}
 .sub-wall-header h1{color:var(--ap-ink)}
-:root[data-theme="dark"] .sub-wall-header h1 span{color:#111}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .sub-wall-header h1 span{color:#111}}
+:root[data-theme="dark"] .sub-wall-header h1 .sub-wall-title-accent{color:#111}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .sub-wall-header h1 .sub-wall-title-accent{color:#111}}
 .sub-wall-eyebrow{color:var(--ap-mute)}
-:root[data-theme="dark"] .sub-wall-header h1 span{background:#d9ff45;color:#111}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .sub-wall-header h1 span{background:#d9ff45;color:#111}}
+:root[data-theme="dark"] .sub-wall-header h1 .sub-wall-title-accent{background:#d9ff45;color:#111}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .sub-wall-header h1 .sub-wall-title-accent{background:#d9ff45;color:#111}}
 /* PLN: onboarding plan selection is a standalone screen, never app navigation.
    display:none also removes shell controls from keyboard and accessibility trees. */
 .shell:has(.sub-wall-isolated)>.sidebar,.shell:has(.sub-wall-isolated)>.shell-topbar,.shell:has(.sub-wall-isolated)>.nav-veil{display:none!important}
