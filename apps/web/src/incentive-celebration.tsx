@@ -39,6 +39,19 @@ export function IncentiveCelebration({ amountUsdMicros, name, onClose }: { amoun
       color: COLORS[(Math.random() * COLORS.length) | 0],
     }));
     let raf = 0;
+    // CVS #83 designer review: honor prefers-reduced-motion — draw one static
+    // burst (pieces scattered across the whole viewport) and never animate.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const p of pieces) {
+        p.y = Math.random() * canvas.height;
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      return () => window.removeEventListener("resize", resize);
+    }
     const start = performance.now();
     const tick = (now: number) => {
       const elapsed = now - start;
@@ -80,12 +93,23 @@ export function IncentiveCelebration({ amountUsdMicros, name, onClose }: { amoun
       <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} aria-hidden="true" />
       <div className="dialog" onClick={(e) => e.stopPropagation()}
         style={{ position: "relative", textAlign: "center", maxWidth: 420, padding: 32 }}>
-        <p style={{ fontSize: 44, margin: 0 }} aria-hidden="true">🎉</p>
+        {/* CVS #83 designer review: lime/black SVG mark, no emoji, matching the monochrome app. */}
+        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style={{ display: "block", margin: "0 auto" }}>
+          <rect x="12" y="12" width="20" height="20" fill="#d9ff45" stroke="#111" strokeWidth="2" transform="rotate(45 22 22)" />
+          <rect x="19" y="19" width="6" height="6" fill="#111" transform="rotate(45 22 22)" />
+        </svg>
         <h2 style={{ margin: "8px 0 12px" }}>{t("おめでとうございます！")}</h2>
-        <p style={{ margin: 0, lineHeight: 1.8 }}>
-          {name
+        {/* CVS #83 designer review: keep インセンティブ unsplit at any width
+           (explicit no-break span + phrase-aware breaking where supported). */}
+        <p style={{ margin: 0, lineHeight: 1.8, wordBreak: "auto-phrase", lineBreak: "strict" }}>
+          {(name
             ? t("誰かがあなたのワークフローを使い、{{amount}}のインセンティブを受け取りました。{{name}}さん、すばらしい仕事です！", { amount, name })
-            : t("誰かがあなたのワークフローを使い、{{amount}}のインセンティブを受け取りました。すばらしい仕事です！", { amount })}
+            : t("誰かがあなたのワークフローを使い、{{amount}}のインセンティブを受け取りました。すばらしい仕事です！", { amount })
+          ).split("インセンティブ").flatMap((part, i, arr) =>
+            i < arr.length - 1
+              ? [part, <span key={i} style={{ whiteSpace: "nowrap" }}>インセンティブ</span>]
+              : [part]
+          )}
         </p>
         <button className="btn btn-primary" style={{ marginTop: 20 }} onClick={close} autoFocus>{t("ありがとう")}</button>
       </div>
