@@ -82,6 +82,62 @@ export async function canReadKey(user: SessionUser, billing: any, key: string, v
  return canReadMediaKey(user,billing,key,viaWorkflowId,mediaKeyLoaders);
 }
 
+// CVS #83: public read for media referenced by a PUBLIC shared workflow's
+// immutable publication. No session: the shared page renders the real canvas
+// under its frontend login blur, so the bytes must load logged out. A key only
+// streams when it belongs to an owner asset the publication graph (or VED
+// snapshot) references - everything else 404s, same as the authed proxy, so
+// key probing learns nothing.
+export function registerSharedMediaRoutes(app: FastifyInstance): void {
+  app.get("/api/studio/shared/:id/media/*", async (req: any, reply: any) => {
+    const workflow = await loadWorkflow(String(req.params.id));
+    if (!workflow || workflow.visibility !== "public" || workflow.status !== "active") {
+      return reply.code(404).send({ error: { code: "not_found", message: "メディアが見つかりません。" } });
+    }
+    const publication = await publishedWorkflow(workflow);
+    if (!publication) {
+      return reply.code(404).send({ error: { code: "not_found", message: "メディアが見つかりません。" } });
+    }
+    const key = String(req.params?.["*"] ?? "");
+    if (!UPLOAD_KEY.test(key) && !GENERATED_KEY.test(key)) {
+      return reply.code(400).send({ error: { code: "invalid_request", message: "不正なメディアキーです。" } });
+    }
+    const [asset] = await db.select().from(studioAssets).where(eq(studioAssets.objectKey, key)).limit(1);
+    if (!asset || asset.userId !== publication.ownerId) {
+      return reply.code(404).send({ error: { code: "not_found", message: "メディアが見つかりません。" } });
+    }
+    let refs: string[];
+    try {
+      refs = [...graphAssetIds((publication.graph as any) ?? { nodes: [], edges: [] }), ...vedSnapshotAssetIds((publication as { videoEdits?: unknown }).videoEdits)];
+    } catch {
+      return reply.code(404).send({ error: { code: "not_found", message: "メディアが見つかりません。" } });
+    }
+    if (!refs.includes(asset.id)) {
+      return reply.code(404).send({ error: { code: "not_found", message: "メディアが見つかりません。" } });
+    }
+    const st = studioStorage();
+    if (!st) {
+      return reply.code(503).send({ error: { code: "storage_unavailable", message: "ストレージが設定されていません。" } });
+    }
+    let obj: any;
+    try {
+      obj = await st.s3.send(new GetObjectCommand({ Bucket: st.bucket, Key: key }));
+    } catch (err: any) {
+      if (err?.name === "NoSuchKey" || err?.$metadata?.httpStatusCode === 404) {
+        return reply.code(404).send({ error: { code: "not_found", message: "メディアが見つかりません。" } });
+      }
+      throw err;
+    }
+    reply.header("Cache-Control", "public, max-age=300");
+    if (obj.ContentType) reply.header("Content-Type", obj.ContentType);
+    reply.header("X-Content-Type-Options", "nosniff");
+    if (String(obj.ContentType ?? "").startsWith("image/svg")) reply.header("Content-Security-Policy", "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
+    if (isDownloadOnlyMime(String(obj.ContentType ?? ""))) { reply.header("Content-Disposition", "attachment; filename=\"download\""); reply.header("Content-Security-Policy", "sandbox; default-src 'none'"); }
+    if (typeof obj.ContentLength === "number") reply.header("Content-Length", String(obj.ContentLength));
+    return reply.send(obj.Body);
+  });
+}
+
 export function registerAssetMediaRoutes(app: FastifyInstance, billing: any): void {
   app.get("/api/studio/media/*", async (req: any, reply: any) => {
     // The entrypoint alone verifies Bearer and attaches this principal.

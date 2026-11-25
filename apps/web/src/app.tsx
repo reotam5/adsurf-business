@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRootRoute, createRoute, createRouter, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LayoutGrid, Compass, CreditCard, UserRound, ShieldCheck, LogOut, Coins, Menu } from "lucide-react";
 import { authClient, signOutWithConnect } from "./auth";
+import { IncentiveCelebration } from "./incentive-celebration";
 import { studio } from "./api";
 import { AuthPage } from "./pages/auth";
 import { OAuthConsentPage } from "./pages/oauth-consent";
@@ -62,11 +63,22 @@ function Shell() {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [navOpen]);
 
+  const [exploreEnabled, setExploreEnabled] = useState(false); // fail hidden: Explore stays out of the nav until the server says an admin enabled it (CVS #83)
   useEffect(() => {
     if (!session) return;
     loadBalanceOnce((b) => setCredits(b?.balance?.balance ?? null));
     studio.me().then((m) => setIsAdmin(m.isAdmin === true)).catch(() => setIsAdmin(false)); // fail closed
+    studio.navConfig().then((c) => setExploreEnabled(c.exploreEnabled === true)).catch(() => setExploreEnabled(false)); // fail hidden
   }, [session, path]);
+
+  // CVS #83: first-incentive confetti, once per creator across the app shell.
+  const [celebration, setCelebration] = useState<{ amountUsdMicros: number } | null>(null);
+  useEffect(() => {
+    if (!session) return;
+    let live = true;
+    studio.incentiveCelebration().then((r) => { if (live && r.pending) setCelebration({ amountUsdMicros: r.amountUsdMicros }); }).catch(() => {});
+    return () => { live = false; };
+  }, [session?.user?.id]);
 
   // CBR: a completed purchase anywhere (billing page, editor purchase modal, checkout
   // return) refetches the sidebar balance through the webhook settle window - no
@@ -101,7 +113,7 @@ function Shell() {
 
   const nav = [
     { icon: LayoutGrid, label: t("マイワークフロー"), path: "/studio" },
-    { icon: Compass, label: t("みんなのワークフロー"), path: "/explore" },
+    ...(exploreEnabled ? [{ icon: Compass, label: t("みんなのワークフロー"), path: "/explore" }] : []),
     { icon: CreditCard, label: t("nav.billing"), path: "/billing" },
     { icon: UserRound, label: t("アカウント"), path: "/account" },
   ];
@@ -131,6 +143,7 @@ function Shell() {
         </div>
       </aside>
       <main className="main"><div className="main-inner"><Outlet /></div></main>
+      {celebration && <IncentiveCelebration amountUsdMicros={celebration.amountUsdMicros} name={String((session as any)?.user?.name ?? "")} onClose={() => setCelebration(null)} />}
     </div>
   );
 }
@@ -168,7 +181,11 @@ const legalRoute = createRoute({ getParentRoute: () => rootRoute, path: "/legal/
 
 // full-screen routes (no shell)
 const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: "/studio/$workflowId", component: ()=><SubscriptionBoundary><EditorPage /></SubscriptionBoundary> });
-const sharedRoute = createRoute({ getParentRoute: () => rootRoute, path: "/w/$workflowId", component: ()=><SubscriptionBoundary><SharedPage/></SubscriptionBoundary> });
+// CVS #83 items 3-4: the shared page is public — it renders the real canvas
+// under a login blur for anonymous viewers and auto-copies for granted ones,
+// so it must NOT sit behind the subscription gate (logged-out visitors and
+// plan-less users are exactly who the locked preview is for).
+const sharedRoute = createRoute({ getParentRoute: () => rootRoute, path: "/w/$workflowId", component: SharedPage });
 
 const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: LandingPage });
 
