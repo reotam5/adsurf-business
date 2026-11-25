@@ -277,7 +277,7 @@ export async function deleteWorkflow(user: SessionUser, deps: StudioAppDeps, id:
 }
 
 // POST /api/studio/workflows/:id/copy
-export async function copyWorkflow(user: SessionUser, deps: StudioAppDeps, id: string, log?: AppLogger): Promise<{ workflow: WorkflowFull }> {
+export async function copyWorkflow(user: SessionUser, deps: StudioAppDeps, id: string, log?: AppLogger, opts?: { reuseExisting?: boolean }): Promise<{ workflow: WorkflowFull }> {
   await requireAppSubscription(deps.billing, user.id);
   await requireNotSuspended(user.id);
   let workflow = await loadWorkflow(id);
@@ -285,6 +285,25 @@ export async function copyWorkflow(user: SessionUser, deps: StudioAppDeps, id: s
   if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
   const access = await accessFor(user, workflow, deps.billing);
   if (!canRun(access)) throw accessError(access); // paid: purchase first; copies carry no royalty (PRD 5.2); suspended workflows cannot be copied (accessFor)
+  // CVS #83 (tester): the shared-link auto-copy is idempotent. With
+  // reuseExisting a reload or double-fire mid-copy returns the copy that is
+  // already there instead of making a second one. Opt-in only: editor
+  // duplicate flows intentionally create additional copies. The pre-check is
+  // a fast path; the in-transaction recheck under a per-(user, source)
+  // advisory lock closes the race.
+  class CopyReused extends Error { constructor(public copyId: string) { super("copy_reused"); } }
+  const findExistingCopyId = async (tx?: any): Promise<string | null> => {
+    const q = sql`SELECT id FROM studio_workflows WHERE owner_id=${user.id} AND copied_from_id=${id}::uuid AND status='active' ORDER BY created_at LIMIT 1`;
+    const rows: any[] = tx ? await tx.execute(q) : await db.execute(q);
+    return rows[0] ? String(rows[0].id) : null;
+  };
+  if (opts?.reuseExisting) {
+    const existingId = await findExistingCopyId();
+    if (existingId) {
+      const existing = await loadWorkflow(existingId);
+      if (existing) return { workflow: toWorkflowFull(existing as never, saleCapOf(deps)) };
+    }
+  }
   // Remap referenced upload assets: a copy must not keep the creator's
   // asset ids (the copier could never run those references). Each
   // referenced asset the copier does not own is byte-copied to a new
@@ -392,6 +411,16 @@ export async function copyWorkflow(user: SessionUser, deps: StudioAppDeps, id: s
     const duplicateCopyObjects: string[] = []; // winner-reuse duplicates: deleted post-commit (HIS v16 group 4)
     let copyCallbackRejected = false;
     const copyInTransaction = async (tx: any) => {
+      // CVS #83: idempotent shared-link auto-copy - serialize concurrent
+      // copies of the SAME source by the SAME user, then recheck inside the
+      // lock; the loser reuses the winner's committed row. Same-source
+      // concurrent copies always take the same quota path, so lock ordering
+      // against the fences below stays consistent.
+      if (opts?.reuseExisting) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${user.id + ":shared-copy:" + est.wf.id},0))`);
+        const existingId = await findExistingCopyId(tx);
+        if (existingId) throw new CopyReused(existingId);
+      }
       // For quota copies these locks were already taken by beforeUserLock.
       // For no-quota copies this is the outermost admission boundary.
       await fenceVedAccountMutation(tx,user.id);
@@ -627,6 +656,15 @@ export async function copyWorkflow(user: SessionUser, deps: StudioAppDeps, id: s
       }
     } catch (error) {
       if (error instanceof CopyEstimateRetry) continue; // recheck precedes all byte copies; this attempt copied nothing
+      if (error instanceof CopyReused) {
+        // A concurrent auto-copy won; reuse its committed row. The callback
+        // rejected, so this attempt committed nothing - clean its staged bytes.
+        for (const key of [...createdCopyObjects, ...duplicateCopyObjects]) {
+          try { await deleteObject(key); } catch { /* reconciler sweep */ }
+        }
+        row = (await loadWorkflow(error.copyId)) as typeof row;
+        break;
+      }
       // Rollback manifest (HIS v8 blocker 4): a rejected callback means COMMIT
       // was never attempted -> clean this attempt's bytes. An error after the
       // callback returned has unknown commit outcome -> RETAIN and log, and

@@ -324,7 +324,7 @@ export function registerNodeStudioRoutes(app: FastifyInstance, deps: NodeStudioD
     catch (e) { return handleError(reply, e); }
   });
   app.post("/api/studio/workflows/:id/copy", async (req: any, reply) => {
-    try { return await copyWorkflow(await requireUser(req), appDeps, req.params.id, req.log); }
+    try { return await copyWorkflow(await requireUser(req), appDeps, req.params.id, req.log, { reuseExisting: (req.body as { reuseExisting?: unknown } | undefined)?.reuseExisting === true }); }
     catch (e) { return handleError(reply, e); }
   });
   app.post("/api/studio/workflows/:id/publish", async (req: any, reply) => {
