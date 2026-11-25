@@ -276,7 +276,7 @@ export type Run = {
 };
 
 export type SharedAccess = "survey_required" | "subscription_required" | "anonymous" | "purchase_required" | "granted";
-export type SharedResponse = { workflow: Partial<Workflow> & Pick<Workflow, "id" | "name">; access: SharedAccess; canCopy: boolean };
+export type SharedResponse = { workflow: Partial<Workflow> & Pick<Workflow, "id" | "name"> & { assets?: { id: string; kind: string; url: string }[] }; access: SharedAccess; canCopy: boolean; existingCopyId?: string | null };
 
 export type CapabilityPreviewDescriptors={uploadAssets?:Record<string,UploadAssetMetadata>;missingAssets?:string[];capabilityResults?:Record<string,{status:'ok';preview:{value:unknown;result:{runId:string;name:string;index:number};lineage:{provider:string;model:string;providerModel:string;status:'succeeded';request?:{imageSlotCount:1|2}}}}|{status:'unresolved'}>;capabilityRefs?:{assetsTruncated:boolean;resultsTruncated:boolean;invalidNodes:number;limits:{assetsAdded:number;results:number}}};
 export type UploadAssetMetadata = { capabilityAsset?: Omit<CapabilityAsset,"url"|"lineage">; id: string; kind: string; name: string; mimeType: string; sizeBytes: number; url?: string; mediaUrl?: string | null };
@@ -380,6 +380,11 @@ export const studio = {
   adminSetModelEnabled: (modelId: string, enabled: boolean) =>
     api<{ model: AdminModelRow }>(`/api/studio/admin/models/${encodeURIComponent(modelId)}`, { method: "PATCH", body: JSON.stringify({ enabled }) }),
   adminSettings: () => api<AdminSettingsResponse>("/api/studio/admin/settings"),
+  adminSetExploreEnabled: (exploreEnabled: boolean) =>
+    api<AdminSettingsResponse>("/api/studio/admin/settings", { method: "PATCH", body: JSON.stringify({ exploreEnabled }) }),
+  navConfig: () => api<{ exploreEnabled: boolean }>("/api/studio/nav-config"),
+  incentiveCelebration: () => api<{ pending: boolean; amountUsdMicros: number; firstAt: string | null }>("/api/studio/billing/incentive-celebration"),
+  ackIncentiveCelebration: () => api<{ acknowledged: boolean }>("/api/studio/billing/incentive-celebration/ack", { method: "POST", body: "{}" }),
   adminSetUsageRewardPercent: (usageRewardPercent: number) =>
     api<AdminSettingsResponse>("/api/studio/admin/settings", { method: "PATCH", body: JSON.stringify({ usageRewardPercent }) }),
   adminAddAdmin: (email: string) =>
@@ -413,7 +418,7 @@ export type AdminUserRow = { id: string; email: string; name: string | null; cre
 export type AdminUsersResponse = { users: AdminUserRow[]; page: number; pageSize: number; total: number; totalPages: number };
 export type AdminModelRow = { id: string; label: string; maker: string | null; kind: string; enabled: boolean; maxPreview?:boolean; freeImageEligible?:boolean; configured: boolean; readiness: "configured_unverified" | "not_configured"; readinessNote: string | null };
 export type AdminUserEntry = { id: string; email: string; name: string | null; createdAt: string };
-export type AdminSettingsResponse = { usageRewardPercent: number; admins: AdminUserEntry[] };
+export type AdminSettingsResponse = { usageRewardPercent: number; exploreEnabled: boolean; admins: AdminUserEntry[] };
 // TRK #58: masked status of one analytics/ad destination key (server never returns values).
 export type AdminIntegrationStatus = { name: string; label: string; configured: boolean; source: "admin" | "environment" | null; maskedSuffix: string | null; updatedAt: string | null };
 

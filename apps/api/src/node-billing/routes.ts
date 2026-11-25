@@ -160,6 +160,9 @@ function requireEffectsEnabled() {
   }
 }
 
+let incentiveSeenReady: Promise<unknown> | null = null;
+const ensureIncentiveSeenSchema = () => (incentiveSeenReady ??= db.execute(sql`CREATE TABLE IF NOT EXISTS studio_creator_incentive_seen(user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,first_seen_at timestamptz NOT NULL DEFAULT now())`));
+
 export function registerNodeBillingRoutes(app: FastifyInstance, deps: NodeBillingDeps) {
   if (typeof deps?.isUserSuspended !== "function") {
     throw new Error("node-billing: deps.isUserSuspended is required; refusing to register money routes without suspension gating");
@@ -173,6 +176,32 @@ app.post("/api/studio/billing/checkout/reconcile-plan-session",async(req:any,rep
     const summary = await getBalanceSummary(user.id);
     const plan = await getPlanState(user.id);
     return { balance: summary, plan };
+  });
+
+  // CVS #83: first-incentive celebration. The first SETTLED usage reward arms a
+  // one-time flag; the next app visit shows a confetti screen with the creator's
+  // cumulative settled incentive, and acking retires the flag forever. Read is
+  // settled-only (same join as the admin users directory), so a pending ticket
+  // never teases money that has not landed.
+  app.get("/api/studio/billing/incentive-celebration", async (req: any, reply) => {
+    const user = await requireUser(req, reply); if (!user) return;
+    try {
+      await ensureIncentiveSeenSchema();
+      const seen = await db.execute(sql`SELECT user_id FROM studio_creator_incentive_seen WHERE user_id=${user.id}`);
+      if (seen.length) return { pending: false, amountUsdMicros: 0, firstAt: null };
+      const rows = await db.execute(sql`SELECT coalesce(sum(r.amount_usd_micros),0)::bigint AS total, min(r.created_at) AS first_at FROM studio_creator_usage_rewards r JOIN studio_billing_tickets t ON t.id=r.ticket_id WHERE t.status='settled' AND r.creator_id=${user.id}`);
+      const total = Number(rows[0]?.total ?? 0);
+      if (!total) return { pending: false, amountUsdMicros: 0, firstAt: null };
+      return { pending: true, amountUsdMicros: total, firstAt: rows[0]?.first_at ? new Date(String(rows[0].first_at)).toISOString() : null };
+    } catch (e) { return handleError(reply, e); }
+  });
+  app.post("/api/studio/billing/incentive-celebration/ack", async (req: any, reply) => {
+    const user = await requireUser(req, reply); if (!user) return;
+    try {
+      await ensureIncentiveSeenSchema();
+      await db.execute(sql`INSERT INTO studio_creator_incentive_seen(user_id) VALUES(${user.id}) ON CONFLICT(user_id) DO NOTHING`);
+      return { acknowledged: true };
+    } catch (e) { return handleError(reply, e); }
   });
 
   app.get("/api/studio/billing/catalog", async (req: any, reply) => {
