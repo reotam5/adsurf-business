@@ -621,5 +621,5 @@
 .land-locale-ja h1.land-brand-title { word-break: normal; overflow-wrap: anywhere; }
 
 /* #79: keep each sentence/title whole instead of breaking mid-phrase */
-.land-nowrap-phrase { display: inline-block; max-width: 100%; }
+.land-nowrap-phrase { display: inline-block; max-width: 100%; word-break: auto-phrase; }
 .land-loop-h2 { text-wrap: balance; }
