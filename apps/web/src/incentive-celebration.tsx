@@ -9,16 +9,22 @@ type Piece = { x: number; y: number; w: number; h: number; r: number; vr: number
 const COLORS = ["#d9ff45", "#111111", "#ffffff", "#9ecb2d", "#45443f"];
 
 export function IncentiveCelebration({ amountUsdMicros, name, onClose }: { amountUsdMicros: number; name: string; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const acked = useRef(false);
   const [closing, setClosing] = useState(false);
 
-  const close = () => {
+  // CVS #83 tester review: ack when SHOWN, not on dismiss, so a reload before
+  // the user taps anything never repeats the celebration.
+  useEffect(() => {
     if (acked.current) return;
     acked.current = true;
-    setClosing(true);
     void studio.ackIncentiveCelebration().catch(() => {});
+  }, []);
+
+  const close = () => {
+    if (closing) return;
+    setClosing(true);
     setTimeout(onClose, 180);
   };
 
@@ -85,7 +91,8 @@ export function IncentiveCelebration({ amountUsdMicros, name, onClose }: { amoun
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const amount = `$${(amountUsdMicros / 1_000_000).toFixed(2)}`;
+  // Locale-appropriate currency format in both languages (USD amounts).
+  const amount = new Intl.NumberFormat(i18n.resolvedLanguage?.startsWith("ja") ? "ja-JP" : "en-US", { style: "currency", currency: "USD" }).format(amountUsdMicros / 1_000_000);
   return (
     <div className={`dialog-veil incentive-celebration${closing ? " closing" : ""}`} role="dialog" aria-modal="true" aria-label={t("おめでとうございます！")}
       style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(17,17,17,.45)", opacity: closing ? 0 : 1, transition: "opacity .18s" }}

@@ -299,7 +299,7 @@ export const studio = {
   renameWorkflow: (id: string, name: string) =>
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   deleteWorkflow: (id: string) => api<{ ok: boolean }>(`/api/studio/workflows/${id}`, { method: "DELETE" }),
-  copyWorkflow: (id: string) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST" }),
+  copyWorkflow: (id: string, opts?: { reuseExisting?: boolean }) => api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/copy`, { method: "POST", body: JSON.stringify(opts ?? {}) }),
   publishWorkflow: (id: string, fields: { visibility: "private" | "public"; usageReward?: boolean }) =>
     // SUB: shared workflows have no sale price; optional rewards are unchanged.
     api<{ workflow: Workflow }>(`/api/studio/workflows/${id}/publish`, { method: "POST", body: JSON.stringify({ visibility: fields.visibility,  ...(fields.usageReward !== undefined ? { usageReward: fields.usageReward } : {}) }) }),

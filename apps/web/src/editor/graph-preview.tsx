@@ -15,8 +15,8 @@ function InternalsUpdater({ ids }: { ids: string[] }) {
   const rf = useReactFlow();
   useEffect(() => { ids.forEach((id) => update(id)); }, [ids, update]);
   // Chrome-aware initial fit: measure the ACTUAL rendered node elements (labels +
-  // cards; strips hidden here) and fit them into the inset rect below the floating
-  // share header. Deferred until internals are measured; one-shot; pan stays free.
+  // cards; strips hidden here) and fit them into the viewport with a small
+  // inset. Deferred until internals are measured; one-shot; pan stays free.
   const fitOnce = useRef(false);
   useEffect(() => {
     if (fitOnce.current || ids.length === 0) return;
@@ -35,7 +35,7 @@ function InternalsUpdater({ ids }: { ids: string[] }) {
       });
       const cw = maxX - minX, ch = maxY - minY;
       if (cw <= 0 || ch <= 0) return;
-      const top = 64, bottom = 32;
+      const top = 24, bottom = 24;
       const vp0 = rf.getViewport();
       const availW = prect.width * 0.92, availH = Math.max(prect.height - top - bottom, 200);
       // DOM rects are already zoom-scaled: multiply the fit ratio by the CURRENT zoom.
