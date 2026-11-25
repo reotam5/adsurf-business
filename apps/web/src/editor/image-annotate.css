@@ -42,13 +42,19 @@
 
 /* RSZ (#87): resize bar - same surface as the transparent-pen hint; number
    fields keep the app's sharp-corner, mono-label control style. */
-.ia-resize-bar { justify-content: space-between; }
-.ia-resize-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; flex: 1 1 220px; }
+.ia-resize-bar { justify-content: flex-start; column-gap: 12px; }
+/* Out-rank the generic .ia-area-hint > span flex (0,1,1): fields stay
+   content-sized on row 1, notes always take their own full row below. */
+.ia-resize-bar > .ia-resize-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; flex: 0 1 auto; }
 .ia-resize-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .ia-resize-input { width: 76px; padding: 4px 6px; font: 12px/1.2 var(--ed-mono, monospace); color: inherit; background: var(--ed-bg, var(--bg)); border: 1px solid var(--ed-line, var(--line)); border-radius: 0; }
 .ia-resize-input:focus-visible { outline: 2px solid var(--ed-focus, #d4ff3f); outline-offset: 1px; }
 .ia-resize-current { font-size: 12px; opacity: 0.8; white-space: nowrap; }
-.ia-resize-note { font-size: 11px; opacity: 0.7; flex-basis: 100%; }
+.ia-resize-bar > .ia-resize-note { font-size: 11px; opacity: 0.7; flex: 0 0 100%; }
 .ia-resize-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 .ia-resize-actions .btn { border-radius: 0; }
+/* APPLY is the lime primary everywhere (same fill + hairline ink border as
+   the editor's primary-button hover), not the black default on wide layouts. */
+.image-annotate .ia-resize-bar .ia-resize-actions .btn-primary:not(:disabled) { background: var(--ed-lime, #D9FF4F); border: 1px solid var(--ed-ink, #111); color: #0A0A0A; opacity: 1; }
+.image-annotate .ia-resize-bar .ia-resize-actions .btn-primary:hover:not(:disabled) { background: var(--ed-lime, #D9FF4F); box-shadow: none; }
 .ia-tool.ia-resize-set:not(.active) { outline: 1px dashed var(--ed-line, var(--line)); outline-offset: -3px; }
