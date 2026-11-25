@@ -98,17 +98,19 @@ export function IncentiveCelebration({ amountUsdMicros, name, onClose }: { amoun
       style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(17,17,17,.45)", opacity: closing ? 0 : 1, transition: "opacity .18s" }}
       onClick={close}>
       <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} aria-hidden="true" />
-      <div className="dialog" onClick={(e) => e.stopPropagation()}
-        style={{ position: "relative", textAlign: "center", maxWidth: 420, padding: 32 }}>
+      {/* CVS #83 user feedback: card styling lives in app-home.css (.shell
+         .incentive-celebration) so the dialog matches the app design
+         language - hairline border, sharp corners, display/mono type. */}
+      <div className="dialog incentive-celebration-card" onClick={(e) => e.stopPropagation()}>
         {/* CVS #83 designer review: lime/black SVG mark, no emoji, matching the monochrome app. */}
         <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style={{ display: "block", margin: "0 auto" }}>
           <rect x="12" y="12" width="20" height="20" fill="#d9ff45" stroke="#111" strokeWidth="2" transform="rotate(45 22 22)" />
           <rect x="19" y="19" width="6" height="6" fill="#111" transform="rotate(45 22 22)" />
         </svg>
-        <h2 style={{ margin: "8px 0 12px" }}>{t("おめでとうございます！")}</h2>
+        <h2><span>{t("おめでとうございます！")}</span></h2>
         {/* CVS #83 designer review: keep インセンティブ unsplit at any width
            (explicit no-break span + phrase-aware breaking where supported). */}
-        <p style={{ margin: 0, lineHeight: 1.8, wordBreak: "auto-phrase", lineBreak: "strict" }}>
+        <p style={{ wordBreak: "auto-phrase", lineBreak: "strict" }}>
           {(name
             ? t("誰かがあなたのワークフローを使い、{{amount}}のインセンティブを受け取りました。{{name}}さん、すばらしい仕事です！", { amount, name })
             : t("誰かがあなたのワークフローを使い、{{amount}}のインセンティブを受け取りました。すばらしい仕事です！", { amount })
@@ -118,7 +120,7 @@ export function IncentiveCelebration({ amountUsdMicros, name, onClose }: { amoun
               : [part]
           )}
         </p>
-        <button className="btn btn-primary" style={{ marginTop: 20 }} onClick={close} autoFocus>{t("ありがとう")}</button>
+        <button className="btn btn-primary" onClick={close} autoFocus>{t("ありがとう")}</button>
       </div>
     </div>
   );

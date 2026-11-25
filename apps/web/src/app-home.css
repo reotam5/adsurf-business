@@ -654,3 +654,50 @@ and balance short headings/subcopy so no one-word orphans at small widths. */
 @media (max-width: 700px) {
   .shell .acct-delete-cta { width: 100%; }
 }
+
+/* CVS #83 user feedback: the first-incentive celebration card uses the app
+   design language - hairline ink border, sharp corners, display heading with
+   the lime marker, mono uppercase button (inherited from .shell .btn). */
+.shell .incentive-celebration .dialog {
+  border: 1px solid var(--ap-line);
+  border-radius: 0;
+  background: var(--ap-sheet);
+  box-shadow: none;
+  width: min(440px, 100%);
+  padding: 32px 28px;
+  gap: 14px;
+  align-items: center;
+  text-align: center;
+}
+.shell .incentive-celebration .dialog h2 {
+  margin: 0;
+  font: 800 24px/1.25 var(--ap-display);
+  letter-spacing: -.02em;
+  color: var(--ap-ink);
+}
+.shell .incentive-celebration .dialog h2 span {
+  background: linear-gradient(transparent 62%, var(--ap-lime) 62%);
+}
+.shell .incentive-celebration .dialog p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ap-mute);
+}
+.shell .incentive-celebration .dialog .btn-primary { margin-top: 8px; }
+
+/* CVS #83 user feedback: the anonymous wall presents its login prompt as a
+   dialog card over the canvas instead of bare text on the blur. The card also
+   keeps the copy readable where saturated nodes sit behind it. */
+.sub-wall.srv-anon-wall .sub-wall-content {
+  max-width: 580px;
+  background: var(--ap-sheet);
+  border: 1px solid var(--ap-line);
+  box-shadow: none;
+  padding: clamp(30px, 5vw, 48px);
+}
+.sub-wall.srv-anon-wall .sub-wall-header { margin-bottom: 26px; }
+.sub-wall.srv-anon-wall .sub-wall-header h1 { font-size: clamp(26px, 4vw, 34px); }
+@media (max-width: 700px) {
+  .sub-wall.srv-anon-wall .sub-wall-content { width: auto; margin: 0 20px; padding: 28px 22px; }
+}
