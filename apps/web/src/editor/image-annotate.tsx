@@ -285,7 +285,10 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
     // .toCanvasElement floors each side), so the chip shows the floored size
     // the PNG will actually get - what you see is what saves.
     const mult = w / nat.w;
-    setExportSize({ w: Math.floor(nat.w * mult), h: Math.floor(nat.h * mult) });
+    const size = { w: Math.floor(nat.w * mult), h: Math.floor(nat.h * mult) };
+    // Applying the native size clears the pending resize instead of pinning
+    // a no-op "new size" that matches the original.
+    setExportSize(size.w === nat.w && size.h === nat.h ? null : size);
   };
   const resetResize = () => {
     const nat = nativeSize.current;
@@ -309,6 +312,18 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
   };
   const resizeWNum = Math.round(Number(resizeW)), resizeHNum = Math.round(Number(resizeH));
   const resizeValid = Number.isFinite(resizeWNum) && Number.isFinite(resizeHNum) && resizeWNum >= 1 && resizeHNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum <= MAX_PIXELS;
+  // Apply only when applying would change something: the floored size the
+  // inputs would export differs from the current state (the pending export
+  // size, or the native size when none is pending). Typing back to the
+  // applied or native size disables Apply instead of re-applying a no-op.
+  const resizePending = (() => {
+    const nat = nativeSize.current;
+    if (!nat || !resizeValid) return false;
+    const mult = resizeWNum / nat.w;
+    const w = Math.floor(nat.w * mult), h = Math.floor(nat.h * mult);
+    const cur = exportSize ?? nat;
+    return w !== cur.w || h !== cur.h;
+  })();
 
   const removeSelected = () => {
     const canvas = fabricRef.current;
@@ -435,23 +450,23 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
       {tool === "resize" ? <div className="ia-area-hint ia-resize-bar" role="group" aria-label={t("リサイズ")}>
         <span className="ia-resize-fields">
           <label className="ia-resize-field">{t("幅")}
-            <input className="ia-resize-input" type="number" min={1} max={MAX_SIDE} step={1} value={resizeW} onChange={(e) => onResizeW(e.target.value)} disabled={saving || undoing} aria-label={t("幅")} />
+            <input className="ia-resize-input" type="number" min={1} max={MAX_SIDE} step={1} value={resizeW} onChange={(e) => onResizeW(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("幅")} />
           </label>
           <span aria-hidden="true">×</span>
           <label className="ia-resize-field">{t("高さ")}
-            <input className="ia-resize-input" type="number" min={1} max={MAX_SIDE} step={1} value={resizeH} onChange={(e) => onResizeH(e.target.value)} disabled={saving || undoing} aria-label={t("高さ")} />
+            <input className="ia-resize-input" type="number" min={1} max={MAX_SIDE} step={1} value={resizeH} onChange={(e) => onResizeH(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("高さ")} />
           </label>
           <span className="ia-resize-current">
-            {exportSize
-              ? t("出力: {{size}}", { size: `${exportSize.w} × ${exportSize.h}` })
-              : t("現在: {{size}}", { size: `${nativeSize.current?.w ?? 0} × ${nativeSize.current?.h ?? 0}` })}
+            {t("元のサイズ {{size}} px", { size: `${nativeSize.current?.w ?? 0} × ${nativeSize.current?.h ?? 0}` })}
+            {exportSize ? <>{" → "}{t("新しいサイズ {{size}} px", { size: `${exportSize.w} × ${exportSize.h}` })}</> : null}
           </span>
-          {!resizeValid ? <span className="ia-resize-note" role="alert">{t("サイズは1〜8192px・2400万画素までです。")}</span> : <span className="ia-resize-note">{t("縦横比は元の画像と同じです。")}</span>}
+          <span className="ia-resize-actions">
+            <button type="button" className="btn btn-sm" onClick={resetResize} disabled={saving || undoing || !exportSize}>{t("リセット")}</button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={applyResize} disabled={saving || undoing || !resizePending}>{t("適用")}</button>
+          </span>
         </span>
-        <span className="ia-resize-actions">
-          <button type="button" className="btn btn-sm" onClick={resetResize} disabled={saving || undoing || !exportSize}>{t("リセット")}</button>
-          <button type="button" className="btn btn-sm btn-primary" onClick={applyResize} disabled={saving || undoing || !resizeValid}>{t("適用")}</button>
-        </span>
+        {!resizeValid ? <span className="ia-resize-note" role="alert">{t("サイズは1〜8192px・2400万画素までです。")}</span> : <span className="ia-resize-note">{t("縦横比は固定されます。幅か高さを変えると、もう一方も自動で変わります。")}</span>}
+        {exportSize ? <span className="ia-resize-note">{t("プレビューは元のサイズのままです。保存すると新しいサイズで書き出されます。")}</span> : null}
       </div> : null}
       {tool === "transparent" ? <div className="ia-area-hint" role="status" aria-live="polite">
         <span>{areaRejected ? t("始点まで戻って囲んでください。開いた線や小さすぎる範囲は変更されません。") : t("囲んで始点に戻ると、内側が透明になります。")}</span>
