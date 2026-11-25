@@ -1136,7 +1136,7 @@ export const StudioNode = memo(function StudioNode({ id, data, selected }: NodeP
               }
             }}
             aria-label={socketInfo} title={roleContract?.documentedInputLimit?.condition}
-            style={r.accepts.includes("text") ? { top: "auto", bottom: 26 } : { top: "auto", bottom: (() => { const ordinaryRoles=roles.filter(x=>!x.accepts.includes("structured"));const nonText = [...ordinaryRoles.filter(x=>!x.accepts.includes("text")),...roles.filter(x=>x.accepts.includes("structured"))]; const i = nonText.indexOf(r); const off = 72 + (nonText.length - 1 - i) * 28; return `min(${off}px, calc(100% - ${34 + i * 28}px))`; })() }}
+            style={(() => { const ordinaryRoles=roles.filter(x=>!x.accepts.includes("structured"));const nonText = [...ordinaryRoles.filter(x=>!x.accepts.includes("text")),...roles.filter(x=>x.accepts.includes("structured"))]; if (r.accepts.includes("text")) return { top: "auto", bottom: `min(26px, calc(100% - ${34 + nonText.length * 28}px))` }; const i = nonText.indexOf(r); const off = 72 + (nonText.length - 1 - i) * 28; return { top: "auto", bottom: `min(${off}px, calc(100% - ${34 + i * 28}px))` }; })()}
             >
             <P size={11} />{!showInputPreview && <span className="port-role-label">{socketInfo}{roleContract?.documentedInputLimit?.condition&&<small style={{display:"block",maxWidth:280,whiteSpace:"normal",lineHeight:1.4}}>{roleContract.documentedInputLimit.condition}</small>}</span>}
             {showInputPreview && (
