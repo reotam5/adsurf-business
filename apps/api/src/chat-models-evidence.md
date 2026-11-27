@@ -205,3 +205,65 @@ image refs; new snapshots carry ordered {kind, asset://id} media refs
 fresh at dispatch with ownership/stale/kind-match re-verification. The
 dispatch-side registry gate re-checks every queued kind against the current
 registry before any provider call.
+
+## Promo boundary re-verification (2026-11-27, issue #89)
+
+Sources fetched 2026-11-27:
+
+- Owner page https://kie.ai/gemini-4-argon: "Pricing: Input 160 credits /
+  1M tokens (~ $0.80), Cached Input 8 credits / 1M tokens (~ $0.04), Output
+  800 credits / 1M tokens (~ $4.00) - all 60% below official pricing.
+  Limited-Time Offer: these prices follow Google's promotional pricing and
+  are valid until Nov 30, 2026. From Dec 1, 2026, Google's official cached
+  input price returns to $0.20 / 1M tokens." No literal post-promo Kie
+  Argon price is published.
+- Owner market table https://kie.ai/market/google: Gemini 4 Argon
+  $0.80/$4.00 vs official $2/$10; Gemini 4 Carbon $0.80/$4.00 vs $2/$10;
+  Gemini 4 Neon $1.20/$6.00 vs $3/$15; Gemini 4 Hydrogen $0.60/$3.00 vs
+  $1.5/$7.5 - every Gemini 4 chat row, including the NON-promo Neon and
+  Hydrogen, sits at exactly 0.4x official, so the ratio is the
+  owner-stated standing relationship for this family.
+- Google developer pricing https://aistudio.google.com/docs/pricing:
+  Gemini 4 Argon input "$2.00 through November 30, 2026. $4.00 starting
+  December 1, 2026"; output "$10.00 through November 30, 2026. $20.00
+  starting December 1, 2026"; context caching "$0.10 through November 30,
+  2026. $0.20 starting December 1, 2026." Google usage/billing resets are
+  midnight Pacific, so the boundary is 2026-12-01T08:00:00Z.
+
+Decisions:
+
+1. Argon promo gate moved 2026-11-30T00:00:00Z -> 2026-12-01T08:00:00Z.
+   The old gate was the conservative start-of-day guess from 2026-11-09;
+   Google's page now dates the boundary precisely, so Argon is no longer
+   blocked for ~32 hours with no price reason.
+2. postPromoRates added to the token-rates settlement: input 320, output
+   1600 credits/1M, validFrom 2026-12-01T08:00:00Z. DERIVATION, labeled as
+   such in chat-models.ts: owner-stated 0.4x official x Google's stated
+   Dec 1 official rates ($4.00/$20.00) at the owner page's $0.005/credit
+   equivalence (160 credits ~ $0.80) = $1.60/$8.00 = 320/1600 credits.
+   Kie has not published a literal post-promo Argon price; same-day
+   re-verification against the owner page is scheduled for Dec 1 and any
+   deviation lands as a correction.
+3. cachedField stays "unbilled": the argon-openai response usage schema
+   (docs.kie.ai/market/gemini/gemini-4-argon-openai, re-fetched
+   2026-11-27) documents prompt_tokens/completion_tokens/total_tokens
+   only - no cached-token field - so all input bills at the input rate
+   under the owner-stated input/output rule. Note: the owner page now
+   lists a Cached Input rate (8 credits/1M promo); the "unbilled" premise
+   ("owner states only input/output rates") no longer matches the page
+   for the Gemini chat family, but without a response cached-token field
+   a "required" contract could never settle. Fleet requalification is out
+   of scope here and flagged to main.
+4. Gemini 3.6 Flash gate (2026-12-31T06:00:00Z) unchanged; its promo runs
+   to Dec 31 and no replacement card exists.
+5. Customer-facing credit pricing untouched: the ceil(kieCredits/5) min 1
+   conversion (node-billing/helpers.ts), plan prices, and credit packs
+   are unchanged. Because customer charges derive from provider cost
+   rates, an Argon run's app-credit charge rises with the provider rate
+   after Dec 1 (1M in + 1M out: 960 -> 1920 Kie credits = 192 -> 384 app
+   credits). Cost pass-through, not a pricing-structure change; reported
+   to main for the ownership call.
+
+Verification: apps/api/scripts/check-llm-rate-gates.ts (mock-only, no
+provider calls) pins the boundary selection, both derived amounts, the
+unchanged Flash gate, and fail-closed malformed metadata.
