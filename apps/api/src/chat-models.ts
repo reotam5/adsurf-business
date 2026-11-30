@@ -70,6 +70,12 @@ export type LlmSettlement =
       // llmCreditsForUsage refuses (null -> pending_usage) and dispatch is
       // rejected. Only set when the owner page states the expiry verbatim.
       ratesValidUntil?: string;
+      // Owner-grounded rate card that REPLACES the promotional card once its
+      // own validFrom instant passes (ISO). When set, a model with an ended
+      // promo window keeps deriving charges from THIS card instead of going
+      // stale. llmActiveTokenRates selects the card by wall clock at
+      // dispatch/settle time; a malformed validFrom fails closed.
+      postPromoRates?: { inputPer1M: number; outputPer1M: number; cachedInputPer1M?: number; validFrom: string };
     }
   | { kind: "provider-credits" };
 
@@ -197,11 +203,29 @@ export const CHAT_MODELS: readonly ChatModelDef[] = [
     shape: "openai-chat", baseUrl: `${KIE}/gemini-4-argon-openai/v1`, modelInBody: false,
     mediaInputs: ["image", "video", "audio", "document"], // docs: same multimodal card + shared image_url part shape
     effort: { field: "reasoning_effort", values: ["low", "high"] },
-    // Owner page (fetched 2026-11-09): "Limited-Time Offer: these prices
-    // follow Google's promotional pricing and are valid until Nov 30, 2026."
-    // No time-of-day is stated, so gating cuts over at the START of Nov 30
-    // UTC - one conservative day rather than one hour of stale-rate billing.
-    settlement: { kind: "token-rates", inputPer1M: 160, outputPer1M: 800, cachedField: "unbilled", ratesValidUntil: "2026-11-30T00:00:00Z" },
+    // Owner page (fetched 2026-11-09; re-verified 2026-11-27): "Limited-Time
+    // Offer: these prices follow Google's promotional pricing and are valid
+    // until Nov 30, 2026." Google's developer pricing (aistudio.google.com/
+    // docs/pricing, fetched 2026-11-27) dates the boundary precisely: input
+    // "$2.00 through November 30, 2026. $4.00 starting December 1, 2026"
+    // (output $10 -> $20, caching $0.10 -> $0.20) on a Pacific-day boundary,
+    // so the promo card now gates at 2026-12-01T08:00:00Z (midnight Pacific)
+    // instead of the conservative start-of-Nov-30 UTC guess.
+    // Post-promo card (2026-11-27): Kie states its Gemini 4 chat prices as
+    // "all 60% below official pricing"; the identical 0.4x ratio holds on
+    // every Gemini 4 chat row including the NON-promo Neon/Hydrogen, so the
+    // ratio is the owner-stated standing relationship, not a promo artifact.
+    // Applied to Google's stated Dec 1 official rates at the owner page's
+    // $0.005/credit equivalence (160 credits ~ $0.80): input $4.00 -> $1.60
+    // = 320 credits/1M, output $20.00 -> $8.00 = 1600 credits/1M. Kie has
+    // NOT published a literal post-promo Argon price - this card DERIVES
+    // from the two owner quotes above and is scheduled for same-day
+    // re-verification against the owner page on Dec 1; any deviation lands
+    // as a correction. cachedField stays "unbilled": the response usage
+    // schema documents no cached-token field, so all input bills at the
+    // input rate under the owner-stated input/output rule.
+    settlement: { kind: "token-rates", inputPer1M: 160, outputPer1M: 800, cachedField: "unbilled", ratesValidUntil: "2026-12-01T08:00:00Z",
+      postPromoRates: { inputPer1M: 320, outputPer1M: 1600, validFrom: "2026-12-01T08:00:00Z" } },
     provenance: { docs: "https://docs.kie.ai/market/gemini/gemini-4-argon-openai", owner: "https://kie.ai/gemini-4-argon", fetched: "2026-11-09" },
   },
   // Claude messages shape: POST /claude/v1/messages. The response schema
@@ -309,13 +333,29 @@ export function llmEstimateSource(def: ChatModelDef): string {
 // the stale rate. The picker/catalog filter uses this at boot; dispatch and
 // llmCreditsForUsage re-check it at run/settle time, so a stale rate can
 // never become an executable charge even on a long-running process.
+// Post-promotion cards (2026-11-27): when the registry carries the
+// owner-grounded replacement card, llmActiveTokenRates selects it once its
+// validFrom passes and the model stays executable on the NEW rates; without
+// one, an ended window still fails closed exactly as before.
+export type LlmActiveTokenRates = { inputPer1M: number; outputPer1M: number; cachedInputPer1M?: number };
+export function llmActiveTokenRates(def: ChatModelDef, now: Date = new Date()): LlmActiveTokenRates | null {
+  if (def.settlement.kind !== "token-rates") return null;
+  const s = def.settlement;
+  const post = s.postPromoRates;
+  if (post) {
+    const from = Date.parse(post.validFrom);
+    if (!Number.isFinite(from)) return null; // malformed metadata fails closed
+    if (now.getTime() >= from) return post;
+  }
+  const until = s.ratesValidUntil;
+  if (!until) return s;
+  const t = Date.parse(until);
+  if (!Number.isFinite(t)) return null; // malformed metadata fails closed
+  return now.getTime() < t ? s : null;
+}
 export function llmRatesCurrent(def: ChatModelDef, now: Date = new Date()): boolean {
   if (def.settlement.kind !== "token-rates") return true;
-  const until = def.settlement.ratesValidUntil;
-  if (!until) return true;
-  const t = Date.parse(until);
-  if (!Number.isFinite(t)) return false; // malformed metadata fails closed
-  return now.getTime() < t;
+  return llmActiveTokenRates(def, now) !== null;
 }
 
 // Pre-existing standalone chat surface (chat.ts / chat-workflow.ts): an

@@ -71,7 +71,7 @@ function safeParse(text: string): any { try { return JSON.parse(text); } catch {
 // LLM billing + wire contracts are registry-driven (chat-models.ts): every
 // executable model carries its verified settlement and wire shape; models
 // without exact verified accounting never reach this adapter.
-import { chatModel, llmRatesCurrent, type ChatModelDef, type LlmMediaInputKind, type LlmRunSettings } from "../../chat-models.js";
+import { chatModel, llmActiveTokenRates, type ChatModelDef, type LlmMediaInputKind, type LlmRunSettings } from "../../chat-models.js";
 
 // KIE credits owed for a call with known token usage, per the owner rate card.
 // DERIVED amount (published rates x self-reported usage), NOT a provider-rendered
@@ -81,18 +81,21 @@ import { chatModel, llmRatesCurrent, type ChatModelDef, type LlmMediaInputKind, 
 // Exact integer arithmetic: rates are scaled to integers (x2 for the 0.5
 // cached rate) over 2,000,000 so no precision is lost to arbitrary rounding
 // (1 cached token = 0.0000005 credits exactly).
-export function llmCreditsForUsage(modelId: string, usage: LlmUsage): number | null {
+export function llmCreditsForUsage(modelId: string, usage: LlmUsage, now: Date = new Date()): number | null {
   const def = chatModel(modelId);
   if (!def || def.settlement.kind !== "token-rates") return null;
   // Stale promotional rates never produce a charge (review 2026-11-09):
   // after the owner-stated validity window the derived amount would be an
   // unverifiable price, so this refuses -> the caller settles pending_usage.
-  if (!llmRatesCurrent(def)) return null;
+  // Post-promotion cards (2026-11-27): once the replacement card's validFrom
+  // passes, derivation uses THAT card selected by the same wall clock.
+  const rates = llmActiveTokenRates(def, now);
+  if (!rates) return null;
   const r = def.settlement;
   const cached = r.cachedField === "unbilled" ? 0 : usage.cachedInputTokens; // required + on-hit bill cached at the cached rate
   const uncached = usage.inputTokens - cached; // validated >= 0 in parseLlmUsage
-  const cachedRate = r.cachedInputPer1M ?? r.inputPer1M;
-  const numerator = uncached * (r.inputPer1M * 2) + cached * (cachedRate * 2) + usage.outputTokens * (r.outputPer1M * 2);
+  const cachedRate = rates.cachedInputPer1M ?? rates.inputPer1M;
+  const numerator = uncached * (rates.inputPer1M * 2) + cached * (cachedRate * 2) + usage.outputTokens * (rates.outputPer1M * 2);
   return numerator / 2_000_000;
 }
 
