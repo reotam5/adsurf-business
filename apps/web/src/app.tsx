@@ -136,7 +136,7 @@ function Shell() {
           </button>
         ))}
         <div className="sidebar-foot">
-          <div className="credit-pill"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Coins size={14} />{t("残高")}</span><span>{credits === null ? "—" : credits.toLocaleString("ja-JP")} {t("クレジット")}</span></div>
+          <div className="credit-pill"><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Coins size={14} />{credits === null ? "—" : credits.toLocaleString("ja-JP")} {t("クレジット")}</span></div>
           <button className="nav-item" onClick={async () => { await signOutWithConnect(); if(session?.user?.id)clearCanvasDestination(session.user.id); window.location.assign("/login"); }}>
             <LogOut size={16} />{t("ログアウト")}
           </button>
