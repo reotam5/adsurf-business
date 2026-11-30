@@ -91,6 +91,9 @@
 .shell .btn:hover { box-shadow: none; border-color: var(--ap-line); background: var(--ap-tile); }
 .shell .btn-primary { background: var(--ap-ink); border-color: var(--ap-ink); color: var(--ap-sheet); }
 .shell .btn-primary:hover { background: var(--ap-lime); border-color: var(--ap-ink); color: #0A0A0A; opacity: 1; }
+/* Plan CTAs stay black with white text; the generic .btn hover above washes them to a
+   light tile while the text stays white (blank button). Give them the primary lime hover. */
+.shell .val-usd-card .plan-cta:hover:not(:disabled) { background: var(--ap-lime); border-color: var(--ap-ink); color: #0A0A0A; opacity: 1; }
 .shell .btn-sm { padding: 7px 11px; }
 
 /* search + filters */
