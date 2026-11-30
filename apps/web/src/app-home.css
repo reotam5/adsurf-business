@@ -752,3 +752,11 @@ and balance short headings/subcopy so no one-word orphans at small widths. */
 @media (max-width: 700px) {
   .sub-wall.srv-anon-wall .sub-wall-content { width: auto; margin: 0 20px; padding: 28px 22px; }
 }
+
+/* designer pass #94 follow-up: on narrow cards (tablet pack grid) the absolute savings
+   badge overlapped the single-word pack name - drop the name below the badge row.
+   (A container cannot be styled by its own container query, so the offset goes on the
+   name, the card's first child.) */
+@container (max-width: 230px) {
+  :is(.shell,.sub-wall,.purchase-dialog-panel) .pack-card:has(.pack-value-tag) .pack-name { padding-right: 0; margin-top: 34px; }
+}
