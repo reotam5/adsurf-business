@@ -181,6 +181,9 @@
 .land-sharecard.land-is-in .land-sc-lock { display: none; }
 
 .land-gallery { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+/* designer pass #94: below the 3-column threshold the odd 3rd card used to leave an
+   empty cell beside it - let the last card span the full row instead */
+@media (max-width: 900px) { .land-gallery > :last-child { grid-column: 1 / -1; } }
 .land-wf { display: grid; grid-template-rows: auto 1fr; }
 .land-thumb { position: relative; aspect-ratio: 16 / 11; border-bottom: 1px solid var(--line); background: var(--tile); overflow: hidden; }
 .land-thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
@@ -324,7 +327,7 @@
 .land-metric .land-track i { position: absolute; left: 0; top: 0; height: 3px; background: var(--ink); transition: width .35s ease; }
 
 /* language selector */
-@media (max-width: 520px) { .land-topbar { gap: 8px; } .land-login-link { display: none; } }
+@media (max-width: 520px) { .land-topbar { gap: 8px; } .land-login-link { font-size: 11px; } }
 
 /* narrow header fit */
 .land-topbar .land-btn { white-space: nowrap; }

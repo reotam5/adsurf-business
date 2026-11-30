@@ -298,7 +298,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
           <div className="land-grid land-hero-grid">
             <div className="land-lcol">
               <div className="land-lmain land-dots">
-                <h1 className="land-brand-title">{t("つくったAI動画を、収益に。")}</h1>
+                <h1 className="land-brand-title">{cardTitleParts(t("つくったAI動画を、収益に。"))}</h1>
                 <p className="land-lead">{t("AdSurfなら、AI動画の制作手順をワークフローとして共有できます。ほかのクリエイターがそのワークフローでクレジットを使って生成すると、報酬がたまります。")}</p>
                 <div className="land-cta land-creator-actions">
                   <PrimaryCta signedIn={signedIn} className="land-btn land-lg" arrow />
@@ -399,7 +399,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
 
           <section id="join">
             <div className="land-grid"><div className="land-final">
-              <h2>{t("AI動画づくりをはじめよう。")}</h2>
+              <h2>{cardTitleParts(t("AI動画づくりをはじめよう。"))}</h2>
               <PrimaryCta signedIn={signedIn} className="land-btn land-lg" arrow />
             </div></div>
           </section>
