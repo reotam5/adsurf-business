@@ -48,7 +48,7 @@
 .land .land-tag { font: 500 11.5px/1.5 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
 .land .land-dots { background-color: var(--sheet); background-image: radial-gradient(var(--dot) 1.2px, transparent 1.4px); background-size: 22px 22px; }
 
-.land-sheet { max-width: none; margin: 0; background: var(--sheet); border: 1px solid var(--line); }
+.land-sheet { max-width: none; margin: 0; background: var(--sheet); border: 1px solid var(--line); overflow-x: clip; }
 .land-grid { display: grid; gap: 1px; background: var(--line); }
 .land-grid > * { background: var(--sheet); min-width: 0; }
 .land-lcol > *, .land-ccol > *, .land-rcol > * { background: var(--sheet); }
