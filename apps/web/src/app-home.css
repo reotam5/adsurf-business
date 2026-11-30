@@ -600,8 +600,11 @@ and balance short headings/subcopy so no one-word orphans at small widths. */
 /* Billing controls: a disabled cadence-change control must LOOK disabled
    (held/unknown/unverified pending-change states). */
 .billing-note .btn:disabled{opacity:.45;cursor:not-allowed}
-/* plan-card CTA: same rule while a change is pending (busy gate) */
-.plan-cta:disabled{opacity:.45;cursor:not-allowed}
+/* plan-card CTA: must LOOK disabled and stay readable - a faded black button keeps
+   white text on a light wash, which reads as blank (user report 2026-11-29). */
+.shell .plan-cta:disabled, .shell .plan-cta:disabled:hover,
+.sub-wall .plan-cta:disabled, .sub-wall .plan-cta:disabled:hover,
+.sub-wall .recommended .plan-cta:disabled, .sub-wall .recommended .plan-cta:disabled:hover{background:var(--ap-tile);border-color:var(--ap-dot);color:var(--ap-mute);cursor:not-allowed;opacity:1}
 
 /* Billing controls: carousel arrows/dots/labels must stay visible in the app's
    dark theme, keyed off data-theme (set for every preference, including explicit dark

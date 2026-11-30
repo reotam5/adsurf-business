@@ -55,7 +55,7 @@ const creatorCopy: Record<string, string> = {
   "報酬のしくみ": "How you earn",
   "みんな、どんな動画で稼いでる？": "See what other creators got paid for",
   "商品PRからSNS広告まで。気になる動画を、次の一本のヒントに。": "From product promos to social ads, a video can earn when others pay to use the workflow behind it.",
-  "つくる。共有する。再現で稼ぐ。": "Make it. Share it. Earn when others recreate it.",
+  "動画をつくる。つくり方を共有する。": "Make a video. Share how you made it.", "使われると報酬に。": "Earn when it's used.",
   "アイデアを入力したり、商品写真をアップロードしたりして、AIで動画をつくります。": "Start with an idea or a product photo and turn it into a video in AdSurf.",
   "つくり方を共有する": "Share how you made it",
   "制作手順をワークフローとして保存し、報酬をオンにして共有します。ほかのクリエイターは、自分の素材で同じ手順を使えます。": "Share the steps behind your video as a workflow with rewards enabled. Other creators can use those steps with their own assets.",
@@ -315,7 +315,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
             <div className="land-sec-label land-tag">{t("報酬のしくみ")}</div>
             <div className="land-grid">
               <div className="land-cell">
-                <h2 className="land-loop-h2">{headlineParts(t("つくる。共有する。再現で稼ぐ。"))}</h2>
+                <h2 className="land-loop-h2">{headlineParts(t("動画をつくる。つくり方を共有する。"))}<br />{headlineParts(t("使われると報酬に。"))}</h2>
               </div>
             </div>
             <div className="land-grid land-steps land-creation-steps">
