@@ -229,6 +229,9 @@
 .land-credit { align-self: flex-start; border: 1px solid var(--ink); padding: 10px 18px; font: 500 15px/1.2 var(--font-mono); letter-spacing: .04em; background: var(--lime); color: var(--on-lime); }
 .land-prow { display: grid; grid-template-columns: 110px 1fr; gap: 4px 18px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line); }
 .land-prow:first-of-type { border-top: 0; }
+/* the first offer row's divider is the cell frame line itself; cell padding above the
+   rows would add to that row's top gap only, so the list starts flush under the frame */
+#pricing .land-cell:has(.land-offer-slots) { padding-top: 0; }
 .land-prow .land-ptag { font: 500 11px/1.4 var(--font-mono); letter-spacing: .1em; color: var(--mute); text-transform: uppercase; }
 .land-prow h3 { font: 900 1.3rem/1.4 var(--font-display); letter-spacing: -.02em; }
 .land-prow p { grid-column: 2; font-size: 13.5px; color: var(--mute); }
@@ -337,8 +340,12 @@
 
 .land-cell h2 { white-space: pre-line; }
 
-/* loop cards: content sits vertically centered against the full-height dividers */
+/* loop cards: headings share one row across columns, and equal top/bottom padding
+   keeps the group vertically centered against the full-height dividers */
 .land-step { justify-content: center; padding-block: clamp(26px, 3vw, 40px); }
+.land-creation-steps { grid-template-rows: auto auto; }
+.land-creation-steps .land-step { display: grid; grid-template-rows: subgrid; grid-row: span 2; }
+.land-creation-steps .land-step h3 { margin-bottom: 13px; /* + the 1px grid line = the old 14px flex gap */ }
 .land-step .land-tag { margin-bottom: 18px; }
 
 /* auth page (login / signup / email verify) - full-screen sheet, same design language as the landing */
