@@ -33,7 +33,7 @@ const creatorCopy: Record<string, string> = {
   "生成に失敗した場合、クレジットは戻りますか？": "What happens to my credits if a generation fails?",
   "制作事例": "Examples",
   "よくある質問": "Before you start.",
-  "プランを選んで、制作をはじめて、インセンティブ。": "Pick a plan to start creating and earn incentives.",
+  "プランを選んで、制作をはじめて、インセンティブを稼ぐ。": "Pick a plan to start creating and earn incentives.",
   "AdSurfのご利用には有料プランへの登録が必要です。お支払いは月払い・年払いから選べます。": "AdSurf runs on a plan - pay monthly or yearly.",
   "共有リンクはどなたでも開けます。詳しい制作手順を見るには、有料プランへの登録が必要です。": "Without a plan, shared workflows stay blurred. Subscribe to see what's inside.",
   "ファイルはどのくらい保存できますか？": "How much can I store?",
@@ -55,7 +55,7 @@ const creatorCopy: Record<string, string> = {
   "報酬のしくみ": "How you earn",
   "みんな、どんな動画で稼いでる？": "See what other creators got paid for",
   "商品PRからSNS広告まで。気になる動画を、次の一本のヒントに。": "From product promos to social ads, a video can earn when others pay to use the workflow behind it.",
-  "動画をつくる。つくり方を共有する。再現でインセンティブ。": "Make a video. Share how you made it. Earn incentives when someone recreates it.",
+  "動画をつくる。つくり方を共有する。": "Make a video. Share how you made it.", "使われると報酬に。": "Earn when it's used.",
   "アイデアを入力したり、商品写真をアップロードしたりして、AIで動画をつくります。": "Start with an idea or a product photo and turn it into a video in AdSurf.",
   "つくり方を共有する": "Share how you made it",
   "制作手順をワークフローとして保存し、報酬をオンにして共有します。ほかのクリエイターは、自分の素材で同じ手順を使えます。": "Share the steps behind your video as a workflow with rewards enabled. Other creators can use those steps with their own assets.",
@@ -298,7 +298,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
           <div className="land-grid land-hero-grid">
             <div className="land-lcol">
               <div className="land-lmain land-dots">
-                <h1 className="land-brand-title">{t("つくったAI動画を、収益に。")}</h1>
+                <h1 className="land-brand-title">{cardTitleParts(t("つくったAI動画を、収益に。"))}</h1>
                 <p className="land-lead">{t("AdSurfなら、AI動画の制作手順をワークフローとして共有できます。ほかのクリエイターがそのワークフローでクレジットを使って生成すると、報酬がたまります。")}</p>
                 <div className="land-cta land-creator-actions">
                   <PrimaryCta signedIn={signedIn} className="land-btn land-lg" arrow />
@@ -315,7 +315,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
             <div className="land-sec-label land-tag">{t("報酬のしくみ")}</div>
             <div className="land-grid">
               <div className="land-cell">
-                <h2 className="land-loop-h2">{headlineParts(t("動画をつくる。つくり方を共有する。再現でインセンティブ。"))}</h2>
+                <h2 className="land-loop-h2">{headlineParts(t("動画をつくる。つくり方を共有する。"))}<br />{headlineParts(t("使われると報酬に。"))}</h2>
               </div>
             </div>
             <div className="land-grid land-steps land-creation-steps">
@@ -346,7 +346,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
             </div>
           </section>
 
-<section id="pricing"><div className="land-sec-label land-tag">{t("料金")}</div><div className="land-grid land-two"><div className="land-cell"><h2>{headlineParts(t("プランを選んで、制作をはじめて、インセンティブ。"))}</h2><p className="land-lead land-lead-pricing">{t("AdSurfのご利用には有料プランへの登録が必要です。お支払いは月払い・年払いから選べます。")}</p></div><div className="land-cell">
+<section id="pricing"><div className="land-sec-label land-tag">{t("料金")}</div><div className="land-grid land-two"><div className="land-cell"><h2>{headlineParts(t("プランを選んで、制作をはじめて、インセンティブを稼ぐ。"))}</h2><p className="land-lead land-lead-pricing">{t("AdSurfのご利用には有料プランへの登録が必要です。お支払いは月払い・年払いから選べます。")}</p></div><div className="land-cell">
   <div className="land-offer-slots" aria-busy={offersStatus === "loading"}>
   {[0, 1, 2].map(index => {
     const plan = publishedOffers[index];
@@ -399,7 +399,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
 
           <section id="join">
             <div className="land-grid"><div className="land-final">
-              <h2>{t("AI動画づくりをはじめよう。")}</h2>
+              <h2>{cardTitleParts(t("AI動画づくりをはじめよう。"))}</h2>
               <PrimaryCta signedIn={signedIn} className="land-btn land-lg" arrow />
             </div></div>
           </section>

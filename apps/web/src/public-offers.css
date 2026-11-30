@@ -1,5 +1,5 @@
 /* Fixed offer slots keep loading, errors, and successful reads in the same space. */
-.land-prow.land-offer-row { min-height: 190px; align-content: start; }
+.land-prow.land-offer-row { min-height: 190px; align-content: center; align-items: start; }
 .land-prow .land-offer-monthly { color: var(--ink); font-weight: 600; }
 .land-offer-notice, .land-offer-skeleton { grid-column: 2; }
 .land-prow .land-offer-notice p { margin-bottom: 16px; }

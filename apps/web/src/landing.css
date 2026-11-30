@@ -48,7 +48,7 @@
 .land .land-tag { font: 500 11.5px/1.5 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
 .land .land-dots { background-color: var(--sheet); background-image: radial-gradient(var(--dot) 1.2px, transparent 1.4px); background-size: 22px 22px; }
 
-.land-sheet { max-width: none; margin: 0; background: var(--sheet); border: 1px solid var(--line); }
+.land-sheet { max-width: none; margin: 0; background: var(--sheet); border: 1px solid var(--line); overflow-x: clip; }
 .land-grid { display: grid; gap: 1px; background: var(--line); }
 .land-grid > * { background: var(--sheet); min-width: 0; }
 .land-lcol > *, .land-ccol > *, .land-rcol > * { background: var(--sheet); }
@@ -181,6 +181,9 @@
 .land-sharecard.land-is-in .land-sc-lock { display: none; }
 
 .land-gallery { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+/* designer pass #94: below the 3-column threshold the odd 3rd card used to leave an
+   empty cell beside it - let the last card span the full row instead */
+@media (max-width: 900px) { .land-gallery > :last-child { grid-column: 1 / -1; } }
 .land-wf { display: grid; grid-template-rows: auto 1fr; }
 .land-thumb { position: relative; aspect-ratio: 16 / 11; border-bottom: 1px solid var(--line); background: var(--tile); overflow: hidden; }
 .land-thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
@@ -229,6 +232,9 @@
 .land-credit { align-self: flex-start; border: 1px solid var(--ink); padding: 10px 18px; font: 500 15px/1.2 var(--font-mono); letter-spacing: .04em; background: var(--lime); color: var(--on-lime); }
 .land-prow { display: grid; grid-template-columns: 110px 1fr; gap: 4px 18px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--line); }
 .land-prow:first-of-type { border-top: 0; }
+/* the first offer row's divider is the cell frame line itself; cell padding above the
+   rows would add to that row's top gap only, so the list starts flush under the frame */
+#pricing .land-cell:has(.land-offer-slots) { padding-top: 0; }
 .land-prow .land-ptag { font: 500 11px/1.4 var(--font-mono); letter-spacing: .1em; color: var(--mute); text-transform: uppercase; }
 .land-prow h3 { font: 900 1.3rem/1.4 var(--font-display); letter-spacing: -.02em; }
 .land-prow p { grid-column: 2; font-size: 13.5px; color: var(--mute); }
@@ -321,7 +327,7 @@
 .land-metric .land-track i { position: absolute; left: 0; top: 0; height: 3px; background: var(--ink); transition: width .35s ease; }
 
 /* language selector */
-@media (max-width: 520px) { .land-topbar { gap: 8px; } .land-login-link { display: none; } }
+@media (max-width: 520px) { .land-topbar { gap: 8px; } .land-login-link { font-size: 11px; } }
 
 /* narrow header fit */
 .land-topbar .land-btn { white-space: nowrap; }
@@ -337,8 +343,12 @@
 
 .land-cell h2 { white-space: pre-line; }
 
-/* loop cards: tags, headings and body text start on the same line across columns */
-.land-step { justify-content: flex-start; padding-top: clamp(26px, 3vw, 40px); }
+/* loop cards: headings share one row across columns, and equal top/bottom padding
+   keeps the group vertically centered against the full-height dividers */
+.land-step { justify-content: center; padding-block: clamp(26px, 3vw, 40px); }
+.land-creation-steps { grid-template-rows: auto auto; }
+.land-creation-steps .land-step { display: grid; grid-template-rows: subgrid; grid-row: span 2; }
+.land-creation-steps .land-step h3 { margin-bottom: 13px; /* + the 1px grid line = the old 14px flex gap */ }
 .land-step .land-tag { margin-bottom: 18px; }
 
 /* auth page (login / signup / email verify) - full-screen sheet, same design language as the landing */
