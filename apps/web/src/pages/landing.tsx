@@ -33,7 +33,7 @@ const creatorCopy: Record<string, string> = {
   "生成に失敗した場合、クレジットは戻りますか？": "What happens to my credits if a generation fails?",
   "制作事例": "Examples",
   "よくある質問": "Before you start.",
-  "プランを選んで、制作をはじめて、インセンティブ。": "Pick a plan to start creating and earn incentives.",
+  "プランを選んで、制作をはじめて、インセンティブを稼ぐ。": "Pick a plan to start creating and earn incentives.",
   "AdSurfのご利用には有料プランへの登録が必要です。お支払いは月払い・年払いから選べます。": "AdSurf runs on a plan - pay monthly or yearly.",
   "共有リンクはどなたでも開けます。詳しい制作手順を見るには、有料プランへの登録が必要です。": "Without a plan, shared workflows stay blurred. Subscribe to see what's inside.",
   "ファイルはどのくらい保存できますか？": "How much can I store?",
@@ -346,7 +346,7 @@ function LandingInner({ offers, offersStatus, onRetry }: { offers: PublicBilling
             </div>
           </section>
 
-<section id="pricing"><div className="land-sec-label land-tag">{t("料金")}</div><div className="land-grid land-two"><div className="land-cell"><h2>{headlineParts(t("プランを選んで、制作をはじめて、インセンティブ。"))}</h2><p className="land-lead land-lead-pricing">{t("AdSurfのご利用には有料プランへの登録が必要です。お支払いは月払い・年払いから選べます。")}</p></div><div className="land-cell">
+<section id="pricing"><div className="land-sec-label land-tag">{t("料金")}</div><div className="land-grid land-two"><div className="land-cell"><h2>{headlineParts(t("プランを選んで、制作をはじめて、インセンティブを稼ぐ。"))}</h2><p className="land-lead land-lead-pricing">{t("AdSurfのご利用には有料プランへの登録が必要です。お支払いは月払い・年払いから選べます。")}</p></div><div className="land-cell">
   <div className="land-offer-slots" aria-busy={offersStatus === "loading"}>
   {[0, 1, 2].map(index => {
     const plan = publishedOffers[index];
