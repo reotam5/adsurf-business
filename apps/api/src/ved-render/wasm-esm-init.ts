@@ -17,10 +17,13 @@ import wasmBytes from "opencut-wasm/opencut_wasm_bg.wasm"; // Uint8Array via the
 // some lib versions; the BufferSource overload's { instance, module } shape
 // is what the browser actually returns here.
 const instantiated: unknown = await WebAssembly.instantiate(wasmBytes, {
-	"./opencut_wasm_bg.js": bg,
+  "./opencut_wasm_bg.js": bg,
 });
+
 const instance = (instantiated as { instance: WebAssembly.Instance }).instance;
+
 (bg as unknown as { __wbg_set_wasm: (w: WebAssembly.Exports) => void }).__wbg_set_wasm(instance.exports);
+
 (instance.exports as { __wbindgen_start: () => void }).__wbindgen_start();
 
 // @ts-expect-error - same surface the package entry re-exports

@@ -36,6 +36,7 @@ export function requireSecretKey(key: string | null | undefined, mode: StripeRun
       503,
     );
   }
+
   const ok = mode === "live" ? LIVE_SECRET.test(key) : TEST_SECRET.test(key);
   if (!ok) {
     throw new BillingError(
@@ -44,6 +45,7 @@ export function requireSecretKey(key: string | null | undefined, mode: StripeRun
       503,
     );
   }
+
   return key;
 }
 
@@ -51,10 +53,13 @@ export function requireWebhookSecret(secret: string | null | undefined, mode: St
   if (!secret || !WEBHOOK_SECRET.test(secret)) {
     throw new BillingError(
       "stripe_webhook_not_configured",
-      mode === "live" ? "Stripe本番用Webhook署名シークレットが未設定です。" : "Stripeテスト用Webhook署名シークレットが未設定です。",
+      mode === "live"
+        ? "Stripe本番用Webhook署名シークレットが未設定です。"
+        : "Stripeテスト用Webhook署名シークレットが未設定です。",
       503,
     );
   }
+
   return secret;
 }
 
@@ -63,11 +68,21 @@ export function requireWebhookSecret(secret: string | null | undefined, mode: St
 export function requirePublishableKey(key: string | null | undefined, mode: StripeRuntimeMode): string | null {
   if (!key) return null;
   if (mode === "live" && !LIVE_PUBLISHABLE.test(key)) {
-    throw new BillingError("stripe_live_key_mismatch", "Stripe本番用公開可能キーがこの環境のモードと一致しません。", 503);
+    throw new BillingError(
+      "stripe_live_key_mismatch",
+      "Stripe本番用公開可能キーがこの環境のモードと一致しません。",
+      503,
+    );
   }
+
   if (mode === "test" && !TEST_PUBLISHABLE.test(key)) {
-    throw new BillingError("stripe_test_key_mismatch", "Stripeテスト用公開可能キーがこの環境のモードと一致しません。", 503);
+    throw new BillingError(
+      "stripe_test_key_mismatch",
+      "Stripeテスト用公開可能キーがこの環境のモードと一致しません。",
+      503,
+    );
   }
+
   return key;
 }
 

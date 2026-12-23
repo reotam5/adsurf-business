@@ -35,19 +35,32 @@ import { parseStoredRouteSnapshot } from "./creator-payout-accounting.js";
 import { getPayoutPolicyConfig } from "./payout-policy-config.js";
 import { monthEndSchemaReady, missingMonthEndRuns } from "./creator-payout-month-end.js";
 import {
-  isSchemaReady, loadConfigSnapshot, notCalculableReason,
-  type FeeComponent, type RouteScope,
+  isSchemaReady,
+  loadConfigSnapshot,
+  notCalculableReason,
+  type FeeComponent,
+  type RouteScope,
 } from "./creator-payout-fee-quote.js";
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 export interface FeeComponentDiagnostic {
-  kind: string; present: boolean;
-  rateState: string | null; applicability: string | null; dependencyState: string | null;
-  fxState: string | null; collectionState: string | null; recoveryState: string | null;
-  hasRateEvidence: boolean; hasApplicabilityEvidence: boolean; hasDependencyEvidence: boolean;
-  hasFxEvidence: boolean; hasCollectionEvidence: boolean; hasRecoveryEvidence: boolean;
-  effectiveFrom: string | null; effectiveTo: string | null;
+  kind: string;
+  present: boolean;
+  rateState: string | null;
+  applicability: string | null;
+  dependencyState: string | null;
+  fxState: string | null;
+  collectionState: string | null;
+  recoveryState: string | null;
+  hasRateEvidence: boolean;
+  hasApplicabilityEvidence: boolean;
+  hasDependencyEvidence: boolean;
+  hasFxEvidence: boolean;
+  hasCollectionEvidence: boolean;
+  hasRecoveryEvidence: boolean;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
   /** The shared classifier's exact held reason, or null when this component
    * alone would not block computation. */
   heldReason: string | null;
@@ -56,30 +69,50 @@ export interface FeeComponentDiagnostic {
 export interface PayoutFeeReadiness {
   payoutId: string;
   payout: {
-    creatorId: string; grossUsdMicros: number; status: string;
-    connectAccountId: string | null; expectedLivemode: boolean | null; createdAt: string | null;
+    creatorId: string;
+    grossUsdMicros: number;
+    status: string;
+    connectAccountId: string | null;
+    expectedLivemode: boolean | null;
+    createdAt: string | null;
   } | null;
   route: {
-    fingerprint: string; lane: string; connectAccountId: string;
-    destinationCountry: string; currency: string; livemode: boolean;
+    fingerprint: string;
+    lane: string;
+    connectAccountId: string;
+    destinationCountry: string;
+    currency: string;
+    livemode: boolean;
   } | null;
   routeError: string | null;
   schemaReady: boolean;
   obligation: {
-    present: boolean; dependencyState: string | null; hasDependencyEvidence: boolean;
-    requiredKinds: string[]; effectiveFrom: string | null; effectiveTo: string | null;
+    present: boolean;
+    dependencyState: string | null;
+    hasDependencyEvidence: boolean;
+    requiredKinds: string[];
+    effectiveFrom: string | null;
+    effectiveTo: string | null;
   } | null;
   components: FeeComponentDiagnostic[];
   recordedQuotes: {
-    prepId: string; callerKey: string; createdAt: string; expiresAt: string; expiryInFuture: boolean;
+    prepId: string;
+    callerKey: string;
+    createdAt: string;
+    expiresAt: string;
+    expiryInFuture: boolean;
   }[];
   recordedQuoteCount: number;
   policy: {
-    minimumUsdMicros: number | null; schedule: string | null;
-    feeFlatUsdMicros: number | null; feeBps: number | null;
-    feeCollection: string | null; feeMonthlyActiveUsdMicros: number | null;
+    minimumUsdMicros: number | null;
+    schedule: string | null;
+    feeFlatUsdMicros: number | null;
+    feeBps: number | null;
+    feeCollection: string | null;
+    feeMonthlyActiveUsdMicros: number | null;
     payoutTimezone: string | null;
-    feeConfigured: boolean; monthlyConfigured: boolean;
+    feeConfigured: boolean;
+    monthlyConfigured: boolean;
   } | null;
   /** Actual composition state injected by the owning wiring (safe OFF). */
   execution: { sendingFeeGate: "wired" | "not_wired" };
@@ -90,20 +123,29 @@ export interface PayoutFeeReadiness {
 function iso(v: Date | null | undefined): string | null {
   return v instanceof Date && Number.isFinite(v.getTime()) ? v.toISOString() : null;
 }
-function hasText(v: unknown): boolean { return typeof v === "string" && v.trim().length > 0; }
+
+function hasText(v: unknown): boolean {
+  return typeof v === "string" && v.trim().length > 0;
+}
 
 function componentDiagnostic(c: FeeComponent, now: Date): FeeComponentDiagnostic {
   return {
-    kind: c.kind, present: true,
-    rateState: c.rateState, applicability: c.applicability, dependencyState: c.dependencyState,
-    fxState: c.fxState, collectionState: c.collectionState, recoveryState: c.recoveryState,
+    kind: c.kind,
+    present: true,
+    rateState: c.rateState,
+    applicability: c.applicability,
+    dependencyState: c.dependencyState,
+    fxState: c.fxState,
+    collectionState: c.collectionState,
+    recoveryState: c.recoveryState,
     hasRateEvidence: hasText(c.rateEvidence),
     hasApplicabilityEvidence: hasText(c.applicabilityEvidence),
     hasDependencyEvidence: hasText(c.dependencyEvidence),
     hasFxEvidence: hasText(c.fxEvidence),
     hasCollectionEvidence: hasText(c.collectionEvidence),
     hasRecoveryEvidence: hasText(c.recoveryEvidence),
-    effectiveFrom: iso(c.effectiveFrom), effectiveTo: iso(c.effectiveTo),
+    effectiveFrom: iso(c.effectiveFrom),
+    effectiveTo: iso(c.effectiveTo),
     heldReason: notCalculableReason(c, now),
   };
 }
@@ -126,7 +168,8 @@ export async function getPayoutFeeReadiness(
   const pr = payoutRows[0];
   if (!pr) throw new BillingError("payout_not_found", "出金が見つかりません。", 404);
   const payout = {
-    creatorId: String(pr.creatorId), grossUsdMicros: Number(pr.grossUsdMicros),
+    creatorId: String(pr.creatorId),
+    grossUsdMicros: Number(pr.grossUsdMicros),
     status: String(pr.status),
     connectAccountId: pr.stripeConnectAccountId == null ? null : String(pr.stripeConnectAccountId),
     expectedLivemode: pr.expectedLivemode == null ? null : Boolean(pr.expectedLivemode),
@@ -152,23 +195,34 @@ export async function getPayoutFeeReadiness(
 
   if (schemaReady && route) {
     const scope: RouteScope = {
-      platformAccountId: route.platformAccountId, livemode: route.livemode, lane: route.lane,
+      platformAccountId: route.platformAccountId,
+      livemode: route.livemode,
+      lane: route.lane,
       recipientCountry: route.destinationCountry.toUpperCase(),
-      connectAccountId: route.connectAccountId, currency: route.currency,
+      connectAccountId: route.connectAccountId,
+      currency: route.currency,
     };
     // Shared exact-scope validated load: rows are validated by the same
     // validators admission uses; an unreadable registry row throws here too.
     const snap = await loadConfigSnapshot(scope);
     if (!snap.obligation) {
-      obligation = { present: false, dependencyState: null, hasDependencyEvidence: false,
-                     requiredKinds: [], effectiveFrom: null, effectiveTo: null };
+      obligation = {
+        present: false,
+        dependencyState: null,
+        hasDependencyEvidence: false,
+        requiredKinds: [],
+        effectiveFrom: null,
+        effectiveTo: null,
+      };
     } else {
       const o = snap.obligation;
       obligation = {
-        present: true, dependencyState: o.dependencyState,
+        present: true,
+        dependencyState: o.dependencyState,
         hasDependencyEvidence: hasText(o.dependencyEvidence),
         requiredKinds: o.requiredKinds.slice(),
-        effectiveFrom: iso(o.effectiveFrom), effectiveTo: iso(o.effectiveTo),
+        effectiveFrom: iso(o.effectiveFrom),
+        effectiveTo: iso(o.effectiveTo),
       };
       // The obligation/component checks still populate the diagnostic DTO,
       // but under the defined-price model they are provider-cost diagnostics
@@ -177,13 +231,28 @@ export async function getPayoutFeeReadiness(
       for (const kind of o.requiredKinds) {
         const c = byKind.get(kind);
         if (!c) {
-          components.push({ kind, present: false, rateState: null, applicability: null,
-            dependencyState: null, fxState: null, collectionState: null, recoveryState: null,
-            hasRateEvidence: false, hasApplicabilityEvidence: false, hasDependencyEvidence: false,
-            hasFxEvidence: false, hasCollectionEvidence: false, hasRecoveryEvidence: false,
-            effectiveFrom: null, effectiveTo: null, heldReason: null });
+          components.push({
+            kind,
+            present: false,
+            rateState: null,
+            applicability: null,
+            dependencyState: null,
+            fxState: null,
+            collectionState: null,
+            recoveryState: null,
+            hasRateEvidence: false,
+            hasApplicabilityEvidence: false,
+            hasDependencyEvidence: false,
+            hasFxEvidence: false,
+            hasCollectionEvidence: false,
+            hasRecoveryEvidence: false,
+            effectiveFrom: null,
+            effectiveTo: null,
+            heldReason: null,
+          });
           continue;
         }
+
         const d = componentDiagnostic(c, now);
         components.push(d);
       }
@@ -205,7 +274,8 @@ export async function getPayoutFeeReadiness(
     recordedQuotes = quoteRows.map((q: any) => {
       const exp = q.expiresAt ? new Date(q.expiresAt) : null;
       return {
-        prepId: String(q.prepId), callerKey: String(q.callerKey),
+        prepId: String(q.prepId),
+        callerKey: String(q.callerKey),
         createdAt: q.createdAt ? new Date(q.createdAt).toISOString() : "",
         expiresAt: exp ? exp.toISOString() : "",
         expiryInFuture: exp !== null && exp.getTime() > Date.now(),
@@ -243,6 +313,7 @@ export async function getPayoutFeeReadiness(
     if (process.env.STUDIO_PAYOUT_MONTH_END_AUTO !== "1") {
       reasons.push("month-end automatic payout run disabled (STUDIO_PAYOUT_MONTH_END_AUTO unset)");
     }
+
     // Missed/unfinished automatic months stay VISIBLE (HIS v16 review point
     // 2): the runs table is the durable record; readiness names each month.
     if (!(await monthEndSchemaReady())) {
@@ -259,15 +330,26 @@ export async function getPayoutFeeReadiness(
   }
 
   return {
-    payoutId, payout,
-    route: route ? {
-      fingerprint: route.fingerprint, lane: route.lane,
-      connectAccountId: route.connectAccountId,
-      destinationCountry: route.destinationCountry,
-      currency: route.currency, livemode: route.livemode,
-    } : null,
-    routeError, schemaReady, obligation, components,
-    recordedQuotes, recordedQuoteCount, policy, execution,
+    payoutId,
+    payout,
+    route: route
+      ? {
+          fingerprint: route.fingerprint,
+          lane: route.lane,
+          connectAccountId: route.connectAccountId,
+          destinationCountry: route.destinationCountry,
+          currency: route.currency,
+          livemode: route.livemode,
+        }
+      : null,
+    routeError,
+    schemaReady,
+    obligation,
+    components,
+    recordedQuotes,
+    recordedQuoteCount,
+    policy,
+    execution,
     verdict: reasons.length > 0 ? "HELD" : "ADMISSION_REQUIRED",
     reasons,
   };

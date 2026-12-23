@@ -21,13 +21,17 @@ export const NORMALIZATION_TARGETS: Record<string, { target: ConvertTarget; cont
 // are created at upload time by the contained converter and probe-verified
 // like any upload; only same-owner, live rows bind.
 export async function normalizedDerivativeFor(asset: { id: string; userId: string }, acceptedTypes: string[]) {
-  const [row] = await db.select().from(studioAssets)
-    .where(and(
-      eq(studioAssets.normalizedFromAssetId, asset.id),
-      eq(studioAssets.userId, asset.userId),
-      eq(studioAssets.stale, false),
-      inArray(studioAssets.contentType, acceptedTypes),
-    ))
+  const [row] = await db
+    .select()
+    .from(studioAssets)
+    .where(
+      and(
+        eq(studioAssets.normalizedFromAssetId, asset.id),
+        eq(studioAssets.userId, asset.userId),
+        eq(studioAssets.stale, false),
+        inArray(studioAssets.contentType, acceptedTypes),
+      ),
+    )
     .orderBy(desc(studioAssets.createdAt))
     .limit(1);
   if (!row) return null;

@@ -4,56 +4,58 @@ import type { TScene } from "../../timeline/index.js";
 import { canDeleteScene, getFallbackSceneAfterDelete } from "../../timeline/scenes.js";
 
 export class DeleteSceneCommand extends Command {
-	private savedScenes: TScene[] | null = null;
-	private savedActiveSceneId: string | null = null;
-	private deletedScene: TScene | null = null;
+  private savedScenes: TScene[] | null = null;
 
-	constructor(private sceneId: string) {
-		super();
-	}
+  private savedActiveSceneId: string | null = null;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		const scenes = editor.scenes.getScenes();
-		const activeScene = editor.scenes.getActiveScene();
+  private deletedScene: TScene | null = null;
 
-		this.savedScenes = [...scenes];
-		this.savedActiveSceneId = activeScene?.id ?? null;
+  constructor(private sceneId: string) {
+    super();
+  }
 
-		this.deletedScene = scenes.find((s) => s.id === this.sceneId) ?? null;
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    const scenes = editor.scenes.getScenes();
+    const activeScene = editor.scenes.getActiveScene();
 
-		if (!this.deletedScene) {
-			console.error("Scene not found:", this.sceneId);
-			return;
-		}
+    this.savedScenes = [...scenes];
+    this.savedActiveSceneId = activeScene?.id ?? null;
 
-		const { canDelete, reason } = canDeleteScene({ scene: this.deletedScene });
-		if (!canDelete) {
-			console.error("Cannot delete scene:", reason);
-			return;
-		}
+    this.deletedScene = scenes.find((s) => s.id === this.sceneId) ?? null;
 
-		const updatedScenes = scenes.filter((s) => s.id !== this.sceneId);
+    if (!this.deletedScene) {
+      console.error("Scene not found:", this.sceneId);
+      return;
+    }
 
-		const newActiveScene = getFallbackSceneAfterDelete({
-			scenes: updatedScenes,
-			deletedSceneId: this.sceneId,
-			currentSceneId: activeScene?.id ?? null,
-		});
+    const { canDelete, reason } = canDeleteScene({ scene: this.deletedScene });
+    if (!canDelete) {
+      console.error("Cannot delete scene:", reason);
+      return;
+    }
 
-		editor.scenes.setScenes({
-			scenes: updatedScenes,
-			activeSceneId: newActiveScene?.id,
-		});
-	}
+    const updatedScenes = scenes.filter((s) => s.id !== this.sceneId);
 
-	undo(): void {
-		if (this.savedScenes && this.deletedScene) {
-			const editor = EditorCore.getInstance();
-			editor.scenes.setScenes({
-				scenes: this.savedScenes,
-				activeSceneId: this.savedActiveSceneId ?? undefined,
-			});
-		}
-	}
+    const newActiveScene = getFallbackSceneAfterDelete({
+      scenes: updatedScenes,
+      deletedSceneId: this.sceneId,
+      currentSceneId: activeScene?.id ?? null,
+    });
+
+    editor.scenes.setScenes({
+      scenes: updatedScenes,
+      activeSceneId: newActiveScene?.id,
+    });
+  }
+
+  undo(): void {
+    if (this.savedScenes && this.deletedScene) {
+      const editor = EditorCore.getInstance();
+      editor.scenes.setScenes({
+        scenes: this.savedScenes,
+        activeSceneId: this.savedActiveSceneId ?? undefined,
+      });
+    }
+  }
 }

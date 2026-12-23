@@ -32,14 +32,11 @@ export function useModalKeyboard(
   const containRef = useRef(contain);
   containRef.current = contain;
   useEffect(() => {
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const container = containerRef.current;
     const focusables = () =>
       container
-        ? Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-            (el) => el.getClientRects().length > 0,
-          )
+        ? Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.getClientRects().length > 0)
         : [];
     focusables()[0]?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -47,12 +44,14 @@ export function useModalKeyboard(
         closeRef.current();
         return;
       }
+
       if (e.key !== "Tab" || !containRef.current()) return;
       const items = focusables();
       if (items.length === 0) {
         e.preventDefault();
         return;
       }
+
       const idx = items.indexOf(document.activeElement as HTMLElement);
       if (e.shiftKey) {
         if (idx <= 0) {

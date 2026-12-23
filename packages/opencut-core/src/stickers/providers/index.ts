@@ -4,21 +4,18 @@ import { flagsProvider } from "./flags.js";
 import { logosProvider } from "./logos.js";
 import { shapesProvider } from "./shapes.js";
 
-const defaultProviders: StickerProvider[] = [
-	logosProvider,
-	flagsProvider,
-	shapesProvider,
-];
+const defaultProviders: StickerProvider[] = [logosProvider, flagsProvider, shapesProvider];
 
 export function registerDefaultStickerProviders({
-	providersToRegister = defaultProviders,
+  providersToRegister = defaultProviders,
 }: {
-	providersToRegister?: StickerProvider[];
+  providersToRegister?: StickerProvider[];
 } = {}): void {
-	for (const provider of providersToRegister) {
-		if (stickersRegistry.has(provider.id)) {
-			continue;
-		}
-		stickersRegistry.register({ key: provider.id, definition: provider });
-	}
+  for (const provider of providersToRegister) {
+    if (stickersRegistry.has(provider.id)) {
+      continue;
+    }
+
+    stickersRegistry.register({ key: provider.id, definition: provider });
+  }
 }

@@ -1,214 +1,197 @@
-import {
-	Command,
-	createElementSelectionResult,
-	type CommandResult,
-} from "../../base-command.js";
+import { Command, createElementSelectionResult, type CommandResult } from "../../base-command.js";
 import type { SceneTracks, TimelineElement } from "../../../timeline/index.js";
 import { generateUUID } from "../../../utils/id.js";
 import { EditorCore } from "../../../core/index.js";
 import { isRetimableElement } from "../../../timeline/index.js";
 import { splitAnimationsAtTime } from "../../../animation/index.js";
 import { getSourceSpanAtClipTime } from "../../../retime/index.js";
-import {
-	addMediaTime,
-	type MediaTime,
-	roundMediaTime,
-	subMediaTime,
-} from "../../../wasm/index.js";
+import { addMediaTime, type MediaTime, roundMediaTime, subMediaTime } from "../../../wasm/index.js";
 
 export class SplitElementsCommand extends Command {
-	private savedState: SceneTracks | null = null;
-	private rightSideElements: { trackId: string; elementId: string }[] = [];
-	private readonly elements: { trackId: string; elementId: string }[];
-	private readonly splitTime: MediaTime;
-	private readonly retainSide: "both" | "left" | "right";
+  private savedState: SceneTracks | null = null;
 
-	constructor({
-		elements,
-		splitTime,
-		retainSide = "both",
-	}: {
-		elements: { trackId: string; elementId: string }[];
-		splitTime: MediaTime;
-		retainSide?: "both" | "left" | "right";
-	}) {
-		super();
-		this.elements = elements;
-		this.splitTime = splitTime;
-		this.retainSide = retainSide;
-	}
+  private rightSideElements: { trackId: string; elementId: string }[] = [];
 
-	getRightSideElements(): { trackId: string; elementId: string }[] {
-		return this.rightSideElements;
-	}
+  private readonly elements: { trackId: string; elementId: string }[];
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedState = editor.scenes.getActiveScene().tracks;
-		this.rightSideElements = [];
+  private readonly splitTime: MediaTime;
 
-		const splitTrack = <
-			TTrack extends { id: string; elements: TimelineElement[] },
-		>(
-			track: TTrack,
-		): TTrack => {
-			const elementsToSplit = this.elements.filter(
-				(target) => target.trackId === track.id,
-			);
+  private readonly retainSide: "both" | "left" | "right";
 
-			if (elementsToSplit.length === 0) {
-				return track;
-			}
+  constructor({
+    elements,
+    splitTime,
+    retainSide = "both",
+  }: {
+    elements: { trackId: string; elementId: string }[];
+    splitTime: MediaTime;
+    retainSide?: "both" | "left" | "right";
+  }) {
+    super();
+    this.elements = elements;
+    this.splitTime = splitTime;
+    this.retainSide = retainSide;
+  }
 
-			const elements = track.elements.flatMap((element) => {
-				const shouldSplit = elementsToSplit.some(
-					(target) => target.elementId === element.id,
-				);
+  getRightSideElements(): { trackId: string; elementId: string }[] {
+    return this.rightSideElements;
+  }
 
-				if (!shouldSplit) {
-					return [element];
-				}
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedState = editor.scenes.getActiveScene().tracks;
+    this.rightSideElements = [];
 
-				const effectiveStart = element.startTime;
-				const effectiveEnd = element.startTime + element.duration;
+    const splitTrack = <TTrack extends { id: string; elements: TimelineElement[] }>(track: TTrack): TTrack => {
+      const elementsToSplit = this.elements.filter((target) => target.trackId === track.id);
 
-				if (
-					this.splitTime <= effectiveStart ||
-					this.splitTime >= effectiveEnd
-				) {
-					return [element];
-				}
+      if (elementsToSplit.length === 0) {
+        return track;
+      }
 
-				const relativeTime = subMediaTime({
-					a: this.splitTime,
-					b: element.startTime,
-				});
-				const leftVisibleDuration = relativeTime;
-				const rightVisibleDuration = subMediaTime({
-					a: element.duration,
-					b: relativeTime,
-				});
-				const retimeRef = isRetimableElement(element)
-					? element.retime
-					: undefined;
-				// Snap the source-side split point exactly once and derive the right
-				// half from it. Independently rounding both spans (left and total)
-				// would let a 1-tick rounding error desynchronise them, breaking the
-				// invariant `leftSourceSpan + rightSourceSpan == totalSourceSpan`.
-				// See the same discipline in `compute-resize.ts` (snap-once comment).
-				const leftSourceSpan = roundMediaTime({
-					time: getSourceSpanAtClipTime({
-						clipTime: leftVisibleDuration,
-						retime: retimeRef,
-					}),
-				});
-				const totalSourceSpan = roundMediaTime({
-					time: getSourceSpanAtClipTime({
-						clipTime: element.duration,
-						retime: retimeRef,
-					}),
-				});
-				const rightSourceSpan = subMediaTime({
-					a: totalSourceSpan,
-					b: leftSourceSpan,
-				});
-				const { leftAnimations, rightAnimations } = splitAnimationsAtTime({
-					animations: element.animations,
-					splitTime: relativeTime,
-					shouldIncludeSplitBoundary: true,
-				});
-				let splitResult: TimelineElement[];
+      const elements = track.elements.flatMap((element) => {
+        const shouldSplit = elementsToSplit.some((target) => target.elementId === element.id);
 
-				const leftTrimEnd = addMediaTime({
-					a: element.trimEnd,
-					b: rightSourceSpan,
-				});
-				const rightTrimStart = addMediaTime({
-					a: element.trimStart,
-					b: leftSourceSpan,
-				});
+        if (!shouldSplit) {
+          return [element];
+        }
 
-				if (this.retainSide === "left") {
-					splitResult = [
-						{
-							...element,
-							duration: leftVisibleDuration,
-							trimEnd: leftTrimEnd,
-							name: `${element.name} (left)`,
-							animations: leftAnimations,
-							...(retimeRef !== undefined ? { retime: retimeRef } : {}),
-						},
-					];
-				} else if (this.retainSide === "right") {
-					const newId = generateUUID();
-					this.rightSideElements.push({
-						trackId: track.id,
-						elementId: newId,
-					});
-					splitResult = [
-						{
-							...element,
-							id: newId,
-							startTime: this.splitTime,
-							duration: rightVisibleDuration,
-							trimStart: rightTrimStart,
-							name: `${element.name} (right)`,
-							animations: rightAnimations,
-							...(retimeRef !== undefined ? { retime: retimeRef } : {}),
-						},
-					];
-				} else {
-					const secondElementId = generateUUID();
-					this.rightSideElements.push({
-						trackId: track.id,
-						elementId: secondElementId,
-					});
-					splitResult = [
-						{
-							...element,
-							duration: leftVisibleDuration,
-							trimEnd: leftTrimEnd,
-							name: `${element.name} (left)`,
-							animations: leftAnimations,
-							...(retimeRef !== undefined ? { retime: retimeRef } : {}),
-						},
-						{
-							...element,
-							id: secondElementId,
-							startTime: this.splitTime,
-							duration: rightVisibleDuration,
-							trimStart: rightTrimStart,
-							name: `${element.name} (right)`,
-							animations: rightAnimations,
-							...(retimeRef !== undefined ? { retime: retimeRef } : {}),
-						},
-					];
-				}
+        const effectiveStart = element.startTime;
+        const effectiveEnd = element.startTime + element.duration;
 
-				return splitResult;
-			});
+        if (this.splitTime <= effectiveStart || this.splitTime >= effectiveEnd) {
+          return [element];
+        }
 
-			return { ...track, elements } as TTrack;
-		};
+        const relativeTime = subMediaTime({
+          a: this.splitTime,
+          b: element.startTime,
+        });
+        const leftVisibleDuration = relativeTime;
+        const rightVisibleDuration = subMediaTime({
+          a: element.duration,
+          b: relativeTime,
+        });
+        const retimeRef = isRetimableElement(element) ? element.retime : undefined;
+        // Snap the source-side split point exactly once and derive the right
+        // half from it. Independently rounding both spans (left and total)
+        // would let a 1-tick rounding error desynchronise them, breaking the
+        // invariant `leftSourceSpan + rightSourceSpan == totalSourceSpan`.
+        // See the same discipline in `compute-resize.ts` (snap-once comment).
+        const leftSourceSpan = roundMediaTime({
+          time: getSourceSpanAtClipTime({
+            clipTime: leftVisibleDuration,
+            retime: retimeRef,
+          }),
+        });
+        const totalSourceSpan = roundMediaTime({
+          time: getSourceSpanAtClipTime({
+            clipTime: element.duration,
+            retime: retimeRef,
+          }),
+        });
+        const rightSourceSpan = subMediaTime({
+          a: totalSourceSpan,
+          b: leftSourceSpan,
+        });
+        const { leftAnimations, rightAnimations } = splitAnimationsAtTime({
+          animations: element.animations,
+          splitTime: relativeTime,
+          shouldIncludeSplitBoundary: true,
+        });
+        let splitResult: TimelineElement[];
 
-		const updatedTracks: SceneTracks = {
-			overlay: this.savedState.overlay.map((track) => splitTrack(track)),
-			main: splitTrack(this.savedState.main),
-			audio: this.savedState.audio.map((track) => splitTrack(track)),
-		};
+        const leftTrimEnd = addMediaTime({
+          a: element.trimEnd,
+          b: rightSourceSpan,
+        });
+        const rightTrimStart = addMediaTime({
+          a: element.trimStart,
+          b: leftSourceSpan,
+        });
 
-		editor.timeline.updateTracks(updatedTracks);
+        if (this.retainSide === "left") {
+          splitResult = [
+            {
+              ...element,
+              duration: leftVisibleDuration,
+              trimEnd: leftTrimEnd,
+              name: `${element.name} (left)`,
+              animations: leftAnimations,
+              ...(retimeRef !== undefined ? { retime: retimeRef } : {}),
+            },
+          ];
+        } else if (this.retainSide === "right") {
+          const newId = generateUUID();
+          this.rightSideElements.push({
+            trackId: track.id,
+            elementId: newId,
+          });
+          splitResult = [
+            {
+              ...element,
+              id: newId,
+              startTime: this.splitTime,
+              duration: rightVisibleDuration,
+              trimStart: rightTrimStart,
+              name: `${element.name} (right)`,
+              animations: rightAnimations,
+              ...(retimeRef !== undefined ? { retime: retimeRef } : {}),
+            },
+          ];
+        } else {
+          const secondElementId = generateUUID();
+          this.rightSideElements.push({
+            trackId: track.id,
+            elementId: secondElementId,
+          });
+          splitResult = [
+            {
+              ...element,
+              duration: leftVisibleDuration,
+              trimEnd: leftTrimEnd,
+              name: `${element.name} (left)`,
+              animations: leftAnimations,
+              ...(retimeRef !== undefined ? { retime: retimeRef } : {}),
+            },
+            {
+              ...element,
+              id: secondElementId,
+              startTime: this.splitTime,
+              duration: rightVisibleDuration,
+              trimStart: rightTrimStart,
+              name: `${element.name} (right)`,
+              animations: rightAnimations,
+              ...(retimeRef !== undefined ? { retime: retimeRef } : {}),
+            },
+          ];
+        }
 
-		if (this.rightSideElements.length > 0) {
-			return createElementSelectionResult(this.rightSideElements);
-		}
-		return undefined;
-	}
+        return splitResult;
+      });
 
-	undo(): void {
-		if (this.savedState) {
-			const editor = EditorCore.getInstance();
-			editor.timeline.updateTracks(this.savedState);
-		}
-	}
+      return { ...track, elements } as TTrack;
+    };
+
+    const updatedTracks: SceneTracks = {
+      overlay: this.savedState.overlay.map((track) => splitTrack(track)),
+      main: splitTrack(this.savedState.main),
+      audio: this.savedState.audio.map((track) => splitTrack(track)),
+    };
+
+    editor.timeline.updateTracks(updatedTracks);
+
+    if (this.rightSideElements.length > 0) {
+      return createElementSelectionResult(this.rightSideElements);
+    }
+
+    return undefined;
+  }
+
+  undo(): void {
+    if (this.savedState) {
+      const editor = EditorCore.getInstance();
+      editor.timeline.updateTracks(this.savedState);
+    }
+  }
 }

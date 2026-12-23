@@ -1,16 +1,20 @@
 import postgres from "postgres";
 
 const databaseUrl = process.env.DATABASE_URL;
+
 if (!databaseUrl) throw new Error("DATABASE_URL is required");
 
 const sql = postgres(databaseUrl, { max: 1 });
+
 try {
   await sql.unsafe(`CREATE TABLE IF NOT EXISTS chat_runs (
     run_id text PRIMARY KEY,
     project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     created_at timestamp NOT NULL DEFAULT now()
   )`);
-  await sql.unsafe(`ALTER TABLE IF EXISTS chat_runs ADD COLUMN IF NOT EXISTS loaded_skills jsonb NOT NULL DEFAULT '[]'::jsonb`);
+  await sql.unsafe(
+    `ALTER TABLE IF EXISTS chat_runs ADD COLUMN IF NOT EXISTS loaded_skills jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  );
   // Additive, idempotent fields for persisted production chat context.
   // IF EXISTS keeps a fresh database bootstrap safe; the normal initial schema
   // setup still creates the tables before the app is used.
@@ -54,7 +58,9 @@ try {
       ADD COLUMN IF NOT EXISTS stripe_test_customer_id text,
       ADD COLUMN IF NOT EXISTS stripe_mode text NOT NULL DEFAULT 'live'
   `);
-  await sql.unsafe(`CREATE UNIQUE INDEX IF NOT EXISTS billing_settings_stripe_test_customer_id_unique ON billing_settings (stripe_test_customer_id) WHERE stripe_test_customer_id IS NOT NULL`);
+  await sql.unsafe(
+    `CREATE UNIQUE INDEX IF NOT EXISTS billing_settings_stripe_test_customer_id_unique ON billing_settings (stripe_test_customer_id) WHERE stripe_test_customer_id IS NOT NULL`,
+  );
   await sql.unsafe(`
     ALTER TABLE IF EXISTS credit_ledger
       ADD COLUMN IF NOT EXISTS credit_bucket text,
@@ -126,7 +132,9 @@ try {
       updated_at timestamp NOT NULL DEFAULT now()
     )
   `);
-  await sql.unsafe(`CREATE UNIQUE INDEX IF NOT EXISTS chat_branch_selections_uniq ON chat_branch_selections (project_id, parent_id)`);
+  await sql.unsafe(
+    `CREATE UNIQUE INDEX IF NOT EXISTS chat_branch_selections_uniq ON chat_branch_selections (project_id, parent_id)`,
+  );
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS chat_files (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -154,7 +162,9 @@ try {
       updated_at timestamp NOT NULL DEFAULT now()
     )
   `);
-  await sql.unsafe(`CREATE INDEX IF NOT EXISTS pending_file_deletions_created_idx ON pending_file_deletions (created_at)`);
+  await sql.unsafe(
+    `CREATE INDEX IF NOT EXISTS pending_file_deletions_created_idx ON pending_file_deletions (created_at)`,
+  );
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS chat_memories (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

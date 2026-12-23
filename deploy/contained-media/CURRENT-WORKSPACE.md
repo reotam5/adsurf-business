@@ -25,7 +25,6 @@ private runtime configuration have verified off-host recovery copies. Do not
 prune persistent data or treat successful archive verification as a runtime
 restore test. Restoring images will consume some of the recovered disk headroom.
 
-
 Nov 5 14:32 manual generation update: canonical 9d80c54240c603262fa68010352bb28287a7bb34.
 API image a9f54187ec3a708d1525f43c76152421d87ed59d65001c9308fcec608d915679.
 Append deploy/manual-generation.override.yml LAST after workspace override.

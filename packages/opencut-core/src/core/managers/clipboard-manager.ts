@@ -1,82 +1,83 @@
 import type { EditorCore } from "../index.js";
 import {
-	buildPasteClipboardCommand,
-	copyClipboardEntry,
-	type ClipboardEntry,
-	type CopyContext,
-	type PasteContext,
+  buildPasteClipboardCommand,
+  copyClipboardEntry,
+  type ClipboardEntry,
+  type CopyContext,
+  type PasteContext,
 } from "../../clipboard/index.js";
 import type { MediaTime } from "../../wasm/index.js";
 
 export class ClipboardManager {
-	private entry: ClipboardEntry | null = null;
-	private listeners = new Set<() => void>();
+  private entry: ClipboardEntry | null = null;
 
-	constructor(private editor: EditorCore) {}
+  private listeners = new Set<() => void>();
 
-	getEntry(): ClipboardEntry | null {
-		return this.entry;
-	}
+  constructor(private editor: EditorCore) {}
 
-	hasEntry(): boolean {
-		return this.entry !== null;
-	}
+  getEntry(): ClipboardEntry | null {
+    return this.entry;
+  }
 
-	copy(): boolean {
-		const entry = copyClipboardEntry({
-			context: this.getCopyContext(),
-		});
-		if (!entry) {
-			return false;
-		}
+  hasEntry(): boolean {
+    return this.entry !== null;
+  }
 
-		this.entry = entry;
-		this.notify();
-		return true;
-	}
+  copy(): boolean {
+    const entry = copyClipboardEntry({
+      context: this.getCopyContext(),
+    });
+    if (!entry) {
+      return false;
+    }
 
-	paste({ time }: { time?: MediaTime } = {}): boolean {
-		if (!this.entry) {
-			return false;
-		}
+    this.entry = entry;
+    this.notify();
+    return true;
+  }
 
-		const command = buildPasteClipboardCommand({
-			entry: this.entry,
-			context: this.getPasteContext({ time }),
-		});
-		if (!command) {
-			return false;
-		}
+  paste({ time }: { time?: MediaTime } = {}): boolean {
+    if (!this.entry) {
+      return false;
+    }
 
-		this.editor.command.execute({ command });
-		return true;
-	}
+    const command = buildPasteClipboardCommand({
+      entry: this.entry,
+      context: this.getPasteContext({ time }),
+    });
+    if (!command) {
+      return false;
+    }
 
-	subscribe(listener: () => void): () => void {
-		this.listeners.add(listener);
-		return () => this.listeners.delete(listener);
-	}
+    this.editor.command.execute({ command });
+    return true;
+  }
 
-	private getCopyContext(): CopyContext {
-		return {
-			editor: this.editor,
-			selectedElements: this.editor.selection.getSelectedElements(),
-			selectedKeyframes: this.editor.selection.getSelectedKeyframes(),
-		};
-	}
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
 
-	private getPasteContext({ time }: { time?: MediaTime }): PasteContext {
-		return {
-			editor: this.editor,
-			selectedElements: this.editor.selection.getSelectedElements(),
-			selectedKeyframes: this.editor.selection.getSelectedKeyframes(),
-			time: time ?? this.editor.playback.getCurrentTime(),
-		};
-	}
+  private getCopyContext(): CopyContext {
+    return {
+      editor: this.editor,
+      selectedElements: this.editor.selection.getSelectedElements(),
+      selectedKeyframes: this.editor.selection.getSelectedKeyframes(),
+    };
+  }
 
-	private notify(): void {
-		this.listeners.forEach((listener) => {
-			listener();
-		});
-	}
+  private getPasteContext({ time }: { time?: MediaTime }): PasteContext {
+    return {
+      editor: this.editor,
+      selectedElements: this.editor.selection.getSelectedElements(),
+      selectedKeyframes: this.editor.selection.getSelectedKeyframes(),
+      time: time ?? this.editor.playback.getCurrentTime(),
+    };
+  }
+
+  private notify(): void {
+    this.listeners.forEach((listener) => {
+      listener();
+    });
+  }
 }

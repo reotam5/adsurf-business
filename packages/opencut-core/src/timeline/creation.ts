@@ -1,17 +1,13 @@
 import { mediaTime, mediaTimeFromSeconds, TICKS_PER_SECOND } from "../platform/time-core.js";
 
 export const DEFAULT_NEW_ELEMENT_DURATION = mediaTime({
-	ticks: 5 * TICKS_PER_SECOND,
+  ticks: 5 * TICKS_PER_SECOND,
 });
 
-export function toElementDurationTicks({
-	seconds,
-}: {
-	seconds: number | null | undefined;
-}) {
-	if (seconds == null) {
-		return DEFAULT_NEW_ELEMENT_DURATION;
-	}
+export function toElementDurationTicks({ seconds }: { seconds: number | null | undefined }) {
+  if (seconds == null) {
+    return DEFAULT_NEW_ELEMENT_DURATION;
+  }
 
-	return mediaTimeFromSeconds({ seconds });
+  return mediaTimeFromSeconds({ seconds });
 }

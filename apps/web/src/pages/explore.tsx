@@ -12,9 +12,13 @@ export function ExplorePage() {
   const [workflows, setWorkflows] = useState<Workflow[] | null>(null);
 
   useEffect(() => {
-    studio.marketplace()
+    studio
+      .marketplace()
       .then((r) => setWorkflows(r.workflows))
-      .catch((e) => { toast(e.message, true); setWorkflows([]); });
+      .catch((e) => {
+        toast(e.message, true);
+        setWorkflows([]);
+      });
   }, []);
 
   return (
@@ -28,12 +32,17 @@ export function ExplorePage() {
       ) : (
         <div className="grid-cards">
           {workflows.map((w) => (
-            <button key={w.id} className="flow-card" onClick={() => navigate({ to: "/w/$workflowId", params: { workflowId: w.id } })}>
-              <div className="flow-thumb">{w.thumbnailUrl ? <img src={w.thumbnailUrl} alt="" /> : <WorkflowIcon size={28} />}</div>
+            <button
+              key={w.id}
+              className="flow-card"
+              onClick={() => navigate({ to: "/w/$workflowId", params: { workflowId: w.id } })}
+            >
+              <div className="flow-thumb">
+                {w.thumbnailUrl ? <img src={w.thumbnailUrl} alt="" /> : <WorkflowIcon size={28} />}
+              </div>
               <p className="flow-name">{w.name}</p>
               <div className="flow-meta">
                 <span>{w.authorName ?? t("作者不明")}</span>
-                
               </div>
             </button>
           ))}

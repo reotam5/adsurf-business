@@ -32,9 +32,12 @@
 export type LlmSseShape = "openai-chat" | "openai-responses" | "claude-messages";
 
 export class SseTransportLost extends Error {} // no terminal event: outcome unknown
+
 export class SseFrameTooLarge extends Error {} // bounded-framing guard tripped
+
 export class SseProviderEnvelope extends Error {
   envelope: unknown;
+
   constructor(envelope: unknown) {
     super("provider error envelope inside stream");
     this.envelope = envelope;
@@ -62,9 +65,15 @@ export async function* readSseEvents(body: ReadableStream<Uint8Array>, idleMs: n
   let dataLines: string[] = [];
   let evBytes = 0;
   const flush = (): SseEvent | null => {
-    if (!dataLines.length) { evName = ""; return null; }
+    if (!dataLines.length) {
+      evName = "";
+      return null;
+    }
+
     const ev = { event: evName, data: dataLines.join("\n") };
-    evName = ""; dataLines = []; evBytes = 0;
+    evName = "";
+    dataLines = [];
+    evBytes = 0;
     return ev;
   };
   try {
@@ -84,6 +93,7 @@ export async function* readSseEvents(body: ReadableStream<Uint8Array>, idleMs: n
         if ((err as Error)?.name === "AbortError" || err instanceof SseTransportLost) throw err;
         throw new SseTransportLost("LLM stream connection lost before a terminal event");
       }
+
       if (read.done) {
         // WHATWG SSE contract: once the end of the stream is reached, any
         // pending data is DISCARDED - an event without its terminating blank
@@ -94,6 +104,7 @@ export async function* readSseEvents(body: ReadableStream<Uint8Array>, idleMs: n
         // stays unknown (no publish, no bill).
         return;
       }
+
       // done === false narrows the union: value is Uint8Array, never undefined.
       const value = read.value;
       totalBytes += value.byteLength;
@@ -108,22 +119,40 @@ export async function* readSseEvents(body: ReadableStream<Uint8Array>, idleMs: n
         if (idx < 0) break;
         const line = buf.slice(0, idx);
         buf = buf.slice(idx + (buf[idx] === "\r" ? 2 : 1));
-        if (line === "") { const ev = flush(); if (ev) yield ev; continue; }
+        if (line === "") {
+          const ev = flush();
+          if (ev) yield ev;
+          continue;
+        }
+
         if (line.startsWith(":")) continue; // heartbeat comment: liveness only
-        if (line.startsWith("data:")) { const d = line.slice(5).replace(/^ /, ""); dataLines.push(d); evBytes += d.length; }
-        else if (line.startsWith("event:")) evName = line.slice(6).replace(/^ /, "");
+        if (line.startsWith("data:")) {
+          const d = line.slice(5).replace(/^ /, "");
+          dataLines.push(d);
+          evBytes += d.length;
+        } else if (line.startsWith("event:")) evName = line.slice(6).replace(/^ /, "");
+
         // id:/retry: fields are advisory for reconnecting consumers; ignored.
         if (evBytes > SSE_MAX_EVENT_BYTES) throw new SseFrameTooLarge("LLM stream event exceeded the byte bound");
       }
     }
   } finally {
-    try { await reader.cancel(); } catch { /* socket already gone */ }
+    try {
+      await reader.cancel();
+    } catch {
+      /* socket already gone */
+    }
+
     reader.releaseLock();
   }
 }
 
 export function parseEventJson(data: string): any {
-  try { return JSON.parse(data); } catch { throw new SseTransportLost("LLM stream carried an undecipherable frame"); }
+  try {
+    return JSON.parse(data);
+  } catch {
+    throw new SseTransportLost("LLM stream carried an undecipherable frame");
+  }
 }
 
 // Kie documents HTTP-200 error envelopes (grok owner page; applies to every
@@ -131,9 +160,14 @@ export function parseEventJson(data: string): any {
 // an object with code/error/msg and none of the shape fields.
 export function maybeEnvelope(obj: any): void {
   if (!obj || typeof obj !== "object") return;
-  if (obj.type !== undefined || obj.response !== undefined || obj.choices !== undefined || obj.delta !== undefined) return;
-  const code = typeof obj.code === "number" ? obj.code
-    : typeof obj.code === "string" && /^\d{3}$/.test(obj.code) ? Number(obj.code) : undefined;
+  if (obj.type !== undefined || obj.response !== undefined || obj.choices !== undefined || obj.delta !== undefined)
+    return;
+  const code =
+    typeof obj.code === "number"
+      ? obj.code
+      : typeof obj.code === "string" && /^\d{3}$/.test(obj.code)
+        ? Number(obj.code)
+        : undefined;
   if (obj.error || (code !== undefined && code !== 200)) throw new SseProviderEnvelope(obj);
 }
 
@@ -153,6 +187,7 @@ async function assembleResponses(body: ReadableStream<Uint8Array>, idleMs: numbe
       return final; // first terminal wins; generator finally cancels the socket
     }
   }
+
   throw new SseTransportLost("LLM stream ended before a terminal event");
 }
 
@@ -168,40 +203,82 @@ async function assembleChat(body: ReadableStream<Uint8Array>, idleMs: number): P
   let usage: unknown;
   let credits: unknown;
   let sawDone = false;
-  const calls=new Map<number,{id?:string;type?:string;function:{name:string;arguments:string}}>();
-  let legacyCall:{name:string;arguments:string}|undefined;
+  const calls = new Map<number, { id?: string; type?: string; function: { name: string; arguments: string } }>();
+  let legacyCall: { name: string; arguments: string } | undefined;
   for await (const ev of readSseEvents(body, idleMs)) {
-    if (ev.data.trim() === "[DONE]") { sawDone = true; break; }
+    if (ev.data.trim() === "[DONE]") {
+      sawDone = true;
+      break;
+    }
+
     const obj = parseEventJson(ev.data);
     maybeEnvelope(obj);
     const choice = obj?.choices?.[0];
     if (typeof choice?.delta?.content === "string") text += choice.delta.content;
-    const delta=choice?.delta;
-    if(delta?.tool_calls!==undefined){
-      if(!Array.isArray(delta.tool_calls))throw new SseTransportLost("Invalid streamed function list");
-      for(const part of delta.tool_calls){
-        if(!Number.isSafeInteger(part?.index)||part.index<0||part.index>999)throw new SseTransportLost("Invalid streamed function index");
-        const call=calls.get(part.index)??{function:{name:"",arguments:""}};
-        if(part.id!==undefined){if(typeof part.id!=="string"||(call.id!==undefined&&call.id!==part.id))throw new SseTransportLost("Conflicting streamed function id");call.id=part.id;}
-        if(part.type!==undefined){if(part.type!=="function")throw new SseTransportLost("Unknown streamed function type");call.type=part.type;}
-        if(part.function!==undefined){if(!part.function||typeof part.function!=="object")throw new SseTransportLost("Invalid streamed function fields");
-          for(const key of ["name","arguments"] as const)if(part.function[key]!==undefined){if(typeof part.function[key]!=="string")throw new SseTransportLost("Invalid streamed function fragment");call.function[key]+=part.function[key];}
+    const delta = choice?.delta;
+    if (delta?.tool_calls !== undefined) {
+      if (!Array.isArray(delta.tool_calls)) throw new SseTransportLost("Invalid streamed function list");
+      for (const part of delta.tool_calls) {
+        if (!Number.isSafeInteger(part?.index) || part.index < 0 || part.index > 999)
+          throw new SseTransportLost("Invalid streamed function index");
+        const call = calls.get(part.index) ?? { function: { name: "", arguments: "" } };
+        if (part.id !== undefined) {
+          if (typeof part.id !== "string" || (call.id !== undefined && call.id !== part.id))
+            throw new SseTransportLost("Conflicting streamed function id");
+          call.id = part.id;
         }
-        calls.set(part.index,call);
+
+        if (part.type !== undefined) {
+          if (part.type !== "function") throw new SseTransportLost("Unknown streamed function type");
+          call.type = part.type;
+        }
+
+        if (part.function !== undefined) {
+          if (!part.function || typeof part.function !== "object")
+            throw new SseTransportLost("Invalid streamed function fields");
+          for (const key of ["name", "arguments"] as const)
+            if (part.function[key] !== undefined) {
+              if (typeof part.function[key] !== "string")
+                throw new SseTransportLost("Invalid streamed function fragment");
+              call.function[key] += part.function[key];
+            }
+        }
+
+        calls.set(part.index, call);
       }
     }
-    if(delta?.function_call!==undefined){
-      if(!delta.function_call||typeof delta.function_call!=="object")throw new SseTransportLost("Invalid legacy function fragment");
-      legacyCall??={name:"",arguments:""};for(const key of ["name","arguments"] as const)if(delta.function_call[key]!==undefined){if(typeof delta.function_call[key]!=="string")throw new SseTransportLost("Invalid legacy function fragment");legacyCall[key]+=delta.function_call[key];}
+
+    if (delta?.function_call !== undefined) {
+      if (!delta.function_call || typeof delta.function_call !== "object")
+        throw new SseTransportLost("Invalid legacy function fragment");
+      legacyCall ??= { name: "", arguments: "" };
+      for (const key of ["name", "arguments"] as const)
+        if (delta.function_call[key] !== undefined) {
+          if (typeof delta.function_call[key] !== "string")
+            throw new SseTransportLost("Invalid legacy function fragment");
+          legacyCall[key] += delta.function_call[key];
+        }
     }
+
     if (typeof choice?.delta?.reasoning_content === "string") thoughtSummary += choice.delta.reasoning_content;
     if (choice?.finish_reason !== undefined && choice?.finish_reason !== null) finish = choice.finish_reason;
     if (obj?.usage && typeof obj.usage === "object") usage = obj.usage;
     if (typeof obj?.credits_consumed === "number") credits = obj.credits_consumed;
   }
+
   if (!sawDone) throw new SseTransportLost("LLM stream ended before [DONE]");
   return {
-    choices: [{ message: { content: text, ...(thoughtSummary ? {reasoning_content:thoughtSummary} : {}),...(calls.size?{tool_calls:[...calls].sort(([a],[b])=>a-b).map(([,call])=>call)}:{}),...(legacyCall?{function_call:legacyCall}:{}) }, finish_reason: finish ?? null }],
+    choices: [
+      {
+        message: {
+          content: text,
+          ...(thoughtSummary ? { reasoning_content: thoughtSummary } : {}),
+          ...(calls.size ? { tool_calls: [...calls].sort(([a], [b]) => a - b).map(([, call]) => call) } : {}),
+          ...(legacyCall ? { function_call: legacyCall } : {}),
+        },
+        finish_reason: finish ?? null,
+      },
+    ],
     usage,
     ...(typeof credits === "number" ? { credits_consumed: credits } : {}),
   };
@@ -221,7 +298,7 @@ async function assembleClaude(body: ReadableStream<Uint8Array>, idleMs: number):
   let stop: unknown;
   let usage: Record<string, unknown> | undefined;
   let credits: unknown;
-  const tools=new Map<number,{block:any;fragments:string;closed:boolean}>();
+  const tools = new Map<number, { block: any; fragments: string; closed: boolean }>();
   for await (const ev of readSseEvents(body, idleMs)) {
     const obj = parseEventJson(ev.data);
     maybeEnvelope(obj);
@@ -229,28 +306,46 @@ async function assembleClaude(body: ReadableStream<Uint8Array>, idleMs: number):
     if (type === "message_start") {
       if (obj?.message?.usage && typeof obj.message.usage === "object") usage = { ...obj.message.usage };
       if (typeof obj?.message?.credits_consumed === "number") credits = obj.message.credits_consumed;
-    } else if(type==="content_block_start"&&obj?.content_block?.type==="tool_use"){
-      if(!Number.isSafeInteger(obj.index)||obj.index<0||obj.index>999||tools.has(obj.index))throw new SseTransportLost("Invalid streamed tool block index");
-      tools.set(obj.index,{block:{...obj.content_block},fragments:"",closed:false});
+    } else if (type === "content_block_start" && obj?.content_block?.type === "tool_use") {
+      if (!Number.isSafeInteger(obj.index) || obj.index < 0 || obj.index > 999 || tools.has(obj.index))
+        throw new SseTransportLost("Invalid streamed tool block index");
+      tools.set(obj.index, { block: { ...obj.content_block }, fragments: "", closed: false });
     } else if (type === "content_block_delta") {
       const d = obj?.delta;
       if (d?.type === "text_delta" && typeof d.text === "string") text += d.text;
-      if(d?.type==="input_json_delta"){
-        const tool=tools.get(obj.index);if(!tool||tool.closed||typeof d.partial_json!=="string")throw new SseTransportLost("Unbound streamed tool argument fragment");
-        tool.fragments+=d.partial_json;if(tool.fragments.length>2*1024*1024)throw new SseFrameTooLarge("Streamed tool arguments exceed bound");
+      if (d?.type === "input_json_delta") {
+        const tool = tools.get(obj.index);
+        if (!tool || tool.closed || typeof d.partial_json !== "string")
+          throw new SseTransportLost("Unbound streamed tool argument fragment");
+        tool.fragments += d.partial_json;
+        if (tool.fragments.length > 2 * 1024 * 1024) throw new SseFrameTooLarge("Streamed tool arguments exceed bound");
       }
-    } else if(type==="content_block_stop"&&tools.has(obj.index)){
-      const tool=tools.get(obj.index)!;if(tool.closed)throw new SseTransportLost("Repeated streamed tool block close");
-      if(tool.fragments){if(tool.block.input&&Object.keys(tool.block.input).length)throw new SseTransportLost("Ambiguous initial and streamed tool input");try{tool.block.input=JSON.parse(tool.fragments);}catch{throw new SseTransportLost("Incomplete streamed tool JSON");}}
-      tool.closed=true;
+    } else if (type === "content_block_stop" && tools.has(obj.index)) {
+      const tool = tools.get(obj.index)!;
+      if (tool.closed) throw new SseTransportLost("Repeated streamed tool block close");
+      if (tool.fragments) {
+        if (tool.block.input && Object.keys(tool.block.input).length)
+          throw new SseTransportLost("Ambiguous initial and streamed tool input");
+        try {
+          tool.block.input = JSON.parse(tool.fragments);
+        } catch {
+          throw new SseTransportLost("Incomplete streamed tool JSON");
+        }
+      }
+
+      tool.closed = true;
     } else if (type === "message_delta") {
       if (obj?.delta?.stop_reason !== undefined && obj.delta.stop_reason !== null) stop = obj.delta.stop_reason;
       if (obj?.usage && typeof obj.usage === "object") usage = { ...usage, ...obj.usage };
       if (typeof obj?.credits_consumed === "number") credits = obj.credits_consumed;
     } else if (type === "message_stop") {
-      if([...tools.values()].some(tool=>!tool.closed))throw new SseTransportLost("Unfinished streamed tool block");
+      if ([...tools.values()].some((tool) => !tool.closed))
+        throw new SseTransportLost("Unfinished streamed tool block");
       return {
-        content: [...(text?[{ type: "text", text }]:[]),...[...tools].sort(([a],[b])=>a-b).map(([,tool])=>tool.block)],
+        content: [
+          ...(text ? [{ type: "text", text }] : []),
+          ...[...tools].sort(([a], [b]) => a - b).map(([, tool]) => tool.block),
+        ],
         stop_reason: stop ?? null,
         usage,
         ...(typeof credits === "number" ? { credits_consumed: credits } : {}),
@@ -258,6 +353,7 @@ async function assembleClaude(body: ReadableStream<Uint8Array>, idleMs: number):
     }
     // content_block_start/stop, ping: liveness only.
   }
+
   throw new SseTransportLost("LLM stream ended before message_stop");
 }
 

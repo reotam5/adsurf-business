@@ -4,46 +4,42 @@ import type { TScene } from "../../timeline/index.js";
 import { buildDefaultScene } from "../../timeline/scenes.js";
 
 export class CreateSceneCommand extends Command {
-	private savedScenes: TScene[] | null = null;
-	private createdScene: TScene | null = null;
+  private savedScenes: TScene[] | null = null;
 
-	constructor({
-		name,
-		isMain = false,
-	}: {
-		name: string;
-		isMain?: boolean;
-	}) {
-		super();
-		this.name = name;
-		this.isMain = isMain;
-	}
+  private createdScene: TScene | null = null;
 
-	private name: string;
-	private isMain: boolean;
+  constructor({ name, isMain = false }: { name: string; isMain?: boolean }) {
+    super();
+    this.name = name;
+    this.isMain = isMain;
+  }
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedScenes = [...editor.scenes.getScenes()];
+  private name: string;
 
-		this.createdScene = buildDefaultScene({
-			name: this.name,
-			isMain: this.isMain,
-		});
+  private isMain: boolean;
 
-		const updatedScenes = [...this.savedScenes, this.createdScene];
-		editor.scenes.setScenes({ scenes: updatedScenes });
-		return undefined;
-	}
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedScenes = [...editor.scenes.getScenes()];
 
-	undo(): void {
-		if (this.savedScenes) {
-			const editor = EditorCore.getInstance();
-			editor.scenes.setScenes({ scenes: this.savedScenes });
-		}
-	}
+    this.createdScene = buildDefaultScene({
+      name: this.name,
+      isMain: this.isMain,
+    });
 
-	getSceneId(): string {
-		return this.createdScene?.id ?? "";
-	}
+    const updatedScenes = [...this.savedScenes, this.createdScene];
+    editor.scenes.setScenes({ scenes: updatedScenes });
+    return undefined;
+  }
+
+  undo(): void {
+    if (this.savedScenes) {
+      const editor = EditorCore.getInstance();
+      editor.scenes.setScenes({ scenes: this.savedScenes });
+    }
+  }
+
+  getSceneId(): string {
+    return this.createdScene?.id ?? "";
+  }
 }

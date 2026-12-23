@@ -21,10 +21,11 @@ export function imageQuoteParameters(
     const value = input[def.numImages.key];
     // Numeric-string wire counts are explicit in some validated contracts.
     // This is a quote projection, not settings validation or default injection.
-    const n = typeof value === "number" ? value
-      : typeof value === "string" && /^[1-9]\d*$/.test(value) ? Number(value) : NaN;
+    const n =
+      typeof value === "number" ? value : typeof value === "string" && /^[1-9]\d*$/.test(value) ? Number(value) : NaN;
     if (!Number.isSafeInteger(n) || n < 1 || n < def.numImages.min || n > def.numImages.max) return null;
     out.numImages = n;
   }
+
   return out;
 }

@@ -7,6 +7,7 @@ export type CapabilityHttpRoute = {
   // GET serializes primitive input as query fields; POST uses this envelope.
   body?: "input" | "model-input";
 };
+
 export type CapabilityResponseMapping = {
   // Select the documented payload from the entire HTTP JSON envelope. Omit
   // for an already unwrapped provider payload. Exactly one value is required.
@@ -19,12 +20,15 @@ export type CapabilityResponseMapping = {
   states: readonly { state: "success" | "fail" | "waiting"; when: ContractSchema }[];
   creditsPath?: string;
 };
+
 export type CapabilityTransport = {
   id: string;
   create: { route: CapabilityHttpRoute; response: CapabilityResponseMapping };
   poll?: { route: CapabilityHttpRoute; taskIdField: string; response: CapabilityResponseMapping };
 };
+
 export type CapabilityResponseRoot = { payload: unknown; raw: unknown };
+
 export type CapabilityTransportReceipt = {
   taskId: string | null;
   state: "success" | "fail" | "waiting" | "unknown";
@@ -32,4 +36,5 @@ export type CapabilityTransportReceipt = {
   credits: number | null;
   results: CapabilityResult[];
 };
+
 export type CapabilityTransportDefinition = { transport: CapabilityTransport; outputs?: readonly ContractOutput[] };

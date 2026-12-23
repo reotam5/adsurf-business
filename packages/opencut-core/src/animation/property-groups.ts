@@ -1,39 +1,35 @@
-import type {
-	AnimationPropertyGroup,
-	AnimationPropertyPath,
-	ElementAnimations,
-} from "./types.js";
+import type { AnimationPropertyGroup, AnimationPropertyPath, ElementAnimations } from "./types.js";
 import { ANIMATION_PROPERTY_GROUPS } from "./types.js";
 import { getKeyframeAtTime } from "./keyframe-query.js";
 
 export interface GroupKeyframeRef {
-	propertyPath: AnimationPropertyPath;
-	keyframeId: string;
+  propertyPath: AnimationPropertyPath;
+  keyframeId: string;
 }
 
 export function getGroupKeyframesAtTime({
-	animations,
-	group,
-	time,
+  animations,
+  group,
+  time,
 }: {
-	animations: ElementAnimations | undefined;
-	group: AnimationPropertyGroup;
-	time: number;
+  animations: ElementAnimations | undefined;
+  group: AnimationPropertyGroup;
+  time: number;
 }): GroupKeyframeRef[] {
-	return ANIMATION_PROPERTY_GROUPS[group].flatMap((propertyPath) => {
-		const keyframe = getKeyframeAtTime({ animations, propertyPath, time });
-		return keyframe ? [{ propertyPath, keyframeId: keyframe.id }] : [];
-	});
+  return ANIMATION_PROPERTY_GROUPS[group].flatMap((propertyPath) => {
+    const keyframe = getKeyframeAtTime({ animations, propertyPath, time });
+    return keyframe ? [{ propertyPath, keyframeId: keyframe.id }] : [];
+  });
 }
 
 export function hasGroupKeyframeAtTime({
-	animations,
-	group,
-	time,
+  animations,
+  group,
+  time,
 }: {
-	animations: ElementAnimations | undefined;
-	group: AnimationPropertyGroup;
-	time: number;
+  animations: ElementAnimations | undefined;
+  group: AnimationPropertyGroup;
+  time: number;
 }): boolean {
-	return getGroupKeyframesAtTime({ animations, group, time }).length > 0;
+  return getGroupKeyframesAtTime({ animations, group, time }).length > 0;
 }

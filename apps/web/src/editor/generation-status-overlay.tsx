@@ -33,6 +33,7 @@ import { useTranslation } from "react-i18next";
 //   and every run action stay reachable while it is shown.
 
 export type GenerationStatus = "queued" | "running";
+
 export type GenerationMediaKind = "image" | "video";
 
 export type GenerationStatusOverlayProps = {
@@ -56,13 +57,19 @@ export type GenerationStatusOverlayProps = {
 const STATUS_LABEL: Record<GenerationStatus, string> = { queued: "待機中", running: "生成中" };
 const KIND_LABEL: Record<GenerationMediaKind, string> = { image: "画像", video: "動画" };
 
-export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outputURL, startFrameURL }: GenerationStatusOverlayProps) {
+export function GenerationStatusOverlay({
+  status,
+  kind,
+  hasPreviousOutput,
+  outputURL,
+  startFrameURL,
+}: GenerationStatusOverlayProps) {
   const { t } = useTranslation();
   const showPrevMedia = hasPreviousOutput && !!outputURL;
   const showStartFrame = !showPrevMedia && kind === "video" && !!startFrameURL;
   return (
     <div
-      className={`gso gso-${status}${hasPreviousOutput ? " gso-has-prev" : ""}${showPrevMedia||showStartFrame ? " gso-has-media" : ""}`}
+      className={`gso gso-${status}${hasPreviousOutput ? " gso-has-prev" : ""}${showPrevMedia || showStartFrame ? " gso-has-media" : ""}`}
       role="status"
       aria-label={`${t(KIND_LABEL[kind])}${t(STATUS_LABEL[status])}${hasPreviousOutput ? t("・前の結果を表示しています") : showStartFrame ? t("・開始フレームを表示しています") : ""}`}
     >
@@ -73,13 +80,20 @@ export function GenerationStatusOverlay({ status, kind, hasPreviousOutput, outpu
       {showPrevMedia && kind === "video" ? (
         // Paused first frame of the actual previous output, blurred. No
         // controls, not focusable, never autoplaying: it is a backdrop only.
-        <video className="gso-prev-media" src={outputURL} muted playsInline preload="metadata" tabIndex={-1} aria-hidden="true" />
+        <video
+          className="gso-prev-media"
+          src={outputURL}
+          muted
+          playsInline
+          preload="metadata"
+          tabIndex={-1}
+          aria-hidden="true"
+        />
       ) : null}
       {hasPreviousOutput && !showPrevMedia ? <div className="gso-prev-veil" aria-hidden="true" /> : null}
       <span className="gso-shimmer" aria-hidden="true" />
       <span className="gso-pill">
         <span className="gso-status-text">{t(STATUS_LABEL[status])}</span>
-
       </span>
     </div>
   );

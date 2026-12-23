@@ -58,6 +58,7 @@ export function monthKeyOf(at: Date, timeZone: string | null): string {
   } catch {
     throw new BillingError("invalid_policy", "payout_timezone が不正です。", 400);
   }
+
   const y = parts.find((p) => p.type === "year")?.value;
   const m = parts.find((p) => p.type === "month")?.value;
   const key = y && m ? `${y}-${m}` : "";
@@ -85,7 +86,11 @@ type SqlTx = (strings: TemplateStringsArray, ...values: any[]) => Promise<any[]>
 // (the caller then aborts for re-quote). The row records which payout
 // carried the charge and the exact amount - audit, never derived later.
 export async function claimMonthlyFee(
-  tx: SqlTx, creatorId: string, monthKey: string, payoutId: string, amountUsdMicros: number,
+  tx: SqlTx,
+  creatorId: string,
+  monthKey: string,
+  payoutId: string,
+  amountUsdMicros: number,
 ): Promise<boolean> {
   // One ACTIVE claim per (creator, month), enforced by the partial unique
   // index; released history is never overwritten - a re-claim is a new row.
@@ -104,12 +109,23 @@ export async function claimMonthlyFee(
 // claim its own payout carried, from a VALID prior state - settle from
 // 'reserved' only, release from 'reserved' (definitive failure) or
 // 'settled' (full reversal after success).
-export async function settleMonthlyFee(tx: SqlTx, creatorId: string, monthKey: string, payoutId: string): Promise<void> {
+export async function settleMonthlyFee(
+  tx: SqlTx,
+  creatorId: string,
+  monthKey: string,
+  payoutId: string,
+): Promise<void> {
   await tx`UPDATE studio_creator_payout_monthly_fees
     SET status = 'settled', updated_at = now()
     WHERE creator_id = ${creatorId} AND month_key = ${monthKey} AND payout_id = ${payoutId}::uuid AND status = 'reserved'`;
 }
-export async function releaseMonthlyFee(tx: SqlTx, creatorId: string, monthKey: string, payoutId: string): Promise<void> {
+
+export async function releaseMonthlyFee(
+  tx: SqlTx,
+  creatorId: string,
+  monthKey: string,
+  payoutId: string,
+): Promise<void> {
   await tx`UPDATE studio_creator_payout_monthly_fees
     SET status = 'released', updated_at = now()
     WHERE creator_id = ${creatorId} AND month_key = ${monthKey} AND payout_id = ${payoutId}::uuid AND status IN ('reserved', 'settled')`;

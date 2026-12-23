@@ -12,19 +12,34 @@ import { VeilDialog } from "./veil-dialog";
 // Behavior contract preserved: flush pending edits, publish inside the serialized
 // chain, adopt the bumped server version on save.
 type Reward = "none" | "get";
+
 type EarningsState = "loading" | "unknown" | "unregistered" | "incomplete" | "registered";
 
 // Same derivation as the account page: stored flags never stand in for live status.
 const deriveEarningsState = (c: CreatorEarnings["creator"]): Exclude<EarningsState, "loading"> => {
   if (!c.connectAccountExists) return "unregistered";
   if (c.connectStatusLive === false) return "unknown";
-  return c.connectDetailsSubmitted && !c.connectRequirementsDue && !c.connectRestricted && c.connectPayoutsEnabled ? "registered" : "incomplete";
+  return c.connectDetailsSubmitted && !c.connectRequirementsDue && !c.connectRestricted && c.connectPayoutsEnabled
+    ? "registered"
+    : "incomplete";
 };
 
-export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSaved }: { workflow: Workflow; onClose: () => void; onFlush: () => Promise<boolean>; runSerialized: <T>(fn: () => Promise<T>) => Promise<T>; onSaved: (w: Workflow) => void }) {
+export function PublishDialog({
+  workflow,
+  onClose,
+  onFlush,
+  runSerialized,
+  onSaved,
+}: {
+  workflow: Workflow;
+  onClose: () => void;
+  onFlush: () => Promise<boolean>;
+  runSerialized: <T>(fn: () => Promise<T>) => Promise<T>;
+  onSaved: (w: Workflow) => void;
+}) {
   const { t } = useTranslation();
   const [visibility, setVisibility] = useState<"private" | "public">(workflow.visibility);
-  const [reward,setReward]=useState<Reward>(workflow.usageReward===true?"get":"none");
+  const [reward, setReward] = useState<Reward>(workflow.usageReward === true ? "get" : "none");
   const [busy, setBusy] = useState(false);
   const [connectBusy, setConnectBusy] = useState(false);
   const [earningsState, setEarningsState] = useState<EarningsState | null>(null);
@@ -49,7 +64,11 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
     setConnectBusy(true);
     try {
       const { connect } = await billing.creatorConnectLink();
-      if (connect?.onboardingUrl) { window.location.href = connect.onboardingUrl; return; }
+      if (connect?.onboardingUrl) {
+        window.location.href = connect.onboardingUrl;
+        return;
+      }
+
       toast(t("口座登録を開始できませんでした。"), true);
     } catch (e: any) {
       toast(e.message ?? t("Stripe Connectの開始に失敗しました"), true);
@@ -67,8 +86,7 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
     }
   };
 
-  const canSave = visibility === "private"
-    || (reward === "none" || (reward === "get" && earningsState === "registered"));
+  const canSave = visibility === "private" || reward === "none" || (reward === "get" && earningsState === "registered");
 
   const save = async () => {
     if (!canSave || busy) return;
@@ -80,8 +98,11 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
         setBusy(false);
         return;
       }
-      const usageReward=visibility==="public"?reward==="get":undefined;
-      const {workflow:w}=await runSerialized(()=>studio.publishWorkflow(workflow.id,{visibility,...(usageReward!==undefined?{usageReward}:{})}));
+
+      const usageReward = visibility === "public" ? reward === "get" : undefined;
+      const { workflow: w } = await runSerialized(() =>
+        studio.publishWorkflow(workflow.id, { visibility, ...(usageReward !== undefined ? { usageReward } : {}) }),
+      );
       toast(visibility === "public" ? t("公開しました。") : t("非公開にしました。"));
       onSaved(w);
     } catch (e: any) {
@@ -92,50 +113,97 @@ export function PublishDialog({ workflow, onClose, onFlush, runSerialized, onSav
 
   return (
     <VeilDialog label={t("公開・共有")} onClose={onClose}>
-        <h2>{t("公開・共有")}</h2>
-        {workflow.marketplace?.listingId&&workflow.marketplace.hasUnpublishedChanges&&<p role="status">{t("現在の編集内容はマーケットプレイスの公開版と異なります。更新を公開するまで公開版は変わりません。")}</p>}
-        <div className="seg">
-          <button className={visibility === "private" ? "active" : ""} onClick={() => setVisibility("private")}>{t("非公開")}</button>
-          <button className={visibility === "public" ? "active" : ""} onClick={() => setVisibility("public")}>{t("公開")}</button>
-        </div>
-        {visibility === "public" && (
-          <>
-            <div>
-              <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>{t("共有リンク")}</div>
-              <div style={{ display: "flex", gap: 6 }}>
-                <input className="input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
-                <button type="button" className="btn btn-sm" style={{ flex: "none", whiteSpace: "nowrap" }} onClick={() => void copyLink()} disabled={busy}>{t("コピー")}</button>
-              </div>
+      <h2>{t("公開・共有")}</h2>
+      {workflow.marketplace?.listingId && workflow.marketplace.hasUnpublishedChanges && (
+        <p role="status">
+          {t("現在の編集内容はマーケットプレイスの公開版と異なります。更新を公開するまで公開版は変わりません。")}
+        </p>
+      )}
+      <div className="seg">
+        <button className={visibility === "private" ? "active" : ""} onClick={() => setVisibility("private")}>
+          {t("非公開")}
+        </button>
+        <button className={visibility === "public" ? "active" : ""} onClick={() => setVisibility("public")}>
+          {t("公開")}
+        </button>
+      </div>
+      {visibility === "public" && (
+        <>
+          <div>
+            <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>
+              {t("共有リンク")}
             </div>
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              {t("報酬")}
-              <div className="seg" style={{ marginTop: 6 }}>
-                <button className={reward === "none" ? "active" : ""} onClick={() => setReward("none")}>{t("報酬なし")}</button>
-                <button className={reward === "get" ? "active" : ""} onClick={() => setReward("get")}>{t("報酬を貰う")}</button>
-              </div>
-            </label>
-            {reward === "get" && earningsState !== "registered" && (
-              <div role="status" className="muted" style={{ fontSize: 12 }}>
-                {earningsState === "loading" || earningsState === null ? (
-                  <p>{t("報酬の受け取り状態を確認しています。")}</p>
-                ) : earningsState === "unknown" ? (
-                  <p>{t("報酬の受け取り状態を確認できませんでした。")} <button type="button" className="btn btn-sm" onClick={() => void loadEarnings()}>{t("再読み込み")}</button></p>
-                ) : (
-                  <p>
-                    {earningsState === "unregistered" ? t("報酬を受け取るにはStripeとの連携が必要です。") : t("Stripeとの連携が完了していません。連携を完了すると報酬を受け取れます。")}{" "}
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => void startConnect()} disabled={connectBusy}>{connectBusy ? t("保存中…") : t("Stripeと連携する")}</button>
-                  </p>
-                )}
-              </div>
-            )}
-            {reward === "get" && earningsState === "registered" && <p className="muted">{t("他のユーザーがこのワークフローを利用すると、消費された分の一部があなたの報酬になります。")}</p>}
-
-          </>
-        )}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button className="btn btn-sm" onClick={onClose}>{t("閉じる")}</button>
-          <button className="btn btn-sm btn-primary" onClick={save} disabled={busy || !canSave}>{busy ? t("保存中…") : workflow.marketplace?.listingId && workflow.marketplace.hasUnpublishedChanges && visibility==="public" ? t("更新を公開") : t("保存")}</button>
-        </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <input className="input" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ flex: "none", whiteSpace: "nowrap" }}
+                onClick={() => void copyLink()}
+                disabled={busy}
+              >
+                {t("コピー")}
+              </button>
+            </div>
+          </div>
+          <label style={{ fontSize: 12, fontWeight: 600 }}>
+            {t("報酬")}
+            <div className="seg" style={{ marginTop: 6 }}>
+              <button className={reward === "none" ? "active" : ""} onClick={() => setReward("none")}>
+                {t("報酬なし")}
+              </button>
+              <button className={reward === "get" ? "active" : ""} onClick={() => setReward("get")}>
+                {t("報酬を貰う")}
+              </button>
+            </div>
+          </label>
+          {reward === "get" && earningsState !== "registered" && (
+            <div role="status" className="muted" style={{ fontSize: 12 }}>
+              {earningsState === "loading" || earningsState === null ? (
+                <p>{t("報酬の受け取り状態を確認しています。")}</p>
+              ) : earningsState === "unknown" ? (
+                <p>
+                  {t("報酬の受け取り状態を確認できませんでした。")}{" "}
+                  <button type="button" className="btn btn-sm" onClick={() => void loadEarnings()}>
+                    {t("再読み込み")}
+                  </button>
+                </p>
+              ) : (
+                <p>
+                  {earningsState === "unregistered"
+                    ? t("報酬を受け取るにはStripeとの連携が必要です。")
+                    : t("Stripeとの連携が完了していません。連携を完了すると報酬を受け取れます。")}{" "}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => void startConnect()}
+                    disabled={connectBusy}
+                  >
+                    {connectBusy ? t("保存中…") : t("Stripeと連携する")}
+                  </button>
+                </p>
+              )}
+            </div>
+          )}
+          {reward === "get" && earningsState === "registered" && (
+            <p className="muted">
+              {t("他のユーザーがこのワークフローを利用すると、消費された分の一部があなたの報酬になります。")}
+            </p>
+          )}
+        </>
+      )}
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <button className="btn btn-sm" onClick={onClose}>
+          {t("閉じる")}
+        </button>
+        <button className="btn btn-sm btn-primary" onClick={save} disabled={busy || !canSave}>
+          {busy
+            ? t("保存中…")
+            : workflow.marketplace?.listingId && workflow.marketplace.hasUnpublishedChanges && visibility === "public"
+              ? t("更新を公開")
+              : t("保存")}
+        </button>
+      </div>
     </VeilDialog>
   );
 }

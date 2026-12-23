@@ -1,7 +1,21 @@
-import {registerConnectInstance, connectSessionGeneration, isConnectSessionCurrent} from '../connect-session-lifecycle';
-import {signOutWithConnect} from '../auth';
+import {
+  registerConnectInstance,
+  connectSessionGeneration,
+  isConnectSessionCurrent,
+} from "../connect-session-lifecycle";
+import { signOutWithConnect } from "../auth";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { billing, StudioError, type AccountDeletionFacts, type CreatorEarnings, type CreatorImpact, type CreatorPayoutSummary, type CreditHistoryEvent, type PayoutStatus, type StudioSubscription } from "../api";
+import {
+  billing,
+  StudioError,
+  type AccountDeletionFacts,
+  type CreatorEarnings,
+  type CreatorImpact,
+  type CreatorPayoutSummary,
+  type CreditHistoryEvent,
+  type PayoutStatus,
+  type StudioSubscription,
+} from "../api";
 import { VeilDialog } from "../editor/veil-dialog";
 import { authClient } from "../auth";
 import { toast } from "../toasts";
@@ -14,29 +28,42 @@ import { dateLocale } from "../i18n";
 // CRH: credit usage history row label per ledger entry type (unknown types pass through).
 function historyLabel(type: string, t: (s: string) => string): string {
   switch (type) {
-    case "debit_generation": return t("生成の利用");
-    case "refund_generation": return t("生成の返金");
-    case "grant_plan_monthly": return t("月額プランのクレジット");
-    case "purchase_pack": return t("クレジットパックの購入");
-    case "grant_pack": return t("クレジットパックの付与");
-    case "grant_signup_bonus": return t("登録ボーナス");
-    case "debit_workflow_purchase": return t("ワークフローの購入");
-    case "recovery_payment": return t("未払い分の回収");
+    case "debit_generation":
+      return t("生成の利用");
+    case "refund_generation":
+      return t("生成の返金");
+    case "grant_plan_monthly":
+      return t("月額プランのクレジット");
+    case "purchase_pack":
+      return t("クレジットパックの購入");
+    case "grant_pack":
+      return t("クレジットパックの付与");
+    case "grant_signup_bonus":
+      return t("登録ボーナス");
+    case "debit_workflow_purchase":
+      return t("ワークフローの購入");
+    case "recovery_payment":
+      return t("未払い分の回収");
     case "adjustment":
-    case "adjustment_manual": return t("調整");
-    default: return type;
+    case "adjustment_manual":
+      return t("調整");
+    default:
+      return type;
   }
 }
+
 function historyLotLabel(lot: string, t: (s: string) => string): string {
   switch (lot) {
-    case "plan": return t("プラン");
-    case "signup_bonus": return t("ボーナス");
-    case "pack": return t("パック");
-    default: return lot;
+    case "plan":
+      return t("プラン");
+    case "signup_bonus":
+      return t("ボーナス");
+    case "pack":
+      return t("パック");
+    default:
+      return lot;
   }
 }
-
-
 
 // BIL #12 payout status labels: pending_commit/processing/unknown are never success;
 // unknown means the provider outcome is unconfirmed, shown as its own state.
@@ -45,22 +72,40 @@ function historyLotLabel(lot: string, t: (s: string) => string): string {
 // $25.00 and $2.375 both render exactly and a sub-cent fee is never
 // rounded away. Ledger and calculation are untouched (DSN v16.14).
 const fmtUsdMicros = (micros: number): string =>
-  new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(micros / 1000000);
+  new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  }).format(micros / 1000000);
+
 // Conventional 2dp summary display. Where a 2dp value can hide sub-cent
 // precision, a VISIBLE rounded marker sits adjacent (DSN case B); actual
 // whole-cent transfers carry no marker - they are not rounded.
 const fmtUsd2dp = (micros: number): string =>
-  new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(micros / 1000000);
+  new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(micros / 1000000);
 
 function payoutStatusLabel(status: PayoutStatus, t: (s: string) => string): string {
   switch (status) {
-    case "pending_commit": return t("申請受付済み");
-    case "processing": return t("送金処理中");
-    case "unknown": return t("結果未確認");
-    case "succeeded": return t("送金済み");
-    case "failed": return t("失敗");
-    case "reversed": return t("取消済み");
-    default: return status;
+    case "pending_commit":
+      return t("申請受付済み");
+    case "processing":
+      return t("送金処理中");
+    case "unknown":
+      return t("結果未確認");
+    case "succeeded":
+      return t("送金済み");
+    case "failed":
+      return t("失敗");
+    case "reversed":
+      return t("取消済み");
+    default:
+      return status;
   }
 }
 
@@ -69,14 +114,34 @@ function payoutStatusLabel(status: PayoutStatus, t: (s: string) => string): stri
 // Cache the instance/component across development effect replay. A mounted Stripe
 // custom element must not be disconnected and reused: its channel is disposed on
 // disconnect. Real DOM removal disposes the element and removes the cache entry.
-type ConnectCacheEntry = { instance: unknown; comp: any; generation: number; publishableKey: string; mode: string; leases: Set<object> };
+type ConnectCacheEntry = {
+  instance: unknown;
+  comp: any;
+  generation: number;
+  publishableKey: string;
+  mode: string;
+  leases: Set<object>;
+};
+
 const connectComponentCache = new Map<string, ConnectCacheEntry>();
 // Document-local SHA-256 session binding retained after component disposal.
 // Never retain raw secrets in this ledger or discard bindings on a timer.
 const connectSecretGenerations = new Map<string, number>();
 let connectSecretBindingQueue: Promise<void> = Promise.resolve();
 
-function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUrl, onClose }: { clientSecret: string; publishableKey: string; mode: "onboarding" | "management"; onboardingUrl: string | null; onClose: () => void }) {
+function EmbeddedConnectModal({
+  clientSecret,
+  publishableKey,
+  mode,
+  onboardingUrl,
+  onClose,
+}: {
+  clientSecret: string;
+  publishableKey: string;
+  mode: "onboarding" | "management";
+  onboardingUrl: string | null;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const mountRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -96,7 +161,10 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
     const timer = window.setTimeout(() => {
       if (!mount || mount.getBoundingClientRect().height < 40) setStalled(true);
     }, 9000);
-    return () => { window.clearTimeout(timer); observer.disconnect(); };
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [clientSecret]);
   useEffect(() => {
     let cancelled = false;
@@ -107,55 +175,84 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
     // Reclaim synchronously during StrictMode setup, before an old
     // cleanup microtask can dispose the cached component.
     const cached = connectComponentCache.get(clientSecret);
-    if (cached && cached.generation === generation && cached.publishableKey === publishableKey && cached.mode === mode) {
+    if (
+      cached &&
+      cached.generation === generation &&
+      cached.publishableKey === publishableKey &&
+      cached.mode === mode
+    ) {
       attached = cached;
       cached.leases.add(lease);
     }
+
     const close = () => {
       if (attached && connectComponentCache.get(clientSecret) === attached) connectComponentCache.delete(clientSecret);
       onCloseRef.current();
     };
     // Install keyboard/focus behavior immediately, not after SDK loading.
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
     window.addEventListener("keydown", onKey);
     // Serialize reservations in effect-start order, including cancelled
     // effects. Hash completion order cannot let an old secret rebind after
     // logout. Queue closures release their raw input when hashing settles.
     const binding = connectSecretBindingQueue.then(async () => {
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientSecret));
-      const secretKey = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+      const secretKey = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
       if (!connectSecretGenerations.has(secretKey)) connectSecretGenerations.set(secretKey, generation);
       return connectSecretGenerations.get(secretKey) === generation;
     });
-    connectSecretBindingQueue = binding.then(() => {}, () => {});
+    connectSecretBindingQueue = binding.then(
+      () => {},
+      () => {},
+    );
     (async () => {
-      if (!await binding || cancelled || !isConnectSessionCurrent(generation)) return;
+      if (!(await binding) || cancelled || !isConnectSessionCurrent(generation)) return;
       const { loadConnectAndInitialize } = await import("@stripe/connect-js");
       if (cancelled || !isConnectSessionCurrent(generation)) return;
       // Recheck AFTER import: StrictMode replay or another waiter may have
       // created the entry. Creation through cache insertion is synchronous.
       let entry = connectComponentCache.get(clientSecret);
-      if (entry && (entry.generation !== generation || entry.publishableKey !== publishableKey || entry.mode !== mode)) {
-        try { entry.comp?.remove?.(); } catch { /* detach best-effort */ }
+      if (
+        entry &&
+        (entry.generation !== generation || entry.publishableKey !== publishableKey || entry.mode !== mode)
+      ) {
+        try {
+          entry.comp?.remove?.();
+        } catch {
+          /* detach best-effort */
+        }
+
         connectComponentCache.delete(clientSecret);
         entry = undefined;
       }
+
       if (!entry) {
         let initialSessionAvailable = true;
-        const instance = loadConnectAndInitialize({ publishableKey, fetchClientSecret: async () => {
-          if (!isConnectSessionCurrent(generation)) throw new Error("Stripe Connect session expired");
-          if (initialSessionAvailable) {
-            initialSessionAvailable = false;
-            return clientSecret;
-          }
-          const { connect } = await billing.creatorConnectLink();
-          if (!isConnectSessionCurrent(generation) || !connect?.clientSecret || connect.publishableKey !== publishableKey ||
-            (connect.embeddedMode === "management" ? "management" : "onboarding") !== mode) {
-            throw new Error("Stripe Connect session refresh failed");
-          }
-          return connect.clientSecret;
-        } });
+        const instance = loadConnectAndInitialize({
+          publishableKey,
+          fetchClientSecret: async () => {
+            if (!isConnectSessionCurrent(generation)) throw new Error("Stripe Connect session expired");
+            if (initialSessionAvailable) {
+              initialSessionAvailable = false;
+              return clientSecret;
+            }
+
+            const { connect } = await billing.creatorConnectLink();
+            if (
+              !isConnectSessionCurrent(generation) ||
+              !connect?.clientSecret ||
+              connect.publishableKey !== publishableKey ||
+              (connect.embeddedMode === "management" ? "management" : "onboarding") !== mode
+            ) {
+              throw new Error("Stripe Connect session refresh failed");
+            }
+
+            return connect.clientSecret;
+          },
+        });
         // Register before create: even a create failure remains covered by
         // actual app logout. Modal close/unmount is never an SDK logout.
         registerConnectInstance(instance);
@@ -163,12 +260,18 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
         entry = { instance, comp, generation, publishableKey, mode, leases: new Set<object>() };
         connectComponentCache.set(clientSecret, entry);
       }
+
       attached = entry;
       entry.leases.add(lease);
       const comp = entry.comp;
-      if (mode !== "management" && comp?.setOnExit) comp.setOnExit(() => { if (!cancelled) close(); });
+      if (mode !== "management" && comp?.setOnExit)
+        comp.setOnExit(() => {
+          if (!cancelled) close();
+        });
       if (mount && comp.parentNode !== mount) mount.appendChild(comp as Node);
-    })().catch(() => { if (!cancelled && isConnectSessionCurrent(generation)) setStalled(true); });
+    })().catch(() => {
+      if (!cancelled && isConnectSessionCurrent(generation)) setStalled(true);
+    });
     return () => {
       cancelled = true;
       window.removeEventListener("keydown", onKey);
@@ -179,26 +282,90 @@ function EmbeddedConnectModal({ clientSecret, publishableKey, mode, onboardingUr
       // a replacement from a newer generation or a different effect.
       queueMicrotask(() => {
         if (entry && entry.leases.size === 0) {
-          try { entry.comp?.remove?.(); } catch { /* detach best-effort */ }
+          try {
+            entry.comp?.remove?.();
+          } catch {
+            /* detach best-effort */
+          }
+
           if (connectComponentCache.get(clientSecret) === entry) connectComponentCache.delete(clientSecret);
         }
       });
     };
   }, [clientSecret, publishableKey, mode]);
   return (
-    <div role="dialog" aria-modal="true" aria-label={t("受取口座の設定")}
-      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 8, overflowY: "auto" }}>
-      <div style={{ position: "relative", width: "100%", maxWidth: 720, minHeight: "min(400px, calc(100dvh - 16px))", maxHeight: "calc(100dvh - 16px)", overflowY: "auto", WebkitOverflowScrolling: "touch", margin: "auto", background: "#fff", border: "2px solid #000", borderRadius: 0, padding: 4 }}>
-        <button type="button" ref={closeRef} onClick={onClose} aria-label={t("口座設定を閉じる")}
-          style={{ position: "absolute", top: 6, right: 8, zIndex: 2, border: "2px solid #000", background: "#fff", width: 30, height: 30, fontSize: 18, lineHeight: 1, cursor: "pointer", color: "#000" }}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("受取口座の設定")}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 1000,
+        background: "rgba(0,0,0,0.65)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 8,
+        overflowY: "auto",
+      }}
+    >
+      <div
+        style={{
+          position: "relative",
+          width: "100%",
+          maxWidth: 720,
+          minHeight: "min(400px, calc(100dvh - 16px))",
+          maxHeight: "calc(100dvh - 16px)",
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch",
+          margin: "auto",
+          background: "#fff",
+          border: "2px solid #000",
+          borderRadius: 0,
+          padding: 4,
+        }}
+      >
+        <button
+          type="button"
+          ref={closeRef}
+          onClick={onClose}
+          aria-label={t("口座設定を閉じる")}
+          style={{
+            position: "absolute",
+            top: 6,
+            right: 8,
+            zIndex: 2,
+            border: "2px solid #000",
+            background: "#fff",
+            width: 30,
+            height: 30,
+            fontSize: 18,
+            lineHeight: 1,
+            cursor: "pointer",
+            color: "#000",
+          }}
+        >
           ×
         </button>
         <div ref={mountRef} />
         {stalled && (
           <div style={{ padding: "32px 20px", textAlign: "center" }}>
-            <p style={{ margin: "0 0 16px" }}>{t("埋め込み画面を読み込めませんでした。Stripeの設定ページで続きを行えます。")}</p>
+            <p style={{ margin: "0 0 16px" }}>
+              {t("埋め込み画面を読み込めませんでした。Stripeの設定ページで続きを行えます。")}
+            </p>
             {onboardingUrl && (
-              <a href={onboardingUrl} style={{ display: "inline-block", border: "2px solid #000", background: "#000", color: "#fff", padding: "10px 20px", textDecoration: "none" }}>
+              <a
+                href={onboardingUrl}
+                style={{
+                  display: "inline-block",
+                  border: "2px solid #000",
+                  background: "#000",
+                  color: "#fff",
+                  padding: "10px 20px",
+                  textDecoration: "none",
+                }}
+              >
                 {t("設定ページを開く")}
               </a>
             )}
@@ -235,21 +402,34 @@ export function AccountPage() {
   const deleteOpener = useRef<HTMLElement | null>(null);
   const deleteStatusFocus = useRef<HTMLParagraphElement | null>(null);
   const deleteHeadingFocus = useRef<HTMLHeadingElement | null>(null);
-  const [deleteBackground, setDeleteBackground] = useState<{ facts: AccountDeletionFacts | null; error: boolean } | null>(null);
+  const [deleteBackground, setDeleteBackground] = useState<{
+    facts: AccountDeletionFacts | null;
+    error: boolean;
+  } | null>(null);
   // Presentation only: keep the opener and page height stable while fresh dialog facts load.
   // Keep the connected opener on a failed refresh too; the next open still re-fetches.
-  const background = deleteBackground && (deleteOpen || !deleteFacts || deleteFactsErr) ? deleteBackground : { facts: deleteFacts, error: deleteFactsErr };
+  const background =
+    deleteBackground && (deleteOpen || !deleteFacts || deleteFactsErr)
+      ? deleteBackground
+      : { facts: deleteFacts, error: deleteFactsErr };
   const backgroundFacts = background.facts;
   const backgroundFactsErr = background.error;
-  const backgroundRenewalCanceled = backgroundFacts?.actionMode === 'paid_period_end' && backgroundFacts.plan.cancelAtPeriodEnd === true;
+  const backgroundRenewalCanceled =
+    backgroundFacts?.actionMode === "paid_period_end" && backgroundFacts.plan.cancelAtPeriodEnd === true;
   // After the gate split (repair 7), purge-only blockers hold the schedule/
   // execution but never the verified renewal cancel. Only cancel-safety
   // races (plan change) and the interim earnings barrier block a period-end
   // request at admission; all classes still block the immediate path.
-  const delPeriodEndMode = deleteFacts?.actionMode==='paid_period_end' || deleteFacts?.actionMode==='local_period_end';
-  const dialogRenewalCanceled = deleteFacts?.actionMode === 'paid_period_end' && deleteFacts.plan.cancelAtPeriodEnd === true;
-  const delPurgeOnlyBlocked = !!deleteFacts && (deleteFacts.blockers.payoutInFlight || deleteFacts.blockers.runsInFlight
-    || deleteFacts.blockers.renderJobsInFlight || deleteFacts.blockers.transcriptionJobsInFlight || deleteFacts.blockers.fontAcquisitionInFlight);
+  const delPeriodEndMode =
+    deleteFacts?.actionMode === "paid_period_end" || deleteFacts?.actionMode === "local_period_end";
+  const dialogRenewalCanceled =
+    deleteFacts?.actionMode === "paid_period_end" && deleteFacts.plan.cancelAtPeriodEnd === true;
+  const delPurgeOnlyBlocked =
+    !!deleteFacts &&
+    (deleteFacts.blockers.payoutInFlight ||
+      deleteFacts.blockers.runsInFlight ||
+      deleteFacts.blockers.renderJobsInFlight ||
+      deleteFacts.blockers.fontAcquisitionInFlight);
   const [deleteTyped, setDeleteTyped] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFail, setDeleteFail] = useState("");
@@ -258,13 +438,16 @@ export function AccountPage() {
   // blocked IndexedDB delete surfaces a retry instead of navigating away
   // with saved sounds still on this browser.
   const [deleteScheduledAt, setDeleteScheduledAt] = useState<string | null>(null);
-  const backgroundHeld = backgroundFacts?.deletion?.state === 'pending_period_end'
-    && !!backgroundFacts.deletion.effectiveAt
-    && new Date(backgroundFacts.deletion.effectiveAt) <= new Date()
-    && backgroundFacts.deletion.verificationDelayed === true;
-  const backgroundHasRequest = backgroundHeld || !!deleteScheduledAt
-    || (backgroundFacts?.deletion?.state === 'pending_period_end' && !!backgroundFacts.deletion.effectiveAt)
-    || backgroundFacts?.deletion?.state === 'scheduling';
+  const backgroundHeld =
+    backgroundFacts?.deletion?.state === "pending_period_end" &&
+    !!backgroundFacts.deletion.effectiveAt &&
+    new Date(backgroundFacts.deletion.effectiveAt) <= new Date() &&
+    backgroundFacts.deletion.verificationDelayed === true;
+  const backgroundHasRequest =
+    backgroundHeld ||
+    !!deleteScheduledAt ||
+    (backgroundFacts?.deletion?.state === "pending_period_end" && !!backgroundFacts.deletion.effectiveAt) ||
+    backgroundFacts?.deletion?.state === "scheduling";
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [retryBusy, setRetryBusy] = useState(false);
   const [retryFailed, setRetryFailed] = useState(false);
@@ -292,8 +475,12 @@ export function AccountPage() {
     const viewport = window.visualViewport;
     const top = viewport?.offsetTop ?? 0;
     const left = viewport?.offsetLeft ?? 0;
-    if (rect.top < top || rect.bottom > top + (viewport?.height ?? window.innerHeight)
-      || rect.left < left || rect.right > left + (viewport?.width ?? window.innerWidth)) {
+    if (
+      rect.top < top ||
+      rect.bottom > top + (viewport?.height ?? window.innerHeight) ||
+      rect.left < left ||
+      rect.right > left + (viewport?.width ?? window.innerWidth)
+    ) {
       target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     }
   };
@@ -312,8 +499,8 @@ export function AccountPage() {
     if (withdrawRevealReady === null || withdrawOpen || !withdrawnResult) return;
     const epoch = withdrawRevealReady;
     setWithdrawRevealReady(null);
-    if (!withdrawMounted.current || epoch !== withdrawAttemptEpoch.current
-      || epoch !== withdrawResultEpoch.current) return;
+    if (!withdrawMounted.current || epoch !== withdrawAttemptEpoch.current || epoch !== withdrawResultEpoch.current)
+      return;
     withdrawResultEpoch.current = null;
     const target = withdrawnStatusFocus.current ?? deleteHeadingFocus.current;
     if (target?.isConnected) {
@@ -324,20 +511,33 @@ export function AccountPage() {
 
   const loadPlan = () => {
     setPlanErr("");
-    billing.subscription()
+    billing
+      .subscription()
       .then((r) => setPlan(r.subscription))
       .catch(() => setPlanErr("1"));
   };
-  useEffect(()=>{loadPlan();billing.deletionFacts().then(f=>{setDeleteFacts(f);if(f.deletion?.state==='pending_period_end')setDeleteScheduledAt(f.deletion.effectiveAt)}).catch(()=>setDeleteFactsErr(true));}, []);
-  const receiptKey='adsurf.delete.receipt.'+(user?.id??'unknown');
-
+  useEffect(() => {
+    loadPlan();
+    billing
+      .deletionFacts()
+      .then((f) => {
+        setDeleteFacts(f);
+        if (f.deletion?.state === "pending_period_end") setDeleteScheduledAt(f.deletion.effectiveAt);
+      })
+      .catch(() => setDeleteFactsErr(true));
+  }, []);
+  const receiptKey = "adsurf.delete.receipt." + (user?.id ?? "unknown");
 
   // Tier labels are the configured plan names (node-billing plan-value-policy
   // Starter/Pro/Max); unknown keys render the raw key, never invented naming.
   const planLabel = (key: string | null | undefined): string =>
     key === "plan_intro" ? "Starter" : key === "plan_mid" ? "Pro" : key === "plan_pro" ? "Max" : (key ?? "");
   const formatPlanDate = (iso: string) =>
-    new Date(iso).toLocaleDateString(dateLocale(), { year: "numeric", month: dateLocale().startsWith("ja") ? "numeric" : "short", day: "numeric" });
+    new Date(iso).toLocaleDateString(dateLocale(), {
+      year: "numeric",
+      month: dateLocale().startsWith("ja") ? "numeric" : "short",
+      day: "numeric",
+    });
 
   const openDelete = () => {
     deleteOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -347,7 +547,10 @@ export function AccountPage() {
     setDeleteFail("");
     setDeleteFacts(null);
     setDeleteFactsErr(false);
-    billing.deletionFacts().then(setDeleteFacts).catch(() => setDeleteFactsErr(true));
+    billing
+      .deletionFacts()
+      .then(setDeleteFacts)
+      .catch(() => setDeleteFactsErr(true));
   };
 
   // DEL: scoped browser-local cleanup after a CONFIRMED account deletion.
@@ -382,70 +585,111 @@ export function AccountPage() {
     try {
       let presented = "";
       let r: Awaited<ReturnType<typeof billing.deleteAccount>> | null = null;
-      try { presented = localStorage.getItem(receiptKey) ?? ""; } catch { /* storage unavailable */ }
+      try {
+        presented = localStorage.getItem(receiptKey) ?? "";
+      } catch {
+        /* storage unavailable */
+      }
+
       for (let attempt = 0; attempt < 2; attempt += 1) {
         if (!presented) {
           const prep = await billing.prepareDeleteAccount();
           if (prep.deleted) {
             setDeleteBusy(false);
-            try { localStorage.removeItem(receiptKey); } catch { /* best effort */ }
+            try {
+              localStorage.removeItem(receiptKey);
+            } catch {
+              /* best effort */
+            }
+
             await finishSignedOut();
             return;
           }
+
           if (!prep.confirmToken) {
             // An earlier request owns the flow and we hold no receipt for
             // it: we cannot self-confirm (stated limitation). Show the
             // in-progress failure, never a success.
             setDeleteFail("delete_in_progress");
             setDeleteBusy(false);
-            billing.deletionFacts().then(setDeleteFacts).catch(() => {});
+            billing
+              .deletionFacts()
+              .then(setDeleteFacts)
+              .catch(() => {});
             return;
           }
+
           presented = prep.confirmToken;
-          localStorage.setItem(receiptKey,presented);
-          if(localStorage.getItem(receiptKey)!==presented)throw new Error('receipt_persistence_failed');
+          localStorage.setItem(receiptKey, presented);
+          if (localStorage.getItem(receiptKey) !== presented) throw new Error("receipt_persistence_failed");
         }
+
         try {
-          r = await billing.deleteAccount(presented,deleteFacts?.actionMode);
+          r = await billing.deleteAccount(presented, deleteFacts?.actionMode);
           break;
         } catch (e) {
           if (e instanceof StudioError && e.code === "delete_not_prepared" && attempt === 0) {
             // Stale receipt (rotated by a newer prepare): re-receipt once.
-            try { localStorage.removeItem(receiptKey); } catch { /* best effort */ }
+            try {
+              localStorage.removeItem(receiptKey);
+            } catch {
+              /* best effort */
+            }
+
             presented = "";
             continue;
           }
+
           throw e;
         }
       }
+
       if (!r) {
         setDeleteFail("generic");
         setDeleteBusy(false);
-        billing.deletionFacts().then(setDeleteFacts).catch(() => {});
+        billing
+          .deletionFacts()
+          .then(setDeleteFacts)
+          .catch(() => {});
         return;
       }
+
       // END-OF-PAID-PERIOD variant: the server durably SCHEDULED the
       // deletion; the account stays live until effectiveAt. Copy stays
       // placeholder-keyed until the owner timing reply lands.
       if (r.scheduled === true) {
         setDeleteScheduledAt(r.effectiveAt ?? null);
         setDeleteBusy(false);
-        setDeleteOpen(false);loadPlan();
+        setDeleteOpen(false);
+        loadPlan();
         return;
       }
+
       if (!r.deleted) {
         setDeleteFail("generic");
         setDeleteBusy(false);
-        billing.deletionFacts().then(setDeleteFacts).catch(() => {});
+        billing
+          .deletionFacts()
+          .then(setDeleteFacts)
+          .catch(() => {});
         return;
       }
+
       setDeleteBusy(false);
-      try { localStorage.removeItem(receiptKey); } catch { /* best effort */ }
+      try {
+        localStorage.removeItem(receiptKey);
+      } catch {
+        /* best effort */
+      }
+
       await finishSignedOut();
     } catch (e) {
       setDeleteFail(e instanceof StudioError ? e.code : "generic");
       setDeleteBusy(false);
-      billing.deletionFacts().then(setDeleteFacts).catch(() => {});
+      billing
+        .deletionFacts()
+        .then(setDeleteFacts)
+        .catch(() => {});
     }
   };
 
@@ -457,7 +701,11 @@ export function AccountPage() {
   const confirmWithdraw = async () => {
     if (withdrawBusy || !deleteFacts || deleteFactsErr) return;
     const requestId = deleteFacts?.deletion?.requestId;
-    if (!requestId) { setWithdrawFailed(true); return; }
+    if (!requestId) {
+      setWithdrawFailed(true);
+      return;
+    }
+
     const attemptEpoch = ++withdrawAttemptEpoch.current;
     withdrawResultEpoch.current = null;
     let withdrawnSucceeded = false;
@@ -479,17 +727,29 @@ export function AccountPage() {
         // state can only say the request was withdrawn and the renewal
         // cancellation is not confirmed - no date, no "stays canceled".
         const verified = deleteFacts?.deletion?.renewalStopped === true;
-        setWithdrawnResult({ verified, periodEnd: r.effectiveAt ?? (verified ? deleteFacts?.deletion?.effectiveAt ?? null : null) });
+        setWithdrawnResult({
+          verified,
+          periodEnd: r.effectiveAt ?? (verified ? (deleteFacts?.deletion?.effectiveAt ?? null) : null),
+        });
       }
     } catch {
       setWithdrawFailed(true);
     }
+
     setWithdrawBusy(false);
-    billing.deletionFacts().then(setDeleteFacts).catch(() => {}).finally(() => {
-      if (withdrawnSucceeded && withdrawMounted.current
-        && attemptEpoch === withdrawAttemptEpoch.current
-        && attemptEpoch === withdrawResultEpoch.current) setWithdrawRevealReady(attemptEpoch);
-    });
+    billing
+      .deletionFacts()
+      .then(setDeleteFacts)
+      .catch(() => {})
+      .finally(() => {
+        if (
+          withdrawnSucceeded &&
+          withdrawMounted.current &&
+          attemptEpoch === withdrawAttemptEpoch.current &&
+          attemptEpoch === withdrawResultEpoch.current
+        )
+          setWithdrawRevealReady(attemptEpoch);
+      });
     loadPlan();
   };
 
@@ -499,7 +759,11 @@ export function AccountPage() {
   const confirmRetryStalled = async () => {
     if (retryBusy || !deleteFacts || deleteFactsErr) return;
     const requestId = deleteFacts?.deletion?.requestId;
-    if (!requestId) { setRetryFailed(true); return; }
+    if (!requestId) {
+      setRetryFailed(true);
+      return;
+    }
+
     setRetryBusy(true);
     setRetryFailed(false);
     try {
@@ -508,16 +772,24 @@ export function AccountPage() {
     } catch {
       setRetryFailed(true);
     }
+
     setRetryBusy(false);
-    billing.deletionFacts().then(setDeleteFacts).catch(() => {});
+    billing
+      .deletionFacts()
+      .then(setDeleteFacts)
+      .catch(() => {});
   };
 
   const loadHistory = () => {
     setHistory(null);
     setHistoryErr("");
     setHistoryCursor(null);
-    billing.history()
-      .then((r) => { setHistory(r.events); setHistoryCursor(r.nextCursor); })
+    billing
+      .history()
+      .then((r) => {
+        setHistory(r.events);
+        setHistoryCursor(r.nextCursor);
+      })
       .catch((e) => setHistoryErr(e.message ?? t("履歴を取得できませんでした。")));
   };
 
@@ -536,21 +808,30 @@ export function AccountPage() {
   };
 
   const formatHistoryDate = (iso: string) =>
-    new Date(iso).toLocaleString(dateLocale(), { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    new Date(iso).toLocaleString(dateLocale(), {
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
 
   const loadPayouts = () => {
     setPayoutsErr("");
-    billing.creatorPayoutSummary()
+    billing
+      .creatorPayoutSummary()
       .then((r) => setPayouts(r))
       .catch(() => setPayoutsErr("1"));
   };
   const loadEarnings = () => {
     setEarnings(null);
     setEarningsErr("");
-    billing.creatorEarnings()
+    billing
+      .creatorEarnings()
       .then((r) => setEarnings(r.creator))
       .catch((e) => setEarningsErr(e.message ?? t("取得できません")));
-    billing.creatorImpact()
+    billing
+      .creatorImpact()
       .then((r) => setImpact(r.impact))
       .catch((e) => setImpactErr(e.message ?? t("取得できません")));
   };
@@ -574,16 +855,32 @@ export function AccountPage() {
       if (e instanceof StudioError) {
         switch (e.code) {
           case "payout_lane_not_configured":
-          case "payout_policy_unset": toast(t("出金はまだ利用できません。"), true); break;
-          case "payout_account_not_ready": toast(t("受取口座の登録が完了していません。"), true); break;
-          case "payout_livemode_conflict": toast(t("口座モードが一致しません。"), true); break;
-          case "payout_binding_missing": toast(t("受取口座の連携情報が見つかりません。"), true); break;
-          case "payout_binding_mismatch": toast(t("受取口座の連携が最新の状態と一致しません。再度連携を完了してください。"), true); break;
-          case "payout_nothing_payable": toast(t("出金可能な残高がありません。"), true); break;
-          case "payout_below_minimum": toast(t("出金可能額が最低額に達していません。"), true); break;
-          default: toast(t("出金を申請できませんでした。時間をおいて再試行してください。"), true);
+          case "payout_policy_unset":
+            toast(t("出金はまだ利用できません。"), true);
+            break;
+          case "payout_account_not_ready":
+            toast(t("受取口座の登録が完了していません。"), true);
+            break;
+          case "payout_livemode_conflict":
+            toast(t("口座モードが一致しません。"), true);
+            break;
+          case "payout_binding_missing":
+            toast(t("受取口座の連携情報が見つかりません。"), true);
+            break;
+          case "payout_binding_mismatch":
+            toast(t("受取口座の連携が最新の状態と一致しません。再度連携を完了してください。"), true);
+            break;
+          case "payout_nothing_payable":
+            toast(t("出金可能な残高がありません。"), true);
+            break;
+          case "payout_below_minimum":
+            toast(t("出金可能額が最低額に達していません。"), true);
+            break;
+          default:
+            toast(t("出金を申請できませんでした。時間をおいて再試行してください。"), true);
         }
       } else toast(t("出金を申請できませんでした。時間をおいて再試行してください。"), true);
+
       loadPayouts();
     } finally {
       setPayoutBusy(false);
@@ -591,7 +888,12 @@ export function AccountPage() {
   };
   useEffect(loadHistory, []);
 
-  const [connectEmbedded, setConnectEmbedded] = useState<{ clientSecret: string; publishableKey: string; mode: "onboarding" | "management"; onboardingUrl: string | null } | null>(null);
+  const [connectEmbedded, setConnectEmbedded] = useState<{
+    clientSecret: string;
+    publishableKey: string;
+    mode: "onboarding" | "management";
+    onboardingUrl: string | null;
+  } | null>(null);
   // Stable identity: the modal effect depends on onClose; an inline arrow would re-mount
   // the Stripe component on every parent render.
   const closeConnectEmbedded = useCallback(() => setConnectEmbedded(null), []);
@@ -601,13 +903,20 @@ export function AccountPage() {
     try {
       const { connect } = await billing.creatorConnectLink();
       if (connect?.clientSecret && connect.publishableKey) {
-        setConnectEmbedded({ clientSecret: connect.clientSecret, publishableKey: connect.publishableKey, mode: connect.embeddedMode === "management" ? "management" : "onboarding", onboardingUrl: connect.onboardingUrl ?? null });
+        setConnectEmbedded({
+          clientSecret: connect.clientSecret,
+          publishableKey: connect.publishableKey,
+          mode: connect.embeddedMode === "management" ? "management" : "onboarding",
+          onboardingUrl: connect.onboardingUrl ?? null,
+        });
         return;
       }
+
       if (connect?.onboardingUrl) {
         window.location.href = connect.onboardingUrl;
         return;
       }
+
       toast(t("口座登録を開始できませんでした。"), true);
     } catch (e: any) {
       toast(e.message ?? t("Stripe Connectの開始に失敗しました"), true);
@@ -624,10 +933,18 @@ export function AccountPage() {
   // for a verified status: when Stripe was unreachable (connectStatusLive=false) and an
   // account exists, show an honest status-unavailable state with a retry, never a
   // possibly-stale registered/manage claim.
-  const payoutState = !earnings ? "loading"
-    : !earnings.connectAccountExists ? "unregistered"
-    : !earnings.connectStatusLive ? "unknown"
-    : (earnings.connectDetailsSubmitted && !earnings.connectRequirementsDue && !earnings.connectRestricted && earnings.connectPayoutsEnabled ? "registered" : "incomplete");
+  const payoutState = !earnings
+    ? "loading"
+    : !earnings.connectAccountExists
+      ? "unregistered"
+      : !earnings.connectStatusLive
+        ? "unknown"
+        : earnings.connectDetailsSubmitted &&
+            !earnings.connectRequirementsDue &&
+            !earnings.connectRestricted &&
+            earnings.connectPayoutsEnabled
+          ? "registered"
+          : "incomplete";
 
   // Settled payout-policy minimum: rendered only from the payout summary DTO.
   // The field is pending on the backend summary payload; until it exists the
@@ -640,7 +957,9 @@ export function AccountPage() {
         <h1 className="page-title">{t("アカウント")}</h1>
         <p className="page-sub">{t("アカウント情報とクリエイター収益を管理できます。")}</p>
         <div className="acct-identity">
-          <span className="acct-avatar" aria-hidden="true">{initials}</span>
+          <span className="acct-avatar" aria-hidden="true">
+            {initials}
+          </span>
           <span className="acct-who">
             <span className="acct-name">{displayName}</span>
             <span className="acct-email">{user?.email ?? ""}</span>
@@ -653,7 +972,12 @@ export function AccountPage() {
         <h2 className="acct-h2">{t("del.plan.title")}</h2>
         <div className="card acct-plan">
           {planErr ? (
-            <p className="acct-error">{t("del.plan.unavailable")} <button type="button" className="btn" onClick={loadPlan}>{t("再読み込み")}</button></p>
+            <p className="acct-error">
+              {t("del.plan.unavailable")}{" "}
+              <button type="button" className="btn" onClick={loadPlan}>
+                {t("再読み込み")}
+              </button>
+            </p>
           ) : !plan ? (
             <div className="acct-skel-group" aria-label={t("読み込み中…")}>
               <span className="acct-skel" style={{ width: "24%", height: 12 }} />
@@ -666,13 +990,23 @@ export function AccountPage() {
               <div className="acct-plan-row">
                 <span className="acct-plan-name">{planLabel(plan.planKey)}</span>
                 <span className={"acct-chip" + (plan.cancelAtPeriodEnd ? "" : " ok")}>
-                  {deleteScheduledAt ? t("del.plan.deleteScheduled") : plan.cancelAtPeriodEnd ? t("del.plan.cancelScheduled") : t("del.plan.active")}
+                  {deleteScheduledAt
+                    ? t("del.plan.deleteScheduled")
+                    : plan.cancelAtPeriodEnd
+                      ? t("del.plan.cancelScheduled")
+                      : t("del.plan.active")}
                 </span>
-                {deleteFacts?.deletion?.paymentCleanupStarted && <span className="acct-dialog-state">{t("del.delete.paymentCleanupIncomplete")}</span>}
-                {deleteFacts?.deletion?.verificationDelayed && <span className="acct-dialog-state">{t("del.delete.verificationDelayed")}</span>}
+                {deleteFacts?.deletion?.paymentCleanupStarted && (
+                  <span className="acct-dialog-state">{t("del.delete.paymentCleanupIncomplete")}</span>
+                )}
+                {deleteFacts?.deletion?.verificationDelayed && (
+                  <span className="acct-dialog-state">{t("del.delete.verificationDelayed")}</span>
+                )}
               </div>
               {plan.activeUntil && (
-                <p className="acct-payout-desc">{t("del.plan.periodEnd")}: {formatPlanDate(plan.activeUntil)}</p>
+                <p className="acct-payout-desc">
+                  {t("del.plan.periodEnd")}: {formatPlanDate(plan.activeUntil)}
+                </p>
               )}
             </>
           )}
@@ -685,7 +1019,9 @@ export function AccountPage() {
           <p className="acct-section-desc">{t("あなたの作品への反響")}</p>
           <div className="card acct-earn">
             {impactErr ? (
-              <p className="acct-error">{t("作品の反響を確認できませんでした。")} {impactErr}</p>
+              <p className="acct-error">
+                {t("作品の反響を確認できませんでした。")} {impactErr}
+              </p>
             ) : !impact ? (
               <div className="acct-skel-group" aria-label={t("読み込み中…")}>
                 <span className="acct-skel" style={{ width: "26%", height: 12 }} />
@@ -697,7 +1033,9 @@ export function AccountPage() {
                 <div className="acct-metric acct-metric-primary">
                   <div className="acct-metric-label">{t("閲覧数")}</div>
                   <div className="acct-metric-value">{impact.views.toLocaleString("ja-JP")}</div>
-                  <div className="acct-metric-desc">{t("ログイン済みの閲覧者数")}: {impact.viewUsers.toLocaleString("ja-JP")}</div>
+                  <div className="acct-metric-desc">
+                    {t("ログイン済みの閲覧者数")}: {impact.viewUsers.toLocaleString("ja-JP")}
+                  </div>
                 </div>
                 <div className="acct-metric">
                   <div className="acct-metric-label">{t("他の人があなたの作品に使ったクレジット")}</div>
@@ -706,28 +1044,57 @@ export function AccountPage() {
               </div>
             )}
           </div>
-          <p className="acct-earn-explainer">{t("計測を開始した2026年11月7日以降の実数です。")} {t("収益の受け取りには、下の受取口座の登録が必要です。")}</p>
+          <p className="acct-earn-explainer">
+            {t("計測を開始した2026年11月7日以降の実数です。")} {t("収益の受け取りには、下の受取口座の登録が必要です。")}
+          </p>
         </section>
       )}
       <section className="acct-section">
         <h2 className="acct-h2">{t("クリエイター報酬")}</h2>
         <div className="card acct-payout">
-          {earnings ? <>
-            <p>{t("報酬累計")}: {fmtUsd2dp(earnings.grossAccruedUsdMicros)}</p>
-            <p>{t("出金対象")}: {fmtUsd2dp(earnings.availableUsdMicros)}</p>
-            <p>{t("送金手数料累計")}: {fmtUsd2dp(earnings.sendingFeesUsdMicros)}</p>
-            <p>{t("手数料差引後の送金済み額")}: {fmtUsd2dp(earnings.transferredNetUsdMicros)}</p>
-            <p className="acct-payout-note">{t("送金時に手数料を差し引きます。")}</p>
-            <p className="acct-payout-note muted">{t("金額は小数点以下2桁の四捨五入表示です（送金額は実際の金額です）。")}</p>
-            {earnings.payouts?.map(p=><div key={p.id}><p>{t("報酬")}: {fmtUsd2dp(p.grossUsdMicros)} / {t("送金手数料")}: {p.sendingFeeUsdMicros===null?t("未確定"):fmtUsd2dp(p.sendingFeeUsdMicros)} / {t("差引後")}: {p.netUsdMicros===null?t("未確定"):fmtUsd2dp(p.netUsdMicros)}</p></div>)}
-          </> : <p>{earningsErr?t("報酬を確認できません"):t("読み込み中…")}</p>}
+          {earnings ? (
+            <>
+              <p>
+                {t("報酬累計")}: {fmtUsd2dp(earnings.grossAccruedUsdMicros)}
+              </p>
+              <p>
+                {t("出金対象")}: {fmtUsd2dp(earnings.availableUsdMicros)}
+              </p>
+              <p>
+                {t("送金手数料累計")}: {fmtUsd2dp(earnings.sendingFeesUsdMicros)}
+              </p>
+              <p>
+                {t("手数料差引後の送金済み額")}: {fmtUsd2dp(earnings.transferredNetUsdMicros)}
+              </p>
+              <p className="acct-payout-note">{t("送金時に手数料を差し引きます。")}</p>
+              <p className="acct-payout-note muted">
+                {t("金額は小数点以下2桁の四捨五入表示です（送金額は実際の金額です）。")}
+              </p>
+              {earnings.payouts?.map((p) => (
+                <div key={p.id}>
+                  <p>
+                    {t("報酬")}: {fmtUsd2dp(p.grossUsdMicros)} / {t("送金手数料")}:{" "}
+                    {p.sendingFeeUsdMicros === null ? t("未確定") : fmtUsd2dp(p.sendingFeeUsdMicros)} / {t("差引後")}:{" "}
+                    {p.netUsdMicros === null ? t("未確定") : fmtUsd2dp(p.netUsdMicros)}
+                  </p>
+                </div>
+              ))}
+            </>
+          ) : (
+            <p>{earningsErr ? t("報酬を確認できません") : t("読み込み中…")}</p>
+          )}
         </div>
       </section>
       <section className="acct-section">
         <h2 className="acct-h2">{t("出金")}</h2>
         <div className="card acct-payout">
           {payoutsErr ? (
-            <p className="acct-error">{t("出金の状態を確認できませんでした。")} <button type="button" className="btn" onClick={loadPayouts}>{t("再読み込み")}</button></p>
+            <p className="acct-error">
+              {t("出金の状態を確認できませんでした。")}{" "}
+              <button type="button" className="btn" onClick={loadPayouts}>
+                {t("再読み込み")}
+              </button>
+            </p>
           ) : !payouts ? (
             <div className="acct-skel-group" aria-label={t("読み込み中…")}>
               <span className="acct-skel" style={{ width: "30%", height: 12 }} />
@@ -738,22 +1105,39 @@ export function AccountPage() {
             // the backend ALWAYS returns them, ready or not (HIS v16.10). An
             // unreadable amount is UNKNOWN (未確定), never rendered as zero.
             <>
-              <p>{t("出金可能額")}: {payouts.payableUsdMicros === null ? t("未確定") : fmtUsd2dp(payouts.payableUsdMicros)}</p>
+              <p>
+                {t("出金可能額")}:{" "}
+                {payouts.payableUsdMicros === null ? t("未確定") : fmtUsd2dp(payouts.payableUsdMicros)}
+              </p>
               {payouts.outstandingUsdMicros === null ? (
-                <p>{t("処理中の申請")}: {t("未確定")}</p>
+                <p>
+                  {t("処理中の申請")}: {t("未確定")}
+                </p>
               ) : payouts.outstandingUsdMicros > 0 ? (
-                <p>{t("処理中の申請")}: {fmtUsd2dp(payouts.outstandingUsdMicros)}</p>
+                <p>
+                  {t("処理中の申請")}: {fmtUsd2dp(payouts.outstandingUsdMicros)}
+                </p>
               ) : null}
               {!payouts.policyReady ? (
                 // Owner policy incomplete is a CONFIG state: never invent a
                 // minimum, fee, or availability claim. The request path stays
                 // unavailable; the history below stays the truth.
                 <>
-                  <p className="acct-payout-note">{t("出金はまだ利用できません。設定が整い次第、ここで案内します。")}</p>
-                  <p className="acct-payout-note">{t("出金にかかる手数料はすべて報酬から差し引かれる予定です。出金する月は、月の口座維持手数料も含まれます。")}</p>
+                  <p className="acct-payout-note">
+                    {t("出金はまだ利用できません。設定が整い次第、ここで案内します。")}
+                  </p>
+                  <p className="acct-payout-note">
+                    {t(
+                      "出金にかかる手数料はすべて報酬から差し引かれる予定です。出金する月は、月の口座維持手数料も含まれます。",
+                    )}
+                  </p>
                   <p className="acct-payout-note">{t("出金は月末にまとめて行われる予定です。")}</p>
                   {payoutMinimumUsdMicros != null && (
-                    <p className="acct-payout-note">{t("出金の最低額は {{amount}} です（手数料を差し引く前の金額）。", { amount: fmtUsd2dp(payoutMinimumUsdMicros) })}</p>
+                    <p className="acct-payout-note">
+                      {t("出金の最低額は {{amount}} です（手数料を差し引く前の金額）。", {
+                        amount: fmtUsd2dp(payoutMinimumUsdMicros),
+                      })}
+                    </p>
                   )}
                 </>
               ) : payouts.schedule === "month_end" ? (
@@ -764,10 +1148,20 @@ export function AccountPage() {
                 // deducted from rewards, incl. the monthly account fee in a
                 // payout month (approved policy, stated as fact).
                 <>
-                  <p className="acct-payout-note">{t("出金可能額は、月末にまとめて自動で出金されます。手数料はすべて報酬から差し引かれ、出金する月は月の口座維持手数料も含まれます。")}</p>
-                  <p className="acct-payout-note">{t("月末の時点で出金の最低額に満たない場合、残高は翌月に繰り越されます。")}</p>
+                  <p className="acct-payout-note">
+                    {t(
+                      "出金可能額は、月末にまとめて自動で出金されます。手数料はすべて報酬から差し引かれ、出金する月は月の口座維持手数料も含まれます。",
+                    )}
+                  </p>
+                  <p className="acct-payout-note">
+                    {t("月末の時点で出金の最低額に満たない場合、残高は翌月に繰り越されます。")}
+                  </p>
                   {payoutMinimumUsdMicros != null && (
-                    <p className="acct-payout-note">{t("出金の最低額は {{amount}} です（手数料を差し引く前の金額）。", { amount: fmtUsd2dp(payoutMinimumUsdMicros) })}</p>
+                    <p className="acct-payout-note">
+                      {t("出金の最低額は {{amount}} です（手数料を差し引く前の金額）。", {
+                        amount: fmtUsd2dp(payoutMinimumUsdMicros),
+                      })}
+                    </p>
                   )}
                 </>
               ) : (
@@ -778,13 +1172,22 @@ export function AccountPage() {
                   {payoutState !== "registered" ? (
                     <p className="acct-payout-note">{t("出金には受取口座の登録が必要です。")}</p>
                   ) : payouts.payableUsdMicros === null ? (
-                    <p className="acct-payout-note">{t("出金可能額を確認できません。時間をおいて再読み込みしてください。")}</p>
+                    <p className="acct-payout-note">
+                      {t("出金可能額を確認できません。時間をおいて再読み込みしてください。")}
+                    </p>
                   ) : payouts.payableUsdMicros > 0 ? (
                     <>
-                      <button type="button" className="btn btn-primary acct-payout-cta" disabled={payoutBusy} onClick={requestPayout}>
+                      <button
+                        type="button"
+                        className="btn btn-primary acct-payout-cta"
+                        disabled={payoutBusy}
+                        onClick={requestPayout}
+                      >
                         {payoutBusy ? t("処理中…") : t("出金を申請する")}
                       </button>
-                      <p className="acct-payout-note">{t("出金可能額の全額を申請します。送金手数料は送金時に確定します。")}</p>
+                      <p className="acct-payout-note">
+                        {t("出金可能額の全額を申請します。送金手数料は送金時に確定します。")}
+                      </p>
                     </>
                   ) : (
                     <p className="acct-payout-note">{t("出金可能な残高がありません。")}</p>
@@ -793,21 +1196,43 @@ export function AccountPage() {
               )}
               {payouts.payouts.length > 0 && (
                 <>
-                  <p className="acct-payout-note muted">{t("金額は小数点以下2桁の四捨五入表示です。正確な手数料・繰越は各出金の内訳で確認できます。")}</p>
+                  <p className="acct-payout-note muted">
+                    {t("金額は小数点以下2桁の四捨五入表示です。正確な手数料・繰越は各出金の内訳で確認できます。")}
+                  </p>
                   <ul style={{ listStyle: "none", margin: "8px 0", padding: 0 }}>
                     {payouts.payouts.map((p) => (
                       <li key={p.id} style={{ fontSize: 13, padding: "4px 0", borderTop: "1px solid var(--line)" }}>
-                        <span className={"acct-chip" + (p.status === "succeeded" ? " ok" : "")}>{payoutStatusLabel(p.status, t)}</span>{" "}
+                        <span className={"acct-chip" + (p.status === "succeeded" ? " ok" : "")}>
+                          {payoutStatusLabel(p.status, t)}
+                        </span>{" "}
                         {fmtUsd2dp(p.grossUsdMicros)}
-                        {" · "}{new Date(p.createdAt).toLocaleString(dateLocale(), { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                        {p.failureCode && <div className="muted" style={{ fontSize: 12 }}>{p.failureCode}</div>}
+                        {" · "}
+                        {new Date(p.createdAt).toLocaleString(dateLocale(), {
+                          year: "numeric",
+                          month: "numeric",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                        {p.failureCode && (
+                          <div className="muted" style={{ fontSize: 12 }}>
+                            {p.failureCode}
+                          </div>
+                        )}
                         <details style={{ marginTop: 4 }}>
-                          <summary className="muted" style={{ cursor: "pointer", fontSize: 12 }}>{t("内訳")}</summary>
+                          <summary className="muted" style={{ cursor: "pointer", fontSize: 12 }}>
+                            {t("内訳")}
+                          </summary>
                           <div style={{ fontSize: 12, marginTop: 4 }}>
-                            {t("送金手数料")}: {p.sendingFeeUsdMicros === null ? t("未確定") : fmtUsdMicros(p.sendingFeeUsdMicros)}
-                            {" · "}{t("送金額")}: {p.netUsdMicros === null ? t("未確定") : fmtUsd2dp(p.netUsdMicros)}
+                            {t("送金手数料")}:{" "}
+                            {p.sendingFeeUsdMicros === null ? t("未確定") : fmtUsdMicros(p.sendingFeeUsdMicros)}
+                            {" · "}
+                            {t("送金額")}: {p.netUsdMicros === null ? t("未確定") : fmtUsd2dp(p.netUsdMicros)}
                             {p.residualUsdMicros !== null && p.residualUsdMicros > 0 && (
-                              <>{" · "}{t("繰越（出金可能額に残ります）")}: {fmtUsdMicros(p.residualUsdMicros)}</>
+                              <>
+                                {" · "}
+                                {t("繰越（出金可能額に残ります）")}: {fmtUsdMicros(p.residualUsdMicros)}
+                              </>
                             )}
                           </div>
                         </details>
@@ -859,14 +1284,28 @@ export function AccountPage() {
                         : t("Stripeで受取口座を登録して、利用報酬の収益を受け取れるようにしましょう。")}
                 </p>
                 <p className="acct-payout-note">
-                  {payoutState === "unknown" ? t("時間をおいて再読み込みしてください。") : payouts?.policyReady === true ? (payouts.schedule === "month_end" ? t("出金は月末に自動で行われます。受取口座の登録・確認はここで行えます。") : t("出金の申請は上の「出金」セクションから行えます。")) : t("現在、出金は利用できません。")}
+                  {payoutState === "unknown"
+                    ? t("時間をおいて再読み込みしてください。")
+                    : payouts?.policyReady === true
+                      ? payouts.schedule === "month_end"
+                        ? t("出金は月末に自動で行われます。受取口座の登録・確認はここで行えます。")
+                        : t("出金の申請は上の「出金」セクションから行えます。")
+                      : t("現在、出金は利用できません。")}
                 </p>
               </div>
               {payoutState === "unknown" ? (
-                <button className="btn acct-payout-cta" onClick={loadEarnings}>{t("再読み込み")}</button>
+                <button className="btn acct-payout-cta" onClick={loadEarnings}>
+                  {t("再読み込み")}
+                </button>
               ) : (
                 <button className="btn btn-primary acct-payout-cta" onClick={startConnect} disabled={busy}>
-                  {busy ? t("処理中…") : payoutState === "registered" ? t("受取口座・振込設定を管理") : payoutState === "incomplete" ? t("登録を完了する") : t("Stripeで受取口座を登録")}
+                  {busy
+                    ? t("処理中…")
+                    : payoutState === "registered"
+                      ? t("受取口座・振込設定を管理")
+                      : payoutState === "incomplete"
+                        ? t("登録を完了する")
+                        : t("Stripeで受取口座を登録")}
                 </button>
               )}
             </div>
@@ -879,7 +1318,9 @@ export function AccountPage() {
         <p className="acct-section-desc">{t("確定したクレジットの増減です。")}</p>
         <div className="card acct-hist">
           {historyErr ? (
-            <p className="acct-error">{t("履歴を取得できませんでした。")} {historyErr}</p>
+            <p className="acct-error">
+              {t("履歴を取得できませんでした。")} {historyErr}
+            </p>
           ) : !history ? (
             <div className="acct-skel-group" aria-label={t("読み込み中…")}>
               <span className="acct-skel" style={{ width: "40%", height: 12 }} />
@@ -899,11 +1340,16 @@ export function AccountPage() {
                       {e.model && <span className="acct-hist-model">{e.model}</span>}
                       {Object.keys(e.lots).length > 1 && (
                         <span className="acct-hist-lots">
-                          {Object.entries(e.lots).map(([lot, n]) => `${historyLotLabel(lot, t)} ${n > 0 ? "+" : ""}${n}`).join(" / ")}
+                          {Object.entries(e.lots)
+                            .map(([lot, n]) => `${historyLotLabel(lot, t)} ${n > 0 ? "+" : ""}${n}`)
+                            .join(" / ")}
                         </span>
                       )}
                     </span>
-                    <span className={"acct-hist-amt" + (e.credits > 0 ? " pos" : "")}>{e.credits > 0 ? "+" : ""}{e.credits}</span>
+                    <span className={"acct-hist-amt" + (e.credits > 0 ? " pos" : "")}>
+                      {e.credits > 0 ? "+" : ""}
+                      {e.credits}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -967,69 +1413,181 @@ export function AccountPage() {
 
       {/* DEL: destructive entry last on the page . */}
       <section className="acct-section">
-        <h2 ref={deleteHeadingFocus} tabIndex={-1} className="acct-h2 acct-delete-focus-fallback">{t("del.delete.title")}</h2>
+        <h2 ref={deleteHeadingFocus} tabIndex={-1} className="acct-h2 acct-delete-focus-fallback">
+          {t("del.delete.title")}
+        </h2>
         <div className={backgroundHeld ? "card acct-delete acct-delete-held" : "card acct-delete"}>
-          {backgroundFactsErr ? <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p> : !backgroundFacts ? <p className="acct-dialog-state">{t("del.delete.checking")}</p> : backgroundFacts.actionMode==='blocked' ? <p ref={deleteStatusFocus} tabIndex={-1} role="status" className="acct-dialog-state acct-delete-status">{t("del.delete.verificationRequired")}</p> : <>
-          {!backgroundHasRequest && <p className="acct-payout-desc">{t(backgroundRenewalCanceled ? (backgroundFacts.plan.activeUntil ? "del.delete.descCanceled" : "del.delete.descCanceledNoDate") : backgroundFacts?.actionMode==='paid_period_end' ? (backgroundFacts.plan.activeUntil ? "del.delete.desc" : "del.delete.descNoDate") : backgroundFacts?.actionMode==='local_period_end' ? (backgroundFacts.plan.activeUntil ? "del.delete.descLocal" : "del.delete.descLocalNoDate") : "del.delete.descNone",{periodEnd:backgroundFacts.plan.activeUntil ? formatPlanDate(backgroundFacts.plan.activeUntil) : ""})}</p>}
-          {backgroundFacts?.deletion?.paymentCleanupStarted && <p className="acct-dialog-state">{t(backgroundHeld ? "del.delete.paymentCleanupHeld" : "del.delete.paymentCleanupIncomplete")}</p>}
-          {backgroundFacts?.deletion?.verificationDelayed && !backgroundHeld && <p className="acct-dialog-state">{t("del.delete.verificationDelayed")}</p>}
-          {backgroundHeld ? (
-            <p className="acct-dialog-state">{t(backgroundFacts.deletion?.holdCode === 'delete_earnings_unresolved' ? "del.delete.heldEarnings" : (backgroundFacts.deletion?.holdCode === 'delete_content_verification_required' || backgroundFacts.deletion?.holdCode === 'delete_shared_client_verification_required') ? "del.delete.heldReview" : "del.delete.held")}</p>
-          ) : deleteScheduledAt || (backgroundFacts?.deletion?.state==='pending_period_end' && backgroundFacts.deletion.effectiveAt) ? (
+          {backgroundFactsErr ? (
+            <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p>
+          ) : !backgroundFacts ? (
+            <p className="acct-dialog-state">{t("del.delete.checking")}</p>
+          ) : backgroundFacts.actionMode === "blocked" ? (
+            <p ref={deleteStatusFocus} tabIndex={-1} role="status" className="acct-dialog-state acct-delete-status">
+              {t("del.delete.verificationRequired")}
+            </p>
+          ) : (
             <>
-            <p className="acct-dialog-state">{t("del.delete.scheduled")} {formatPlanDate(deleteScheduledAt ?? backgroundFacts?.deletion?.effectiveAt ?? "")}</p>
-            {backgroundFacts?.deletion?.withdrawEligible === true && (
-              <button type="button" className="btn" disabled={withdrawBusy} onClick={() => { setWithdrawFailed(false); setWithdrawOpen(true); }}>
-                {t("del.withdraw.cta")}
-              </button>
-            )}
-            </>
-          ) : backgroundFacts?.deletion?.state==='scheduling' ? (
-            <>
-            <p className="acct-dialog-state">{t(backgroundFacts.deletion.schedulingStalled ? "del.delete.schedulingStalled" : "del.delete.scheduling")}</p>
-            {backgroundFacts.deletion.schedulingStalled && (
-              <>
-              <button ref={retryControlFocus} type="button" className="btn" disabled={retryBusy} onClick={confirmRetryStalled}>
-                {t("del.delete.retryStalled")}
-              </button>
-              {retryFailed && <p ref={retryAlertReveal} role="alert" className="acct-dialog-state">{t("del.delete.retryStalledFailed")}</p>}
-              {backgroundFacts.deletion.withdrawEligible === true && (
-                <button type="button" className="btn" disabled={withdrawBusy} onClick={() => { setWithdrawFailed(false); setWithdrawOpen(true); }}>
-                  {t("del.withdraw.cta")}
+              {!backgroundHasRequest && (
+                <p className="acct-payout-desc">
+                  {t(
+                    backgroundRenewalCanceled
+                      ? backgroundFacts.plan.activeUntil
+                        ? "del.delete.descCanceled"
+                        : "del.delete.descCanceledNoDate"
+                      : backgroundFacts?.actionMode === "paid_period_end"
+                        ? backgroundFacts.plan.activeUntil
+                          ? "del.delete.desc"
+                          : "del.delete.descNoDate"
+                        : backgroundFacts?.actionMode === "local_period_end"
+                          ? backgroundFacts.plan.activeUntil
+                            ? "del.delete.descLocal"
+                            : "del.delete.descLocalNoDate"
+                          : "del.delete.descNone",
+                    {
+                      periodEnd: backgroundFacts.plan.activeUntil
+                        ? formatPlanDate(backgroundFacts.plan.activeUntil)
+                        : "",
+                    },
+                  )}
+                </p>
+              )}
+              {backgroundFacts?.deletion?.paymentCleanupStarted && (
+                <p className="acct-dialog-state">
+                  {t(backgroundHeld ? "del.delete.paymentCleanupHeld" : "del.delete.paymentCleanupIncomplete")}
+                </p>
+              )}
+              {backgroundFacts?.deletion?.verificationDelayed && !backgroundHeld && (
+                <p className="acct-dialog-state">{t("del.delete.verificationDelayed")}</p>
+              )}
+              {backgroundHeld ? (
+                <p className="acct-dialog-state">
+                  {t(
+                    backgroundFacts.deletion?.holdCode === "delete_earnings_unresolved"
+                      ? "del.delete.heldEarnings"
+                      : backgroundFacts.deletion?.holdCode === "delete_content_verification_required" ||
+                          backgroundFacts.deletion?.holdCode === "delete_shared_client_verification_required"
+                        ? "del.delete.heldReview"
+                        : "del.delete.held",
+                  )}
+                </p>
+              ) : deleteScheduledAt ||
+                (backgroundFacts?.deletion?.state === "pending_period_end" && backgroundFacts.deletion.effectiveAt) ? (
+                <>
+                  <p className="acct-dialog-state">
+                    {t("del.delete.scheduled")}{" "}
+                    {formatPlanDate(deleteScheduledAt ?? backgroundFacts?.deletion?.effectiveAt ?? "")}
+                  </p>
+                  {backgroundFacts?.deletion?.withdrawEligible === true && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={withdrawBusy}
+                      onClick={() => {
+                        setWithdrawFailed(false);
+                        setWithdrawOpen(true);
+                      }}
+                    >
+                      {t("del.withdraw.cta")}
+                    </button>
+                  )}
+                </>
+              ) : backgroundFacts?.deletion?.state === "scheduling" ? (
+                <>
+                  <p className="acct-dialog-state">
+                    {t(
+                      backgroundFacts.deletion.schedulingStalled
+                        ? "del.delete.schedulingStalled"
+                        : "del.delete.scheduling",
+                    )}
+                  </p>
+                  {backgroundFacts.deletion.schedulingStalled && (
+                    <>
+                      <button
+                        ref={retryControlFocus}
+                        type="button"
+                        className="btn"
+                        disabled={retryBusy}
+                        onClick={confirmRetryStalled}
+                      >
+                        {t("del.delete.retryStalled")}
+                      </button>
+                      {retryFailed && (
+                        <p ref={retryAlertReveal} role="alert" className="acct-dialog-state">
+                          {t("del.delete.retryStalledFailed")}
+                        </p>
+                      )}
+                      {backgroundFacts.deletion.withdrawEligible === true && (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={withdrawBusy}
+                          onClick={() => {
+                            setWithdrawFailed(false);
+                            setWithdrawOpen(true);
+                          }}
+                        >
+                          {t("del.withdraw.cta")}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <button type="button" className="btn acct-delete-cta" onClick={openDelete}>
+                  {t(
+                    backgroundRenewalCanceled
+                      ? "del.delete.ctaCanceled"
+                      : backgroundFacts?.actionMode === "paid_period_end"
+                        ? "del.delete.cta"
+                        : "del.delete.ctaNone",
+                  )}
                 </button>
               )}
-              </>
-            )}
             </>
-          ) : (
-          <button type="button" className="btn acct-delete-cta" onClick={openDelete}>
-            {t(backgroundRenewalCanceled ? "del.delete.ctaCanceled" : backgroundFacts?.actionMode==='paid_period_end' ? "del.delete.cta" : "del.delete.ctaNone")}
-          </button>
           )}
-          </>}
           {/* Invariant: a verified renewalStopped lineage WITHOUT a date
               still falls to the unconfirmed variant. We never render a
               date-less "your renewal is canceled" claim; under-claiming is
               truthful (the account is intact) and the next facts reload
               re-renders with the verified date. */}
           {withdrawnResult && (
-            <p ref={withdrawnStatusFocus} role="status" tabIndex={-1} className="acct-dialog-state">{withdrawnResult.verified && withdrawnResult.periodEnd
-              ? t("del.withdraw.success", { periodEnd: formatPlanDate(withdrawnResult.periodEnd) })
-              : t("del.withdraw.successUnconfirmed")}</p>
+            <p ref={withdrawnStatusFocus} role="status" tabIndex={-1} className="acct-dialog-state">
+              {withdrawnResult.verified && withdrawnResult.periodEnd
+                ? t("del.withdraw.success", { periodEnd: formatPlanDate(withdrawnResult.periodEnd) })
+                : t("del.withdraw.successUnconfirmed")}
+            </p>
           )}
         </div>
       </section>
 
       {withdrawOpen && (
-        <VeilDialog accountLayout label={t("del.withdraw.title")} onClose={() => (withdrawBusy ? undefined : setWithdrawOpen(false))}>
+        <VeilDialog
+          accountLayout
+          label={t("del.withdraw.title")}
+          onClose={() => (withdrawBusy ? undefined : setWithdrawOpen(false))}
+        >
           <div className="acct-dialog">
             <div className="acct-dialog-scroll">
-            <p className="acct-dialog-body">{(() => { const d = deleteFacts?.deletion; return d?.renewalStopped === true && d.effectiveAt ? t("del.withdraw.body", { periodEnd: formatPlanDate(d.effectiveAt) }) : t("del.withdraw.bodyUnconfirmed"); })()}</p>
-            {withdrawFailed && <p className="acct-dialog-state">{t("del.withdraw.failed")}</p>}
+              <p className="acct-dialog-body">
+                {(() => {
+                  const d = deleteFacts?.deletion;
+                  return d?.renewalStopped === true && d.effectiveAt
+                    ? t("del.withdraw.body", { periodEnd: formatPlanDate(d.effectiveAt) })
+                    : t("del.withdraw.bodyUnconfirmed");
+                })()}
+              </p>
+              {withdrawFailed && <p className="acct-dialog-state">{t("del.withdraw.failed")}</p>}
             </div>
             <div className="acct-dialog-actions">
-              <button type="button" className="btn" disabled={withdrawBusy} onClick={() => setWithdrawOpen(false)}>{t("del.back")}</button>
-              <button type="button" className="btn acct-delete-confirm" disabled={withdrawBusy} onClick={confirmWithdraw}>
+              <button type="button" className="btn" disabled={withdrawBusy} onClick={() => setWithdrawOpen(false)}>
+                {t("del.back")}
+              </button>
+              <button
+                type="button"
+                className="btn acct-delete-confirm"
+                disabled={withdrawBusy}
+                onClick={confirmWithdraw}
+              >
                 {withdrawBusy ? t("処理中…") : t("del.withdraw.confirm")}
               </button>
             </div>
@@ -1038,102 +1596,192 @@ export function AccountPage() {
       )}
 
       {deleteOpen && (
-        <VeilDialog accountLayout restoreFocusRef={deleteOpener} fallbackFocusRef={deleteStatusFocus} finalFallbackFocusRef={deleteHeadingFocus} label={t("del.delete.title")} onClose={() => (deleteBusy ? undefined : setDeleteOpen(false))}>
+        <VeilDialog
+          accountLayout
+          restoreFocusRef={deleteOpener}
+          fallbackFocusRef={deleteStatusFocus}
+          finalFallbackFocusRef={deleteHeadingFocus}
+          label={t("del.delete.title")}
+          onClose={() => (deleteBusy ? undefined : setDeleteOpen(false))}
+        >
           <div className="acct-dialog">
             <h3 className="acct-dialog-title">{t("del.delete.dialogTitle")}</h3>
             <div className="acct-dialog-scroll">
-            {deleteFactsErr ? (
-              <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p>
-            ) : !deleteFacts ? (
-              <p className="acct-dialog-body">{t("読み込み中…")}</p>
-            ) : (
-              <>
-                {// Disclosure visibility mirrors can-proceed: only a genuine
-                // cannot-proceed (blocked mode or plan change in flight)
-                // hides the lead/date/consequences. Purge-only holds in a
-                // period-end mode still schedule, so the user must see
-                // exactly what they are confirming.
-                (deleteFacts.actionMode==='blocked'||deleteFacts.blockers.planChangeInFlight)?
-                  ((!deleteFacts.deletion||deleteFacts.deletion.state==='prepared')?<p className="acct-dialog-state">{t('del.cons.blockedPreview')}</p>:null):<>
-                <p className="acct-dialog-body acct-dialog-timing">{t(dialogRenewalCanceled ? (deleteFacts.plan.activeUntil ? "del.cons.timingCanceled" : "del.cons.timingCanceledNoDate") : deleteFacts.actionMode==='paid_period_end' ? (deleteFacts.plan.activeUntil ? "del.cons.timingLead" : "del.cons.timingLeadNoDate") : deleteFacts.actionMode==='local_period_end' ? (deleteFacts.plan.activeUntil ? "del.cons.timingLocalLead" : "del.cons.timingLocalLeadNoDate") : "del.cons.timingNone", { periodEnd: deleteFacts.plan.activeUntil ? formatPlanDate(deleteFacts.plan.activeUntil) : "" })}</p>
-                {(deleteFacts.actionMode==='paid_period_end'||deleteFacts.actionMode==='local_period_end') && !!deleteFacts.plan.activeUntil && <p className="acct-dialog-body acct-dialog-effect-date">{t("del.cons.effectDate",{periodEnd:deleteFacts.plan.activeUntil?formatPlanDate(deleteFacts.plan.activeUntil):""})}</p>}
+              {deleteFactsErr ? (
+                <p className="acct-dialog-state">{t("del.delete.factsUnavailable")}</p>
+              ) : !deleteFacts ? (
+                <p className="acct-dialog-body">{t("読み込み中…")}</p>
+              ) : (
                 <>
-                <p className="acct-dialog-scrollhint">{t("del.delete.scrollDetails")}</p>
-                <ul className="acct-dialog-list">
-                  <li>{t("del.cons.account")}</li>
-                  <li>{t("del.cons.content")}</li>
-                  <li>{t("del.cons.copies")}</li>
-                  <li>{t("del.cons.paymentMethods")}</li>
-                  <li>{t("del.cons.records")}</li>
-                  <li>{t("del.cons.retainedIds")}</li>
-                  <li>{t("del.cons.browserStorage")}</li>
-                  {deleteFacts.earnings.receivingAccountRegistered&&<li>
-                    <strong>{t('del.cons.creatorTitle')}</strong>
-                    <p>{t('del.cons.creatorRetained')}</p><p>{t('del.cons.creatorSessions')}</p>
-                  </li>}
-                </ul>
-                </></>}
-                {!delPeriodEndMode && deleteFacts.earnings.deletionEligibility!=='clear' ? (
-                  <p className="acct-dialog-state">{t(deleteFacts.earnings.deletionEligibility==='unresolved'?'del.blocked.earnings':'del.blocked.earningsUnverifiable')}</p>
-                ) : deleteFacts.blockers.planChangeInFlight ? (
-                  <p className="acct-dialog-state">{t("del.blocked.planChange")}</p>
-                ) : !delPeriodEndMode && deleteFacts.blockers.payoutInFlight ? (
-                  <p className="acct-dialog-state">{t("del.blocked.payout")}</p>
-                ) : !delPeriodEndMode && deleteFacts.blockers.runsInFlight ? (
-                  <p className="acct-dialog-state">{t("del.blocked.runs")}</p>
-                ) : !delPeriodEndMode && deleteFacts.blockers.renderJobsInFlight ? (
-                  <p className="acct-dialog-state">{t("del.blocked.renderJobs")}</p>
-                ) : !delPeriodEndMode && deleteFacts.blockers.transcriptionJobsInFlight ? (
-                  <p className="acct-dialog-state">{t("del.blocked.transcription")}</p>
-                ) : !delPeriodEndMode && deleteFacts.blockers.fontAcquisitionInFlight ? (
-                  <p className="acct-dialog-state">{t("del.blocked.fontAcquire")}</p>
-                ) : (
-                  <>
-                    <p className="acct-dialog-body">{t("del.delete.typePrompt", { phrase: t("del.confirmPhrase") })}</p>
-                    <input
-                      className="acct-dialog-input"
-                      value={deleteTyped}
-                      onChange={(e) => setDeleteTyped(e.target.value)}
-                      disabled={deleteBusy}
-                      aria-label={t("del.delete.typePrompt", { phrase: t("del.confirmPhrase") })}
-                    />
-                  </>
-                )}
-                {deleteFail && (
-                  <p className="acct-dialog-state">{t(
-                    deleteFail==='delete_payment_cleanup_incomplete' ? "del.delete.paymentCleanupIncomplete" :
-                    deleteFail==='delete_plan_change_in_progress' ? "del.blocked.planChange" :
-                    deleteFail==='delete_payout_in_progress' ? "del.blocked.payout" :
-                    deleteFail==='delete_runs_in_progress' ? "del.blocked.runs" :
-                    deleteFail==='delete_render_jobs_in_progress' ? "del.blocked.renderJobs" :
-                    deleteFail==='delete_font_acquire_in_progress' ? "del.blocked.fontAcquire" :
-                    deleteFail==='delete_billing_operation_pending' ? "del.delete.cancelPending" :
-                    deleteFail==='delete_checkout_in_progress' ? "del.blocked.checkout" :
-                    deleteFail==='delete_earnings_unresolved' ? "del.blocked.earnings" :
-                    deleteFail==='delete_attribution_anchor_unready' ? "del.blocked.anchor" :
-                    deleteFail==='delete_obligations_pending' ? "del.blocked.obligations" :
-                    deleteFail==='delete_usage_unsettled' ? "del.blocked.usage" :
-                    deleteFail==='delete_connect_creation_unverified' ? "del.blocked.connect" :
-                    "del.delete.failed")}</p>
-                )}
-                {deleteScheduledAt && (
-                  <p className="acct-dialog-state">{t("del.delete.scheduled")} {formatPlanDate(deleteScheduledAt)}</p>
-                )}
-              </>
-            )}
+                  {
+                    // Disclosure visibility mirrors can-proceed: only a genuine
+                    // cannot-proceed (blocked mode or plan change in flight)
+                    // hides the lead/date/consequences. Purge-only holds in a
+                    // period-end mode still schedule, so the user must see
+                    // exactly what they are confirming.
+                    deleteFacts.actionMode === "blocked" || deleteFacts.blockers.planChangeInFlight ? (
+                      !deleteFacts.deletion || deleteFacts.deletion.state === "prepared" ? (
+                        <p className="acct-dialog-state">{t("del.cons.blockedPreview")}</p>
+                      ) : null
+                    ) : (
+                      <>
+                        <p className="acct-dialog-body acct-dialog-timing">
+                          {t(
+                            dialogRenewalCanceled
+                              ? deleteFacts.plan.activeUntil
+                                ? "del.cons.timingCanceled"
+                                : "del.cons.timingCanceledNoDate"
+                              : deleteFacts.actionMode === "paid_period_end"
+                                ? deleteFacts.plan.activeUntil
+                                  ? "del.cons.timingLead"
+                                  : "del.cons.timingLeadNoDate"
+                                : deleteFacts.actionMode === "local_period_end"
+                                  ? deleteFacts.plan.activeUntil
+                                    ? "del.cons.timingLocalLead"
+                                    : "del.cons.timingLocalLeadNoDate"
+                                  : "del.cons.timingNone",
+                            {
+                              periodEnd: deleteFacts.plan.activeUntil
+                                ? formatPlanDate(deleteFacts.plan.activeUntil)
+                                : "",
+                            },
+                          )}
+                        </p>
+                        {(deleteFacts.actionMode === "paid_period_end" ||
+                          deleteFacts.actionMode === "local_period_end") &&
+                          !!deleteFacts.plan.activeUntil && (
+                            <p className="acct-dialog-body acct-dialog-effect-date">
+                              {t("del.cons.effectDate", {
+                                periodEnd: deleteFacts.plan.activeUntil
+                                  ? formatPlanDate(deleteFacts.plan.activeUntil)
+                                  : "",
+                              })}
+                            </p>
+                          )}
+                        <>
+                          <p className="acct-dialog-scrollhint">{t("del.delete.scrollDetails")}</p>
+                          <ul className="acct-dialog-list">
+                            <li>{t("del.cons.account")}</li>
+                            <li>{t("del.cons.content")}</li>
+                            <li>{t("del.cons.copies")}</li>
+                            <li>{t("del.cons.paymentMethods")}</li>
+                            <li>{t("del.cons.records")}</li>
+                            <li>{t("del.cons.retainedIds")}</li>
+                            <li>{t("del.cons.browserStorage")}</li>
+                            {deleteFacts.earnings.receivingAccountRegistered && (
+                              <li>
+                                <strong>{t("del.cons.creatorTitle")}</strong>
+                                <p>{t("del.cons.creatorRetained")}</p>
+                                <p>{t("del.cons.creatorSessions")}</p>
+                              </li>
+                            )}
+                          </ul>
+                        </>
+                      </>
+                    )
+                  }
+                  {!delPeriodEndMode && deleteFacts.earnings.deletionEligibility !== "clear" ? (
+                    <p className="acct-dialog-state">
+                      {t(
+                        deleteFacts.earnings.deletionEligibility === "unresolved"
+                          ? "del.blocked.earnings"
+                          : "del.blocked.earningsUnverifiable",
+                      )}
+                    </p>
+                  ) : deleteFacts.blockers.planChangeInFlight ? (
+                    <p className="acct-dialog-state">{t("del.blocked.planChange")}</p>
+                  ) : !delPeriodEndMode && deleteFacts.blockers.payoutInFlight ? (
+                    <p className="acct-dialog-state">{t("del.blocked.payout")}</p>
+                  ) : !delPeriodEndMode && deleteFacts.blockers.runsInFlight ? (
+                    <p className="acct-dialog-state">{t("del.blocked.runs")}</p>
+                  ) : !delPeriodEndMode && deleteFacts.blockers.renderJobsInFlight ? (
+                    <p className="acct-dialog-state">{t("del.blocked.renderJobs")}</p>
+                  ) : !delPeriodEndMode && deleteFacts.blockers.fontAcquisitionInFlight ? (
+                    <p className="acct-dialog-state">{t("del.blocked.fontAcquire")}</p>
+                  ) : (
+                    <>
+                      <p className="acct-dialog-body">
+                        {t("del.delete.typePrompt", { phrase: t("del.confirmPhrase") })}
+                      </p>
+                      <input
+                        className="acct-dialog-input"
+                        value={deleteTyped}
+                        onChange={(e) => setDeleteTyped(e.target.value)}
+                        disabled={deleteBusy}
+                        aria-label={t("del.delete.typePrompt", { phrase: t("del.confirmPhrase") })}
+                      />
+                    </>
+                  )}
+                  {deleteFail && (
+                    <p className="acct-dialog-state">
+                      {t(
+                        deleteFail === "delete_payment_cleanup_incomplete"
+                          ? "del.delete.paymentCleanupIncomplete"
+                          : deleteFail === "delete_plan_change_in_progress"
+                            ? "del.blocked.planChange"
+                            : deleteFail === "delete_payout_in_progress"
+                              ? "del.blocked.payout"
+                              : deleteFail === "delete_runs_in_progress"
+                                ? "del.blocked.runs"
+                                : deleteFail === "delete_render_jobs_in_progress"
+                                  ? "del.blocked.renderJobs"
+                                  : deleteFail === "delete_font_acquire_in_progress"
+                                    ? "del.blocked.fontAcquire"
+                                    : deleteFail === "delete_billing_operation_pending"
+                                      ? "del.delete.cancelPending"
+                                      : deleteFail === "delete_checkout_in_progress"
+                                        ? "del.blocked.checkout"
+                                        : deleteFail === "delete_earnings_unresolved"
+                                          ? "del.blocked.earnings"
+                                          : deleteFail === "delete_attribution_anchor_unready"
+                                            ? "del.blocked.anchor"
+                                            : deleteFail === "delete_obligations_pending"
+                                              ? "del.blocked.obligations"
+                                              : deleteFail === "delete_usage_unsettled"
+                                                ? "del.blocked.usage"
+                                                : deleteFail === "delete_connect_creation_unverified"
+                                                  ? "del.blocked.connect"
+                                                  : "del.delete.failed",
+                      )}
+                    </p>
+                  )}
+                  {deleteScheduledAt && (
+                    <p className="acct-dialog-state">
+                      {t("del.delete.scheduled")} {formatPlanDate(deleteScheduledAt)}
+                    </p>
+                  )}
+                </>
+              )}
             </div>
             <div className="acct-dialog-actions">
-              <button type="button" className="btn" disabled={deleteBusy} onClick={() => setDeleteOpen(false)}>{t("del.back")}</button>
-              {deleteFacts&&deleteFacts.actionMode!=='blocked'&&!deleteFacts.blockers.planChangeInFlight&&(              <button
-                type="button"
-                className="btn acct-delete-confirm"
-                disabled={deleteBusy || !deleteFacts || deleteFactsErr || (!delPeriodEndMode && deleteFacts?.earnings.deletionEligibility!=='clear')
-                  || (!delPeriodEndMode && delPurgeOnlyBlocked)
-                  || deleteTyped !== t("del.confirmPhrase")}
-                onClick={confirmDelete}
-              >
-                {deleteBusy ? t("処理中…") : t(dialogRenewalCanceled ? "del.delete.ctaCanceled" : deleteFacts?.actionMode==='paid_period_end' ? "del.delete.confirm" : "del.delete.ctaNone")}
-              </button>)}
+              <button type="button" className="btn" disabled={deleteBusy} onClick={() => setDeleteOpen(false)}>
+                {t("del.back")}
+              </button>
+              {deleteFacts && deleteFacts.actionMode !== "blocked" && !deleteFacts.blockers.planChangeInFlight && (
+                <button
+                  type="button"
+                  className="btn acct-delete-confirm"
+                  disabled={
+                    deleteBusy ||
+                    !deleteFacts ||
+                    deleteFactsErr ||
+                    (!delPeriodEndMode && deleteFacts?.earnings.deletionEligibility !== "clear") ||
+                    (!delPeriodEndMode && delPurgeOnlyBlocked) ||
+                    deleteTyped !== t("del.confirmPhrase")
+                  }
+                  onClick={confirmDelete}
+                >
+                  {deleteBusy
+                    ? t("処理中…")
+                    : t(
+                        dialogRenewalCanceled
+                          ? "del.delete.ctaCanceled"
+                          : deleteFacts?.actionMode === "paid_period_end"
+                            ? "del.delete.confirm"
+                            : "del.delete.ctaNone",
+                      )}
+                </button>
+              )}
             </div>
           </div>
         </VeilDialog>

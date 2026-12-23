@@ -25,19 +25,25 @@ export type AnnotateTarget = {
   isUpload: boolean;
   context?: string;
 };
+
 export type AnnotateResult = { asset: Asset; run?: Run };
 
 // Same-origin proxy URL for storage-signed media URLs. Matches the object-key
 // shapes the proxy route authorizes (upload + generated namespaces), independent
 // of the storage driver or hostname; anything unrecognized is kept as-is.
-const PROXY_KEY = /^(studio-(?:uploads|publications)\/[A-Za-z0-9_-]+\/[A-Za-z0-9][A-Za-z0-9._-]*|studio\/[0-9a-fA-F-]{36}\/[0-9a-fA-F-]{36}\/[A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const PROXY_KEY =
+  /^(studio-(?:uploads|publications)\/[A-Za-z0-9_-]+\/[A-Za-z0-9][A-Za-z0-9._-]*|studio\/[0-9a-fA-F-]{36}\/[0-9a-fA-F-]{36}\/[A-Za-z0-9][A-Za-z0-9._-]*)$/;
+
 function canvasSafeUrl(url: string): string {
   try {
     const u = new URL(url, window.location.origin);
     if (u.origin === window.location.origin) return url;
     const key = u.pathname.replace(/^\/+/, "");
     if (PROXY_KEY.test(key)) return `/api/studio/media/${key}`;
-  } catch { /* keep original URL */ }
+  } catch {
+    /* keep original URL */
+  }
+
   return url;
 }
 
@@ -50,7 +56,15 @@ const MAX_PIXELS = 24_000_000;
 const MAX_DISPLAY = 880;
 const COLORS = ["#e5484d", "#f76b15", "#ffc53d", "#30a46c", "#0090ff", "#ffffff", "#111111"];
 
-export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateTarget; onSaved: (result: AnnotateResult) => void; onClose: () => void }) {
+export function ImageAnnotator({
+  target,
+  onSaved,
+  onClose,
+}: {
+  target: AnnotateTarget;
+  onSaved: (result: AnnotateResult) => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const areaOverlay = useRef<SVGSVGElement | null>(null);
   const canvasEl = useRef<HTMLCanvasElement | null>(null);
@@ -91,50 +105,86 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
   const toolRef = useRef(tool);
   const colorRef = useRef(color);
   const widthRef = useRef(brushWidth);
-  toolRef.current = tool; colorRef.current = color; widthRef.current = brushWidth;
+  toolRef.current = tool;
+  colorRef.current = color;
+  widthRef.current = brushWidth;
 
   useEffect(() => {
     let disposed = false;
-    const canvas = new Canvas(canvasEl.current!, { selection: true, preserveObjectStacking: true, uniformScaling: false, enableRetinaScaling: false });
+    const canvas = new Canvas(canvasEl.current!, {
+      selection: true,
+      preserveObjectStacking: true,
+      uniformScaling: false,
+      enableRetinaScaling: false,
+    });
     fabricRef.current = canvas;
     canvas.freeDrawingBrush = new PencilBrush(canvas);
     history.current = new AnnotationHistory(canvas, setCanUndo);
-    areaBrush.current = new TransparentAreaBrush(canvas,
-      () => (canvas.upperCanvasEl.getBoundingClientRect().width / canvas.getWidth() || displayScale.current) * canvas.getZoom(),
-      (drawing, rejected = false) => { setDrawingArea(drawing); setAreaRejected(rejected); },
+    areaBrush.current = new TransparentAreaBrush(
+      canvas,
+      () =>
+        (canvas.upperCanvasEl.getBoundingClientRect().width / canvas.getWidth() || displayScale.current) *
+        canvas.getZoom(),
+      (drawing, rejected = false) => {
+        setDrawingArea(drawing);
+        setAreaRejected(rejected);
+      },
       (points) => {
         const svg = areaOverlay.current;
         if (!svg) return;
-        const host = svg.getBoundingClientRect(), image = canvas.upperCanvasEl.getBoundingClientRect();
+        const host = svg.getBoundingClientRect(),
+          image = canvas.upperCanvasEl.getBoundingClientRect();
         const scale = image.width / canvas.getWidth();
-        const mapped = points.map((p) => ({ x: image.left - host.left + p.x * scale, y: image.top - host.top + p.y * scale }));
+        const mapped = points.map((p) => ({
+          x: image.left - host.left + p.x * scale,
+          y: image.top - host.top + p.y * scale,
+        }));
         svg.querySelector("polyline")?.setAttribute("points", mapped.map((p) => `${p.x},${p.y}`).join(" "));
         const start = svg.querySelector("circle");
         start?.setAttribute("visibility", mapped.length ? "visible" : "hidden");
-        if (mapped.length) { start?.setAttribute("cx", String(mapped[0].x)); start?.setAttribute("cy", String(mapped[0].y)); }
-      });
+        if (mapped.length) {
+          start?.setAttribute("cx", String(mapped[0].x));
+          start?.setAttribute("cy", String(mapped[0].y));
+        }
+      },
+    );
     const overlay = areaOverlay.current!;
     let pointer: number | null = null;
-    const claim = (e: PointerEvent) => { e.preventDefault(); e.stopPropagation(); };
+    const claim = (e: PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
     const down = (e: PointerEvent) => {
-      if (toolRef.current !== "transparent" || savingRef.current || undoingRef.current || pointer !== null || (e.pointerType === "mouse" && e.button !== 0)) return;
-      claim(e); pointer = e.pointerId; overlay.setPointerCapture(e.pointerId);
+      if (
+        toolRef.current !== "transparent" ||
+        savingRef.current ||
+        undoingRef.current ||
+        pointer !== null ||
+        (e.pointerType === "mouse" && e.button !== 0)
+      )
+        return;
+      claim(e);
+      pointer = e.pointerId;
+      overlay.setPointerCapture(e.pointerId);
       areaBrush.current?.onMouseDown(canvas.getScenePoint(e), { e });
     };
     const move = (e: PointerEvent) => {
       if (e.pointerId !== pointer) return;
-      claim(e); areaBrush.current?.onMouseMove(canvas.getScenePoint(e), { e });
+      claim(e);
+      areaBrush.current?.onMouseMove(canvas.getScenePoint(e), { e });
     };
     const up = (e: PointerEvent) => {
       if (e.pointerId !== pointer) return;
-      claim(e); areaBrush.current?.onMouseMove(canvas.getScenePoint(e), { e });
+      claim(e);
+      areaBrush.current?.onMouseMove(canvas.getScenePoint(e), { e });
       areaBrush.current?.onMouseUp({ e });
       pointer = null;
       if (overlay.hasPointerCapture(e.pointerId)) overlay.releasePointerCapture(e.pointerId);
     };
     const cancelPointer = (e: PointerEvent) => {
       if (e.pointerId !== pointer) return;
-      areaBrush.current?.cancel(); pointer = null;
+      areaBrush.current?.cancel();
+      pointer = null;
     };
     overlay.addEventListener("pointerdown", down);
     overlay.addEventListener("pointermove", move);
@@ -150,11 +200,13 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
       try {
         const img = await FabricImage.fromURL(canvasSafeUrl(target.url));
         if (disposed) return;
-        const w = img.width || 1, h = img.height || 1;
+        const w = img.width || 1,
+          h = img.height || 1;
         if (Math.max(w, h) > MAX_SIDE || w * h > MAX_PIXELS) {
           setLoadError(t("画像が大きすぎます（8192px・2400万画素まで）。別のエディタで縮小してからお試しください。"));
           return;
         }
+
         // Backing store at native resolution; CSS display scaled to fit.
         // IPV: fit to the actual canvas wrap (near-full-page dialog), not a
         // fixed display cap, so the editing surface uses the available space.
@@ -184,7 +236,9 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
       if (toolRef.current !== "text" || savingRef.current || undoingRef.current) return;
       const p = opt.scenePoint;
       const text = new IText(t("テキスト"), {
-        left: p.x, top: p.y, fill: colorRef.current,
+        left: p.x,
+        top: p.y,
+        fill: colorRef.current,
         fontSize: Math.max(18, Math.round(canvas.getWidth() / 28)),
         fontFamily: "sans-serif",
       });
@@ -205,6 +259,7 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
         e.stopPropagation();
         return;
       }
+
       if (e.key !== "Delete" && e.key !== "Backspace") return;
       if (savingRef.current || undoingRef.current) return; // edits during a save would not be in the export
       const active = canvas.getActiveObject() as { isEditing?: boolean } | null;
@@ -213,7 +268,13 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
       canvas.discardActiveObject();
       canvas.renderAll();
     };
-    const rotateToken = () => { if (saveErrorRef.current) { saveToken.current = crypto.randomUUID(); saveErrorRef.current = null; setSaveError(null); } };
+    const rotateToken = () => {
+      if (saveErrorRef.current) {
+        saveToken.current = crypto.randomUUID();
+        saveErrorRef.current = null;
+        setSaveError(null);
+      }
+    };
     canvas.on("object:added", rotateToken);
     canvas.on("object:modified", rotateToken);
     canvas.on("object:removed", rotateToken);
@@ -272,15 +333,29 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
     canvas.isDrawingMode = false;
     canvas.skipTargetFind = true;
     canvas.selection = false;
-    try { await history.current?.undo(); }
-    finally { undoingRef.current = false; if (fabricRef.current === canvas) setUndoing(false); }
+    try {
+      await history.current?.undo();
+    } finally {
+      undoingRef.current = false;
+      if (fabricRef.current === canvas) setUndoing(false);
+    }
   };
 
   const applyResize = () => {
     const nat = nativeSize.current;
     if (!nat) return;
-    const w = Math.round(Number(resizeW)), h = Math.round(Number(resizeH));
-    if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS) return;
+    const w = Math.round(Number(resizeW)),
+      h = Math.round(Number(resizeH));
+    if (
+      !Number.isFinite(w) ||
+      !Number.isFinite(h) ||
+      w < 1 ||
+      h < 1 ||
+      w > MAX_SIDE ||
+      h > MAX_SIDE ||
+      w * h > MAX_PIXELS
+    )
+      return;
     // The export multiplies the native canvas uniformly (canvas
     // .toCanvasElement floors each side), so the chip shows the floored size
     // the PNG will actually get - what you see is what saves.
@@ -293,38 +368,76 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
   const resetResize = () => {
     const nat = nativeSize.current;
     setExportSize(null);
-    if (nat) { setResizeW(String(nat.w)); setResizeH(String(nat.h)); }
+    if (nat) {
+      setResizeW(String(nat.w));
+      setResizeH(String(nat.h));
+    }
   };
   // Aspect stays locked to the source: editing one side derives the other,
   // snapped to the size uniform scaling will actually export (floor), so the
   // inputs, the chip and the saved PNG always agree.
   const onResizeW = (v: string) => {
     setResizeW(v);
-    const nat = nativeSize.current, w = Number(v);
+    const nat = nativeSize.current,
+      w = Number(v);
     if (nat && Number.isFinite(w) && w > 0) setResizeH(String(Math.max(1, Math.floor((w * nat.h) / nat.w))));
   };
   const onResizeH = (v: string) => {
-    const nat = nativeSize.current, h = Number(v);
-    if (!nat || !Number.isFinite(h) || h <= 0) { setResizeH(v); return; }
+    const nat = nativeSize.current,
+      h = Number(v);
+    if (!nat || !Number.isFinite(h) || h <= 0) {
+      setResizeH(v);
+      return;
+    }
+
     const w = Math.max(1, Math.floor((h * nat.w) / nat.h));
     setResizeW(String(w));
     setResizeH(String(Math.max(1, Math.floor((w * nat.h) / nat.w))));
   };
-  const resizeWNum = Math.round(Number(resizeW)), resizeHNum = Math.round(Number(resizeH));
-  const resizeValid = Number.isFinite(resizeWNum) && Number.isFinite(resizeHNum) && resizeWNum >= 1 && resizeHNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum <= MAX_PIXELS;
+  const resizeWNum = Math.round(Number(resizeW)),
+    resizeHNum = Math.round(Number(resizeH));
+  const resizeValid =
+    Number.isFinite(resizeWNum) &&
+    Number.isFinite(resizeHNum) &&
+    resizeWNum >= 1 &&
+    resizeHNum >= 1 &&
+    resizeWNum <= MAX_SIDE &&
+    resizeHNum <= MAX_SIDE &&
+    resizeWNum * resizeHNum <= MAX_PIXELS;
   // Apply only when applying would change something: the floored size the
   // inputs would export differs from the current state (the pending export
   // size, or the native size when none is pending). Typing back to the
   // applied or native size disables Apply instead of re-applying a no-op.
   // Which field is bad, for the error border: the field whose own value is
   // empty/out of range; both when only the combination breaks the pixel cap.
-  const resizeWBad = resizeW.trim() === "" || !Number.isFinite(resizeWNum) || resizeWNum < 1 || resizeWNum > MAX_SIDE || (resizeValid === false && resizeWNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum >= 1 && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum > MAX_PIXELS);
-  const resizeHBad = resizeH.trim() === "" || !Number.isFinite(resizeHNum) || resizeHNum < 1 || resizeHNum > MAX_SIDE || (resizeValid === false && resizeWNum >= 1 && resizeWNum <= MAX_SIDE && resizeHNum >= 1 && resizeHNum <= MAX_SIDE && resizeWNum * resizeHNum > MAX_PIXELS);
+  const resizeWBad =
+    resizeW.trim() === "" ||
+    !Number.isFinite(resizeWNum) ||
+    resizeWNum < 1 ||
+    resizeWNum > MAX_SIDE ||
+    (resizeValid === false &&
+      resizeWNum >= 1 &&
+      resizeWNum <= MAX_SIDE &&
+      resizeHNum >= 1 &&
+      resizeHNum <= MAX_SIDE &&
+      resizeWNum * resizeHNum > MAX_PIXELS);
+  const resizeHBad =
+    resizeH.trim() === "" ||
+    !Number.isFinite(resizeHNum) ||
+    resizeHNum < 1 ||
+    resizeHNum > MAX_SIDE ||
+    (resizeValid === false &&
+      resizeWNum >= 1 &&
+      resizeWNum <= MAX_SIDE &&
+      resizeHNum >= 1 &&
+      resizeHNum <= MAX_SIDE &&
+      resizeWNum * resizeHNum > MAX_PIXELS);
   const resizePending = (() => {
     const nat = nativeSize.current;
     if (!nat || !resizeValid) return false;
     const mult = resizeWNum / nat.w;
-    const w = Math.floor(nat.w * mult), h = Math.floor(nat.h * mult);
+    const w = Math.floor(nat.w * mult),
+      h = Math.floor(nat.h * mult);
     const cur = exportSize ?? nat;
     return w !== cur.w || h !== cur.h;
   })();
@@ -380,13 +493,16 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
         setSaving(false);
         return;
       }
-      if (blob.size > 30_000_000) { // server cap: ANN_MAX_BYTES, same as image uploads
+
+      if (blob.size > 30_000_000) {
+        // server cap: ANN_MAX_BYTES, same as image uploads
         setSaveError(t("画像が大きすぎます（30MBまで）。別のエディタで縮小してからお試しください。"));
         unlock();
         savingRef.current = false;
         setSaving(false);
         return;
       }
+
       const fd = new FormData();
       fd.append("sourceAssetId", target.sourceAssetId);
       fd.append("saveToken", saveToken.current);
@@ -409,9 +525,11 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
             if (fabricRef.current !== canvas) return; // closed during backoff: cancel; the 503 committed nothing
             continue;
           }
+
           throw e;
         }
       }
+
       onSaved(result);
     } catch (e) {
       if (fabricRef.current !== canvas) return; // closed: no editor state to update
@@ -420,11 +538,13 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
       // probe-unavailable gets an accurate actionable retry message; the
       // dialog stays open with edits intact and the manual re-save reuses the
       // same saveToken (idempotent server-side).
-      setSaveError(e instanceof StudioError
-        ? (e.status === 503 && e.code === "media_probe_unavailable"
+      setSaveError(
+        e instanceof StudioError
+          ? e.status === 503 && e.code === "media_probe_unavailable"
             ? t("画像を確認できませんでした。しばらく待ってからもう一度お試しください。")
-            : e.message)
-        : t("注釈を保存できませんでした。時間をおいてお試しください。"));
+            : e.message
+          : t("注釈を保存できませんでした。時間をおいてお試しください。"),
+      );
       unlock();
       savingRef.current = false;
       setSaving(false);
@@ -434,65 +554,250 @@ export function ImageAnnotator({ target, onSaved, onClose }: { target: AnnotateT
   return (
     <div className="image-annotate">
       <div className="ia-toolbar nodrag">
-        <button type="button" className={`icon-btn ia-tool${tool === "pen" ? " active" : ""}`} aria-label={t("ペン")} title={t("ペン")} onClick={() => setTool("pen")} disabled={saving || undoing}><Pen size={15} /></button>
-        <button type="button" className={`icon-btn ia-tool ia-area-tool${tool === "transparent" ? " active" : ""}`} aria-label={t("透明ペン")} aria-pressed={tool === "transparent"} title={t("透明ペン")} onClick={() => setTool("transparent")} disabled={saving || undoing}><LassoSelect size={15} /><span>{tool === "transparent" ? t("透明ペン") : null}</span></button>
-        <button type="button" className={`icon-btn ia-tool${tool === "text" ? " active" : ""}`} aria-label={t("テキストを追加")} title={t("テキストを追加")} onClick={() => setTool("text")} disabled={saving || undoing}><Type size={15} /></button>
-        <button type="button" className={`icon-btn ia-tool${tool === "select" ? " active" : ""}`} aria-label={t("選択・移動")} title={t("選択・移動")} onClick={() => setTool("select")} disabled={saving || undoing}><MousePointer2 size={15} /></button>
-        <button type="button" className={`icon-btn ia-tool${tool === "resize" ? " active" : ""}${exportSize ? " ia-resize-set" : ""}`} aria-label={t("リサイズ")} aria-pressed={tool === "resize"} title={t("リサイズ")} onClick={() => setTool("resize")} disabled={saving || undoing}><Scaling size={15} /></button>
+        <button
+          type="button"
+          className={`icon-btn ia-tool${tool === "pen" ? " active" : ""}`}
+          aria-label={t("ペン")}
+          title={t("ペン")}
+          onClick={() => setTool("pen")}
+          disabled={saving || undoing}
+        >
+          <Pen size={15} />
+        </button>
+        <button
+          type="button"
+          className={`icon-btn ia-tool ia-area-tool${tool === "transparent" ? " active" : ""}`}
+          aria-label={t("透明ペン")}
+          aria-pressed={tool === "transparent"}
+          title={t("透明ペン")}
+          onClick={() => setTool("transparent")}
+          disabled={saving || undoing}
+        >
+          <LassoSelect size={15} />
+          <span>{tool === "transparent" ? t("透明ペン") : null}</span>
+        </button>
+        <button
+          type="button"
+          className={`icon-btn ia-tool${tool === "text" ? " active" : ""}`}
+          aria-label={t("テキストを追加")}
+          title={t("テキストを追加")}
+          onClick={() => setTool("text")}
+          disabled={saving || undoing}
+        >
+          <Type size={15} />
+        </button>
+        <button
+          type="button"
+          className={`icon-btn ia-tool${tool === "select" ? " active" : ""}`}
+          aria-label={t("選択・移動")}
+          title={t("選択・移動")}
+          onClick={() => setTool("select")}
+          disabled={saving || undoing}
+        >
+          <MousePointer2 size={15} />
+        </button>
+        <button
+          type="button"
+          className={`icon-btn ia-tool${tool === "resize" ? " active" : ""}${exportSize ? " ia-resize-set" : ""}`}
+          aria-label={t("リサイズ")}
+          aria-pressed={tool === "resize"}
+          title={t("リサイズ")}
+          onClick={() => setTool("resize")}
+          disabled={saving || undoing}
+        >
+          <Scaling size={15} />
+        </button>
         <span className="ia-sep" aria-hidden="true" />
-        {tool !== "transparent" && tool !== "resize" ? <>
-        {COLORS.map((c) => (
-          <button key={c} type="button" className={`ia-color${color === c ? " active" : ""}`} style={{ background: c }} aria-label={t("色を選択")} onClick={() => setColor(c)} />
-        ))}
-        <span className="ia-sep" aria-hidden="true" />
-        <input className="ia-width" type="range" min={1} max={24} value={brushWidth} onChange={(e) => setBrushWidth(Number(e.target.value))} aria-label={t("ペンの太さ")} title={t("ペンの太さ")} />
-        <span className="ia-sep" aria-hidden="true" />
-        </> : null}
-        <button type="button" className="icon-btn ia-tool" aria-label={t("元に戻す")} title={t("元に戻す")} onClick={undo} disabled={saving || undoing || !canUndo}><RotateCcw size={15} /></button>
-        <button type="button" className="icon-btn ia-tool" aria-label={t("選択を削除")} title={t("選択を削除")} onClick={removeSelected} disabled={saving || undoing}><Trash2 size={15} /></button>
+        {tool !== "transparent" && tool !== "resize" ? (
+          <>
+            {COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`ia-color${color === c ? " active" : ""}`}
+                style={{ background: c }}
+                aria-label={t("色を選択")}
+                onClick={() => setColor(c)}
+              />
+            ))}
+            <span className="ia-sep" aria-hidden="true" />
+            <input
+              className="ia-width"
+              type="range"
+              min={1}
+              max={24}
+              value={brushWidth}
+              onChange={(e) => setBrushWidth(Number(e.target.value))}
+              aria-label={t("ペンの太さ")}
+              title={t("ペンの太さ")}
+            />
+            <span className="ia-sep" aria-hidden="true" />
+          </>
+        ) : null}
+        <button
+          type="button"
+          className="icon-btn ia-tool"
+          aria-label={t("元に戻す")}
+          title={t("元に戻す")}
+          onClick={undo}
+          disabled={saving || undoing || !canUndo}
+        >
+          <RotateCcw size={15} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn ia-tool"
+          aria-label={t("選択を削除")}
+          title={t("選択を削除")}
+          onClick={removeSelected}
+          disabled={saving || undoing}
+        >
+          <Trash2 size={15} />
+        </button>
       </div>
-      {tool === "resize" ? <div className="ia-area-hint ia-resize-bar" role="group" aria-label={t("リサイズ")}>
-        <span className="ia-resize-fields">
-          <label className="ia-resize-field">{t("幅")}
-            <input className={`ia-resize-input${resizeWBad ? " ia-resize-invalid" : ""}`} type="number" min={1} max={MAX_SIDE} step={1} value={resizeW} onChange={(e) => onResizeW(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("幅")} />
-          </label>
-          <span aria-hidden="true">×</span>
-          <label className="ia-resize-field">{t("高さ")}
-            <input className={`ia-resize-input${resizeHBad ? " ia-resize-invalid" : ""}`} type="number" min={1} max={MAX_SIDE} step={1} value={resizeH} onChange={(e) => onResizeH(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize(); }} disabled={saving || undoing} aria-label={t("高さ")} />
-          </label>
-          <span className="ia-resize-current">
-            {t("元のサイズ {{size}} px", { size: `${nativeSize.current?.w ?? 0} × ${nativeSize.current?.h ?? 0}` })}
-            {exportSize ? <>{" → "}{t("新しいサイズ {{size}} px", { size: `${exportSize.w} × ${exportSize.h}` })}</> : null}
+      {tool === "resize" ? (
+        <div className="ia-area-hint ia-resize-bar" role="group" aria-label={t("リサイズ")}>
+          <span className="ia-resize-fields">
+            <label className="ia-resize-field">
+              {t("幅")}
+              <input
+                className={`ia-resize-input${resizeWBad ? " ia-resize-invalid" : ""}`}
+                type="number"
+                min={1}
+                max={MAX_SIDE}
+                step={1}
+                value={resizeW}
+                onChange={(e) => onResizeW(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize();
+                }}
+                disabled={saving || undoing}
+                aria-label={t("幅")}
+              />
+            </label>
+            <span aria-hidden="true">×</span>
+            <label className="ia-resize-field">
+              {t("高さ")}
+              <input
+                className={`ia-resize-input${resizeHBad ? " ia-resize-invalid" : ""}`}
+                type="number"
+                min={1}
+                max={MAX_SIDE}
+                step={1}
+                value={resizeH}
+                onChange={(e) => onResizeH(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && resizePending && !saving && !undoing) applyResize();
+                }}
+                disabled={saving || undoing}
+                aria-label={t("高さ")}
+              />
+            </label>
+            <span className="ia-resize-current">
+              {t("元のサイズ {{size}} px", { size: `${nativeSize.current?.w ?? 0} × ${nativeSize.current?.h ?? 0}` })}
+              {exportSize ? (
+                <>
+                  {" → "}
+                  {t("新しいサイズ {{size}} px", { size: `${exportSize.w} × ${exportSize.h}` })}
+                </>
+              ) : null}
+            </span>
+            <span className="ia-resize-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={resetResize}
+                disabled={saving || undoing || !exportSize}
+              >
+                {t("リセット")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={applyResize}
+                disabled={saving || undoing || !resizePending}
+              >
+                {t("適用")}
+              </button>
+            </span>
           </span>
-          <span className="ia-resize-actions">
-            <button type="button" className="btn btn-sm" onClick={resetResize} disabled={saving || undoing || !exportSize}>{t("リセット")}</button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={applyResize} disabled={saving || undoing || !resizePending}>{t("適用")}</button>
+          {!resizeValid ? (
+            <span className="ia-resize-note" role="alert">
+              {t("サイズは1〜8192pxの範囲で、約2,400万画素までです。")}
+            </span>
+          ) : (
+            <span className="ia-resize-note">
+              {t("縦横比は固定されます。幅か高さを変えると、もう一方も自動で変わります。")}
+            </span>
+          )}
+          {exportSize ? (
+            <span className="ia-resize-note">
+              {t("プレビューは元のサイズのままです。保存すると新しいサイズで書き出されます。")}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {tool === "transparent" ? (
+        <div className="ia-area-hint" role="status" aria-live="polite">
+          <span>
+            {areaRejected
+              ? t("始点まで戻って囲んでください。開いた線や小さすぎる範囲は変更されません。")
+              : t("囲んで始点に戻ると、内側が透明になります。")}
           </span>
-        </span>
-        {!resizeValid ? <span className="ia-resize-note" role="alert">{t("サイズは1〜8192pxの範囲で、約2,400万画素までです。")}</span> : <span className="ia-resize-note">{t("縦横比は固定されます。幅か高さを変えると、もう一方も自動で変わります。")}</span>}
-        {exportSize ? <span className="ia-resize-note">{t("プレビューは元のサイズのままです。保存すると新しいサイズで書き出されます。")}</span> : null}
-      </div> : null}
-      {tool === "transparent" ? <div className="ia-area-hint" role="status" aria-live="polite">
-        <span>{areaRejected ? t("始点まで戻って囲んでください。開いた線や小さすぎる範囲は変更されません。") : t("囲んで始点に戻ると、内側が透明になります。")}</span>
-        <button type="button" className="btn btn-sm" disabled={saving || undoing || !drawingArea} onClick={() => areaBrush.current?.cancel()}>{t("描画をキャンセル")}</button>
-      </div> : null}
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={saving || undoing || !drawingArea}
+            onClick={() => areaBrush.current?.cancel()}
+          >
+            {t("描画をキャンセル")}
+          </button>
+        </div>
+      ) : null}
       <div className={`ia-canvas-wrap${tool === "transparent" ? " ia-area-mode" : ""}`}>
-        {loadError ? <p role="alert" className="err-line">{loadError}</p> : null}
-        {!ready && !loadError ? <div role="status" aria-live="polite" className="ia-loading"><span className="ia-loading-mark" aria-hidden="true" /><span>{t("読み込み中…")}</span></div> : null}
+        {loadError ? (
+          <p role="alert" className="err-line">
+            {loadError}
+          </p>
+        ) : null}
+        {!ready && !loadError ? (
+          <div role="status" aria-live="polite" className="ia-loading">
+            <span className="ia-loading-mark" aria-hidden="true" />
+            <span>{t("読み込み中…")}</span>
+          </div>
+        ) : null}
         {/* Fabric moves the <canvas> into its own .canvas-container at init, so
             React must never reorder siblings against the canvas element itself
             (an inserted sibling referencing it throws insertBefore NotFoundError
             on the load-error path). The canvas lives alone inside this host;
             React only ever reorders the error/loading siblings against the
             host, which Fabric never touches. */}
-        <div className="ia-canvas-host"><canvas ref={canvasEl} /></div>
-        <svg ref={areaOverlay} className="ia-area-overlay" aria-hidden="true"><polyline fill="none" stroke="#d4ff3f" strokeWidth="2" strokeDasharray="5 4" /><circle r="6" fill="#111" stroke="#d4ff3f" strokeWidth="2" visibility="hidden" /></svg>
+        <div className="ia-canvas-host">
+          <canvas ref={canvasEl} />
+        </div>
+        <svg ref={areaOverlay} className="ia-area-overlay" aria-hidden="true">
+          <polyline fill="none" stroke="#d4ff3f" strokeWidth="2" strokeDasharray="5 4" />
+          <circle r="6" fill="#111" stroke="#d4ff3f" strokeWidth="2" visibility="hidden" />
+        </svg>
       </div>
-      {saveError ? <p role="alert" className="err-line ia-error">{saveError}</p> : null}
+      {saveError ? (
+        <p role="alert" className="err-line ia-error">
+          {saveError}
+        </p>
+      ) : null}
       <div className="ia-actions nodrag">
-        <button type="button" className="btn btn-sm" onClick={onClose} disabled={saving || undoing}><X size={14} />{t("キャンセル")}</button>
-        <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={!ready || saving || undoing || drawingArea}>
-          <Check size={14} />{saving ? t("保存中…") : t("新しいバージョンとして保存")}
+        <button type="button" className="btn btn-sm" onClick={onClose} disabled={saving || undoing}>
+          <X size={14} />
+          {t("キャンセル")}
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={save}
+          disabled={!ready || saving || undoing || drawingArea}
+        >
+          <Check size={14} />
+          {saving ? t("保存中…") : t("新しいバージョンとして保存")}
         </button>
       </div>
     </div>

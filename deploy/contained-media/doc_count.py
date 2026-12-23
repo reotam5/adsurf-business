@@ -50,6 +50,7 @@ null pageCount means unknown: the upload is retained and page-capped
 dispatch stays closed. Exit 3 is unexpected infrastructure failure; the
 worker maps any non-zero/non-2 outcome to unknown, never to a guess.
 """
+
 import json, os, posixpath, resource, sys
 
 # Hard CPU kill, including inside blocked C calls. The parent worker adds a
@@ -61,10 +62,10 @@ resource.setrlimit(resource.RLIMIT_CPU, (20, 20))
 # only), so in the container this is always the fixed path.
 INPUT = os.environ.get('DOC_INPUT') or '/input/blob'
 MAX_PAGES = 100000
-MAX_XML = 16 * 1024 * 1024          # per XML part, decompressed
-MAX_TOTAL_XML = 64 * 1024 * 1024    # all XML parts combined
-MAX_ENTRIES = 20000                 # zip entries
-MAX_OLE_STREAMS = 50000             # OLE directory streams
+MAX_XML = 16 * 1024 * 1024  # per XML part, decompressed
+MAX_TOTAL_XML = 64 * 1024 * 1024  # all XML parts combined
+MAX_ENTRIES = 20000  # zip entries
+MAX_OLE_STREAMS = 50000  # OLE directory streams
 
 CT_NS = '{http://schemas.openxmlformats.org/package/2006/content-types}'
 REL_NS = '{http://schemas.openxmlformats.org/package/2006/relationships}'
@@ -78,12 +79,9 @@ REL_SLIDE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 # Macro-enabled and template aliases are deliberately absent: they never
 # verify as the plain format.
 OOXML_MAIN = {
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml':
-        ('docx', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}document'),
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml':
-        ('xlsx', '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}workbook'),
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml':
-        ('pptx', P_NS + 'presentation'),
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml': ('docx', '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}document'),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml': ('xlsx', '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}workbook'),
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml': ('pptx', P_NS + 'presentation'),
 }
 OOXML_FORMATS = ('docx', 'xlsx', 'pptx')
 OLE_FORMATS = ('doc', 'xls', 'ppt')
@@ -96,9 +94,7 @@ class NotDeclaredFormat(Exception):
 
 
 def emit(page_count, family, fmt):
-    print(json.dumps({'pageCount': page_count,
-                      'identity': {'family': family, 'format': fmt}},
-                     allow_nan=False), flush=True)
+    print(json.dumps({'pageCount': page_count, 'identity': {'family': family, 'format': fmt}}, allow_nan=False), flush=True)
 
 
 def norm_internal(base, target):
@@ -122,6 +118,7 @@ def xml_root(data):
     if b'<!DOCTYPE' in data or b'<!ENTITY' in data:
         return None
     from xml.etree import ElementTree
+
     try:
         return ElementTree.fromstring(data)
     except Exception:
@@ -131,6 +128,7 @@ def xml_root(data):
 class Package:
     """Bounded read-only view over the zip: entry cap, per-part and total
     decompressed read caps."""
+
     def __init__(self, z, names):
         self.z = z
         self.names = names
@@ -149,6 +147,7 @@ class Package:
 
 def open_zip(declared_family):
     import zipfile
+
     try:
         z = zipfile.ZipFile(INPUT)
     except Exception:
@@ -205,8 +204,7 @@ def ooxml_identity(fmt):
         rels = rels_map(rel_root)
         if rels is None:
             return None, None
-        mains = [(rid, v) for rid, v in rels.items()
-                 if v[1] == REL_OFFICEDOC]
+        mains = [(rid, v) for rid, v in rels.items() if v[1] == REL_OFFICEDOC]
         if len(mains) != 1:
             return None, None  # zero or ambiguous main document
         _, (raw_target, _) = mains[0]
@@ -297,6 +295,7 @@ def pptx_slide_count(z, pkg):
 def pdf_identity():
     try:
         import pikepdf
+
         try:
             with pikepdf.open(INPUT) as pdf:
                 n = len(pdf.pages)
@@ -313,6 +312,7 @@ def pdf_identity():
 
 def ole_identity(fmt):
     import olefile
+
     try:
         if not olefile.isOleFile(INPUT):
             raise NotDeclaredFormat()

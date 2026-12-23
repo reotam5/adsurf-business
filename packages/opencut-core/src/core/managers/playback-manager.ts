@@ -1,257 +1,271 @@
 import type { EditorCore } from "../index.js";
 import {
-	addMediaTime,
-	clampMediaTime,
-	type MediaTime,
-	mediaTimeFromSeconds,
-	roundFrameTime,
-	ZERO_MEDIA_TIME,
+  addMediaTime,
+  clampMediaTime,
+  type MediaTime,
+  mediaTimeFromSeconds,
+  roundFrameTime,
+  ZERO_MEDIA_TIME,
 } from "../../wasm/index.js";
 
 export class PlaybackManager {
-	private isPlaying = false;
-	private currentTime: MediaTime = ZERO_MEDIA_TIME;
-	private volume = 1;
-	private muted = false;
-	private previousVolume = 1;
-	private isScrubbing = false;
-	private listeners = new Set<() => void>();
-	private updateListeners = new Set<(time: MediaTime) => void>();
-	private seekListeners = new Set<(time: MediaTime) => void>();
-	private playbackTimer: number | null = null;
-	private playbackStartWallTime = 0;
-	private playbackStartTime: MediaTime = ZERO_MEDIA_TIME;
-	private timelineScopeBound = false;
+  private isPlaying = false;
 
-	constructor(private editor: EditorCore) {}
+  private currentTime: MediaTime = ZERO_MEDIA_TIME;
 
-	bindTimelineScope(): void {
-		if (this.timelineScopeBound) {
-			return;
-		}
+  private volume = 1;
 
-		const reconcile = () => {
-			this.reconcileTimelineScope();
-		};
-		this.editor.timeline.subscribe(reconcile);
-		this.editor.scenes.subscribe(reconcile);
-		this.timelineScopeBound = true;
-		this.reconcileTimelineScope();
-	}
+  private muted = false;
 
-	play(): void {
-		const maxTime = this.editor.timeline.getTotalDuration();
-		if (maxTime <= 0) {
-			return;
-		}
+  private previousVolume = 1;
 
-		if (this.currentTime >= maxTime) {
-			this.seek({ time: ZERO_MEDIA_TIME });
-		}
+  private isScrubbing = false;
 
-		this.isPlaying = true;
-		this.startTimer();
-		this.notify();
-	}
+  private listeners = new Set<() => void>();
 
-	pause(): void {
-		this.isPlaying = false;
-		this.stopTimer();
-		this.notify();
-	}
+  private updateListeners = new Set<(time: MediaTime) => void>();
 
-	toggle(): void {
-		if (this.isPlaying) {
-			this.pause();
-		} else {
-			this.play();
-		}
-	}
+  private seekListeners = new Set<(time: MediaTime) => void>();
 
-	seek({ time }: { time: MediaTime }): void {
-		this.currentTime = this.clampTimeToTimeline(time);
-		if (this.isPlaying) {
-			this.playbackStartWallTime = performance.now();
-			this.playbackStartTime = this.currentTime;
-		}
-		this.notify();
-		this.notifySeek(this.currentTime);
-	}
+  private playbackTimer: number | null = null;
 
-	setVolume({ volume }: { volume: number }): void {
-		const clampedVolume = Math.max(0, Math.min(1, volume));
-		this.volume = clampedVolume;
-		this.muted = clampedVolume === 0;
-		if (clampedVolume > 0) {
-			this.previousVolume = clampedVolume;
-		}
-		this.notify();
-	}
+  private playbackStartWallTime = 0;
 
-	mute(): void {
-		if (this.volume > 0) {
-			this.previousVolume = this.volume;
-		}
-		this.muted = true;
-		this.volume = 0;
-		this.notify();
-	}
+  private playbackStartTime: MediaTime = ZERO_MEDIA_TIME;
 
-	unmute(): void {
-		this.muted = false;
-		this.volume = this.previousVolume;
-		this.notify();
-	}
+  private timelineScopeBound = false;
 
-	toggleMute(): void {
-		if (this.muted) {
-			this.unmute();
-		} else {
-			this.mute();
-		}
-	}
+  constructor(private editor: EditorCore) {}
 
-	getIsPlaying(): boolean {
-		return this.isPlaying;
-	}
+  bindTimelineScope(): void {
+    if (this.timelineScopeBound) {
+      return;
+    }
 
-	getCurrentTime(): MediaTime {
-		return this.currentTime;
-	}
+    const reconcile = () => {
+      this.reconcileTimelineScope();
+    };
+    this.editor.timeline.subscribe(reconcile);
+    this.editor.scenes.subscribe(reconcile);
+    this.timelineScopeBound = true;
+    this.reconcileTimelineScope();
+  }
 
-	getVolume(): number {
-		return this.volume;
-	}
+  play(): void {
+    const maxTime = this.editor.timeline.getTotalDuration();
+    if (maxTime <= 0) {
+      return;
+    }
 
-	isMuted(): boolean {
-		return this.muted;
-	}
+    if (this.currentTime >= maxTime) {
+      this.seek({ time: ZERO_MEDIA_TIME });
+    }
 
-	setScrubbing({ isScrubbing }: { isScrubbing: boolean }): void {
-		this.isScrubbing = isScrubbing;
-		this.notify();
-	}
+    this.isPlaying = true;
+    this.startTimer();
+    this.notify();
+  }
 
-	getIsScrubbing(): boolean {
-		return this.isScrubbing;
-	}
+  pause(): void {
+    this.isPlaying = false;
+    this.stopTimer();
+    this.notify();
+  }
 
-	subscribe(listener: () => void): () => void {
-		this.listeners.add(listener);
-		return () => this.listeners.delete(listener);
-	}
+  toggle(): void {
+    if (this.isPlaying) {
+      this.pause();
+    } else {
+      this.play();
+    }
+  }
 
-	onUpdate(listener: (time: MediaTime) => void): () => void {
-		this.updateListeners.add(listener);
-		return () => this.updateListeners.delete(listener);
-	}
+  seek({ time }: { time: MediaTime }): void {
+    this.currentTime = this.clampTimeToTimeline(time);
+    if (this.isPlaying) {
+      this.playbackStartWallTime = performance.now();
+      this.playbackStartTime = this.currentTime;
+    }
 
-	onSeek(listener: (time: MediaTime) => void): () => void {
-		this.seekListeners.add(listener);
-		return () => this.seekListeners.delete(listener);
-	}
+    this.notify();
+    this.notifySeek(this.currentTime);
+  }
 
-	private reconcileTimelineScope(): void {
-		const maxTime = this.editor.timeline.getTotalDuration();
-		const nextTime = this.clampTimeToTimeline(this.currentTime);
-		const shouldPause = this.isPlaying && nextTime >= maxTime;
-		const timeChanged = nextTime !== this.currentTime;
+  setVolume({ volume }: { volume: number }): void {
+    const clampedVolume = Math.max(0, Math.min(1, volume));
+    this.volume = clampedVolume;
+    this.muted = clampedVolume === 0;
+    if (clampedVolume > 0) {
+      this.previousVolume = clampedVolume;
+    }
 
-		if (!timeChanged && !shouldPause) {
-			return;
-		}
+    this.notify();
+  }
 
-		if (shouldPause) {
-			this.isPlaying = false;
-			this.stopTimer();
-		}
+  mute(): void {
+    if (this.volume > 0) {
+      this.previousVolume = this.volume;
+    }
 
-		this.currentTime = nextTime;
-		this.notify();
+    this.muted = true;
+    this.volume = 0;
+    this.notify();
+  }
 
-		if (timeChanged) {
-			this.notifySeek(this.currentTime);
-			this.dispatchSeekEvent(this.currentTime);
-		}
-	}
+  unmute(): void {
+    this.muted = false;
+    this.volume = this.previousVolume;
+    this.notify();
+  }
 
-	private notify(): void {
-		this.listeners.forEach((fn) => {
-			fn();
-		});
-	}
+  toggleMute(): void {
+    if (this.muted) {
+      this.unmute();
+    } else {
+      this.mute();
+    }
+  }
 
-	private notifyUpdate(time: MediaTime): void {
-		this.updateListeners.forEach((fn) => {
-			fn(time);
-		});
-	}
+  getIsPlaying(): boolean {
+    return this.isPlaying;
+  }
 
-	private notifySeek(time: MediaTime): void {
-		this.seekListeners.forEach((fn) => {
-			fn(time);
-		});
-	}
+  getCurrentTime(): MediaTime {
+    return this.currentTime;
+  }
 
-	private startTimer(): void {
-		if (this.playbackTimer) {
-			cancelAnimationFrame(this.playbackTimer);
-		}
+  getVolume(): number {
+    return this.volume;
+  }
 
-		this.playbackStartWallTime = performance.now();
-		this.playbackStartTime = this.currentTime;
-		this.updateTime();
-	}
+  isMuted(): boolean {
+    return this.muted;
+  }
 
-	private stopTimer(): void {
-		if (this.playbackTimer) {
-			cancelAnimationFrame(this.playbackTimer);
-			this.playbackTimer = null;
-		}
-	}
+  setScrubbing({ isScrubbing }: { isScrubbing: boolean }): void {
+    this.isScrubbing = isScrubbing;
+    this.notify();
+  }
 
-	private updateTime = (): void => {
-		if (!this.isPlaying) return;
+  getIsScrubbing(): boolean {
+    return this.isScrubbing;
+  }
 
-		const fps = this.editor.project.getActive()?.settings.fps;
-		const elapsedSeconds =
-			(performance.now() - this.playbackStartWallTime) / 1000;
-		const rawTime = addMediaTime({
-			a: this.playbackStartTime,
-			b: mediaTimeFromSeconds({ seconds: elapsedSeconds }),
-		});
-		const newTime = fps ? roundFrameTime({ time: rawTime, fps }) : rawTime;
-		const maxTime = this.editor.timeline.getTotalDuration();
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
 
-		if (newTime >= maxTime) {
-			this.pause();
-			this.currentTime = maxTime;
-			this.notify();
-		this.notifySeek(maxTime);
-		this.dispatchSeekEvent(maxTime);
-		return;
-		}
+  onUpdate(listener: (time: MediaTime) => void): () => void {
+    this.updateListeners.add(listener);
+    return () => this.updateListeners.delete(listener);
+  }
 
-		this.currentTime = newTime;
-		this.notifyUpdate(newTime);
-		this.dispatchUpdateEvent(newTime);
-		this.playbackTimer = requestAnimationFrame(this.updateTime);
-	};
+  onSeek(listener: (time: MediaTime) => void): () => void {
+    this.seekListeners.add(listener);
+    return () => this.seekListeners.delete(listener);
+  }
 
-	private clampTimeToTimeline(time: MediaTime): MediaTime {
-		const maxTime = this.editor.timeline.getTotalDuration();
-		return clampMediaTime({ time, min: ZERO_MEDIA_TIME, max: maxTime });
-	}
+  private reconcileTimelineScope(): void {
+    const maxTime = this.editor.timeline.getTotalDuration();
+    const nextTime = this.clampTimeToTimeline(this.currentTime);
+    const shouldPause = this.isPlaying && nextTime >= maxTime;
+    const timeChanged = nextTime !== this.currentTime;
 
-	private dispatchSeekEvent(time: MediaTime): void {
-		if (typeof window === "undefined") {
-			return;
-		}
-	}
+    if (!timeChanged && !shouldPause) {
+      return;
+    }
 
-	private dispatchUpdateEvent(time: MediaTime): void {
-		if (typeof window === "undefined") {
-			return;
-		}
-	}
+    if (shouldPause) {
+      this.isPlaying = false;
+      this.stopTimer();
+    }
+
+    this.currentTime = nextTime;
+    this.notify();
+
+    if (timeChanged) {
+      this.notifySeek(this.currentTime);
+      this.dispatchSeekEvent(this.currentTime);
+    }
+  }
+
+  private notify(): void {
+    this.listeners.forEach((fn) => {
+      fn();
+    });
+  }
+
+  private notifyUpdate(time: MediaTime): void {
+    this.updateListeners.forEach((fn) => {
+      fn(time);
+    });
+  }
+
+  private notifySeek(time: MediaTime): void {
+    this.seekListeners.forEach((fn) => {
+      fn(time);
+    });
+  }
+
+  private startTimer(): void {
+    if (this.playbackTimer) {
+      cancelAnimationFrame(this.playbackTimer);
+    }
+
+    this.playbackStartWallTime = performance.now();
+    this.playbackStartTime = this.currentTime;
+    this.updateTime();
+  }
+
+  private stopTimer(): void {
+    if (this.playbackTimer) {
+      cancelAnimationFrame(this.playbackTimer);
+      this.playbackTimer = null;
+    }
+  }
+
+  private updateTime = (): void => {
+    if (!this.isPlaying) return;
+
+    const fps = this.editor.project.getActive()?.settings.fps;
+    const elapsedSeconds = (performance.now() - this.playbackStartWallTime) / 1000;
+    const rawTime = addMediaTime({
+      a: this.playbackStartTime,
+      b: mediaTimeFromSeconds({ seconds: elapsedSeconds }),
+    });
+    const newTime = fps ? roundFrameTime({ time: rawTime, fps }) : rawTime;
+    const maxTime = this.editor.timeline.getTotalDuration();
+
+    if (newTime >= maxTime) {
+      this.pause();
+      this.currentTime = maxTime;
+      this.notify();
+      this.notifySeek(maxTime);
+      this.dispatchSeekEvent(maxTime);
+      return;
+    }
+
+    this.currentTime = newTime;
+    this.notifyUpdate(newTime);
+    this.dispatchUpdateEvent(newTime);
+    this.playbackTimer = requestAnimationFrame(this.updateTime);
+  };
+
+  private clampTimeToTimeline(time: MediaTime): MediaTime {
+    const maxTime = this.editor.timeline.getTotalDuration();
+    return clampMediaTime({ time, min: ZERO_MEDIA_TIME, max: maxTime });
+  }
+
+  private dispatchSeekEvent(time: MediaTime): void {
+    if (typeof window === "undefined") {
+      return;
+    }
+  }
+
+  private dispatchUpdateEvent(time: MediaTime): void {
+    if (typeof window === "undefined") {
+      return;
+    }
+  }
 }

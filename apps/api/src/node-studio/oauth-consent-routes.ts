@@ -40,6 +40,7 @@ function forwardedHeaders(req: FastifyRequest): Record<string, string> {
     const v = req.headers[name];
     if (typeof v === "string" && v) h[name] = v;
   }
+
   return h;
 }
 
@@ -77,7 +78,10 @@ function forwardedHeaders(req: FastifyRequest): Record<string, string> {
 // The restore mechanism is kept (dormant) so a future proof can re-enable
 // exact shapes without reworking the route; do not add entries without a
 // full configured-hook causality trace.
-function isProvenPregrantRejection(_status: number, _parsed: { code?: string; error?: string; error_description?: string } | null): boolean {
+function isProvenPregrantRejection(
+  _status: number,
+  _parsed: { code?: string; error?: string; error_description?: string } | null,
+): boolean {
   return false; // EMPTY: no configured-hook causality trace available (0214)
 }
 
@@ -113,8 +117,13 @@ export function registerOAuthConsentRoutes(
     if (typeof h.origin === "string" && h.origin) {
       origin = h.origin;
     } else if (typeof h.referer === "string" && h.referer) {
-      try { origin = new URL(h.referer).origin; } catch { origin = null; }
+      try {
+        origin = new URL(h.referer).origin;
+      } catch {
+        origin = null;
+      }
     }
+
     if (!origin || !trusted.has(origin)) {
       throw new StudioError(403, "forbidden_origin", "リクエストが無効です。連携画面を開き直してください。");
     }
@@ -131,6 +140,7 @@ export function registerOAuthConsentRoutes(
       if (!q || !clientId) {
         throw new StudioError(400, "invalid_request", "リクエストが無効です。連携画面を開き直してください。");
       }
+
       // The destination identity: the EXACT redirect_uri bound to THIS signed
       // request. Registered-set enforcement is plugin-owned and verified in
       // dist: authorize validates query.redirect_uri against
@@ -143,6 +153,7 @@ export function registerOAuthConsentRoutes(
       } catch {
         throw new StudioError(400, "invalid_request", "リクエストが無効です。連携画面を開き直してください。");
       }
+
       // MUST be awaited before answering: the binding row is the
       // decision-time guard, so a raced/best-effort insert would fail
       // decisions closed.
@@ -152,13 +163,17 @@ export function registerOAuthConsentRoutes(
       // OAuth-style (dist getClientPublicEndpoint -> schemaToOAuth):
       // client_name, NOT name.
       const upstream = await opts.authHandler(
-        new Request(`${opts.authBaseURL}${PUBLIC_CLIENT_PATH}?client_id=${encodeURIComponent(clientId)}`, { headers: forwardedHeaders(req) }),
+        new Request(`${opts.authBaseURL}${PUBLIC_CLIENT_PATH}?client_id=${encodeURIComponent(clientId)}`, {
+          headers: forwardedHeaders(req),
+        }),
       );
       if (!upstream.ok) {
         throw new StudioError(400, "unknown_client", "アプリ情報を取得できませんでした。");
       }
+
       const meta = (await upstream.json()) as { client_name?: string };
-      const clientName = typeof meta.client_name === "string" && meta.client_name.trim() ? meta.client_name.trim() : null;
+      const clientName =
+        typeof meta.client_name === "string" && meta.client_name.trim() ? meta.client_name.trim() : null;
       return {
         clientName,
         redirectUri,
@@ -201,13 +216,12 @@ export function registerOAuthConsentRoutes(
       if (typeof body.accept !== "boolean" || !oauthQuery) {
         throw new StudioError(400, "invalid_request", "リクエストが無効です。連携画面を開き直してください。");
       }
-      const q = await verifySignedOAuthQuery(
-        signedQueryString(new URLSearchParams(oauthQuery)),
-        opts.betterAuthSecret,
-      );
+
+      const q = await verifySignedOAuthQuery(signedQueryString(new URLSearchParams(oauthQuery)), opts.betterAuthSecret);
       if (!q) {
         throw new StudioError(400, "invalid_request", "リクエストが無効です。連携画面を開き直してください。");
       }
+
       // Strict CSRF BEFORE consume: no trusted browser origin -> rejected
       // without touching the binding (the tombstone survives for the real
       // retry).
@@ -217,29 +231,51 @@ export function registerOAuthConsentRoutes(
 
       let upstream: Response;
       try {
-        upstream = await opts.authHandler(new Request(`${opts.authBaseURL}${CONSENT_PATH}`, {
-          method: "POST",
-          headers: { ...forwardedHeaders(req), "content-type": "application/json" },
-          body: JSON.stringify({ accept: body.accept, oauth_query: oauthQuery }), // NEVER scope/claims: keeps the endpoint's other pre-write 400s unreachable (see isProvenPregrantRejection)
-          redirect: "manual", // never follow: relay the plugin's own response
-        }));
+        upstream = await opts.authHandler(
+          new Request(`${opts.authBaseURL}${CONSENT_PATH}`, {
+            method: "POST",
+            headers: { ...forwardedHeaders(req), "content-type": "application/json" },
+            body: JSON.stringify({ accept: body.accept, oauth_query: oauthQuery }), // NEVER scope/claims: keeps the endpoint's other pre-write 400s unreachable (see isProvenPregrantRejection)
+            redirect: "manual", // never follow: relay the plugin's own response
+          }),
+        );
       } catch {
         // Unknown outcome: the request may have completed plugin-side.
-        throw new StudioError(502, "consent_restart_required", "連携の結果を確認できませんでした。アプリからもう一度連携を始めてください。");
+        throw new StudioError(
+          502,
+          "consent_restart_required",
+          "連携の結果を確認できませんでした。アプリからもう一度連携を始めてください。",
+        );
       }
+
       const text = await upstream.text();
       if (upstream.status >= 400) {
         let parsed: { code?: string; error?: string; error_description?: string } | null = null;
-        try { parsed = JSON.parse(text); } catch { /* not JSON */ }
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          /* not JSON */
+        }
+
         if (upstream.status < 500 && isProvenPregrantRejection(upstream.status, parsed)) {
           // Proven pre-grant: restore the binding; retry is honest. The page
           // shows its own failure copy; the plugin body is not user-facing.
           await restoreConsentDisplay(q, user.id);
-          throw new StudioError(400, "consent_rejected_retryable", "連携を完了できませんでした。もう一度お試しください。");
+          throw new StudioError(
+            400,
+            "consent_rejected_retryable",
+            "連携を完了できませんでした。もう一度お試しください。",
+          );
         }
+
         // Unknown or unproven outcome: no cookie relay, no retry.
-        throw new StudioError(502, "consent_restart_required", "連携の結果を確認できませんでした。アプリからもう一度連携を始めてください。");
+        throw new StudioError(
+          502,
+          "consent_restart_required",
+          "連携の結果を確認できませんでした。アプリからもう一度連携を始めてください。",
+        );
       }
+
       relaySetCookies(upstream, reply);
       reply.code(upstream.status);
       const location = upstream.headers.get("location");

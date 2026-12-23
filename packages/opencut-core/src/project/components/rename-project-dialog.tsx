@@ -1,72 +1,73 @@
 import { Button } from "../../components/ui/button.js";
 import {
-	Dialog,
-	DialogBody,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "../../components/ui/dialog.js";
 import { Input } from "../../components/ui/input.js";
 import { useState } from "react";
 import { Label } from "../../components/ui/label.js";
 
 export function RenameProjectDialog({
-	isOpen,
-	onOpenChange,
-	onConfirm,
-	projectName,
+  isOpen,
+  onOpenChange,
+  onConfirm,
+  projectName,
 }: {
-	isOpen: boolean;
-	onOpenChange: (open: boolean) => void;
-	onConfirm: (newName: string) => void;
-	projectName: string;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: (newName: string) => void;
+  projectName: string;
 }) {
-	const [name, setName] = useState(projectName);
+  const [name, setName] = useState(projectName);
 
-	const handleOpenChange = (open: boolean) => {
-		if (open) {
-			setName(projectName);
-		}
-		onOpenChange(open);
-	};
+  const handleOpenChange = (open: boolean) => {
+    if (open) {
+      setName(projectName);
+    }
 
-	return (
-		<Dialog open={isOpen} onOpenChange={handleOpenChange}>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Rename project</DialogTitle>
-				</DialogHeader>
+    onOpenChange(open);
+  };
 
-				<DialogBody className="gap-3">
-					<Label>New name</Label>
-					<Input
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-						onKeyDown={(e) => {
-							if (e.key === "Enter") {
-								e.preventDefault();
-								onConfirm(name);
-							}
-						}}
-						placeholder="Enter a new name"
-					/>
-				</DialogBody>
+  return (
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Rename project</DialogTitle>
+        </DialogHeader>
 
-				<DialogFooter>
-					<Button
-						variant="outline"
-						onClick={(e) => {
-							e.preventDefault();
-							e.stopPropagation();
-							onOpenChange(false);
-						}}
-					>
-						Cancel
-					</Button>
-					<Button onClick={() => onConfirm(name)}>Rename</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
-	);
+        <DialogBody className="gap-3">
+          <Label>New name</Label>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onConfirm(name);
+              }
+            }}
+            placeholder="Enter a new name"
+          />
+        </DialogBody>
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onOpenChange(false);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button onClick={() => onConfirm(name)}>Rename</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }

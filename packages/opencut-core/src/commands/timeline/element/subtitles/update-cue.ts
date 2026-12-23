@@ -9,42 +9,36 @@ import type { MediaTime } from "../../../../wasm/index.js";
  * SRT/ASS round-trip staying clean.
  */
 export class UpdateSubtitleCueCommand extends Command {
-	private inner: UpdateElementsCommand;
+  private inner: UpdateElementsCommand;
 
-	constructor(args: {
-		trackId: string;
-		elementId: string;
-		content?: string;
-		startTime?: MediaTime;
-		duration?: MediaTime;
-	}) {
-		super();
-		this.inner = new UpdateElementsCommand({
-			updates: [
-				{
-					trackId: args.trackId,
-					elementId: args.elementId,
-					patch: {
-						...(args.startTime !== undefined
-							? { startTime: args.startTime }
-							: {}),
-						...(args.duration !== undefined
-							? { duration: args.duration }
-							: {}),
-						...(args.content !== undefined
-							? { params: { content: args.content } }
-							: {}),
-					},
-				},
-			],
-		});
-	}
+  constructor(args: {
+    trackId: string;
+    elementId: string;
+    content?: string;
+    startTime?: MediaTime;
+    duration?: MediaTime;
+  }) {
+    super();
+    this.inner = new UpdateElementsCommand({
+      updates: [
+        {
+          trackId: args.trackId,
+          elementId: args.elementId,
+          patch: {
+            ...(args.startTime !== undefined ? { startTime: args.startTime } : {}),
+            ...(args.duration !== undefined ? { duration: args.duration } : {}),
+            ...(args.content !== undefined ? { params: { content: args.content } } : {}),
+          },
+        },
+      ],
+    });
+  }
 
-	execute(): CommandResult | undefined {
-		return this.inner.execute();
-	}
+  execute(): CommandResult | undefined {
+    return this.inner.execute();
+  }
 
-	undo(): void {
-		this.inner.undo();
-	}
+  undo(): void {
+    this.inner.undo();
+  }
 }

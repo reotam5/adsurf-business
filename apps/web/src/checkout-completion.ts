@@ -16,7 +16,8 @@ import { checkoutEpoch, checkoutOwnerChangedSince, checkoutSurfaceMounted } from
 //   transient   network / 5xx; says nothing about the purchase
 //   unsupported plan session: fulfillment is webhook-owned, nothing claimed here
 //   cancelled   caller abandoned this attempt (closed / unmounted / superseded)
-export type CheckoutOutcome = "fulfilled" | "pending" | "expired" | "refused" | "signed_out" | "transient" | "unsupported" | "cancelled";
+export type CheckoutOutcome =
+  "fulfilled" | "pending" | "expired" | "refused" | "signed_out" | "transient" | "unsupported" | "cancelled";
 
 const ATTEMPTS = 8;
 const GAP_MS = 1500;
@@ -33,6 +34,7 @@ async function once(sessionId: string): Promise<CheckoutOutcome> {
       if (e.status === 401) return "signed_out";
       if (e.status >= 400 && e.status < 500) return "refused";
     }
+
     return "transient";
   }
 }
@@ -51,9 +53,11 @@ export async function confirmPackCheckout(sessionId: string, isCancelled: () => 
       if (last === "fulfilled") trackAdsPurchaseConversion(sessionId);
       return last;
     }
+
     await new Promise((res) => setTimeout(res, GAP_MS));
     if (isCancelled()) return "cancelled";
   }
+
   return last;
 }
 
@@ -69,18 +73,28 @@ export async function confirmPackCheckout(sessionId: string, isCancelled: () => 
 // may recover existing access only. Same refusal copy for both - the distinction is internal.
 export type PlanConfirmResult = { outcome: CheckoutOutcome; identityRefusal: boolean };
 
-export async function confirmPlanCheckoutDetailed(sessionId: string, itemKey: string, isCancelled: () => boolean): Promise<PlanConfirmResult> {
+export async function confirmPlanCheckoutDetailed(
+  sessionId: string,
+  itemKey: string,
+  isCancelled: () => boolean,
+): Promise<PlanConfirmResult> {
   let last: CheckoutOutcome = "pending";
   let identityRefusal = false;
   for (let i = 0; i < ATTEMPTS; i++) {
     try {
       const r = (await billing.reconcilePlanSession(sessionId)).reconcile;
-      if (r.sessionId !== sessionId) { last = "refused"; identityRefusal = true; }
-      else if (r.status === "fulfilled") {
-        if (r.itemKey === itemKey) { last = "fulfilled"; trackAdsPurchaseConversion(sessionId); }
-        else { last = "refused"; identityRefusal = true; }
-      }
-      else last = r.status === "expired" ? "expired" : "pending";
+      if (r.sessionId !== sessionId) {
+        last = "refused";
+        identityRefusal = true;
+      } else if (r.status === "fulfilled") {
+        if (r.itemKey === itemKey) {
+          last = "fulfilled";
+          trackAdsPurchaseConversion(sessionId);
+        } else {
+          last = "refused";
+          identityRefusal = true;
+        }
+      } else last = r.status === "expired" ? "expired" : "pending";
     } catch (e) {
       if (e instanceof StudioError) {
         if (e.status === 401) last = "signed_out";
@@ -88,15 +102,21 @@ export async function confirmPlanCheckoutDetailed(sessionId: string, itemKey: st
         else last = "transient";
       } else last = "transient";
     }
+
     if (isCancelled()) return { outcome: "cancelled", identityRefusal: false };
     if (last !== "pending" && last !== "transient") return { outcome: last, identityRefusal };
     await new Promise((res) => setTimeout(res, GAP_MS));
     if (isCancelled()) return { outcome: "cancelled", identityRefusal: false };
   }
+
   return { outcome: last, identityRefusal };
 }
 
-export async function confirmPlanCheckout(sessionId: string, itemKey: string, isCancelled: () => boolean): Promise<CheckoutOutcome> {
+export async function confirmPlanCheckout(
+  sessionId: string,
+  itemKey: string,
+  isCancelled: () => boolean,
+): Promise<CheckoutOutcome> {
   return (await confirmPlanCheckoutDetailed(sessionId, itemKey, isCancelled)).outcome;
 }
 
@@ -117,19 +137,27 @@ export function planOutcomeMessage(o: CheckoutOutcome): string {
 export function outcomeMessage(o: CheckoutOutcome): string {
   const t = (k: string) => i18n.t(k);
   switch (o) {
-    case "fulfilled": return t("クレジットを反映しました。");
-    case "pending": return t("お支払いの完了がまだ確認できていません。しばらくしてからもう一度確認してください。");
-    case "expired": return t("この決済セッションは完了前に期限切れになりました。お支払いは発生していません。");
-    case "refused": return t("購入内容を確認できませんでした。残高に反映されない場合はサポートにお問い合わせください。");
-    case "signed_out": return t("ログインの有効期限が切れました。ログインし直してから、もう一度確認してください。");
-    case "transient": return t("通信に失敗したため確認できませんでした。もう一度確認してください。");
-    default: return "";
+    case "fulfilled":
+      return t("クレジットを反映しました。");
+    case "pending":
+      return t("お支払いの完了がまだ確認できていません。しばらくしてからもう一度確認してください。");
+    case "expired":
+      return t("この決済セッションは完了前に期限切れになりました。お支払いは発生していません。");
+    case "refused":
+      return t("購入内容を確認できませんでした。残高に反映されない場合はサポートにお問い合わせください。");
+    case "signed_out":
+      return t("ログインの有効期限が切れました。ログインし直してから、もう一度確認してください。");
+    case "transient":
+      return t("通信に失敗したため確認できませんでした。もう一度確認してください。");
+    default:
+      return "";
   }
 }
 
 // Return from a redirect (?checkout=success&session_id=...). Module-level dedupe so a
 // remount/StrictMode double-run never starts two loops; the server is idempotent anyway.
 const returning = new Set<string>();
+
 export function afterCheckoutReturn(sessionId: string | null): void {
   notifyCreditsRefresh();
   if (!sessionId || returning.has(sessionId)) return;

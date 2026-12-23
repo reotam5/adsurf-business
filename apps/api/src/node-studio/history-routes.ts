@@ -1,4 +1,4 @@
-import {availableResultActions} from "./result-actions.js";
+import { availableResultActions } from "./result-actions.js";
 import { capabilityMediaResultIdentity, publicCapabilityOutput } from "./capability-results.js";
 import { orderedOutputAssets, canonicalPrimaryMissing } from "./output-assets.js";
 // HIS: per-node generation history for the selectable history strip.
@@ -32,7 +32,15 @@ import { StudioError, studioErrorBody, type StudioGraph } from "./types.js";
 const CONFIG_MODEL_ID_MAX = 200;
 const CONFIG_PROMPT_MAX = 20480;
 const CONFIG_PARAMETERS_MAX_BYTES = 65536;
-export type RunConfigDto = { kind: string; modelId: string | null; prompt: string; parameters?: Record<string, unknown>; promptReferences?: unknown };
+
+export type RunConfigDto = {
+  kind: string;
+  modelId: string | null;
+  prompt: string;
+  parameters?: Record<string, unknown>;
+  promptReferences?: unknown;
+};
+
 export function runConfigSnapshotDto(raw: unknown, kind: string): RunConfigDto | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
@@ -43,9 +51,15 @@ export function runConfigSnapshotDto(raw: unknown, kind: string): RunConfigDto |
   const out: RunConfigDto = { kind, modelId: (o.modelId as string | null) ?? null, prompt: o.prompt };
   if (o.parameters !== undefined) {
     if (!o.parameters || typeof o.parameters !== "object" || Array.isArray(o.parameters)) return null;
-    try { if (JSON.stringify(o.parameters).length > CONFIG_PARAMETERS_MAX_BYTES) return null; } catch { return null; }
+    try {
+      if (JSON.stringify(o.parameters).length > CONFIG_PARAMETERS_MAX_BYTES) return null;
+    } catch {
+      return null;
+    }
+
     out.parameters = o.parameters as Record<string, unknown>;
   }
+
   if (o.promptReferences !== undefined) out.promptReferences = o.promptReferences;
   return out;
 }
@@ -58,7 +72,8 @@ export function registerNodeHistoryRoutes(app: FastifyInstance, deps: { billing?
       const workflow = await loadWorkflow(req.params.id);
       if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
       // Same access bar as the workflow runs list: outputs are run-gated.
-      if (workflow.ownerId !== user.id && !isAdminUser(user)) throw new StudioError(403, "import_required", "公開版をコピーしてから実行してください。");
+      if (workflow.ownerId !== user.id && !isAdminUser(user))
+        throw new StudioError(403, "import_required", "公開版をコピーしてから実行してください。");
       const access = await accessFor(user, workflow, billing);
       if (!canRun(access)) throw accessError(access);
       const scoped = isAdminUser(user);
@@ -69,16 +84,38 @@ export function registerNodeHistoryRoutes(app: FastifyInstance, deps: { billing?
       // kind-matching, caller-scoped runs. Newest = vTotal; older runs keep their
       // number as new runs arrive (never renumbered by display order).
       const countWhere = scoped
-        ? and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.nodeId, node.id), eq(studioNodeRuns.status, "succeeded"), eq(studioNodeRuns.nodeType, node.data.kind))
-        : and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.nodeId, node.id), eq(studioNodeRuns.userId, user.id), eq(studioNodeRuns.status, "succeeded"), eq(studioNodeRuns.nodeType, node.data.kind));
+        ? and(
+            eq(studioNodeRuns.workflowId, workflow.id),
+            eq(studioNodeRuns.nodeId, node.id),
+            eq(studioNodeRuns.status, "succeeded"),
+            eq(studioNodeRuns.nodeType, node.data.kind),
+          )
+        : and(
+            eq(studioNodeRuns.workflowId, workflow.id),
+            eq(studioNodeRuns.nodeId, node.id),
+            eq(studioNodeRuns.userId, user.id),
+            eq(studioNodeRuns.status, "succeeded"),
+            eq(studioNodeRuns.nodeType, node.data.kind),
+          );
       const [{ c: totalSucceeded }] = await db.select({ c: count() }).from(studioNodeRuns).where(countWhere);
-      const rows = await db.select().from(studioNodeRuns)
-        .where(scoped
-          ? and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.nodeId, node.id))
-          : and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.nodeId, node.id), eq(studioNodeRuns.userId, user.id)))
-        .orderBy(desc(studioNodeRuns.createdAt)).limit(24);
+      const rows = await db
+        .select()
+        .from(studioNodeRuns)
+        .where(
+          scoped
+            ? and(eq(studioNodeRuns.workflowId, workflow.id), eq(studioNodeRuns.nodeId, node.id))
+            : and(
+                eq(studioNodeRuns.workflowId, workflow.id),
+                eq(studioNodeRuns.nodeId, node.id),
+                eq(studioNodeRuns.userId, user.id),
+              ),
+        )
+        .orderBy(desc(studioNodeRuns.createdAt))
+        .limit(24);
       const runIds = rows.map((r) => r.id);
-      const assetRows = runIds.length ? await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds)) : [];
+      const assetRows = runIds.length
+        ? await db.select().from(studioAssets).where(inArray(studioAssets.runId, runIds))
+        : [];
       const assetsByRun = new Map<string, typeof assetRows>();
       for (const a of orderedOutputAssets(assetRows)) {
         if (!a.runId) continue;
@@ -86,6 +123,7 @@ export function registerNodeHistoryRoutes(app: FastifyInstance, deps: { billing?
         list.push(a);
         assetsByRun.set(a.runId, list);
       }
+
       const runs = [];
       let versionCounter = totalSucceeded;
       for (const run of rows) {
@@ -97,31 +135,51 @@ export function registerNodeHistoryRoutes(app: FastifyInstance, deps: { billing?
         const typedResults = Array.isArray(out.typedResults) ? out.typedResults : [];
         const text = typeof out.text === "string" && out.text.trim() ? out.text : undefined;
         const assets = [];
-        for (const a of canonicalPrimaryMissing(assetsByRun.get(run.id) ?? []) ? [] : assetsByRun.get(run.id) ?? []) {
-          const unavailable=a.stale||!!(a.expiresAt&&a.expiresAt.getTime()<=Date.now());
+        for (const a of canonicalPrimaryMissing(assetsByRun.get(run.id) ?? []) ? [] : (assetsByRun.get(run.id) ?? [])) {
+          const unavailable = a.stale || !!(a.expiresAt && a.expiresAt.getTime() <= Date.now());
           assets.push({
-            id: a.id, kind: a.kind, index: assetOutputIndex(a), ...capabilityMediaResultIdentity(run.output,assetOutputIndex(a)), mimeType: a.contentType, sizeBytes: a.sizeBytes,
-            mediaMetadata: assetMediaMetadata(a), capabilityAsset: publicCapabilityAsset(a),
+            id: a.id,
+            kind: a.kind,
+            index: assetOutputIndex(a),
+            ...capabilityMediaResultIdentity(run.output, assetOutputIndex(a)),
+            mimeType: a.contentType,
+            sizeBytes: a.sizeBytes,
+            mediaMetadata: assetMediaMetadata(a),
+            capabilityAsset: publicCapabilityAsset(a),
             stale: unavailable || !current,
             url: unavailable ? "" : previewUrlFor(a, await signedGetUrl(a.objectKey, 3600)),
             mediaUrl: unavailable ? "" : `/api/studio/media/${a.objectKey}?workflow=${workflow.id}`,
             expiresAt: a.expiresAt?.toISOString() ?? null,
           });
         }
+
         if (!text && !assets.length && !typedResults.length) continue;
         runs.push({
-          id: run.id, workflowId: run.workflowId, nodeId: run.nodeId, status: run.status,
+          id: run.id,
+          workflowId: run.workflowId,
+          nodeId: run.nodeId,
+          status: run.status,
           version: versionCounter--,
           stale: !current,
-          output: { ...((run.requestSnapshot as any)?.capability?.version===2&&(run.requestSnapshot as any)?.capability?.catalogModel===run.modelId?{capabilityVersion:2}:{}), ...(text ? { text } : {}), ...(assets.length ? { assets } : {}), ...(typedResults.length ? { typedResults } : {}) },
+          output: {
+            ...((run.requestSnapshot as any)?.capability?.version === 2 &&
+            (run.requestSnapshot as any)?.capability?.catalogModel === run.modelId
+              ? { capabilityVersion: 2 }
+              : {}),
+            ...(text ? { text } : {}),
+            ...(assets.length ? { assets } : {}),
+            ...(typedResults.length ? { typedResults } : {}),
+          },
           creditsCharged: run.creditsCharged,
-          createdAt: run.createdAt.toISOString(), modelId: run.modelId,
+          createdAt: run.createdAt.toISOString(),
+          modelId: run.modelId,
           // HST: verbatim generation config when the run row carries a valid
           // snapshot; null for legacy/malformed rows (client: pin-only + notice).
           config: runConfigSnapshotDto(run.configSnapshot, node.data.kind),
-          resultActions:availableResultActions(run).map(a=>({id:a.id,label:a.label})),
+          resultActions: availableResultActions(run).map((a) => ({ id: a.id, label: a.label })),
         });
       }
+
       return { runs };
     } catch (e) {
       if (e instanceof StudioError) return reply.code(e.statusCode).send(studioErrorBody(e));

@@ -22,11 +22,13 @@ export async function findSavedPaymentMethod(userId: string): Promise<string | n
     const pm = (sub.default_payment_method as string | null) ?? null;
     if (pm) return pm;
   }
+
   const cust = await client.customers.retrieve(customer.stripeTestCustomerId);
   if (!("deleted" in cust && cust.deleted)) {
     const pm = (cust.invoice_settings?.default_payment_method as string | null) ?? null;
     if (pm) return pm;
   }
+
   const pms = await client.paymentMethods.list({ customer: customer.stripeTestCustomerId, type: "card", limit: 1 });
   if (pms.data[0]?.id) return pms.data[0].id;
   // Reusable Link methods saved successfully by Checkout also satisfy presence.

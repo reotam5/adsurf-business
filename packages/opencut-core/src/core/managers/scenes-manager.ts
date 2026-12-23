@@ -1,324 +1,282 @@
 import type { EditorCore } from "../index.js";
 import type { Bookmark, SceneTracks, TScene } from "../../timeline/index.js";
 import { storageService } from "../../services/storage/service.js";
+import { getMainScene, ensureMainScene, canDeleteScene, findCurrentScene } from "../../timeline/scenes.js";
+import { getBookmarkAtTime, getFrameTime, isBookmarkAtTime } from "../../timeline/bookmarks/index.js";
 import {
-	getMainScene,
-	ensureMainScene,
-	canDeleteScene,
-	findCurrentScene,
-} from "../../timeline/scenes.js";
-import {
-	getBookmarkAtTime,
-	getFrameTime,
-	isBookmarkAtTime,
-} from "../../timeline/bookmarks/index.js";
-import {
-	CreateSceneCommand,
-	DeleteSceneCommand,
-	MoveBookmarkCommand,
-	RemoveBookmarkCommand,
-	RenameSceneCommand,
-	ToggleBookmarkCommand,
-	UpdateBookmarkCommand,
+  CreateSceneCommand,
+  DeleteSceneCommand,
+  MoveBookmarkCommand,
+  RemoveBookmarkCommand,
+  RenameSceneCommand,
+  ToggleBookmarkCommand,
+  UpdateBookmarkCommand,
 } from "../../commands/scene/index.js";
 import type { MediaTime } from "../../wasm/index.js";
 
 export class ScenesManager {
-	private active: TScene | null = null;
-	private list: TScene[] = [];
-	private listeners = new Set<() => void>();
+  private active: TScene | null = null;
 
-	constructor(private editor: EditorCore) {}
+  private list: TScene[] = [];
 
-	async createScene({
-		name,
-		isMain = false,
-	}: {
-		name: string;
-		isMain: boolean;
-	}): Promise<string> {
-		if (!this.editor.project.getActive()) {
-			throw new Error("No active project");
-		}
+  private listeners = new Set<() => void>();
 
-		const command = new CreateSceneCommand({ name, isMain });
-		this.editor.command.execute({ command });
-		return command.getSceneId();
-	}
+  constructor(private editor: EditorCore) {}
 
-	async deleteScene({ sceneId }: { sceneId: string }): Promise<void> {
-		const sceneToDelete = this.list.find((s) => s.id === sceneId);
+  async createScene({ name, isMain = false }: { name: string; isMain: boolean }): Promise<string> {
+    if (!this.editor.project.getActive()) {
+      throw new Error("No active project");
+    }
 
-		if (!sceneToDelete) {
-			throw new Error("Scene not found");
-		}
+    const command = new CreateSceneCommand({ name, isMain });
+    this.editor.command.execute({ command });
+    return command.getSceneId();
+  }
 
-		const { canDelete, reason } = canDeleteScene({ scene: sceneToDelete });
-		if (!canDelete) {
-			throw new Error(reason);
-		}
+  async deleteScene({ sceneId }: { sceneId: string }): Promise<void> {
+    const sceneToDelete = this.list.find((s) => s.id === sceneId);
 
-		if (!this.editor.project.getActive()) {
-			throw new Error("No active project");
-		}
+    if (!sceneToDelete) {
+      throw new Error("Scene not found");
+    }
 
-		const command = new DeleteSceneCommand(sceneId);
-		this.editor.command.execute({ command });
-	}
+    const { canDelete, reason } = canDeleteScene({ scene: sceneToDelete });
+    if (!canDelete) {
+      throw new Error(reason);
+    }
 
-	async renameScene({
-		sceneId,
-		name,
-	}: {
-		sceneId: string;
-		name: string;
-	}): Promise<void> {
-		if (!this.editor.project.getActive()) {
-			throw new Error("No active project");
-		}
+    if (!this.editor.project.getActive()) {
+      throw new Error("No active project");
+    }
 
-		const command = new RenameSceneCommand({
-			sceneId,
-			newName: name,
-		});
-		this.editor.command.execute({ command });
-	}
+    const command = new DeleteSceneCommand(sceneId);
+    this.editor.command.execute({ command });
+  }
 
-	async switchToScene({ sceneId }: { sceneId: string }): Promise<void> {
-		const targetScene = this.list.find((s) => s.id === sceneId);
+  async renameScene({ sceneId, name }: { sceneId: string; name: string }): Promise<void> {
+    if (!this.editor.project.getActive()) {
+      throw new Error("No active project");
+    }
 
-		if (!targetScene) {
-			throw new Error("Scene not found");
-		}
+    const command = new RenameSceneCommand({
+      sceneId,
+      newName: name,
+    });
+    this.editor.command.execute({ command });
+  }
 
-		const activeProject = this.editor.project.getActive();
+  async switchToScene({ sceneId }: { sceneId: string }): Promise<void> {
+    const targetScene = this.list.find((s) => s.id === sceneId);
 
-		if (activeProject) {
-			const updatedProject = {
-				...activeProject,
-				currentSceneId: sceneId,
-				metadata: {
-					...activeProject.metadata,
-					updatedAt: new Date(),
-				},
-			};
+    if (!targetScene) {
+      throw new Error("Scene not found");
+    }
 
-			this.editor.project.setActiveProject({ project: updatedProject });
-		}
+    const activeProject = this.editor.project.getActive();
 
-		this.active = targetScene;
-		this.notify();
-	}
+    if (activeProject) {
+      const updatedProject = {
+        ...activeProject,
+        currentSceneId: sceneId,
+        metadata: {
+          ...activeProject.metadata,
+          updatedAt: new Date(),
+        },
+      };
 
-	async toggleBookmark({ time }: { time: MediaTime }): Promise<void> {
-		const command = new ToggleBookmarkCommand(time);
-		this.editor.command.execute({ command });
-	}
+      this.editor.project.setActiveProject({ project: updatedProject });
+    }
 
-	isBookmarked({ time }: { time: MediaTime }): boolean {
-		const activeScene = this.getActiveScene();
-		const activeProject = this.editor.project.getActive();
+    this.active = targetScene;
+    this.notify();
+  }
 
-		if (!activeScene || !this.active || !activeProject) return false;
+  async toggleBookmark({ time }: { time: MediaTime }): Promise<void> {
+    const command = new ToggleBookmarkCommand(time);
+    this.editor.command.execute({ command });
+  }
 
-		const frameTime = getFrameTime({
-			time,
-			fps: activeProject.settings.fps,
-		});
+  isBookmarked({ time }: { time: MediaTime }): boolean {
+    const activeScene = this.getActiveScene();
+    const activeProject = this.editor.project.getActive();
 
-		return isBookmarkAtTime({ bookmarks: activeScene.bookmarks, frameTime });
-	}
+    if (!activeScene || !this.active || !activeProject) return false;
 
-	async removeBookmark({ time }: { time: MediaTime }): Promise<void> {
-		const command = new RemoveBookmarkCommand(time);
-		this.editor.command.execute({ command });
-	}
+    const frameTime = getFrameTime({
+      time,
+      fps: activeProject.settings.fps,
+    });
 
-	async updateBookmark({
-		time,
-		updates,
-	}: {
-		time: MediaTime;
-		updates: Partial<Omit<Bookmark, "time">>;
-	}): Promise<void> {
-		const command = new UpdateBookmarkCommand({ time, updates });
-		this.editor.command.execute({ command });
-	}
+    return isBookmarkAtTime({ bookmarks: activeScene.bookmarks, frameTime });
+  }
 
-	async moveBookmark({
-		fromTime,
-		toTime,
-	}: {
-		fromTime: MediaTime;
-		toTime: MediaTime;
-	}): Promise<void> {
-		const command = new MoveBookmarkCommand({ fromTime, toTime });
-		this.editor.command.execute({ command });
-	}
+  async removeBookmark({ time }: { time: MediaTime }): Promise<void> {
+    const command = new RemoveBookmarkCommand(time);
+    this.editor.command.execute({ command });
+  }
 
-	getBookmarkAtTime({ time }: { time: MediaTime }) {
-		const activeScene = this.active;
-		const activeProject = this.editor.project.getActive();
+  async updateBookmark({
+    time,
+    updates,
+  }: {
+    time: MediaTime;
+    updates: Partial<Omit<Bookmark, "time">>;
+  }): Promise<void> {
+    const command = new UpdateBookmarkCommand({ time, updates });
+    this.editor.command.execute({ command });
+  }
 
-		if (!activeScene || !activeProject) return null;
+  async moveBookmark({ fromTime, toTime }: { fromTime: MediaTime; toTime: MediaTime }): Promise<void> {
+    const command = new MoveBookmarkCommand({ fromTime, toTime });
+    this.editor.command.execute({ command });
+  }
 
-		const frameTime = getFrameTime({
-			time,
-			fps: activeProject.settings.fps,
-		});
+  getBookmarkAtTime({ time }: { time: MediaTime }) {
+    const activeScene = this.active;
+    const activeProject = this.editor.project.getActive();
 
-		return getBookmarkAtTime({
-			bookmarks: activeScene.bookmarks,
-			frameTime,
-		});
-	}
+    if (!activeScene || !activeProject) return null;
 
-	async loadProjectScenes({ projectId }: { projectId: string }): Promise<void> {
-		try {
-			const result = await storageService.loadProject({ id: projectId });
-			if (result?.project.scenes) {
-				const ensuredScenes = result.project.scenes ?? [];
-				const currentScene = findCurrentScene({
-					scenes: ensuredScenes,
-					currentSceneId: result.project.currentSceneId,
-				});
+    const frameTime = getFrameTime({
+      time,
+      fps: activeProject.settings.fps,
+    });
 
-				this.list = ensuredScenes;
-				this.active = currentScene;
-				this.notify();
-			}
-		} catch (error) {
-			console.error("Failed to load project scenes:", error);
-			this.list = [];
-			this.active = null;
-			this.notify();
-		}
-	}
+    return getBookmarkAtTime({
+      bookmarks: activeScene.bookmarks,
+      frameTime,
+    });
+  }
 
-	initializeScenes({
-		scenes,
-		currentSceneId,
-	}: {
-		scenes: TScene[];
-		currentSceneId?: string;
-	}): void {
-		const ensuredScenes = ensureMainScene({ scenes });
-		const currentScene = currentSceneId
-			? ensuredScenes.find((s) => s.id === currentSceneId)
-			: null;
+  async loadProjectScenes({ projectId }: { projectId: string }): Promise<void> {
+    try {
+      const result = await storageService.loadProject({ id: projectId });
+      if (result?.project.scenes) {
+        const ensuredScenes = result.project.scenes ?? [];
+        const currentScene = findCurrentScene({
+          scenes: ensuredScenes,
+          currentSceneId: result.project.currentSceneId,
+        });
 
-		const fallbackScene = getMainScene({ scenes: ensuredScenes });
+        this.list = ensuredScenes;
+        this.active = currentScene;
+        this.notify();
+      }
+    } catch (error) {
+      console.error("Failed to load project scenes:", error);
+      this.list = [];
+      this.active = null;
+      this.notify();
+    }
+  }
 
-		this.list = ensuredScenes;
-		this.active = currentScene || fallbackScene;
-		this.notify();
+  initializeScenes({ scenes, currentSceneId }: { scenes: TScene[]; currentSceneId?: string }): void {
+    const ensuredScenes = ensureMainScene({ scenes });
+    const currentScene = currentSceneId ? ensuredScenes.find((s) => s.id === currentSceneId) : null;
 
-		const hasAddedMainScene = ensuredScenes.length > scenes.length;
-		if (hasAddedMainScene) {
-			const activeProject = this.editor.project.getActive();
+    const fallbackScene = getMainScene({ scenes: ensuredScenes });
 
-			if (activeProject) {
-				const updatedProject = {
-					...activeProject,
-					scenes: ensuredScenes,
-					metadata: {
-						...activeProject.metadata,
-						updatedAt: new Date(),
-					},
-				};
+    this.list = ensuredScenes;
+    this.active = currentScene || fallbackScene;
+    this.notify();
 
-				this.editor.project.setActiveProject({ project: updatedProject });
-				this.editor.save.markDirty({ force: true });
-			}
-		}
-	}
+    const hasAddedMainScene = ensuredScenes.length > scenes.length;
+    if (hasAddedMainScene) {
+      const activeProject = this.editor.project.getActive();
 
-	clearScenes(): void {
-		this.list = [];
-		this.active = null;
-		this.notify();
-	}
+      if (activeProject) {
+        const updatedProject = {
+          ...activeProject,
+          scenes: ensuredScenes,
+          metadata: {
+            ...activeProject.metadata,
+            updatedAt: new Date(),
+          },
+        };
 
-	getActiveScene(): TScene {
-		if (!this.active) {
-			throw new Error("No active scene.");
-		}
-		return this.active;
-	}
+        this.editor.project.setActiveProject({ project: updatedProject });
+        this.editor.save.markDirty({ force: true });
+      }
+    }
+  }
 
-	getActiveSceneOrNull(): TScene | null {
-		return this.active;
-	}
+  clearScenes(): void {
+    this.list = [];
+    this.active = null;
+    this.notify();
+  }
 
-	getScenes(): TScene[] {
-		return this.list;
-	}
+  getActiveScene(): TScene {
+    if (!this.active) {
+      throw new Error("No active scene.");
+    }
 
-	setScenes({
-		scenes,
-		activeSceneId,
-	}: {
-		scenes: TScene[];
-		activeSceneId?: string;
-	}): void {
-		this.list = scenes;
-		const nextActiveSceneId = activeSceneId ?? this.active?.id ?? null;
-		this.active = nextActiveSceneId
-			? (scenes.find((scene) => scene.id === nextActiveSceneId) ?? null)
-			: null;
-		this.notify();
+    return this.active;
+  }
 
-		const activeProject = this.editor.project.getActive();
-		if (activeProject) {
-			const updatedProject = {
-				...activeProject,
-				scenes,
-				metadata: {
-					...activeProject.metadata,
-					updatedAt: new Date(),
-				},
-			};
-			this.editor.project.setActiveProject({ project: updatedProject });
-		}
-	}
+  getActiveSceneOrNull(): TScene | null {
+    return this.active;
+  }
 
-	subscribe(listener: () => void): () => void {
-		this.listeners.add(listener);
-		return () => this.listeners.delete(listener);
-	}
+  getScenes(): TScene[] {
+    return this.list;
+  }
 
-	private notify(): void {
-		this.listeners.forEach((fn) => {
-			fn();
-		});
-	}
+  setScenes({ scenes, activeSceneId }: { scenes: TScene[]; activeSceneId?: string }): void {
+    this.list = scenes;
+    const nextActiveSceneId = activeSceneId ?? this.active?.id ?? null;
+    this.active = nextActiveSceneId ? (scenes.find((scene) => scene.id === nextActiveSceneId) ?? null) : null;
+    this.notify();
 
-	updateSceneTracks({ tracks }: { tracks: SceneTracks }): void {
-		if (!this.active) return;
+    const activeProject = this.editor.project.getActive();
+    if (activeProject) {
+      const updatedProject = {
+        ...activeProject,
+        scenes,
+        metadata: {
+          ...activeProject.metadata,
+          updatedAt: new Date(),
+        },
+      };
+      this.editor.project.setActiveProject({ project: updatedProject });
+    }
+  }
 
-		const updatedScene: TScene = {
-			...this.active,
-			tracks,
-			updatedAt: new Date(),
-		};
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
 
-		this.list = this.list.map((s) =>
-			s.id === this.active?.id ? updatedScene : s,
-		);
-		this.active = updatedScene;
-		this.notify();
+  private notify(): void {
+    this.listeners.forEach((fn) => {
+      fn();
+    });
+  }
 
-		const activeProject = this.editor.project.getActive();
-		if (activeProject) {
-			const updatedProject = {
-				...activeProject,
-				scenes: this.list,
-				metadata: {
-					...activeProject.metadata,
-					updatedAt: new Date(),
-				},
-			};
-			this.editor.project.setActiveProject({ project: updatedProject });
-		}
-	}
+  updateSceneTracks({ tracks }: { tracks: SceneTracks }): void {
+    if (!this.active) return;
+
+    const updatedScene: TScene = {
+      ...this.active,
+      tracks,
+      updatedAt: new Date(),
+    };
+
+    this.list = this.list.map((s) => (s.id === this.active?.id ? updatedScene : s));
+    this.active = updatedScene;
+    this.notify();
+
+    const activeProject = this.editor.project.getActive();
+    if (activeProject) {
+      const updatedProject = {
+        ...activeProject,
+        scenes: this.list,
+        metadata: {
+          ...activeProject.metadata,
+          updatedAt: new Date(),
+        },
+      };
+      this.editor.project.setActiveProject({ project: updatedProject });
+    }
+  }
 }

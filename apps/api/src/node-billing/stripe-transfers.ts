@@ -30,18 +30,21 @@ import { randomUUID } from "node:crypto";
 import { BillingError } from "./errors.js";
 
 export class StripeTransferRejected extends Error {
-  constructor(readonly stripeCode: string, detail?: string) {
+  constructor(
+    readonly stripeCode: string,
+    detail?: string,
+  ) {
     super(detail ? `stripe_transfer_rejected:${stripeCode}: ${detail}` : `stripe_transfer_rejected:${stripeCode}`);
   }
 }
 
 export interface TransferView {
   id: string | null;
-  amountMinor: number | null;      // integer minor units of `currency`
-  currency: string | null;         // uppercased by parser
+  amountMinor: number | null; // integer minor units of `currency`
+  currency: string | null; // uppercased by parser
   destinationAccount: string | null;
   reversed: boolean;
-  reversedMinor: number;           // sum of verified bound reversal entries (0 when none; untrusted when hasUnparseableReversal)
+  reversedMinor: number; // sum of verified bound reversal entries (0 when none; untrusted when hasUnparseableReversal)
   amountReversedMinor: number | null; // canonical transfer.amount_reversed
   hasUnparseableReversal: boolean;
   livemode: boolean | null;
@@ -50,11 +53,9 @@ export interface TransferView {
 const asRecord = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
-const asNonemptyString = (v: unknown): string | null =>
-  typeof v === "string" && v.length > 0 ? v : null;
+const asNonemptyString = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
 
-const asSafeInt = (v: unknown): number | null =>
-  typeof v === "number" && Number.isSafeInteger(v) ? v : null;
+const asSafeInt = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) ? v : null);
 
 /**
  * Parse a Stripe transfer object (retrieve or create response). Pure; never
@@ -92,18 +93,35 @@ export function parseTransfer(json: unknown): TransferView {
     // missing field is a violation, not a pass; a duplicate id means the list
     // cannot be trusted to sum. Any violation poisons the whole sum - flag,
     // never guess.
-    if (amount === null || amount < 0 || id === null || seenReversalIds.has(id) ||
-        currency === null || parentCurrency === null || currency !== parentCurrency ||
-        parent === null || parentId === null || parent !== parentId) {
+    if (
+      amount === null ||
+      amount < 0 ||
+      id === null ||
+      seenReversalIds.has(id) ||
+      currency === null ||
+      parentCurrency === null ||
+      currency !== parentCurrency ||
+      parent === null ||
+      parentId === null ||
+      parent !== parentId
+    ) {
       hasUnparseableReversal = true;
       continue;
     }
+
     seenReversalIds.add(id);
     reversedMinor += amount;
   }
-  if (!hasUnparseableReversal && reversals !== null && amountReversedMinor !== null && reversedMinor !== amountReversedMinor) {
+
+  if (
+    !hasUnparseableReversal &&
+    reversals !== null &&
+    amountReversedMinor !== null &&
+    reversedMinor !== amountReversedMinor
+  ) {
     hasUnparseableReversal = true; // list complete but disagrees with the canonical total
   }
+
   return {
     id: asNonemptyString(t?.id),
     amountMinor: asSafeInt(t?.amount),
@@ -144,8 +162,11 @@ export type V2AccountFetch = (accountId: string) => Promise<unknown>;
 export interface BoundTransferExecution {
   descriptor: ExecutionDescriptor;
   createTransfer(args: {
-    amountMinor: number; currency: string; destinationAccount: string;
-    idempotencyKey: string; metadata: Record<string, string>;
+    amountMinor: number;
+    currency: string;
+    destinationAccount: string;
+    idempotencyKey: string;
+    metadata: Record<string, string>;
   }): Promise<TransferView>;
   retrieveTransfer(id: string): Promise<TransferView>;
   /** The bound lane's v1 accounts surface + v2 fetcher: evidence reads that
@@ -176,7 +197,9 @@ export interface StripeLike {
 
 /** A bound lane source: the SDK surfaces PLUS a v2 fetcher built from the
  * SAME credential resolution. */
-export interface StripeLaneSource extends StripeLike { fetchV2: V2AccountFetch }
+export interface StripeLaneSource extends StripeLike {
+  fetchV2: V2AccountFetch;
+}
 
 export type StripeClientResolver = () => Promise<StripeLaneSource>;
 
@@ -191,6 +214,7 @@ export function makeTransferClient(getClient: StripeClientResolver): TransferCli
       if (typeof expectedLivemode !== "boolean") {
         throw new BillingError("payout_route_unverifiable", "送金ルートを確認できません。", 503);
       }
+
       // ONE resolution: the identity read and every later create/retrieve of
       // this bound lane share this exact SDK client instance.
       const client = await getClient();
@@ -200,25 +224,35 @@ export function makeTransferClient(getClient: StripeClientResolver): TransferCli
       } catch (e) {
         throw new StripeTransferRejected(stripeErrorCode(e), e instanceof Error ? e.message : undefined);
       }
+
       const a = asRecord(acctRaw);
       const platformAccountId = asNonemptyString(a?.id);
       const platformCountry = asNonemptyString(a?.country)?.toLowerCase() ?? null;
       if (!platformAccountId || !platformCountry || !/^[a-z]{2}$/.test(platformCountry)) {
         throw new BillingError("payout_route_unverifiable", "送金ルートを確認できません (platform identity)。", 503);
       }
-      const descriptor: ExecutionDescriptor = { transportId: randomUUID(), platformAccountId, platformCountry, expectedLivemode };
+
+      const descriptor: ExecutionDescriptor = {
+        transportId: randomUUID(),
+        platformAccountId,
+        platformCountry,
+        expectedLivemode,
+      };
       return {
         descriptor,
         accounts: client.accounts,
         fetchV2: client.fetchV2,
         async createTransfer(args) {
           try {
-            const raw = await client.transfers.create({
-              amount: args.amountMinor,
-              currency: args.currency.toLowerCase(),
-              destination: args.destinationAccount,
-              metadata: args.metadata,
-            }, { idempotencyKey: args.idempotencyKey });
+            const raw = await client.transfers.create(
+              {
+                amount: args.amountMinor,
+                currency: args.currency.toLowerCase(),
+                destination: args.destinationAccount,
+                metadata: args.metadata,
+              },
+              { idempotencyKey: args.idempotencyKey },
+            );
             return parseTransfer(raw);
           } catch (e) {
             throw new StripeTransferRejected(stripeErrorCode(e), e instanceof Error ? e.message : undefined);

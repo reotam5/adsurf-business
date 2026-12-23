@@ -73,17 +73,18 @@ export type EndpointKind = "text" | "edit" | "video" | "ref" | "frames";
 
 export type VideoRefRole = {
   role: string;
-  field: string;               // default wire field
+  field: string; // default wire field
   wire: "image" | "video" | "audio";
-  min: number; max: number;
-  required: boolean;           // required when its endpoint family is selected
-  single: boolean;             // single URL value, not an array
-  ordered?: boolean;           // [first, last] semantics
-  requiresRole?: string;       // bound role that must also be bound (last_frame -> first_frame)
-  frames?: boolean;            // keyframe pair role (frames-tier endpoint)
+  min: number;
+  max: number;
+  required: boolean; // required when its endpoint family is selected
+  single: boolean; // single URL value, not an array
+  ordered?: boolean; // [first, last] semantics
+  requiresRole?: string; // bound role that must also be bound (last_frame -> first_frame)
+  frames?: boolean; // keyframe pair role (frames-tier endpoint)
   label: string;
-  fields?: Partial<Record<EndpointKind, string>>;  // per-endpoint field names
-  media?: { types: readonly string[]; maxBytes?: number };  // docs media constraints
+  fields?: Partial<Record<EndpointKind, string>>; // per-endpoint field names
+  media?: { types: readonly string[]; maxBytes?: number }; // docs media constraints
 };
 
 export type VideoAdvancedParam = {
@@ -91,39 +92,41 @@ export type VideoAdvancedParam = {
   label: string;
   type: "enum" | "number" | "boolean" | "string";
   values?: readonly string[];
-  min?: number; max?: number; step?: number;
+  min?: number;
+  max?: number;
+  step?: number;
   default?: string | number | boolean;
   maxChars?: number;
   hint?: string;
-  endpoints?: readonly EndpointKind[];  // restricted to these endpoints
+  endpoints?: readonly EndpointKind[]; // restricted to these endpoints
 };
 
 // Declarative, owner-page-verified pricing. Absent => estimate fails closed.
 export type VideoPricing = {
   kind: "perSecond" | "perVideo" | "usageBased";
   exact: boolean;
-  source: string;              // verified owner pricing page URL + fetch date
+  source: string; // verified owner pricing page URL + fetch date
   basis?: string;
-  defaultResolution?: string;  // provider default when the user leaves it unset
+  defaultResolution?: string; // provider default when the user leaves it unset
   // perSecond
-  rates?: Record<string, number>;           // resolution -> credits/sec (t2v)
-  audioRates?: Record<string, number>;      // resolution -> credits/sec with audio on
-  withVideoRates?: Record<string, number>;  // billed while an input video is bound
-  billInputSeconds?: boolean;               // input + output seconds both bill
-  billInputOnly?: boolean;                  // only input video seconds bill
-  billKling4?: boolean;                     // max(2 x out, in + out) rule
-  withVideoBillingUnknown?: boolean;        // rule undocumented: estimate null
+  rates?: Record<string, number>; // resolution -> credits/sec (t2v)
+  audioRates?: Record<string, number>; // resolution -> credits/sec with audio on
+  withVideoRates?: Record<string, number>; // billed while an input video is bound
+  billInputSeconds?: boolean; // input + output seconds both bill
+  billInputOnly?: boolean; // only input video seconds bill
+  billKling4?: boolean; // max(2 x out, in + out) rule
+  withVideoBillingUnknown?: boolean; // rule undocumented: estimate null
   // Audio-driven per-second billing (avatar/speech models): credits =
   // perSecondFlat x verified input-audio seconds; fails closed otherwise.
   audioDriven?: boolean;
-  audioBillingUnknown?: boolean;            // length basis undocumented: estimate null
+  audioBillingUnknown?: boolean; // length basis undocumented: estimate null
   perSecondFlat?: number;
   perImage?: { freeCount: number; each: number };
   // perVideo
   flat?: number;
   byResolution?: Record<string, number>;
-  byDuration?: Record<string, number>;             // "5", "5|audio" ...
-  byDurationResolution?: Record<string, number>;   // "10|720p", "10|720p|audio" ...
+  byDuration?: Record<string, number>; // "5", "5|audio" ...
+  byDurationResolution?: Record<string, number>; // "10|720p", "10|720p|audio" ...
   withVideoFlat?: Record<string, number>;
   // usageBased
   usageBased?: never;
@@ -154,7 +157,7 @@ export type VideoModelDef = {
   minPrompt?: number;
   promptRequired?: boolean;
   promptOptionalEndpoints?: readonly EndpointKind[];
-  maxRefs: number;             // primary refField cap (0 = takes no refs)
+  maxRefs: number; // primary refField cap (0 = takes no refs)
   refsRequired?: boolean;
   refField?: string;
   refSingle?: boolean;
@@ -165,7 +168,12 @@ export type VideoModelDef = {
   aspectRatios?: readonly string[];
   aspectDefault?: string;
   aspectRequired?: boolean;
-  aspectByEndpoint?: Partial<Record<EndpointKind, { values: readonly string[]; key?: string; required?: boolean; default?: string; note?: string }>>;
+  aspectByEndpoint?: Partial<
+    Record<
+      EndpointKind,
+      { values: readonly string[]; key?: string; required?: boolean; default?: string; note?: string }
+    >
+  >;
   resolutions?: readonly string[];
   resolutionKey?: string;
   resolutionDefault?: string;
@@ -173,10 +181,10 @@ export type VideoModelDef = {
   editResolutionRequired?: boolean;
   editResolutions?: readonly string[];
   durations?: readonly number[];
-  durationRange?: readonly [number, number, number?];  // min, max, step
+  durationRange?: readonly [number, number, number?]; // min, max, step
   videoDurations?: readonly number[];
   videoDurationRange?: readonly [number, number, number?];
-  durationAuto?: number;             // -1 etc: auto length, price fails closed
+  durationAuto?: number; // -1 etc: auto length, price fails closed
   durationString?: boolean;
   editDurationString?: boolean;
   durationRequired?: boolean;
@@ -213,7 +221,6 @@ export type VideoModelDef = {
   framesModel?: string;
 };
 
-
 export const VIDEO_MODELS: readonly VideoModelDef[] = [
   {
     // Legacy id kept byte-identical (existing rows/modelId).
@@ -225,8 +232,70 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Seedance",
     maxPrompt: 20480,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム（開始フレーム必須）", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 }, requiresRole: "first_frame" }, { role: "reference_images", field: "reference_image_urls", wire: "image", min: 0, max: 30, required: false, single: false, label: "参照画像", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 } }, { role: "reference_videos", field: "reference_video_urls", wire: "video", min: 0, max: 10, required: false, single: false, label: "参照動画", media: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200000000 } }, { role: "reference_audios", field: "reference_audio_urls", wire: "audio", min: 0, max: 10, required: false, single: false, label: "参照音声", media: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15000000 } }],
-    exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos", "reference_audios"]],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム（開始フレーム必須）",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "reference_image_urls",
+        wire: "image",
+        min: 0,
+        max: 30,
+        required: false,
+        single: false,
+        label: "参照画像",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+      },
+      {
+        role: "reference_videos",
+        field: "reference_video_urls",
+        wire: "video",
+        min: 0,
+        max: 10,
+        required: false,
+        single: false,
+        label: "参照動画",
+        media: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200000000 },
+      },
+      {
+        role: "reference_audios",
+        field: "reference_audio_urls",
+        wire: "audio",
+        min: 0,
+        max: 10,
+        required: false,
+        single: false,
+        label: "参照音声",
+        media: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15000000 },
+      },
+    ],
+    exclusiveGroups: [
+      ["first_frame", "last_frame"],
+      ["reference_images", "reference_videos", "reference_audios"],
+    ],
     aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "adaptive"],
     aspectDefault: "adaptive",
     resolutions: ["480p", "720p", "1080p"],
@@ -239,13 +308,32 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     outputFormats: ["mp4", "mov"],
     outputFormatDefault: "mp4",
     maxReferenceVideoSeconds: 30,
-    advanced: [{ key: "web_search", label: "Web検索", type: "boolean" }, { key: "return_last_frame", label: "最終フレームも返す", type: "boolean" }, { key: "draft", label: "ドラフトモード", type: "boolean", hint: "480pのみ。ドラフトの1080p化(seedance-2-5-draftのtask_id連鎖)は未対応" }],
+    advanced: [
+      { key: "web_search", label: "Web検索", type: "boolean" },
+      { key: "return_last_frame", label: "最終フレームも返す", type: "boolean" },
+      {
+        key: "draft",
+        label: "ドラフトモード",
+        type: "boolean",
+        hint: "480pのみ。ドラフトの1080p化(seedance-2-5-draftのtask_id連鎖)は未対応",
+      },
+    ],
     textModel: "bytedance/seedance-2-5",
     editModel: "bytedance/seedance-2-5",
     videoModel: "bytedance/seedance-2-5",
     refModel: "bytedance/seedance-2-5",
     framesModel: "bytedance/seedance-2-5",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 28, "720p": 63, "1080p": 158 }, withVideoRates: { "480p": 17, "720p": 38, "1080p": 95 }, defaultResolution: "720p", billInputSeconds: true, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "no video: rate x output seconds; with reference video: lower rate x (input video seconds + output seconds) (official doc); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 28, "720p": 63, "1080p": 158 },
+      withVideoRates: { "480p": 17, "720p": 38, "1080p": 95 },
+      defaultResolution: "720p",
+      billInputSeconds: true,
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis:
+        "no video: rate x output seconds; with reference video: lower rate x (input video seconds + output seconds) (official doc); settle = actual usage",
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/bytedance/seedance-2
@@ -255,8 +343,70 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Seedance",
     maxPrompt: 20000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム（開始フレーム必須）", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 }, requiresRole: "first_frame" }, { role: "reference_images", field: "reference_image_urls", wire: "image", min: 0, max: 9, required: false, single: false, label: "参照画像", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 } }, { role: "reference_videos", field: "reference_video_urls", wire: "video", min: 0, max: 3, required: false, single: false, label: "参照動画", media: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200000000 } }, { role: "reference_audios", field: "reference_audio_urls", wire: "audio", min: 0, max: 3, required: false, single: false, label: "参照音声", media: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15000000 } }],
-    exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos", "reference_audios"]],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム（開始フレーム必須）",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "reference_image_urls",
+        wire: "image",
+        min: 0,
+        max: 9,
+        required: false,
+        single: false,
+        label: "参照画像",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+      },
+      {
+        role: "reference_videos",
+        field: "reference_video_urls",
+        wire: "video",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照動画",
+        media: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200000000 },
+      },
+      {
+        role: "reference_audios",
+        field: "reference_audio_urls",
+        wire: "audio",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照音声",
+        media: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15000000 },
+      },
+    ],
+    exclusiveGroups: [
+      ["first_frame", "last_frame"],
+      ["reference_images", "reference_videos", "reference_audios"],
+    ],
     aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "adaptive"],
     aspectDefault: "16:9",
     resolutions: ["480p", "720p", "1080p", "4k"],
@@ -266,13 +416,27 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationDefault: 5,
     audioKey: "generate_audio",
     audioDefault: true,
-    advanced: [{ key: "web_search", label: "Web検索", type: "boolean" }, { key: "return_last_frame", label: "最終フレームも返す", type: "boolean" }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "web_search", label: "Web検索", type: "boolean" },
+      { key: "return_last_frame", label: "最終フレームも返す", type: "boolean" },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     textModel: "bytedance/seedance-2",
     editModel: "bytedance/seedance-2",
     videoModel: "bytedance/seedance-2",
     refModel: "bytedance/seedance-2",
     framesModel: "bytedance/seedance-2",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 19, "720p": 41, "1080p": 102, "4k": 208 }, withVideoRates: { "480p": 11.5, "720p": 25, "1080p": 62, "4k": 128 }, defaultResolution: "720p", billInputSeconds: true, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "no video: rate x output seconds; with reference video: lower rate x (input video seconds + output seconds) (official doc); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 19, "720p": 41, "1080p": 102, "4k": 208 },
+      withVideoRates: { "480p": 11.5, "720p": 25, "1080p": 62, "4k": 128 },
+      defaultResolution: "720p",
+      billInputSeconds: true,
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis:
+        "no video: rate x output seconds; with reference video: lower rate x (input video seconds + output seconds) (official doc); settle = actual usage",
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/bytedance/seedance-2-fast
@@ -282,8 +446,70 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Seedance",
     maxPrompt: 20000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム（開始フレーム必須）", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 }, requiresRole: "first_frame" }, { role: "reference_images", field: "reference_image_urls", wire: "image", min: 0, max: 9, required: false, single: false, label: "参照画像", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 } }, { role: "reference_videos", field: "reference_video_urls", wire: "video", min: 0, max: 3, required: false, single: false, label: "参照動画", media: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200000000 } }, { role: "reference_audios", field: "reference_audio_urls", wire: "audio", min: 0, max: 3, required: false, single: false, label: "参照音声", media: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15000000 } }],
-    exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos", "reference_audios"]],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム（開始フレーム必須）",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "reference_image_urls",
+        wire: "image",
+        min: 0,
+        max: 9,
+        required: false,
+        single: false,
+        label: "参照画像",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+      },
+      {
+        role: "reference_videos",
+        field: "reference_video_urls",
+        wire: "video",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照動画",
+        media: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200000000 },
+      },
+      {
+        role: "reference_audios",
+        field: "reference_audio_urls",
+        wire: "audio",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照音声",
+        media: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15000000 },
+      },
+    ],
+    exclusiveGroups: [
+      ["first_frame", "last_frame"],
+      ["reference_images", "reference_videos", "reference_audios"],
+    ],
     aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "adaptive"],
     aspectDefault: "16:9",
     resolutions: ["480p", "720p"],
@@ -293,13 +519,27 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationDefault: 5,
     audioKey: "generate_audio",
     audioDefault: true,
-    advanced: [{ key: "web_search", label: "Web検索", type: "boolean" }, { key: "return_last_frame", label: "最終フレームも返す", type: "boolean" }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "web_search", label: "Web検索", type: "boolean" },
+      { key: "return_last_frame", label: "最終フレームも返す", type: "boolean" },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     textModel: "bytedance/seedance-2-fast",
     editModel: "bytedance/seedance-2-fast",
     videoModel: "bytedance/seedance-2-fast",
     refModel: "bytedance/seedance-2-fast",
     framesModel: "bytedance/seedance-2-fast",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 11.7, "720p": 24.8 }, withVideoRates: { "480p": 6.8, "720p": 15 }, defaultResolution: "720p", billInputSeconds: true, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "no video: rate x output seconds; with reference video: lower rate x (input video seconds + output seconds) (official doc); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 11.7, "720p": 24.8 },
+      withVideoRates: { "480p": 6.8, "720p": 15 },
+      defaultResolution: "720p",
+      billInputSeconds: true,
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis:
+        "no video: rate x output seconds; with reference video: lower rate x (input video seconds + output seconds) (official doc); settle = actual usage",
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/bytedance/seedance-2-mini
@@ -309,8 +549,70 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Seedance",
     maxPrompt: 20000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム（開始フレーム必須）", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 }, requiresRole: "first_frame" }, { role: "reference_images", field: "reference_image_urls", wire: "image", min: 0, max: 9, required: false, single: false, label: "参照画像", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 } }, { role: "reference_videos", field: "reference_video_urls", wire: "video", min: 0, max: 3, required: false, single: false, label: "参照動画", media: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200000000 } }, { role: "reference_audios", field: "reference_audio_urls", wire: "audio", min: 0, max: 3, required: false, single: false, label: "参照音声", media: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15000000 } }],
-    exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos", "reference_audios"]],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム（開始フレーム必須）",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "reference_image_urls",
+        wire: "image",
+        min: 0,
+        max: 9,
+        required: false,
+        single: false,
+        label: "参照画像",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 30000000 },
+      },
+      {
+        role: "reference_videos",
+        field: "reference_video_urls",
+        wire: "video",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照動画",
+        media: { types: ["video/mp4", "video/quicktime", "video/x-matroska"], maxBytes: 200000000 },
+      },
+      {
+        role: "reference_audios",
+        field: "reference_audio_urls",
+        wire: "audio",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照音声",
+        media: { types: ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/ogg"], maxBytes: 15000000 },
+      },
+    ],
+    exclusiveGroups: [
+      ["first_frame", "last_frame"],
+      ["reference_images", "reference_videos", "reference_audios"],
+    ],
     aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "adaptive"],
     aspectDefault: "16:9",
     resolutions: ["480p", "720p"],
@@ -320,13 +622,26 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationDefault: 5,
     audioKey: "generate_audio",
     audioDefault: true,
-    advanced: [{ key: "web_search", label: "Web検索", type: "boolean" }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "web_search", label: "Web検索", type: "boolean" },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     textModel: "bytedance/seedance-2-mini",
     editModel: "bytedance/seedance-2-mini",
     videoModel: "bytedance/seedance-2-mini",
     refModel: "bytedance/seedance-2-mini",
     framesModel: "bytedance/seedance-2-mini",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 3.8, "720p": 8.2 }, withVideoRates: { "480p": 2.4, "720p": 5 }, defaultResolution: "720p", billInputSeconds: true, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "no video: rate x output seconds; with reference video: lower rate x (input video seconds + output seconds) (official doc); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 3.8, "720p": 8.2 },
+      withVideoRates: { "480p": 2.4, "720p": 5 },
+      defaultResolution: "720p",
+      billInputSeconds: true,
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis:
+        "no video: rate x output seconds; with reference video: lower rate x (input video seconds + output seconds) (official doc); settle = actual usage",
+    },
   },
   {
     // 5s/10s only (duration string enum). i2v requires a start image.
@@ -338,7 +653,35 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Seedance",
     maxPrompt: 10000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "end_image_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, fields: { edit: "end_image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "end_image_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        fields: { edit: "end_image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+    ],
     aspectRatios: ["16:9", "4:3", "1:1", "3:4", "9:16", "9:21"],
     aspectDefault: "16:9",
     aspectByEndpoint: { edit: { values: [] } },
@@ -348,11 +691,23 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationString: true,
     durationRequired: true,
     durationDefault: 5,
-    advanced: [{ key: "camera_fixed", label: "カメラ固定", type: "boolean" }, { key: "seed", label: "シード", type: "number", min: -1, max: 2147483647 }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}, {"key": "enable_safety_checker", "label": "プロバイダーの安全チェック", "type": "boolean"}],
+    advanced: [
+      { key: "camera_fixed", label: "カメラ固定", type: "boolean" },
+      { key: "seed", label: "シード", type: "number", min: -1, max: 2147483647 },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+      { key: "enable_safety_checker", label: "プロバイダーの安全チェック", type: "boolean" },
+    ],
     textModel: "bytedance/v1-lite-text-to-video",
     editModel: "bytedance/v1-lite-image-to-video",
     framesModel: "bytedance/v1-lite-image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 2, "720p": 4.5, "1080p": 10 }, defaultResolution: "720p", source: "https://kie.ai/pricing (Seedance V1 Lite per-second rows, verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 2, "720p": 4.5, "1080p": 10 },
+      defaultResolution: "720p",
+      source: "https://kie.ai/pricing (Seedance V1 Lite per-second rows, verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
   },
   {
     // 5s/10s only (duration string enum). i2v requires a start image.
@@ -364,7 +719,21 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Seedance",
     maxPrompt: 10000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
     aspectDefault: "16:9",
     aspectByEndpoint: { edit: { values: [] } },
@@ -374,11 +743,23 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationString: true,
     durationRequired: true,
     durationDefault: 5,
-    advanced: [{ key: "camera_fixed", label: "カメラ固定", type: "boolean" }, { key: "seed", label: "シード", type: "number", min: -1, max: 2147483647 }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}, {"key": "enable_safety_checker", "label": "プロバイダーの安全チェック", "type": "boolean"}],
+    advanced: [
+      { key: "camera_fixed", label: "カメラ固定", type: "boolean" },
+      { key: "seed", label: "シード", type: "number", min: -1, max: 2147483647 },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+      { key: "enable_safety_checker", label: "プロバイダーの安全チェック", type: "boolean" },
+    ],
     textModel: "bytedance/v1-pro-text-to-video",
     editModel: "bytedance/v1-pro-image-to-video",
     framesModel: "bytedance/v1-pro-image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 2.8, "720p": 6, "1080p": 14 }, defaultResolution: "720p", source: "https://kie.ai/pricing (Seedance V1 Pro per-second rows, verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 2.8, "720p": 6, "1080p": 14 },
+      defaultResolution: "720p",
+      source: "https://kie.ai/pricing (Seedance V1 Pro per-second rows, verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
   },
   {
     // i2v only (start image required). Flat per-video rates.
@@ -389,7 +770,20 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Seedance",
     maxPrompt: 10000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     resolutions: ["720p", "1080p"],
     resolutionDefault: "720p",
     durations: [5, 10],
@@ -398,8 +792,14 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationDefault: 5,
     editModel: "bytedance/v1-pro-fast-image-to-video",
     framesModel: "bytedance/v1-pro-fast-image-to-video",
-    pricing: { kind: "perVideo", exact: true, byDurationResolution: { "5|720p": 16, "10|720p": 36, "5|1080p": 36, "10|1080p": 72 }, source: "https://kie.ai/pricing (Seedance V1 Pro Fast flat rows, verified 2026-11-09)", basis: "flat per video by duration+resolution" },
-    advanced: [{"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDurationResolution: { "5|720p": 16, "10|720p": 36, "5|1080p": 36, "10|1080p": 72 },
+      source: "https://kie.ai/pricing (Seedance V1 Pro Fast flat rows, verified 2026-11-09)",
+      basis: "flat per video by duration+resolution",
+    },
+    advanced: [{ key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false }],
   },
   {
     // One endpoint (veo-3-1); the model input param selects the tier.
@@ -426,7 +826,13 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     textModel: "veo-3-1",
     editModel: "veo-3-1",
     refModel: "veo-3-1",
-    pricing: { kind: "perVideo", exact: true, byResolution: { "720p": 30, "1080p": 35, "4k": 150 }, source: "https://kie.ai/veo-3-1 owner page pricingDesc (verified 2026-11-09)", basis: "flat per video by tier+resolution" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byResolution: { "720p": 30, "1080p": 35, "4k": 150 },
+      source: "https://kie.ai/veo-3-1 owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video by tier+resolution",
+    },
     unsupportedModes: ["extend (veo/extend task_id連鎖)", "get-1080p-video / get-4k-video (出力再レンダー)"],
   },
   {
@@ -454,7 +860,13 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     textModel: "veo-3-1",
     editModel: "veo-3-1",
     refModel: "veo-3-1",
-    pricing: { kind: "perVideo", exact: true, byResolution: { "720p": 60, "1080p": 65, "4k": 180 }, source: "https://kie.ai/veo-3-1 owner page pricingDesc (verified 2026-11-09)", basis: "flat per video by tier+resolution" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byResolution: { "720p": 60, "1080p": 65, "4k": 180 },
+      source: "https://kie.ai/veo-3-1 owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video by tier+resolution",
+    },
     unsupportedModes: ["extend (veo/extend task_id連鎖)", "get-1080p-video / get-4k-video (出力再レンダー)"],
   },
   {
@@ -480,7 +892,13 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     modeField: { field: "generation_type", text: "TEXT_2_VIDEO", edit: "REFERENCE_2_VIDEO" },
     advanced: [{ key: "enable_translation", label: "プロンプト翻訳", type: "boolean" }],
     textModel: "veo-3-1",
-    pricing: { kind: "perVideo", exact: true, byResolution: { "720p": 250, "1080p": 255, "4k": 370 }, source: "https://kie.ai/veo-3-1 owner page pricingDesc (verified 2026-11-09)", basis: "flat per video by tier+resolution" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byResolution: { "720p": 250, "1080p": 255, "4k": 370 },
+      source: "https://kie.ai/veo-3-1 owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video by tier+resolution",
+    },
     unsupportedModes: ["extend (veo/extend task_id連鎖)", "get-1080p-video / get-4k-video (出力再レンダー)"],
   },
   {
@@ -495,7 +913,19 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maxRefs: 3,
     refField: "image_urls",
     refLabel: "参照画像（app cap 3: プロバイダ上限は未記載）",
-    extraRefRoles: [{ role: "reference_videos", field: "video_list", wire: "video", min: 0, max: 1, required: false, single: false, label: "参照動画（動画編集）", media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "reference_videos",
+        field: "video_list",
+        wire: "video",
+        min: 0,
+        max: 1,
+        required: false,
+        single: false,
+        label: "参照動画（動画編集）",
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16"],
     aspectDefault: "16:9",
     resolutions: ["720p", "1080p", "4k"],
@@ -507,7 +937,27 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     editModel: "gemini-omni-video",
     videoModel: "gemini-omni-video",
     refModel: "gemini-omni-video",
-    pricing: { kind: "perVideo", exact: true, byDurationResolution: { "4|720p": 63, "6|720p": 84, "8|720p": 105, "10|720p": 126, "4|1080p": 63, "6|1080p": 84, "8|1080p": 105, "10|1080p": 126, "4|4k": 147, "6|4k": 168, "8|4k": 189, "10|4k": 210 }, withVideoFlat: { "720p": 168, "1080p": 168, "4k": 252 }, source: "https://kie.ai/gemini-omni owner page pricingDesc (verified 2026-11-09)", basis: "no video: flat by duration+resolution; with video input: flat per generation" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDurationResolution: {
+        "4|720p": 63,
+        "6|720p": 84,
+        "8|720p": 105,
+        "10|720p": 126,
+        "4|1080p": 63,
+        "6|1080p": 84,
+        "8|1080p": 105,
+        "10|1080p": 126,
+        "4|4k": 147,
+        "6|4k": 168,
+        "8|4k": 189,
+        "10|4k": 210,
+      },
+      withVideoFlat: { "720p": 168, "1080p": 168, "4k": 252 },
+      source: "https://kie.ai/gemini-omni owner page pricingDesc (verified 2026-11-09)",
+      basis: "no video: flat by duration+resolution; with video input: flat per generation",
+    },
   },
   {
     // audio_ids/character_ids (structured library references) unsupported.
@@ -521,7 +971,44 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maxRefs: 3,
     refField: "image_urls",
     refLabel: "参照画像（app cap 3: プロバイダ上限は未記載）",
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }, { role: "reference_videos", field: "video_list", wire: "video", min: 0, max: 1, required: false, single: false, label: "参照動画（動画編集）", media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_videos",
+        field: "video_list",
+        wire: "video",
+        min: 0,
+        max: 1,
+        required: false,
+        single: false,
+        label: "参照動画（動画編集）",
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16"],
     aspectDefault: "16:9",
     resolutions: ["360p", "720p", "1080p", "4k"],
@@ -534,7 +1021,31 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "google/gemini-omni-flash-1-1",
     refModel: "google/gemini-omni-flash-1-1",
     framesModel: "google/gemini-omni-flash-1-1",
-    pricing: { kind: "perVideo", exact: true, byDurationResolution: { "4|360p": 63, "6|360p": 84, "8|360p": 105, "10|360p": 126, "4|720p": 63, "6|720p": 84, "8|720p": 105, "10|720p": 126, "4|1080p": 63, "6|1080p": 84, "8|1080p": 105, "10|1080p": 126, "4|4k": 147, "6|4k": 168, "8|4k": 189, "10|4k": 210 }, withVideoFlat: { "360p": 168, "720p": 168, "1080p": 168, "4k": 252 }, source: "https://kie.ai/gemini-omni-1-1-flash owner page pricingDesc (verified 2026-11-09)", basis: "no video: flat by duration+resolution; with video input: flat per generation" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDurationResolution: {
+        "4|360p": 63,
+        "6|360p": 84,
+        "8|360p": 105,
+        "10|360p": 126,
+        "4|720p": 63,
+        "6|720p": 84,
+        "8|720p": 105,
+        "10|720p": 126,
+        "4|1080p": 63,
+        "6|1080p": 84,
+        "8|1080p": 105,
+        "10|1080p": 126,
+        "4|4k": 147,
+        "6|4k": 168,
+        "8|4k": 189,
+        "10|4k": 210,
+      },
+      withVideoFlat: { "360p": 168, "720p": 168, "1080p": 168, "4k": 252 },
+      source: "https://kie.ai/gemini-omni-1-1-flash owner page pricingDesc (verified 2026-11-09)",
+      basis: "no video: flat by duration+resolution; with video input: flat per generation",
+    },
   },
   {
     // Per-second billing; video editing is billed on the INPUT video length (owner page).
@@ -548,7 +1059,44 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maxRefs: 6,
     refField: "image_urls",
     refLabel: "参照画像（最大6）",
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }, { role: "reference_videos", field: "video_list", wire: "video", min: 0, max: 1, required: false, single: false, label: "参照動画（動画編集: 入力尺で課金）", media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_videos",
+        field: "video_list",
+        wire: "video",
+        min: 0,
+        max: 1,
+        required: false,
+        single: false,
+        label: "参照動画（動画編集: 入力尺で課金）",
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "auto"],
     aspectDefault: "16:9",
     resolutions: ["360p", "720p", "1080p", "4k"],
@@ -561,7 +1109,16 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "google/gemini-omni-flash-1-2",
     refModel: "google/gemini-omni-flash-1-2",
     framesModel: "google/gemini-omni-flash-1-2",
-    pricing: { kind: "perSecond", exact: false, rates: { "360p": 4, "720p": 9, "1080p": 10, "4k": 22 }, withVideoRates: { "360p": 4, "720p": 9, "1080p": 10, "4k": 22 }, defaultResolution: "720p", billInputOnly: true, source: "https://kie.ai/gemini-omni-1-2-flash owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; video edit: rate x input video seconds (owner page); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "360p": 4, "720p": 9, "1080p": 10, "4k": 22 },
+      withVideoRates: { "360p": 4, "720p": 9, "1080p": 10, "4k": 22 },
+      defaultResolution: "720p",
+      billInputOnly: true,
+      source: "https://kie.ai/gemini-omni-1-2-flash owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; video edit: rate x input video seconds (owner page); settle = actual usage",
+    },
   },
   {
     // i2v requires a start image; duration 5s/10s only.
@@ -572,7 +1129,21 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "1:1"],
     aspectDefault: "16:9",
     aspectByEndpoint: { edit: { values: [] } },
@@ -580,10 +1151,19 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationString: true,
     durationRequired: true,
     durationDefault: 5,
-    advanced: [{ key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 2500 }, { key: "cfg_scale", label: "CFGスケール", type: "number", min: 0, max: 1, step: 0.1 }],
+    advanced: [
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 2500 },
+      { key: "cfg_scale", label: "CFGスケール", type: "number", min: 0, max: 1, step: 0.1 },
+    ],
     editModel: "kling/v2-1-standard",
     framesModel: "kling/v2-1-standard",
-    pricing: { kind: "perVideo", exact: true, byDuration: { "5": 50.5, "10": 101 }, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "flat per video by duration" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDuration: { "5": 50.5, "10": 101 },
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis: "flat per video by duration",
+    },
   },
   {
     // i2v requires a start image; duration 5s/10s only.
@@ -594,7 +1174,35 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "tail_image_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, fields: { edit: "tail_image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "tail_image_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        fields: { edit: "tail_image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "1:1"],
     aspectDefault: "16:9",
     aspectByEndpoint: { edit: { values: [] } },
@@ -602,10 +1210,19 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationString: true,
     durationRequired: true,
     durationDefault: 5,
-    advanced: [{ key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 2500 }, { key: "cfg_scale", label: "CFGスケール", type: "number", min: 0, max: 1, step: 0.1 }],
+    advanced: [
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 2500 },
+      { key: "cfg_scale", label: "CFGスケール", type: "number", min: 0, max: 1, step: 0.1 },
+    ],
     editModel: "kling/v2-1-pro",
     framesModel: "kling/v2-1-pro",
-    pricing: { kind: "perVideo", exact: true, byDuration: { "5": 88, "10": 176 }, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "flat per video by duration" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDuration: { "5": 88, "10": 176 },
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis: "flat per video by duration",
+    },
   },
   {
     // i2v requires a start image; duration 5s/10s only.
@@ -617,7 +1234,21 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "1:1"],
     aspectDefault: "16:9",
     aspectByEndpoint: { edit: { values: [] } },
@@ -625,11 +1256,20 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationString: true,
     durationRequired: true,
     durationDefault: 5,
-    advanced: [{ key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 2500 }, { key: "cfg_scale", label: "CFGスケール", type: "number", min: 0, max: 1, step: 0.1 }],
+    advanced: [
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 2500 },
+      { key: "cfg_scale", label: "CFGスケール", type: "number", min: 0, max: 1, step: 0.1 },
+    ],
     textModel: "kling/v2-1-master-text-to-video",
     editModel: "kling/v2-1-master-image-to-video",
     framesModel: "kling/v2-1-master-image-to-video",
-    pricing: { kind: "perVideo", exact: true, byDuration: { "5": 252, "10": 504 }, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "flat per video by duration" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDuration: { "5": 252, "10": 504 },
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis: "flat per video by duration",
+    },
   },
   {
     // i2v requires a start image; duration 5s/10s only.
@@ -641,7 +1281,35 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 2500,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "tail_image_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, fields: { edit: "tail_image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "tail_image_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        fields: { edit: "tail_image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "1:1"],
     aspectDefault: "16:9",
     aspectByEndpoint: { edit: { values: [] } },
@@ -649,11 +1317,20 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationString: true,
     durationRequired: true,
     durationDefault: 5,
-    advanced: [{ key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 2500 }, { key: "cfg_scale", label: "CFGスケール", type: "number", min: 0, max: 1, step: 0.1 }],
+    advanced: [
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 2500 },
+      { key: "cfg_scale", label: "CFGスケール", type: "number", min: 0, max: 1, step: 0.1 },
+    ],
     textModel: "kling/v2-5-turbo-text-to-video-pro",
     editModel: "kling/v2-5-turbo-image-to-video-pro",
     framesModel: "kling/v2-5-turbo-image-to-video-pro",
-    pricing: { kind: "perVideo", exact: true, byDuration: { "5": 63, "10": 126 }, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "flat per video by duration" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDuration: { "5": 63, "10": 126 },
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis: "flat per video by duration",
+    },
   },
   {
     // sound (native audio) is a REQUIRED priced switch; the picker must set it explicitly.
@@ -665,7 +1342,21 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 2500,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_urls", wire: "image", min: 1, max: 1, required: true, single: false, label: "開始画像（必須）", frames: true, fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_urls",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: false,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["1:1", "16:9", "9:16"],
     aspectRequired: true,
     aspectByEndpoint: { edit: { values: [] } },
@@ -677,7 +1368,13 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     textModel: "kling-2.6/text-to-video",
     editModel: "kling-2.6/image-to-video",
     framesModel: "kling-2.6/image-to-video",
-    pricing: { kind: "perVideo", exact: true, byDuration: { "5": 63, "5|audio": 126, "10": 126, "10|audio": 252 }, source: "https://kie.ai/kling-2-6 owner page pricingDesc (verified 2026-11-09)", basis: "flat per video by duration and audio switch" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDuration: { "5": 63, "5|audio": 126, "10": 126, "10|audio": 252 },
+      source: "https://kie.ai/kling-2-6 owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video by duration and audio switch",
+    },
     unsupportedModes: ["kling-2.6/motion-control (モーション転送: 別操作モデル)"],
   },
   {
@@ -691,9 +1388,26 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 2500,
     maxRefs: 0,
-    extraRefRoles: [{ role: "frames", field: "image_urls", wire: "image", min: 0, max: 2, required: false, single: false, label: "フレーム画像（1枚=開始 / 2枚=開始+終了、順序どおり）", ordered: true, frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "frames",
+        field: "image_urls",
+        wire: "image",
+        min: 0,
+        max: 2,
+        required: false,
+        single: false,
+        label: "フレーム画像（1枚=開始 / 2枚=開始+終了、順序どおり）",
+        ordered: true,
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "1:1"],
-    aspectByEndpoint: { edit: { values: [], note: "image_urls使用時は先頭フレームに追従" }, frames: { values: [], note: "image_urls使用時は先頭フレームに追従" } },
+    aspectByEndpoint: {
+      edit: { values: [], note: "image_urls使用時は先頭フレームに追従" },
+      frames: { values: [], note: "image_urls使用時は先頭フレームに追従" },
+    },
     resolutions: ["std", "pro", "4K"],
     resolutionKey: "mode",
     resolutionRequired: true,
@@ -706,8 +1420,19 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     textModel: "kling-3.0/video",
     editModel: "kling-3.0/video",
     framesModel: "kling-3.0/video",
-    pricing: { kind: "perSecond", exact: false, rates: { std: 15.1, pro: 20.2, "4K": 75.5 }, audioRates: { std: 22.7, pro: 30.2, "4K": 75.5 }, source: "https://kie.ai/kling-3-0 owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; 720P=std / 1080P=pro; audio tier applies when sound on; settle = actual usage" },
-    unsupportedModes: ["multi_prompt / customize multi-shots (構造化ショット指定)", "kling_elements (@参照)", "kling-3.0/motion-control (別操作モデル)"],
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { std: 15.1, pro: 20.2, "4K": 75.5 },
+      audioRates: { std: 22.7, pro: 30.2, "4K": 75.5 },
+      source: "https://kie.ai/kling-3-0 owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; 720P=std / 1080P=pro; audio tier applies when sound on; settle = actual usage",
+    },
+    unsupportedModes: [
+      "multi_prompt / customize multi-shots (構造化ショット指定)",
+      "kling_elements (@参照)",
+      "kling-3.0/motion-control (別操作モデル)",
+    ],
   },
   {
     // duration is a required string in seconds (3-15).
@@ -719,7 +1444,21 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 2500,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_urls", wire: "image", min: 1, max: 1, required: true, single: false, label: "開始画像（必須）", frames: true, fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_urls",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: false,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["1:1", "9:16", "16:9"],
     aspectRequired: true,
     aspectByEndpoint: { edit: { values: [] } },
@@ -731,7 +1470,13 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     textModel: "kling/v3-turbo-text-to-video",
     editModel: "kling/v3-turbo-image-to-video",
     framesModel: "kling/v3-turbo-image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "720p": 20.2, "1080p": 25.2 }, source: "https://kie.ai/kling-3-0-turbo owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "720p": 20.2, "1080p": 25.2 },
+      source: "https://kie.ai/kling-3-0-turbo owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
   },
   {
     // i2v variants: Single First Frame (image_urls=1) / First and Last Frames (image_urls=2 ordered).
@@ -747,11 +1492,54 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 3072,
     maxRefs: 0,
-    extraRefRoles: [{ role: "frames", field: "image_urls", wire: "image", min: 0, max: 2, required: false, single: false, label: "フレーム画像（1枚=開始 / 2枚=開始+終了、順序どおり）", ordered: true, frames: true, fields: { frames: "image_urls" }, media: { types: ["image/jpeg", "image/png"], maxBytes: 50000000 } }, { role: "reference_images", field: "image_urls", wire: "image", min: 0, max: 7, required: false, single: false, label: "参照画像（最大7）", fields: { ref: "image_urls" }, media: { types: ["image/jpeg", "image/png"], maxBytes: 50000000 } }, { role: "reference_videos", field: "video_urls", wire: "video", min: 0, max: 1, required: false, single: false, label: "参照動画（1本, 3-15.5秒, MP4/MOV）", fields: { ref: "video_urls", video: "video_urls" }, media: { types: ["video/mp4", "video/quicktime"], maxBytes: 200000000 } }],
+    extraRefRoles: [
+      {
+        role: "frames",
+        field: "image_urls",
+        wire: "image",
+        min: 0,
+        max: 2,
+        required: false,
+        single: false,
+        label: "フレーム画像（1枚=開始 / 2枚=開始+終了、順序どおり）",
+        ordered: true,
+        frames: true,
+        fields: { frames: "image_urls" },
+        media: { types: ["image/jpeg", "image/png"], maxBytes: 50000000 },
+      },
+      {
+        role: "reference_images",
+        field: "image_urls",
+        wire: "image",
+        min: 0,
+        max: 7,
+        required: false,
+        single: false,
+        label: "参照画像（最大7）",
+        fields: { ref: "image_urls" },
+        media: { types: ["image/jpeg", "image/png"], maxBytes: 50000000 },
+      },
+      {
+        role: "reference_videos",
+        field: "video_urls",
+        wire: "video",
+        min: 0,
+        max: 1,
+        required: false,
+        single: false,
+        label: "参照動画（1本, 3-15.5秒, MP4/MOV）",
+        fields: { ref: "video_urls", video: "video_urls" },
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: 200000000 },
+      },
+    ],
     exclusiveGroups: [["frames"], ["reference_images", "reference_videos"]],
     aspectRatios: ["16:9", "9:16", "1:1"],
     aspectDefault: "16:9",
-    aspectByEndpoint: { frames: { values: ["auto"], default: "auto" }, ref: { values: ["16:9", "9:16", "1:1", "auto"], default: "16:9" }, video: { values: ["16:9", "9:16", "1:1", "auto"], default: "auto" } },
+    aspectByEndpoint: {
+      frames: { values: ["auto"], default: "auto" },
+      ref: { values: ["16:9", "9:16", "1:1", "auto"], default: "16:9" },
+      video: { values: ["16:9", "9:16", "1:1", "auto"], default: "auto" },
+    },
     resolutions: ["720p", "1080p", "4k"],
     resolutionDefault: "720p",
     durations: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
@@ -763,8 +1551,23 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "kling-3.0-omni/reference-to-video",
     refModel: "kling-3.0-omni/reference-to-video",
     framesModel: "kling-3.0-omni/image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "720p": 15.1, "1080p": 20.2, "4k": 75.5 }, audioRates: { "720p": 20.2, "1080p": 25.2, "4k": 75.5 }, withVideoRates: { "720p": 22.7, "1080p": 30.2, "4k": 75.5 }, withVideoBillingUnknown: true, defaultResolution: "720p", source: "https://kie.ai/kling-o3 owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds (no-audio/audio/with-video rate tiers); with-video BILLING RULE undocumented -> estimate unavailable for video-bound runs (fail closed)" },
-    unsupportedModes: ["kling-3.0-omni/transformation (動画変換: 課金ルール未確認)", "multi_prompt / customize_multi_shots (構造化ショット指定)", "elements (@参照)"],
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "720p": 15.1, "1080p": 20.2, "4k": 75.5 },
+      audioRates: { "720p": 20.2, "1080p": 25.2, "4k": 75.5 },
+      withVideoRates: { "720p": 22.7, "1080p": 30.2, "4k": 75.5 },
+      withVideoBillingUnknown: true,
+      defaultResolution: "720p",
+      source: "https://kie.ai/kling-o3 owner page pricingDesc (verified 2026-11-09)",
+      basis:
+        "rate x output seconds (no-audio/audio/with-video rate tiers); with-video BILLING RULE undocumented -> estimate unavailable for video-bound runs (fail closed)",
+    },
+    unsupportedModes: [
+      "kling-3.0-omni/transformation (動画変換: 課金ルール未確認)",
+      "multi_prompt / customize_multi_shots (構造化ショット指定)",
+      "elements (@参照)",
+    ],
   },
   {
     // keyframe and reference endpoints are mutually exclusive (frames XOR references).
@@ -778,10 +1581,69 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 8000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, fields: { frames: "first_frame_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, fields: { frames: "last_frame_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }, { role: "reference_images", field: "image_urls", wire: "image", min: 0, max: 10, required: false, single: false, label: "参照画像（最大10）", fields: { ref: "image_urls", video: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_videos", field: "video_urls", wire: "video", min: 0, max: 5, required: false, single: false, label: "参照動画（最大5）", fields: { ref: "video_urls", video: "video_urls" }, media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }],
-    exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos"]],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        fields: { frames: "first_frame_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        fields: { frames: "last_frame_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "image_urls",
+        wire: "image",
+        min: 0,
+        max: 10,
+        required: false,
+        single: false,
+        label: "参照画像（最大10）",
+        fields: { ref: "image_urls", video: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_videos",
+        field: "video_urls",
+        wire: "video",
+        min: 0,
+        max: 5,
+        required: false,
+        single: false,
+        label: "参照動画（最大5）",
+        fields: { ref: "video_urls", video: "video_urls" },
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+    ],
+    exclusiveGroups: [
+      ["first_frame", "last_frame"],
+      ["reference_images", "reference_videos"],
+    ],
     aspectRatios: ["16:9", "9:16", "1:1", "21:9"],
-    aspectByEndpoint: { frames: { values: ["16:9", "9:16", "1:1", "21:9"] }, ref: { values: ["auto", "16:9", "9:16", "1:1", "21:9"] }, video: { values: ["auto", "16:9", "9:16", "1:1", "21:9"] } },
+    aspectByEndpoint: {
+      frames: { values: ["16:9", "9:16", "1:1", "21:9"] },
+      ref: { values: ["auto", "16:9", "9:16", "1:1", "21:9"] },
+      video: { values: ["auto", "16:9", "9:16", "1:1", "21:9"] },
+    },
     resolutions: ["720p", "1080p"],
     resolutionDefault: "720p",
     durationRange: [3, 30, 1],
@@ -791,7 +1653,17 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "kling-4.0/reference-to-video",
     refModel: "kling-4.0/reference-to-video",
     framesModel: "kling-4.0/keyframe-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "720p": 28.5, "1080p": 42.5 }, withVideoRates: { "720p": 17, "1080p": 25.5 }, defaultResolution: "720p", billKling4: true, source: "https://kie.ai/kling-4-0 owner page pricingDesc (verified 2026-11-09)", basis: "no video: rate x output; with video: rate x max(2 x output, input + output) (owner page); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "720p": 28.5, "1080p": 42.5 },
+      withVideoRates: { "720p": 17, "1080p": 25.5 },
+      defaultResolution: "720p",
+      billKling4: true,
+      source: "https://kie.ai/kling-4-0 owner page pricingDesc (verified 2026-11-09)",
+      basis:
+        "no video: rate x output; with video: rate x max(2 x output, input + output) (owner page); settle = actual usage",
+    },
     unsupportedModes: ["keyframe_urls (中間キーフレーム配列)", "voices / elements (構造化参照)"],
   },
   {
@@ -806,10 +1678,52 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 8000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, fields: { frames: "first_frame_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_images", field: "image_urls", wire: "image", min: 0, max: 10, required: false, single: false, label: "参照画像（最大10）", fields: { ref: "image_urls", video: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_videos", field: "video_urls", wire: "video", min: 0, max: 5, required: false, single: false, label: "参照動画（最大5）", fields: { ref: "video_urls", video: "video_urls" }, media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        fields: { frames: "first_frame_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_images",
+        field: "image_urls",
+        wire: "image",
+        min: 0,
+        max: 10,
+        required: false,
+        single: false,
+        label: "参照画像（最大10）",
+        fields: { ref: "image_urls", video: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_videos",
+        field: "video_urls",
+        wire: "video",
+        min: 0,
+        max: 5,
+        required: false,
+        single: false,
+        label: "参照動画（最大5）",
+        fields: { ref: "video_urls", video: "video_urls" },
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+    ],
     exclusiveGroups: [["first_frame"], ["reference_images", "reference_videos"]],
     aspectRatios: ["16:9", "9:16", "1:1", "21:9"],
-    aspectByEndpoint: { frames: { values: ["16:9", "9:16", "1:1", "21:9"] }, ref: { values: ["auto", "16:9", "9:16", "1:1", "21:9"] }, video: { values: ["auto", "16:9", "9:16", "1:1", "21:9"] } },
+    aspectByEndpoint: {
+      frames: { values: ["16:9", "9:16", "1:1", "21:9"] },
+      ref: { values: ["auto", "16:9", "9:16", "1:1", "21:9"] },
+      video: { values: ["auto", "16:9", "9:16", "1:1", "21:9"] },
+    },
     resolutions: ["720p"],
     resolutionDefault: "720p",
     durationRange: [3, 20, 1],
@@ -819,7 +1733,17 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "kling-4.0/flash-reference-to-video",
     refModel: "kling-4.0/flash-reference-to-video",
     framesModel: "kling-4.0/flash-keyframe-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "720p": 17 }, withVideoRates: { "720p": 11.3 }, defaultResolution: "720p", billKling4: true, source: "https://kie.ai/kling-4-0-flash owner page pricingDesc (verified 2026-11-09)", basis: "no video: rate x output; with video: rate x max(2 x output, input + output) (owner page); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "720p": 17 },
+      withVideoRates: { "720p": 11.3 },
+      defaultResolution: "720p",
+      billKling4: true,
+      source: "https://kie.ai/kling-4-0-flash owner page pricingDesc (verified 2026-11-09)",
+      basis:
+        "no video: rate x output; with video: rate x max(2 x output, input + output) (owner page); settle = actual usage",
+    },
     unsupportedModes: ["keyframe_urls (中間キーフレーム配列)", "voices / elements (構造化参照)"],
   },
   {
@@ -831,17 +1755,55 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Hailuo",
     maxPrompt: 1500,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "end_image_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, fields: { edit: "end_image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "end_image_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        fields: { edit: "end_image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+    ],
     editResolutions: ["512P", "768P"],
     editResolutionRequired: true,
     durations: [6, 10],
     durationString: true,
     durationRequired: true,
-    advanced: [{ key: "prompt_optimizer", label: "プロンプト最適化", type: "boolean" }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "prompt_optimizer", label: "プロンプト最適化", type: "boolean" },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     textModel: "hailuo/02-text-to-video-standard",
     editModel: "hailuo/02-image-to-video-standard",
     framesModel: "hailuo/02-image-to-video-standard",
-    pricing: { kind: "perSecond", exact: false, rates: { "768P": 5, "512P": 2 }, defaultResolution: "768P", source: "https://kie.ai/hailuo-api owner page pricingDesc (verified 2026-11-09)", basis: "t2v fixed 768P (no resolution param): 5cr/s; i2v 768P 5cr/s, 512P 2cr/s; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "768P": 5, "512P": 2 },
+      defaultResolution: "768P",
+      source: "https://kie.ai/hailuo-api owner page pricingDesc (verified 2026-11-09)",
+      basis: "t2v fixed 768P (no resolution param): 5cr/s; i2v 768P 5cr/s, 512P 2cr/s; settle = actual usage",
+    },
   },
   {
     // Owner page: one generation yields a 6-second 1080p video (no duration/resolution params; flat 9.5 credits/s x 6s).
@@ -853,12 +1815,49 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Hailuo",
     maxPrompt: 1500,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "end_image_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, fields: { edit: "end_image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }],
-    advanced: [{ key: "prompt_optimizer", label: "プロンプト最適化", type: "boolean" }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "end_image_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        fields: { edit: "end_image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+    ],
+    advanced: [
+      { key: "prompt_optimizer", label: "プロンプト最適化", type: "boolean" },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     textModel: "hailuo/02-text-to-video-pro",
     editModel: "hailuo/02-image-to-video-pro",
     framesModel: "hailuo/02-image-to-video-pro",
-    pricing: { kind: "perVideo", exact: true, flat: 57, source: "https://kie.ai/hailuo-api owner page pricingDesc (verified 2026-11-09)", basis: "9.5 credits/s x 6s (owner page: one generation yields a 6s 1080p video)" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      flat: 57,
+      source: "https://kie.ai/hailuo-api owner page pricingDesc (verified 2026-11-09)",
+      basis: "9.5 credits/s x 6s (owner page: one generation yields a 6s 1080p video)",
+    },
   },
   {
     // i2v only (start image, duration and resolution required).
@@ -870,7 +1869,20 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Hailuo",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     resolutions: ["768P", "1080P"],
     resolutionRequired: true,
     durations: [6, 10],
@@ -878,8 +1890,14 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationRequired: true,
     editModel: "hailuo/2-3-image-to-video-standard",
     framesModel: "hailuo/2-3-image-to-video-standard",
-    pricing: { kind: "perVideo", exact: true, byDurationResolution: { "6|768P": 30, "10|768P": 50, "6|1080P": 50 }, source: "https://kie.ai/hailuo-2-3 owner page pricingDesc (verified 2026-11-09)", basis: "flat per video by duration+resolution; unlisted combo = no quote (fail closed)" },
-    advanced: [{"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDurationResolution: { "6|768P": 30, "10|768P": 50, "6|1080P": 50 },
+      source: "https://kie.ai/hailuo-2-3 owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video by duration+resolution; unlisted combo = no quote (fail closed)",
+    },
+    advanced: [{ key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false }],
   },
   {
     // i2v only (start image, duration and resolution required).
@@ -891,7 +1909,20 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Hailuo",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     resolutions: ["768P", "1080P"],
     resolutionRequired: true,
     durations: [6, 10],
@@ -899,8 +1930,14 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationRequired: true,
     editModel: "hailuo/2-3-image-to-video-pro",
     framesModel: "hailuo/2-3-image-to-video-pro",
-    pricing: { kind: "perVideo", exact: true, byDurationResolution: { "6|768P": 45, "10|768P": 90, "6|1080P": 80 }, source: "https://kie.ai/hailuo-2-3 owner page pricingDesc (verified 2026-11-09)", basis: "flat per video by duration+resolution; unlisted combo = no quote (fail closed)" },
-    advanced: [{"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDurationResolution: { "6|768P": 45, "10|768P": 90, "6|1080P": 80 },
+      source: "https://kie.ai/hailuo-2-3 owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video by duration+resolution; unlisted combo = no quote (fail closed)",
+    },
+    advanced: [{ key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false }],
   },
   {
     // Billing (owner page): (generated + input video seconds) x rate + 4cr per image beyond 5 free; audio input free.
@@ -912,11 +1949,82 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maker: "MiniMax",
     maxPrompt: 7000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, fields: { edit: "first_frame_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, fields: { edit: "last_frame_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }, { role: "reference_images", field: "reference_image_urls", wire: "image", min: 0, max: 9, required: false, single: false, label: "参照画像（最大9、5枚まで無料）", fields: { ref: "reference_image_urls", video: "reference_image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_videos", field: "reference_video_urls", wire: "video", min: 0, max: 3, required: false, single: false, label: "参照動画（最大3）", fields: { ref: "reference_video_urls", video: "reference_video_urls" }, media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }, { role: "reference_audios", field: "reference_audio_urls", wire: "audio", min: 0, max: 3, required: false, single: false, label: "参照音声（最大3、無料）", fields: { ref: "reference_audio_urls", video: "reference_audio_urls" }, media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined } }],
-    exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos", "reference_audios"]],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        fields: { edit: "first_frame_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        fields: { edit: "last_frame_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "reference_image_urls",
+        wire: "image",
+        min: 0,
+        max: 9,
+        required: false,
+        single: false,
+        label: "参照画像（最大9、5枚まで無料）",
+        fields: { ref: "reference_image_urls", video: "reference_image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_videos",
+        field: "reference_video_urls",
+        wire: "video",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照動画（最大3）",
+        fields: { ref: "reference_video_urls", video: "reference_video_urls" },
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+      {
+        role: "reference_audios",
+        field: "reference_audio_urls",
+        wire: "audio",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照音声（最大3、無料）",
+        fields: { ref: "reference_audio_urls", video: "reference_audio_urls" },
+        media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined },
+      },
+    ],
+    exclusiveGroups: [
+      ["first_frame", "last_frame"],
+      ["reference_images", "reference_videos", "reference_audios"],
+    ],
     aspectRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
     aspectRequired: true,
-    aspectByEndpoint: { edit: { values: [] }, ref: { values: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], default: "adaptive" }, video: { values: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], default: "adaptive" } },
+    aspectByEndpoint: {
+      edit: { values: [] },
+      ref: { values: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], default: "adaptive" },
+      video: { values: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], default: "adaptive" },
+    },
     resolutions: ["768P", "2K"],
     resolutionDefault: "2K",
     durationRange: [4, 15, 1],
@@ -927,7 +2035,17 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "minimax-h3/reference-to-video",
     refModel: "minimax-h3/reference-to-video",
     framesModel: "minimax-h3/image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "768P": 8, "2K": 13 }, withVideoRates: { "768P": 8, "2K": 13 }, defaultResolution: "2K", billInputSeconds: true, perImage: { each: 4, freeCount: 5 }, source: "https://kie.ai/minimax-h3 owner page pricingDesc (verified 2026-11-09)", basis: "(output + input video) seconds x rate + 4cr/image beyond 5 free; audio free; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "768P": 8, "2K": 13 },
+      withVideoRates: { "768P": 8, "2K": 13 },
+      defaultResolution: "2K",
+      billInputSeconds: true,
+      perImage: { each: 4, freeCount: 5 },
+      source: "https://kie.ai/minimax-h3 owner page pricingDesc (verified 2026-11-09)",
+      basis: "(output + input video) seconds x rate + 4cr/image beyond 5 free; audio free; settle = actual usage",
+    },
   },
   {
     // No duration parameter: output length is provider-chosen, so a pre-run total is
@@ -940,17 +2058,41 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Wan",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16"],
     aspectDefault: "16:9",
     aspectByEndpoint: { edit: { values: [] } },
     resolutions: ["480p", "720p"],
     resolutionDefault: "720p",
-    advanced: [{ key: "enable_prompt_expansion", label: "プロンプト拡張", type: "boolean" }, { key: "seed", label: "シード", type: "number", min: 0, max: 2147483647 }, { key: "acceleration", label: "アクセラレーション", type: "enum", values: ["none", "regular"] }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false, "endpoints": ["text"]}],
+    advanced: [
+      { key: "enable_prompt_expansion", label: "プロンプト拡張", type: "boolean" },
+      { key: "seed", label: "シード", type: "number", min: 0, max: 2147483647 },
+      { key: "acceleration", label: "アクセラレーション", type: "enum", values: ["none", "regular"] },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false, endpoints: ["text"] },
+    ],
     textModel: "wan/2-2-a14b-text-to-video-turbo",
     editModel: "wan/2-2-a14b-image-to-video-turbo",
     framesModel: "wan/2-2-a14b-image-to-video-turbo",
-    pricing: { kind: "usageBased", exact: false, source: "https://kie.ai/wan_v2-2 owner page pricingDesc (verified 2026-11-09): 16cr/s 720p, 8cr/s 480p", basis: "usage_based_actual_credits: per-second rate verified, output length undocumented" },
+    pricing: {
+      kind: "usageBased",
+      exact: false,
+      source: "https://kie.ai/wan_v2-2 owner page pricingDesc (verified 2026-11-09): 16cr/s 720p, 8cr/s 480p",
+      basis: "usage_based_actual_credits: per-second rate verified, output length undocumented",
+    },
     // Common Market task actual-credits settlement handles unknown advance totals.
     // Current offering/account eligibility and provider fidelity remain unqualified.
     unsupportedModes: ["wan/2-2-animate-move / wan/2-2-animate-replace (モーション転送: 別操作モデル)"],
@@ -965,13 +2107,52 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Wan",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "source_image", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "顔画像（必須）", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "speech_audio", field: "audio_url", wire: "audio", min: 1, max: 1, required: true, single: true, label: "音声（必須）", media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "source_image",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "顔画像（必須）",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "speech_audio",
+        field: "audio_url",
+        wire: "audio",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "音声（必須）",
+        media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined },
+      },
+    ],
     resolutions: ["480p", "580p", "720p"],
     resolutionDefault: "480p",
     durationFromFrames: { numFramesKey: "num_frames", fpsKey: "frames_per_second" },
-    advanced: [{ key: "num_frames", label: "フレーム数", type: "number", min: 40, max: 120, default: 80 }, { key: "frames_per_second", label: "FPS", type: "number", min: 4, max: 60, default: 16 }, { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 }, { key: "seed", label: "シード", type: "number" }, { key: "num_inference_steps", label: "推論ステップ", type: "number", min: 2, max: 40, default: 27 }, { key: "guidance_scale", label: "ガイダンス", type: "number", min: 1, max: 10, step: 0.5, default: 3.5 }, { key: "shift", label: "シフト", type: "number", min: 1, max: 10, default: 5 }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "num_frames", label: "フレーム数", type: "number", min: 40, max: 120, default: 80 },
+      { key: "frames_per_second", label: "FPS", type: "number", min: 4, max: 60, default: 16 },
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 },
+      { key: "seed", label: "シード", type: "number" },
+      { key: "num_inference_steps", label: "推論ステップ", type: "number", min: 2, max: 40, default: 27 },
+      { key: "guidance_scale", label: "ガイダンス", type: "number", min: 1, max: 10, step: 0.5, default: 3.5 },
+      { key: "shift", label: "シフト", type: "number", min: 1, max: 10, default: 5 },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     editModel: "wan/2-2-a14b-speech-to-video-turbo",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 12, "580p": 18, "720p": 24 }, defaultResolution: "480p", source: "https://kie.ai/wan-speech-to-video-turbo owner page pricingDesc (verified 2026-11-09)", basis: "rate x (num_frames / frames_per_second); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 12, "580p": 18, "720p": 24 },
+      defaultResolution: "480p",
+      source: "https://kie.ai/wan-speech-to-video-turbo owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x (num_frames / frames_per_second); settle = actual usage",
+    },
   },
   {
     // duration and resolution are required on both endpoints.
@@ -983,7 +2164,21 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Wan",
     maxPrompt: 800,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "開始画像（必須）", frames: true, fields: { edit: "image_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "1:1"],
     aspectRequired: true,
     aspectByEndpoint: { edit: { values: [] } },
@@ -992,11 +2187,22 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durations: [5, 10],
     durationString: true,
     durationRequired: true,
-    advanced: [{ key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 }, { key: "enable_prompt_expansion", label: "プロンプト拡張", type: "boolean" }, { key: "seed", label: "シード", type: "number", min: 0, max: 2147483647 }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 },
+      { key: "enable_prompt_expansion", label: "プロンプト拡張", type: "boolean" },
+      { key: "seed", label: "シード", type: "number", min: 0, max: 2147483647 },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     textModel: "wan/2-5-text-to-video",
     editModel: "wan/2-5-image-to-video",
     framesModel: "wan/2-5-image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "720p": 12, "1080p": 20 }, source: "https://kie.ai/wan-2-5 owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "720p": 12, "1080p": 20 },
+      source: "https://kie.ai/wan-2-5 owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
   },
   {
     // v2v duration is 5/10s only (15s unsupported with video input).
@@ -1010,7 +2216,33 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Wan",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_urls", wire: "image", min: 1, max: 1, required: true, single: false, label: "開始画像（必須）", frames: true, fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_videos", field: "video_urls", wire: "video", min: 1, max: 3, required: true, single: false, label: "参照動画（1〜3本）", fields: { video: "video_urls" }, media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_urls",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: false,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_videos",
+        field: "video_urls",
+        wire: "video",
+        min: 1,
+        max: 3,
+        required: true,
+        single: false,
+        label: "参照動画（1〜3本）",
+        fields: { video: "video_urls" },
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+    ],
     exclusiveGroups: [["first_frame"], ["reference_videos"]],
     resolutions: ["720p", "1080p"],
     resolutionDefault: "1080p",
@@ -1018,12 +2250,28 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoDurations: [5, 10],
     durationString: true,
     durationDefault: 5,
-    advanced: [{ key: "multi_shots", label: "マルチショット", type: "boolean", default: false }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "multi_shots", label: "マルチショット", type: "boolean", default: false },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     textModel: "wan/2-6-text-to-video",
     editModel: "wan/2-6-image-to-video",
     videoModel: "wan/2-6-video-to-video",
     framesModel: "wan/2-6-image-to-video",
-    pricing: { kind: "perVideo", exact: true, byDurationResolution: { "5|720p": 70, "10|720p": 140, "15|720p": 210, "5|1080p": 105, "10|1080p": 210, "15|1080p": 315 }, source: "https://kie.ai/wan-2-6 owner page pricingDesc (verified 2026-11-09)", basis: "flat per video by duration+resolution (15s v2v unlisted -> no quote)" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDurationResolution: {
+        "5|720p": 70,
+        "10|720p": 140,
+        "15|720p": 210,
+        "5|1080p": 105,
+        "10|1080p": 210,
+        "15|1080p": 315,
+      },
+      source: "https://kie.ai/wan-2-6 owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video by duration+resolution (15s v2v unlisted -> no quote)",
+    },
   },
   {
     // audio is a REQUIRED priced switch on i2v (and priced on v2v).
@@ -1036,7 +2284,33 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Wan",
     maxPrompt: 1500,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_urls", wire: "image", min: 1, max: 1, required: true, single: false, label: "開始画像（必須）", frames: true, fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_videos", field: "video_urls", wire: "video", min: 1, max: 3, required: true, single: false, label: "参照動画（1〜3本）", fields: { video: "video_urls" }, media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_urls",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: false,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_videos",
+        field: "video_urls",
+        wire: "video",
+        min: 1,
+        max: 3,
+        required: true,
+        single: false,
+        label: "参照動画（1〜3本）",
+        fields: { video: "video_urls" },
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+    ],
     exclusiveGroups: [["first_frame"], ["reference_videos"]],
     resolutions: ["720p", "1080p"],
     resolutionDefault: "1080p",
@@ -1046,11 +2320,33 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationDefault: 5,
     audioKey: "audio",
     audioRequired: true,
-    advanced: [{ key: "multi_shots", label: "マルチショット", type: "boolean" }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "multi_shots", label: "マルチショット", type: "boolean" },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     editModel: "wan/2-6-flash-image-to-video",
     videoModel: "wan/2-6-flash-video-to-video",
     framesModel: "wan/2-6-flash-image-to-video",
-    pricing: { kind: "perVideo", exact: true, byDurationResolution: { "5|720p": 20, "5|720p|audio": 40, "10|720p": 40, "10|720p|audio": 80, "15|720p": 60, "15|720p|audio": 120, "5|1080p": 30, "5|1080p|audio": 60, "10|1080p": 60, "10|1080p|audio": 120, "15|1080p": 90, "15|1080p|audio": 180 }, source: "https://kie.ai/wan-2-6-flash owner page pricingDesc (verified 2026-11-09)", basis: "flat per video by duration+resolution+audio (15s v2v unlisted -> no quote)" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDurationResolution: {
+        "5|720p": 20,
+        "5|720p|audio": 40,
+        "10|720p": 40,
+        "10|720p|audio": 80,
+        "15|720p": 60,
+        "15|720p|audio": 120,
+        "5|1080p": 30,
+        "5|1080p|audio": 60,
+        "10|1080p": 60,
+        "10|1080p|audio": 120,
+        "15|1080p": 90,
+        "15|1080p|audio": 180,
+      },
+      source: "https://kie.ai/wan-2-6-flash owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video by duration+resolution+audio (15s v2v unlisted -> no quote)",
+    },
   },
   {
     // t2v aspect parameter is named ratio (not aspect_ratio); i2v has no aspect input.
@@ -1064,24 +2360,107 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Wan",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, fields: { edit: "first_frame_url", ref: "first_frame" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, fields: { edit: "last_frame_url" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }, { role: "reference_images", field: "reference_image", wire: "image", min: 0, max: 5, required: false, single: false, label: "参照画像（最大5）", fields: { ref: "reference_image" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_videos", field: "reference_video", wire: "video", min: 0, max: 5, required: false, single: false, label: "参照動画（最大5）", fields: { ref: "reference_video", video: "reference_video" }, media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }, { role: "driving_audio", field: "audio_url", wire: "audio", min: 0, max: 1, required: false, single: true, label: "音声（リップシンク等）", fields: { text: "audio_url", edit: "driving_audio_url", ref: "reference_voice" }, media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined } }],
-    exclusiveGroups: [["first_frame", "last_frame"], ["reference_images", "reference_videos"]],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        fields: { edit: "first_frame_url", ref: "first_frame" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        fields: { edit: "last_frame_url" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "reference_image",
+        wire: "image",
+        min: 0,
+        max: 5,
+        required: false,
+        single: false,
+        label: "参照画像（最大5）",
+        fields: { ref: "reference_image" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_videos",
+        field: "reference_video",
+        wire: "video",
+        min: 0,
+        max: 5,
+        required: false,
+        single: false,
+        label: "参照動画（最大5）",
+        fields: { ref: "reference_video", video: "reference_video" },
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+      {
+        role: "driving_audio",
+        field: "audio_url",
+        wire: "audio",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "音声（リップシンク等）",
+        fields: { text: "audio_url", edit: "driving_audio_url", ref: "reference_voice" },
+        media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined },
+      },
+    ],
+    exclusiveGroups: [
+      ["first_frame", "last_frame"],
+      ["reference_images", "reference_videos"],
+    ],
     aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
     aspectKey: "ratio",
     aspectDefault: "16:9",
-    aspectByEndpoint: { edit: { values: [] }, ref: { key: "aspect_ratio", values: ["16:9", "9:16", "1:1", "4:3", "3:4"], default: "16:9" }, video: { key: "aspect_ratio", values: ["16:9", "9:16", "1:1", "4:3", "3:4"], default: "16:9" } },
+    aspectByEndpoint: {
+      edit: { values: [] },
+      ref: { key: "aspect_ratio", values: ["16:9", "9:16", "1:1", "4:3", "3:4"], default: "16:9" },
+      video: { key: "aspect_ratio", values: ["16:9", "9:16", "1:1", "4:3", "3:4"], default: "16:9" },
+    },
     resolutions: ["720p", "1080p"],
     resolutionDefault: "1080p",
     durationRange: [2, 15, 1],
     videoDurationRange: [2, 10, 1],
     durationDefault: 5,
-    advanced: [{ key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 }, { key: "prompt_extend", label: "プロンプト拡張", type: "boolean", default: true }, { key: "watermark", label: "透かし", type: "boolean", default: false }, { key: "seed", label: "シード", type: "number", min: 0, max: 2147483647 }],
+    advanced: [
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 },
+      { key: "prompt_extend", label: "プロンプト拡張", type: "boolean", default: true },
+      { key: "watermark", label: "透かし", type: "boolean", default: false },
+      { key: "seed", label: "シード", type: "number", min: 0, max: 2147483647 },
+    ],
     textModel: "wan/2-7-text-to-video",
     editModel: "wan/2-7-image-to-video",
     videoModel: "wan/2-7-r2v",
     refModel: "wan/2-7-r2v",
     framesModel: "wan/2-7-image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "720p": 16, "1080p": 24 }, defaultResolution: "1080p", source: "https://kie.ai/wan-2-7-video owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "720p": 16, "1080p": 24 },
+      defaultResolution: "1080p",
+      source: "https://kie.ai/wan-2-7-video owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
     unsupportedModes: ["first_clip_url (クリップ継続)", "wan/2-7-videoedit は操作モデルとして登録済み"],
   },
   {
@@ -1095,7 +2474,66 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Wan",
     maxPrompt: 20000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }, { role: "reference_images", field: "reference_image_urls", wire: "image", min: 0, max: 10, required: false, single: false, label: "参照画像（最大10）", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_videos", field: "reference_video_urls", wire: "video", min: 0, max: 5, required: false, single: false, label: "参照動画（最大5）", media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }, { role: "reference_audios", field: "reference_audio_urls", wire: "audio", min: 0, max: 5, required: false, single: false, label: "参照音声（最大5）", media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "reference_image_urls",
+        wire: "image",
+        min: 0,
+        max: 10,
+        required: false,
+        single: false,
+        label: "参照画像（最大10）",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_videos",
+        field: "reference_video_urls",
+        wire: "video",
+        min: 0,
+        max: 5,
+        required: false,
+        single: false,
+        label: "参照動画（最大5）",
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+      {
+        role: "reference_audios",
+        field: "reference_audio_urls",
+        wire: "audio",
+        min: 0,
+        max: 5,
+        required: false,
+        single: false,
+        label: "参照音声（最大5）",
+        media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"],
     aspectDefault: "adaptive",
     resolutions: ["480P", "720P", "1080P"],
@@ -1112,7 +2550,17 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "wan/3-0-video",
     refModel: "wan/3-0-video",
     framesModel: "wan/3-0-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "480P": 8, "720P": 16, "1080P": 32 }, withVideoRates: { "480P": 8, "720P": 16, "1080P": 32 }, defaultResolution: "1080P", billInputSeconds: true, source: "https://kie.ai/wan3.0-video owner page pricingDesc (verified 2026-11-09)", basis: "(input video + output) seconds x rate; duration -1 bills actual length (no estimate); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480P": 8, "720P": 16, "1080P": 32 },
+      withVideoRates: { "480P": 8, "720P": 16, "1080P": 32 },
+      defaultResolution: "1080P",
+      billInputSeconds: true,
+      source: "https://kie.ai/wan3.0-video owner page pricingDesc (verified 2026-11-09)",
+      basis:
+        "(input video + output) seconds x rate; duration -1 bills actual length (no estimate); settle = actual usage",
+    },
     unsupportedModes: ["reference_file_urls / reference_link_urls (ファイル・リンク参照)"],
   },
   {
@@ -1126,7 +2574,66 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Wan",
     maxPrompt: 20000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "first_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "開始フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "last_frame", field: "last_frame_url", wire: "image", min: 0, max: 1, required: false, single: true, label: "終了フレーム", frames: true, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined }, requiresRole: "first_frame" }, { role: "reference_images", field: "reference_image_urls", wire: "image", min: 0, max: 10, required: false, single: false, label: "参照画像（最大10）", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_videos", field: "reference_video_urls", wire: "video", min: 0, max: 5, required: false, single: false, label: "参照動画（最大5）", media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }, { role: "reference_audios", field: "reference_audio_urls", wire: "audio", min: 0, max: 5, required: false, single: false, label: "参照音声（最大5）", media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "first_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "開始フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "last_frame",
+        field: "last_frame_url",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "終了フレーム",
+        frames: true,
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+        requiresRole: "first_frame",
+      },
+      {
+        role: "reference_images",
+        field: "reference_image_urls",
+        wire: "image",
+        min: 0,
+        max: 10,
+        required: false,
+        single: false,
+        label: "参照画像（最大10）",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_videos",
+        field: "reference_video_urls",
+        wire: "video",
+        min: 0,
+        max: 5,
+        required: false,
+        single: false,
+        label: "参照動画（最大5）",
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+      {
+        role: "reference_audios",
+        field: "reference_audio_urls",
+        wire: "audio",
+        min: 0,
+        max: 5,
+        required: false,
+        single: false,
+        label: "参照音声（最大5）",
+        media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"],
     aspectDefault: "adaptive",
     resolutions: ["480P", "720P", "1080P"],
@@ -1143,7 +2650,17 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     videoModel: "wan/3-0-video-prime",
     refModel: "wan/3-0-video-prime",
     framesModel: "wan/3-0-video-prime",
-    pricing: { kind: "perSecond", exact: false, rates: { "480P": 12.2, "720P": 25.2, "1080P": 50.4 }, withVideoRates: { "480P": 12.2, "720P": 25.2, "1080P": 50.4 }, defaultResolution: "1080P", billInputSeconds: true, source: "https://kie.ai/wan3.0-video-prime owner page pricingDesc (verified 2026-11-09)", basis: "(input video + output) seconds x rate; duration -1 bills actual length (no estimate); settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480P": 12.2, "720P": 25.2, "1080P": 50.4 },
+      withVideoRates: { "480P": 12.2, "720P": 25.2, "1080P": 50.4 },
+      defaultResolution: "1080P",
+      billInputSeconds: true,
+      source: "https://kie.ai/wan3.0-video-prime owner page pricingDesc (verified 2026-11-09)",
+      basis:
+        "(input video + output) seconds x rate; duration -1 bills actual length (no estimate); settle = actual usage",
+    },
     unsupportedModes: ["reference_file_urls / reference_link_urls (ファイル・リンク参照)"],
   },
   {
@@ -1158,7 +2675,34 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maker: "PixVerse",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_urls", wire: "image", min: 0, max: 2, required: false, single: false, label: "フレーム画像（最大2）", ordered: true, frames: true, fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_images", field: "image_references", wire: "image", min: 0, max: 7, required: false, single: false, label: "参照画像（最大7）", fields: { ref: "image_references" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_urls",
+        wire: "image",
+        min: 0,
+        max: 2,
+        required: false,
+        single: false,
+        label: "フレーム画像（最大2）",
+        ordered: true,
+        frames: true,
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_images",
+        field: "image_references",
+        wire: "image",
+        min: 0,
+        max: 7,
+        required: false,
+        single: false,
+        label: "参照画像（最大7）",
+        fields: { ref: "image_references" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     exclusiveGroups: [["first_frame"], ["reference_images"]],
     aspectRatios: ["16:9", "4:3", "1:1", "3:4", "9:16", "2:3", "3:2", "21:9"],
     aspectRequired: true,
@@ -1170,13 +2714,27 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationRequired: true,
     audioKey: "generate_audio_switch",
     audioDefault: false,
-    advanced: [{ key: "seed", label: "シード", type: "number", min: 0, max: 2147483647 }, { key: "generate_multi_clip_switch", label: "マルチクリップ", type: "boolean", endpoints: ["text", "edit"] }],
+    advanced: [
+      { key: "seed", label: "シード", type: "number", min: 0, max: 2147483647 },
+      { key: "generate_multi_clip_switch", label: "マルチクリップ", type: "boolean", endpoints: ["text", "edit"] },
+    ],
     textModel: "pixverse-v6/text-to-video",
     editModel: "pixverse-v6/image-to-video",
     refModel: "pixverse-v6/reference-to-video",
     framesModel: "pixverse-v6/image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "360p": 4.0, "540p": 5.6, "720p": 7.2, "1080p": 14.4 }, audioRates: { "360p": 5.6, "540p": 7.2, "720p": 9.6, "1080p": 18.4 }, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "rate x output seconds; audio tier when generate_audio_switch on; settle = actual usage" },
-    unsupportedModes: ["pixverse-v6/transition (開始+終了モーフ)", "pixverse-v6/extend (task_id連鎖)", "template_id (テンプレート生成)"],
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "360p": 4.0, "540p": 5.6, "720p": 7.2, "1080p": 14.4 },
+      audioRates: { "360p": 5.6, "540p": 7.2, "720p": 9.6, "1080p": 18.4 },
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis: "rate x output seconds; audio tier when generate_audio_switch on; settle = actual usage",
+    },
+    unsupportedModes: [
+      "pixverse-v6/transition (開始+終了モーフ)",
+      "pixverse-v6/extend (task_id連鎖)",
+      "template_id (テンプレート生成)",
+    ],
   },
   {
     // quality is the priced resolution key (required). generate_audio_switch is a priced
@@ -1189,7 +2747,21 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maker: "PixVerse",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_urls", wire: "image", min: 1, max: 1, required: true, single: false, label: "開始画像（必須）", frames: true, fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_urls",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: false,
+        label: "開始画像（必須）",
+        frames: true,
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "4:3", "1:1", "3:4", "9:16", "2:3", "3:2", "21:9"],
     aspectRequired: true,
     aspectByEndpoint: { edit: { values: [] } },
@@ -1204,8 +2776,19 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     textModel: "pixverse-v6-max/text-to-video",
     editModel: "pixverse-v6-max/image-to-video",
     framesModel: "pixverse-v6-max/image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "360p": 4.8, "540p": 7.2, "720p": 8.8, "1080p": 17.6 }, audioRates: { "360p": 7.2, "540p": 8.8, "720p": 12.0, "1080p": 22.4 }, source: "https://kie.ai/pricing + owner page (verified 2026-11-09)", basis: "rate x output seconds; audio tier when generate_audio_switch on; settle = actual usage" },
-    unsupportedModes: ["pixverse-v6/transition (開始+終了モーフ)", "pixverse-v6/extend (task_id連鎖)", "template_id (テンプレート生成)"],
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "360p": 4.8, "540p": 7.2, "720p": 8.8, "1080p": 17.6 },
+      audioRates: { "360p": 7.2, "540p": 8.8, "720p": 12.0, "1080p": 22.4 },
+      source: "https://kie.ai/pricing + owner page (verified 2026-11-09)",
+      basis: "rate x output seconds; audio tier when generate_audio_switch on; settle = actual usage",
+    },
+    unsupportedModes: [
+      "pixverse-v6/transition (開始+終了モーフ)",
+      "pixverse-v6/extend (task_id連鎖)",
+      "template_id (テンプレート生成)",
+    ],
   },
   {
     // grok-imagine/extend and grok-imagine/upscale are task_id-chained: unsupported.
@@ -1216,7 +2799,20 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     label: "Grok Imagine Video",
     maker: "xAI",
     maxRefs: 0,
-    extraRefRoles: [{ role: "reference_images", field: "image_urls", wire: "image", min: 0, max: 7, required: false, single: false, label: "参照画像（最大7）", fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10000000 } }],
+    extraRefRoles: [
+      {
+        role: "reference_images",
+        field: "image_urls",
+        wire: "image",
+        min: 0,
+        max: 7,
+        required: false,
+        single: false,
+        label: "参照画像（最大7）",
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10000000 },
+      },
+    ],
     aspectRatios: ["2:3", "3:2", "1:1", "16:9", "9:16"],
     aspectDefault: "16:9",
     resolutions: ["480p", "720p", "1080p"],
@@ -1224,11 +2820,21 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationRange: [6, 30, 1],
     editDurationString: true,
     durationDefault: 6,
-    advanced: [{ key: "mode", label: "モード", type: "enum", values: ["fun", "normal", "spicy"], default: "normal" }, {"key": "nsfw_checker", "label": "追加のNSFWフィルター", "type": "boolean", "default": false}],
+    advanced: [
+      { key: "mode", label: "モード", type: "enum", values: ["fun", "normal", "spicy"], default: "normal" },
+      { key: "nsfw_checker", label: "追加のNSFWフィルター", type: "boolean", default: false },
+    ],
     textModel: "grok-imagine/text-to-video",
     editModel: "grok-imagine/image-to-video",
     refModel: "grok-imagine/image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 2.4, "720p": 4.5, "1080p": 8 }, defaultResolution: "480p", source: "https://kie.ai/grok-imagine owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 2.4, "720p": 4.5, "1080p": 8 },
+      defaultResolution: "480p",
+      source: "https://kie.ai/grok-imagine owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
     unsupportedModes: ["grok-imagine/extend (task_id連鎖)", "grok-imagine/upscale (task_id連鎖)"],
   },
   {
@@ -1251,7 +2857,14 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     durationDefault: 8,
     audioKey: "enable_audio",
     editModel: "grok-imagine-video-1-5-preview",
-    pricing: { kind: "perSecond", exact: false, rates: { "480p": 2.4, "720p": 4.5, "1080p": 8 }, defaultResolution: "480p", source: "https://kie.ai/grok-imagine-video-1.5 owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "480p": 2.4, "720p": 4.5, "1080p": 8 },
+      defaultResolution: "480p",
+      source: "https://kie.ai/grok-imagine-video-1.5 owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
     unsupportedModes: ["first_frame_url / last_frame_url / loop_url / keyframes (構造化キーフレーム)"],
   },
   {
@@ -1274,7 +2887,13 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     invalidCombos: [["10", "1080p"]],
     textModel: "runway",
     editModel: "runway",
-    pricing: { kind: "perVideo", exact: true, byDurationResolution: { "5|720p": 12, "10|720p": 30, "5|1080p": 30 }, source: "https://kie.ai/runway-api owner page pricingDesc (verified 2026-11-09)", basis: "flat per video; 10s 1080p unsupported (docs)" },
+    pricing: {
+      kind: "perVideo",
+      exact: true,
+      byDurationResolution: { "5|720p": 12, "10|720p": 30, "5|1080p": 30 },
+      source: "https://kie.ai/runway-api owner page pricingDesc (verified 2026-11-09)",
+      basis: "flat per video; 10s 1080p unsupported (docs)",
+    },
     unsupportedModes: ["runway/extend-ai-video (task_id連鎖)", "watermark パラメータ"],
   },
   {
@@ -1285,7 +2904,30 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     label: "Runway Gen4 Aleph",
     maker: "Runway",
     maxRefs: 0,
-    extraRefRoles: [{ role: "reference_videos", field: "video_url", wire: "video", min: 1, max: 1, required: true, single: true, label: "編集する動画（必須）", media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined } }, { role: "reference_images", field: "reference_image", wire: "image", min: 0, max: 1, required: false, single: true, label: "参照画像（1枚）", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "reference_videos",
+        field: "video_url",
+        wire: "video",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "編集する動画（必須）",
+        media: { types: ["video/mp4", "video/quicktime"], maxBytes: undefined },
+      },
+      {
+        role: "reference_images",
+        field: "reference_image",
+        wire: "image",
+        min: 0,
+        max: 1,
+        required: false,
+        single: true,
+        label: "参照画像（1枚）",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"],
     advanced: [{ key: "seed", label: "シード", type: "number" }],
     videoModel: "runway/gen4-aleph",
@@ -1314,7 +2956,14 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     audioKey: "audio",
     audioDefault: true,
     editModel: "vidu-q4/image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "540p": 7.2, "720p": 15.2, "1080p": 19.2, "2k": 30.4, "4k": 62.4 }, defaultResolution: "720p", source: "https://kie.ai/vidu-q4 owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "540p": 7.2, "720p": 15.2, "1080p": 19.2, "2k": 30.4, "4k": 62.4 },
+      defaultResolution: "720p",
+      source: "https://kie.ai/vidu-q4 owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
   },
   {
     // 1-15 reference images required; up to 3 reference audios.
@@ -1324,7 +2973,30 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maker: "Vidu",
     maxPrompt: 20000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "reference_images", field: "reference_image_urls", wire: "image", min: 1, max: 15, required: true, single: false, label: "参照画像（1〜15枚、必須）", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_audios", field: "reference_audio_urls", wire: "audio", min: 0, max: 3, required: false, single: false, label: "参照音声（最大3）", media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "reference_images",
+        field: "reference_image_urls",
+        wire: "image",
+        min: 1,
+        max: 15,
+        required: true,
+        single: false,
+        label: "参照画像（1〜15枚、必須）",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_audios",
+        field: "reference_audio_urls",
+        wire: "audio",
+        min: 0,
+        max: 3,
+        required: false,
+        single: false,
+        label: "参照音声（最大3）",
+        media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg"], maxBytes: undefined },
+      },
+    ],
     aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
     aspectDefault: "16:9",
     resolutions: ["540p", "720p", "1080p", "2k", "4k"],
@@ -1334,7 +3006,14 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     audioKey: "audio",
     audioDefault: true,
     refModel: "vidu-q4/reference-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "540p": 7.2, "720p": 15.2, "1080p": 19.2, "2k": 30.4, "4k": 62.4 }, defaultResolution: "720p", source: "https://kie.ai/vidu-q4 owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "540p": 7.2, "720p": 15.2, "1080p": 19.2, "2k": 30.4, "4k": 62.4 },
+      defaultResolution: "720p",
+      source: "https://kie.ai/vidu-q4 owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
   },
   {
     // ポートレート画像と音声からトーキングアバター動画を生成します（720P）。音声長に対する課金基準が未文書化のため、見積もりはフェイルクローズ（未検証の課金実行は不可）です。
@@ -1345,10 +3024,45 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "source_image", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "顔画像（ポートレート）", media: { types: ["image/jpeg", "image/png"], maxBytes: 10000000 } }, { role: "speech_audio", field: "audio_url", wire: "audio", min: 1, max: 1, required: true, single: true, label: "音声（5分以内）", media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/ogg"], maxBytes: 100000000 } }],
+    extraRefRoles: [
+      {
+        role: "source_image",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "顔画像（ポートレート）",
+        media: { types: ["image/jpeg", "image/png"], maxBytes: 10000000 },
+      },
+      {
+        role: "speech_audio",
+        field: "audio_url",
+        wire: "audio",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "音声（5分以内）",
+        media: {
+          types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/ogg"],
+          maxBytes: 100000000,
+        },
+      },
+    ],
     audioDurationRange: [null, 300],
     editModel: "kling/ai-avatar-standard",
-    pricing: { kind: "perSecond", exact: false, audioDriven: true, audioBillingUnknown: true, perSecondFlat: 10.1, source: "https://kie.ai/kling-ai-avatar owner page pricingDesc (fetched 2026-11-09)", basis: "10.1 credits/s (Standard, 720P) per owner page; output-length billing basis undocumented -> estimate fails closed" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      audioDriven: true,
+      audioBillingUnknown: true,
+      perSecondFlat: 10.1,
+      source: "https://kie.ai/kling-ai-avatar owner page pricingDesc (fetched 2026-11-09)",
+      basis:
+        "10.1 credits/s (Standard, 720P) per owner page; output-length billing basis undocumented -> estimate fails closed",
+    },
     // Advance estimate unknown; common task creditsConsumed settles actual usage.
     // Offering documented, account eligibility remains live-untested.
   },
@@ -1361,10 +3075,45 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     makerGroup: "Kling",
     maxPrompt: 5000,
     maxRefs: 0,
-    extraRefRoles: [{ role: "source_image", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "顔画像（ポートレート）", media: { types: ["image/jpeg", "image/png"], maxBytes: 10000000 } }, { role: "speech_audio", field: "audio_url", wire: "audio", min: 1, max: 1, required: true, single: true, label: "音声（5分以内）", media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/ogg"], maxBytes: 100000000 } }],
+    extraRefRoles: [
+      {
+        role: "source_image",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "顔画像（ポートレート）",
+        media: { types: ["image/jpeg", "image/png"], maxBytes: 10000000 },
+      },
+      {
+        role: "speech_audio",
+        field: "audio_url",
+        wire: "audio",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "音声（5分以内）",
+        media: {
+          types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4", "audio/ogg"],
+          maxBytes: 100000000,
+        },
+      },
+    ],
     audioDurationRange: [null, 300],
     editModel: "kling/ai-avatar-pro",
-    pricing: { kind: "perSecond", exact: false, audioDriven: true, audioBillingUnknown: true, perSecondFlat: 20.2, source: "https://kie.ai/kling-ai-avatar owner page pricingDesc (fetched 2026-11-09)", basis: "20.2 credits/s (Pro, 1080P) per owner page; output-length billing basis undocumented -> estimate fails closed" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      audioDriven: true,
+      audioBillingUnknown: true,
+      perSecondFlat: 20.2,
+      source: "https://kie.ai/kling-ai-avatar owner page pricingDesc (fetched 2026-11-09)",
+      basis:
+        "20.2 credits/s (Pro, 1080P) per owner page; output-length billing basis undocumented -> estimate fails closed",
+    },
     // Advance estimate unknown; common task creditsConsumed settles actual usage.
     // Offering documented, account eligibility remains live-untested.
   },
@@ -1378,15 +3127,52 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maxPrompt: 300,
     promptRequired: false,
     maxRefs: 0,
-    extraRefRoles: [{ role: "source_image", field: "image_url", wire: "image", min: 1, max: 1, required: true, single: true, label: "ポートレート画像", media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10000000 } }, { role: "speech_audio", field: "audio_url", wire: "audio", min: 1, max: 1, required: true, single: true, label: "音声（60秒以内）", media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg", "audio/mp4"], maxBytes: 10000000 } }],
+    extraRefRoles: [
+      {
+        role: "source_image",
+        field: "image_url",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "ポートレート画像",
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10000000 },
+      },
+      {
+        role: "speech_audio",
+        field: "audio_url",
+        wire: "audio",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "音声（60秒以内）",
+        media: {
+          types: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/ogg", "audio/mp4"],
+          maxBytes: 10000000,
+        },
+      },
+    ],
     resolutions: ["720", "1080"],
     resolutionKey: "output_resolution",
     resolutionDefault: "1080",
     resolutionNumeric: true,
     audioDurationRange: [null, 60],
-    advanced: [{ key: "seed", label: "シード（-1 でランダム）", type: "number" }, { key: "pe_fast_mode", label: "ファストモード（品質を落として高速化）", type: "boolean" }],
+    advanced: [
+      { key: "seed", label: "シード（-1 でランダム）", type: "number" },
+      { key: "pe_fast_mode", label: "ファストモード（品質を落として高速化）", type: "boolean" },
+    ],
     editModel: "omnihuman-1-5",
-    pricing: { kind: "perSecond", exact: false, audioDriven: true, audioBillingUnknown: true, perSecondFlat: 27, source: "https://kie.ai/omnihuman-1-5 owner page pricingDesc (fetched 2026-11-09)", basis: "27 credits/s per owner page; output-length billing basis undocumented -> estimate fails closed" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      audioDriven: true,
+      audioBillingUnknown: true,
+      perSecondFlat: 27,
+      source: "https://kie.ai/omnihuman-1-5 owner page pricingDesc (fetched 2026-11-09)",
+      basis: "27 credits/s per owner page; output-length billing basis undocumented -> estimate fails closed",
+    },
     // Advance estimate unknown; common task creditsConsumed settles actual usage.
     // Offering documented, account eligibility remains live-untested.
     unsupportedModes: ["mask_url によるマスク指定（Subject Detection ユーティリティ連携が別途必要）"],
@@ -1401,11 +3187,53 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maxPrompt: 300,
     promptRequired: false,
     maxRefs: 0,
-    extraRefRoles: [{ role: "source_image", field: "image_urls", wire: "image", min: 1, max: 1, required: true, single: false, label: "ソース画像", media: { types: ["image/jpeg", "image/png", "image/webp", "image/bmp", "image/tiff", "image/gif", "image/heic", "image/heif"], maxBytes: undefined } }, { role: "speech_audio", field: "audio_url", wire: "audio", min: 1, max: 1, required: true, single: true, label: "音声（4〜300秒）", media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "source_image",
+        field: "image_urls",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: false,
+        label: "ソース画像",
+        media: {
+          types: [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/bmp",
+            "image/tiff",
+            "image/gif",
+            "image/heic",
+            "image/heif",
+          ],
+          maxBytes: undefined,
+        },
+      },
+      {
+        role: "speech_audio",
+        field: "audio_url",
+        wire: "audio",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "音声（4〜300秒）",
+        media: { types: ["audio/mpeg", "audio/wav", "audio/x-wav"], maxBytes: undefined },
+      },
+    ],
     audioDurationRange: [4, 300],
     advanced: [{ key: "enable_watermark", label: "ウォーターマークを付与", type: "boolean", default: true }],
     editModel: "omnihuman-2-0",
-    pricing: { kind: "perSecond", exact: false, audioDriven: true, perSecondFlat: 14, source: "https://kie.ai/omnihuman-2-0 owner page pricingDesc (fetched 2026-11-09)", basis: "14 credits/s billed on output duration; output length follows the input audio (4-300 s) per owner page" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      audioDriven: true,
+      perSecondFlat: 14,
+      source: "https://kie.ai/omnihuman-2-0 owner page pricingDesc (fetched 2026-11-09)",
+      basis: "14 credits/s billed on output duration; output length follows the input audio (4-300 s) per owner page",
+    },
   },
   {
     // i2v = start frame (image_urls, 1枚); r2v = subject references (reference_image, 1-9枚).
@@ -1421,7 +3249,33 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maxPrompt: 5000,
     promptOptionalEndpoints: ["edit"],
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_urls", wire: "image", min: 1, max: 1, required: true, single: false, label: "開始フレーム（必須）", frames: true, fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_images", field: "reference_image", wire: "image", min: 1, max: 9, required: true, single: false, label: "参照画像（1〜9枚、必須）", fields: { ref: "reference_image" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_urls",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: false,
+        label: "開始フレーム（必須）",
+        frames: true,
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_images",
+        field: "reference_image",
+        wire: "image",
+        min: 1,
+        max: 9,
+        required: true,
+        single: false,
+        label: "参照画像（1〜9枚、必須）",
+        fields: { ref: "reference_image" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     exclusiveGroups: [["first_frame"], ["reference_images"]],
     aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
     aspectDefault: "16:9",
@@ -1435,7 +3289,14 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     editModel: "happyhorse/image-to-video",
     refModel: "happyhorse/reference-to-video",
     framesModel: "happyhorse/image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "720p": 28, "1080p": 48 }, defaultResolution: "1080p", source: "https://kie.ai/happyhorse-1-0 owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "720p": 28, "1080p": 48 },
+      defaultResolution: "1080p",
+      source: "https://kie.ai/happyhorse-1-0 owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
     unsupportedModes: ["video-edit (出力尺未記載のため事前見積り不可)"],
   },
   {
@@ -1452,7 +3313,33 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     maxPrompt: 5000,
     promptOptionalEndpoints: ["edit"],
     maxRefs: 0,
-    extraRefRoles: [{ role: "first_frame", field: "image_urls", wire: "image", min: 1, max: 1, required: true, single: false, label: "開始フレーム（必須）", frames: true, fields: { edit: "image_urls" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }, { role: "reference_images", field: "reference_image", wire: "image", min: 1, max: 9, required: true, single: false, label: "参照画像（1〜9枚、必須）", fields: { ref: "reference_image" }, media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined } }],
+    extraRefRoles: [
+      {
+        role: "first_frame",
+        field: "image_urls",
+        wire: "image",
+        min: 1,
+        max: 1,
+        required: true,
+        single: false,
+        label: "開始フレーム（必須）",
+        frames: true,
+        fields: { edit: "image_urls" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+      {
+        role: "reference_images",
+        field: "reference_image",
+        wire: "image",
+        min: 1,
+        max: 9,
+        required: true,
+        single: false,
+        label: "参照画像（1〜9枚、必須）",
+        fields: { ref: "reference_image" },
+        media: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: undefined },
+      },
+    ],
     exclusiveGroups: [["first_frame"], ["reference_images"]],
     aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
     aspectDefault: "16:9",
@@ -1465,24 +3352,53 @@ export const VIDEO_MODELS: readonly VideoModelDef[] = [
     editModel: "happyhorse-1-1/image-to-video",
     refModel: "happyhorse-1-1/reference-to-video",
     framesModel: "happyhorse-1-1/image-to-video",
-    pricing: { kind: "perSecond", exact: false, rates: { "720p": 22.5, "1080p": 29 }, defaultResolution: "1080p", source: "https://kie.ai/happyhorse-1-1 owner page pricingDesc (verified 2026-11-09)", basis: "rate x output seconds; settle = actual usage" },
+    pricing: {
+      kind: "perSecond",
+      exact: false,
+      rates: { "720p": 22.5, "1080p": 29 },
+      defaultResolution: "1080p",
+      source: "https://kie.ai/happyhorse-1-1 owner page pricingDesc (verified 2026-11-09)",
+      basis: "rate x output seconds; settle = actual usage",
+    },
     unsupportedModes: ["video-edit (出力尺未記載のため事前見積り不可)"],
   },
 ];
 
 export const VIDEO_MODEL_IDS = VIDEO_MODELS.map((m) => m.id) as [VideoModelId, ...VideoModelId[]];
-export function videoModelDef(id: string) { return VIDEO_MODELS.find((m) => m.id === id); }
 
-const ENDPOINT_MODEL_KEYS: Record<EndpointKind, "textModel" | "editModel" | "videoModel" | "refModel" | "framesModel"> = {
-  text: "textModel", edit: "editModel", video: "videoModel", ref: "refModel", frames: "framesModel",
-};
+export function videoModelDef(id: string) {
+  return VIDEO_MODELS.find((m) => m.id === id);
+}
+
+const ENDPOINT_MODEL_KEYS: Record<EndpointKind, "textModel" | "editModel" | "videoModel" | "refModel" | "framesModel"> =
+  {
+    text: "textModel",
+    edit: "editModel",
+    video: "videoModel",
+    ref: "refModel",
+    frames: "framesModel",
+  };
 
 // Per-endpoint aspect config: aspectByEndpoint overrides the top-level set;
 // the frames endpoint falls back to the edit override.
-export function aspectForEndpoint(def: VideoModelDef, ek: EndpointKind): { values: readonly string[]; key: string; required: boolean; def?: string } {
+export function aspectForEndpoint(
+  def: VideoModelDef,
+  ek: EndpointKind,
+): { values: readonly string[]; key: string; required: boolean; def?: string } {
   const ov = def.aspectByEndpoint?.[ek] ?? (ek === "frames" ? def.aspectByEndpoint?.edit : undefined);
-  if (ov) return { values: ov.values ?? [], key: ov.key ?? def.aspectKey ?? "aspect_ratio", required: !!ov.required, def: ov.default ?? undefined };
-  return { values: def.aspectRatios ?? [], key: def.aspectKey ?? "aspect_ratio", required: !!def.aspectRequired, def: def.aspectDefault };
+  if (ov)
+    return {
+      values: ov.values ?? [],
+      key: ov.key ?? def.aspectKey ?? "aspect_ratio",
+      required: !!ov.required,
+      def: ov.default ?? undefined,
+    };
+  return {
+    values: def.aspectRatios ?? [],
+    key: def.aspectKey ?? "aspect_ratio",
+    required: !!def.aspectRequired,
+    def: def.aspectDefault,
+  };
 }
 
 function roleField(r: VideoRefRole, ek: EndpointKind): string | null {
@@ -1495,7 +3411,10 @@ function roleField(r: VideoRefRole, ek: EndpointKind): string | null {
 // Endpoint selection: lowest tier that supports every bound role. Videos force
 // video/ref; reference images force ref/edit; frames force frames/edit; audio
 // roles ride any endpoint that declares their field. Never substitutes.
-function pickEndpoint(def: VideoModelDef, rc: Record<string, number>): { ok: true; kind: EndpointKind; kieModel: string } | { ok: false; error: string } {
+function pickEndpoint(
+  def: VideoModelDef,
+  rc: Record<string, number>,
+): { ok: true; kind: EndpointKind; kieModel: string } | { ok: false; error: string } {
   const bound = (role: string) => (rc[role] ?? 0) > 0;
   const roles = def.extraRefRoles ?? [];
   // The primary reference_images role exists only when the def declares it
@@ -1505,27 +3424,39 @@ function pickEndpoint(def: VideoModelDef, rc: Record<string, number>): { ok: tru
   const videosBound = roles.some((r) => r.wire === "video" && bound(r.role));
   const refImagesBound = roles.some((r) => !r.frames && r.wire === "image" && bound(r.role));
   const framesBound = roles.some((r) => r.frames && bound(r.role));
-  const order: EndpointKind[] = videosBound ? ["video", "ref"]
-    : refImagesBound ? ["ref", "edit"]
-    : framesBound ? ["frames", "edit"]
-    : primaryBound ? ["edit", "ref"]
-    : ["text", "edit", "ref", "video", "frames"];
+  const order: EndpointKind[] = videosBound
+    ? ["video", "ref"]
+    : refImagesBound
+      ? ["ref", "edit"]
+      : framesBound
+        ? ["frames", "edit"]
+        : primaryBound
+          ? ["edit", "ref"]
+          : ["text", "edit", "ref", "video", "frames"];
   for (const ek of order) {
     const ep = def[ENDPOINT_MODEL_KEYS[ek]];
     if (!ep) continue;
     if (ek === "text" && (primaryBound || framesBound || refImagesBound || videosBound)) continue;
     let ok = true;
-    for (const r of roles) if (bound(r.role) && !roleField(r, ek)) { ok = false; break; }
+    for (const r of roles)
+      if (bound(r.role) && !roleField(r, ek)) {
+        ok = false;
+        break;
+      }
     if (ok) return { ok: true, kind: ek, kieModel: ep };
   }
+
   const reqRole = roles.find((r) => r.required);
-  if (!def.textModel && reqRole) return { ok: false, error: `${def.label} は${reqRole.label}が必要です（接続してください）` };
+  if (!def.textModel && reqRole)
+    return { ok: false, error: `${def.label} は${reqRole.label}が必要です（接続してください）` };
   if (videosBound) return { ok: false, error: `${def.label} は動画入力に対応していません` };
-  if (refImagesBound || primaryBound || framesBound) return { ok: false, error: `${def.label} は画像入力に対応していません` };
+  if (refImagesBound || primaryBound || framesBound)
+    return { ok: false, error: `${def.label} は画像入力に対応していません` };
   return { ok: false, error: `${def.label} はこの入力組み合わせに対応していません` };
 }
 
-export type VideoValidation = { ok: true; def: VideoModelDef; kieModel: string; kind: EndpointKind } | { ok: false; error: string };
+export type VideoValidation =
+  { ok: true; def: VideoModelDef; kieModel: string; kind: EndpointKind } | { ok: false; error: string };
 
 // Validates one request for ROUTING AND MAPPING only. Never substitutes a
 // model or drops an unsupported setting. Model-input policy (prompt length,
@@ -1542,7 +3473,8 @@ export type VideoValidation = { ok: true; def: VideoModelDef; kieModel: string; 
 export function validateVideoRequest(r: VideoRequest): VideoValidation {
   const def = videoModelDef(r.model);
   if (!def) return { ok: false, error: `未対応のモデルです: ${r.model}（利用可能: ${VIDEO_MODEL_IDS.join(", ")}）` };
-  if (def.disabledReason) return { ok: false, error: `${def.label} は現在有効化されていません（${def.disabledReason}）` };
+  if (def.disabledReason)
+    return { ok: false, error: `${def.label} は現在有効化されていません（${def.disabledReason}）` };
   const rc = r.roleCounts ?? {};
   const pick = pickEndpoint(def, rc);
   if (!pick.ok) return pick;
@@ -1551,10 +3483,12 @@ export function validateVideoRequest(r: VideoRequest): VideoValidation {
   // check): a binding to a role the model does not declare is invalid intent,
   // never silently ignored.
   const knownRoles = new Set(["reference_images", ...(def.extraRefRoles ?? []).map((r) => r.role)]);
-  for (const k of Object.keys(rc)) if (!knownRoles.has(k)) return { ok: false, error: `${def.label} に入力ロール '${k}' はありません` };
+  for (const k of Object.keys(rc))
+    if (!knownRoles.has(k)) return { ok: false, error: `${def.label} に入力ロール '${k}' はありません` };
   // Aspect: only the unmappable case stays (no aspect field on this endpoint).
   const a = aspectForEndpoint(def, ek);
-  if (r.aspectRatio && a.values.length === 0) return { ok: false, error: `${def.label} はこのモードでアスペクト比の指定に対応していません` };
+  if (r.aspectRatio && a.values.length === 0)
+    return { ok: false, error: `${def.label} はこのモードでアスペクト比の指定に対応していません` };
   // Resolution: same unmappable case only.
   const resValues = (ek === "edit" || ek === "frames") && def.editResolutions ? def.editResolutions : def.resolutions;
   if (r.resolution && !resValues) return { ok: false, error: `${def.label} は解像度の指定に対応していません` };
@@ -1569,36 +3503,46 @@ export function validateVideoRequest(r: VideoRequest): VideoValidation {
       return { ok: false, error: `${def.label} は長さ（秒）の指定に対応していません` };
     if (!Number.isInteger(r.duration)) return { ok: false, error: `${def.label} の長さは整数秒で指定してください` };
   }
-  if (r.outputFormat && !def.outputFormats) return { ok: false, error: `${def.label} は出力形式の指定に対応していません` };
+
+  if (r.outputFormat && !def.outputFormats)
+    return { ok: false, error: `${def.label} は出力形式の指定に対応していません` };
   // Priced switch: with no documented default the provider auto-picks and the
   // quote could not match the bill, so the explicit choice stays required.
-  if (def.audioRequired && r.generateAudio === undefined) return { ok: false, error: `${def.label} では音声生成のオン/オフ指定が必須です（料金に影響します）` };
-  if (r.generateAudio !== undefined && !def.audioKey) return { ok: false, error: `${def.label} は音声生成の指定に対応していません` };
+  if (def.audioRequired && r.generateAudio === undefined)
+    return { ok: false, error: `${def.label} では音声生成のオン/オフ指定が必須です（料金に影響します）` };
+  if (r.generateAudio !== undefined && !def.audioKey)
+    return { ok: false, error: `${def.label} は音声生成の指定に対応していません` };
   if (r.advanced) {
     for (const [key, value] of Object.entries(r.advanced)) {
       const spec = (def.advanced ?? []).find((x) => x.key === key);
       if (!spec) return { ok: false, error: `${def.label} は設定 ${key} に対応していません` };
       // The builder drops endpoint-incompatible advanced values; reject here
       // instead of silently losing the requested setting.
-      if (spec.endpoints && !spec.endpoints.includes(ek)) return { ok: false, error: `${def.label} の ${key} はこのモードでは使用できません` };
+      if (spec.endpoints && !spec.endpoints.includes(ek))
+        return { ok: false, error: `${def.label} の ${key} はこのモードでは使用できません` };
       // Strict types are object-safety; enum membership, ranges and length
       // caps are provider policy and are NOT checked here.
       if (spec.type === "enum" && typeof value !== "string")
         return { ok: false, error: `${def.label} の ${key} は文字列で指定してください` };
       if (spec.type === "number" && (typeof value !== "number" || !Number.isFinite(value)))
         return { ok: false, error: `${def.label} の ${key} は数値で指定してください` };
-      if (spec.type === "boolean" && typeof value !== "boolean") return { ok: false, error: `${def.label} の ${key} はオン/オフで指定してください` };
+      if (spec.type === "boolean" && typeof value !== "boolean")
+        return { ok: false, error: `${def.label} の ${key} はオン/オフで指定してください` };
       if (spec.type === "string" && typeof value !== "string")
         return { ok: false, error: `${def.label} の ${key} は文字列で指定してください` };
     }
   }
+
   return { ok: true, def, kieModel: pick.kieModel, kind: ek };
 }
 
 // Builds the exact Kie createTask body. roleUrls: role -> signed URLs (ordered).
 // Public endpoint resolution for consumers (UI readiness and endpoint-aware
 // settings filtering): the exact same selection the validator/builder use.
-export function endpointForRoles(def: VideoModelDef, roleCounts: Record<string, number>): ReturnType<typeof pickEndpoint> {
+export function endpointForRoles(
+  def: VideoModelDef,
+  roleCounts: Record<string, number>,
+): ReturnType<typeof pickEndpoint> {
   return pickEndpoint(def, roleCounts);
 }
 
@@ -1606,19 +3550,26 @@ export function endpointForRoles(def: VideoModelDef, roleCounts: Record<string, 
 // A declared endpoint with no aspect field cannot receive the old text ratio.
 // This is applicability projection, not provider-policy validation or cleanup.
 export function projectVideoEndpointRequest(r: VideoRequest): VideoRequest {
-  const def=videoModelDef(r.model);if(!def)return r;
-  const selected=endpointForRoles(def,r.roleCounts??{});
-  if(!selected.ok)return r;
-  const projected:VideoRequest={...r};
-  if(!aspectForEndpoint(def,selected.kind).values.length)delete projected.aspectRatio;
-  if(r.advanced)projected.advanced=Object.fromEntries(Object.entries(r.advanced).filter(([key])=>{
-    const spec=def.advanced?.find(s=>s.key===key);
-    return !spec?.endpoints||spec.endpoints.includes(selected.kind);
-  }));
+  const def = videoModelDef(r.model);
+  if (!def) return r;
+  const selected = endpointForRoles(def, r.roleCounts ?? {});
+  if (!selected.ok) return r;
+  const projected: VideoRequest = { ...r };
+  if (!aspectForEndpoint(def, selected.kind).values.length) delete projected.aspectRatio;
+  if (r.advanced)
+    projected.advanced = Object.fromEntries(
+      Object.entries(r.advanced).filter(([key]) => {
+        const spec = def.advanced?.find((s) => s.key === key);
+        return !spec?.endpoints || spec.endpoints.includes(selected.kind);
+      }),
+    );
   return projected;
 }
 
-export function buildVideoTask(r: VideoRequest, roleUrls: Record<string, string[]>): { model: string; input: Record<string, unknown> } {
+export function buildVideoTask(
+  r: VideoRequest,
+  roleUrls: Record<string, string[]>,
+): { model: string; input: Record<string, unknown> } {
   const roleCounts = Object.fromEntries(Object.entries(roleUrls).map(([k, u]) => [k, u.length]));
   r = projectVideoEndpointRequest({ ...r, roleCounts });
   const v = validateVideoRequest(r);
@@ -1635,6 +3586,7 @@ export function buildVideoTask(r: VideoRequest, roleUrls: Record<string, string[
     const urls = roleUrls[er.role] ?? [];
     if (urls.length) input[roleField(er, ek)!] = er.single ? urls[0] : urls;
   }
+
   // Aspect.
   const a = aspectForEndpoint(def, ek);
   const aspect = r.aspectRatio ?? a.def;
@@ -1645,15 +3597,24 @@ export function buildVideoTask(r: VideoRequest, roleUrls: Record<string, string[
   // accepts it (editResolutions override); an explicit value was already
   // validated endpoint-aware above.
   const resValuesB = (ek === "edit" || ek === "frames") && def.editResolutions ? def.editResolutions : def.resolutions;
-  const res = r.resolution ?? (def.resolutionDefault !== undefined && (!resValuesB || resValuesB.includes(def.resolutionDefault)) ? def.resolutionDefault : undefined);
+  const res =
+    r.resolution ??
+    (def.resolutionDefault !== undefined && (!resValuesB || resValuesB.includes(def.resolutionDefault))
+      ? def.resolutionDefault
+      : undefined);
   if (res) input[def.resolutionKey ?? "resolution"] = def.resolutionNumeric ? Number(res) : res;
   // Duration: same endpoint-aware default rule (videoDurations override).
   const dvalsB = ek === "video" && def.videoDurations ? def.videoDurations : def.durations;
-  const dur = r.duration ?? (def.durationDefault !== undefined && (!dvalsB || dvalsB.includes(def.durationDefault)) ? def.durationDefault : undefined);
+  const dur =
+    r.duration ??
+    (def.durationDefault !== undefined && (!dvalsB || dvalsB.includes(def.durationDefault))
+      ? def.durationDefault
+      : undefined);
   if (dur !== undefined) {
     const asString = def.durationString || (def.editDurationString && ek !== "text");
     input.duration = asString ? String(dur) : dur;
   }
+
   if (def.audioKey && (r.generateAudio !== undefined || def.audioDefault !== undefined))
     input[def.audioKey] = r.generateAudio ?? def.audioDefault;
   // output_format is sent only when explicitly chosen (normalizeParameters
@@ -1670,19 +3631,29 @@ export function buildVideoTask(r: VideoRequest, roleUrls: Record<string, string[
         if (spec.default !== undefined && def.durationFromFrames) val = spec.default;
         else continue;
       }
+
       input[spec.key] = spec.type === "number" ? Number(val) : val;
     }
   }
+
   return { model: v.kieModel, input };
 }
 
 // Declarative pricing -> estimate. Defaults apply when the provider auto-picks
 // (the quote must match what the run will bill); unlisted combos fail closed.
-export function priceVideo(def: VideoModelDef, opts: {
-  resolution?: string; duration?: number; audioOn?: boolean;
-  referenceVideoSeconds?: number; referenceImageCount?: number; referenceAudioSeconds?: number;
-  numFrames?: number; fps?: number;
-}): { providerCredits: number; exact: boolean; source: string; basis?: string } | null {
+export function priceVideo(
+  def: VideoModelDef,
+  opts: {
+    resolution?: string;
+    duration?: number;
+    audioOn?: boolean;
+    referenceVideoSeconds?: number;
+    referenceImageCount?: number;
+    referenceAudioSeconds?: number;
+    numFrames?: number;
+    fps?: number;
+  },
+): { providerCredits: number; exact: boolean; source: string; basis?: string } | null {
   const p = def.pricing;
   if (!p) return null;
   if (p.kind === "usageBased") return { providerCredits: 0, exact: false, source: p.source, basis: p.basis };
@@ -1696,13 +3667,16 @@ export function priceVideo(def: VideoModelDef, opts: {
     if (rate === undefined || secs <= 0) return null;
     return { providerCredits: Math.round(rate * secs * 100) / 100, exact: false, source: p.source, basis: p.basis };
   }
+
   let duration = opts.duration ?? def.durationDefault;
   if (def.durationFromFrames) {
-    const nf = opts.numFrames ?? (def.advanced ?? []).find((a) => a.key === def.durationFromFrames!.numFramesKey)?.default;
+    const nf =
+      opts.numFrames ?? (def.advanced ?? []).find((a) => a.key === def.durationFromFrames!.numFramesKey)?.default;
     const fps = opts.fps ?? (def.advanced ?? []).find((a) => a.key === def.durationFromFrames!.fpsKey)?.default;
     if (typeof nf !== "number" || typeof fps !== "number" || fps <= 0) return null;
     duration = nf / fps;
   }
+
   if (duration === undefined || !Number.isFinite(duration) || duration <= 0) return null; // -1 auto bills actual length: no honest estimate
   const res = opts.resolution ?? def.resolutionDefault ?? p.defaultResolution ?? "";
   const refSecs = opts.referenceVideoSeconds ?? 0;
@@ -1712,20 +3686,29 @@ export function priceVideo(def: VideoModelDef, opts: {
     if (refSecs > 0 && p.withVideoRates) {
       if (p.withVideoBillingUnknown) return null; // billing rule undocumented: fail closed
       rate = p.withVideoRates[res];
-      seconds = p.billInputOnly ? refSecs : p.billKling4 ? Math.max(2 * duration, refSecs + duration) : p.billInputSeconds ? refSecs + duration : duration;
+      seconds = p.billInputOnly
+        ? refSecs
+        : p.billKling4
+          ? Math.max(2 * duration, refSecs + duration)
+          : p.billInputSeconds
+            ? refSecs + duration
+            : duration;
     } else if (opts.audioOn && p.audioRates) rate = p.audioRates[res];
     else rate = p.rates?.[res];
+
     if (rate === undefined) return null;
     let credits = rate * seconds;
     if (p.perImage && (opts.referenceImageCount ?? 0) > p.perImage.freeCount)
       credits += ((opts.referenceImageCount ?? 0) - p.perImage.freeCount) * p.perImage.each;
     return { providerCredits: credits, exact: p.exact, source: p.source, basis: p.basis };
   }
+
   // perVideo
   if (refSecs > 0 && p.withVideoFlat) {
     const c = p.withVideoFlat[res];
     return c === undefined ? null : { providerCredits: c, exact: p.exact, source: p.source, basis: p.basis };
   }
+
   const dkey = String(duration);
   const candidates = opts.audioOn
     ? [`${dkey}|${res}|audio`, `${dkey}|audio`, `${dkey}|${res}`, dkey]
@@ -1734,6 +3717,7 @@ export function priceVideo(def: VideoModelDef, opts: {
     const c = p.byDurationResolution?.[k] ?? p.byDuration?.[k];
     if (c !== undefined) return { providerCredits: c, exact: p.exact, source: p.source, basis: p.basis };
   }
+
   const byRes = p.byResolution?.[res];
   if (byRes !== undefined) return { providerCredits: byRes, exact: p.exact, source: p.source, basis: p.basis };
   if (p.flat !== undefined) return { providerCredits: p.flat, exact: p.exact, source: p.source, basis: p.basis };

@@ -6,63 +6,58 @@ import { getFrameTime, moveBookmarkInArray } from "../../timeline/bookmarks/inde
 import type { MediaTime } from "../../wasm/index.js";
 
 export class MoveBookmarkCommand extends Command {
-	private savedScenes: TScene[] | null = null;
+  private savedScenes: TScene[] | null = null;
 
-	constructor({
-		fromTime,
-		toTime,
-	}: {
-		fromTime: MediaTime;
-		toTime: MediaTime;
-	}) {
-		super();
-		this.fromTime = fromTime;
-		this.toTime = toTime;
-	}
+  constructor({ fromTime, toTime }: { fromTime: MediaTime; toTime: MediaTime }) {
+    super();
+    this.fromTime = fromTime;
+    this.toTime = toTime;
+  }
 
-	private fromTime: MediaTime;
-	private toTime: MediaTime;
+  private fromTime: MediaTime;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		const activeScene = editor.scenes.getActiveScene();
-		const activeProject = editor.project.getActive();
+  private toTime: MediaTime;
 
-		if (!activeScene || !activeProject) {
-			return;
-		}
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    const activeScene = editor.scenes.getActiveScene();
+    const activeProject = editor.project.getActive();
 
-		const scenes = editor.scenes.getScenes();
-		this.savedScenes = [...scenes];
+    if (!activeScene || !activeProject) {
+      return;
+    }
 
-		const fromFrameTime = getFrameTime({
-			time: this.fromTime,
-			fps: activeProject.settings.fps,
-		});
-		const toFrameTime = getFrameTime({
-			time: this.toTime,
-			fps: activeProject.settings.fps,
-		});
+    const scenes = editor.scenes.getScenes();
+    this.savedScenes = [...scenes];
 
-		const updatedBookmarks = moveBookmarkInArray({
-			bookmarks: activeScene.bookmarks,
-			fromTime: fromFrameTime,
-			toTime: toFrameTime,
-		});
+    const fromFrameTime = getFrameTime({
+      time: this.fromTime,
+      fps: activeProject.settings.fps,
+    });
+    const toFrameTime = getFrameTime({
+      time: this.toTime,
+      fps: activeProject.settings.fps,
+    });
 
-		const updatedScenes = updateSceneInArray({
-			scenes,
-			sceneId: activeScene.id,
-			updates: { bookmarks: updatedBookmarks },
-		});
+    const updatedBookmarks = moveBookmarkInArray({
+      bookmarks: activeScene.bookmarks,
+      fromTime: fromFrameTime,
+      toTime: toFrameTime,
+    });
 
-		editor.scenes.setScenes({ scenes: updatedScenes });
-	}
+    const updatedScenes = updateSceneInArray({
+      scenes,
+      sceneId: activeScene.id,
+      updates: { bookmarks: updatedBookmarks },
+    });
 
-	undo(): void {
-		if (this.savedScenes) {
-			const editor = EditorCore.getInstance();
-			editor.scenes.setScenes({ scenes: this.savedScenes });
-		}
-	}
+    editor.scenes.setScenes({ scenes: updatedScenes });
+  }
+
+  undo(): void {
+    if (this.savedScenes) {
+      const editor = EditorCore.getInstance();
+      editor.scenes.setScenes({ scenes: this.savedScenes });
+    }
+  }
 }

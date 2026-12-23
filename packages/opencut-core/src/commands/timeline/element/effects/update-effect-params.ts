@@ -5,83 +5,87 @@ import type { ParamValues } from "../../../../params/index.js";
 import type { SceneTracks, VisualElement } from "../../../../timeline/index.js";
 
 function updateEffectParamsOnElement({
-	element,
-	effectId,
-	params,
+  element,
+  effectId,
+  params,
 }: {
-	element: VisualElement;
-	effectId: string;
-	params: Partial<ParamValues>;
+  element: VisualElement;
+  effectId: string;
+  params: Partial<ParamValues>;
 }): VisualElement {
-	const currentEffects = element.effects ?? [];
-	const updated = currentEffects.map((effect) => {
-		if (effect.id !== effectId) {
-			return effect;
-		}
+  const currentEffects = element.effects ?? [];
+  const updated = currentEffects.map((effect) => {
+    if (effect.id !== effectId) {
+      return effect;
+    }
 
-		const nextParams = { ...effect.params };
-		for (const [key, value] of Object.entries(params)) {
-			if (value !== undefined) {
-				nextParams[key] = value;
-			}
-		}
+    const nextParams = { ...effect.params };
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined) {
+        nextParams[key] = value;
+      }
+    }
 
-		return { ...effect, params: nextParams };
-	});
-	return { ...element, effects: updated };
+    return { ...effect, params: nextParams };
+  });
+  return { ...element, effects: updated };
 }
 
 export class UpdateClipEffectParamsCommand extends Command {
-	private savedState: SceneTracks | null = null;
-	private readonly trackId: string;
-	private readonly elementId: string;
-	private readonly effectId: string;
-	private readonly params: Partial<ParamValues>;
+  private savedState: SceneTracks | null = null;
 
-	constructor({
-		trackId,
-		elementId,
-		effectId,
-		params,
-	}: {
-		trackId: string;
-		elementId: string;
-		effectId: string;
-		params: Partial<ParamValues>;
-	}) {
-		super();
-		this.trackId = trackId;
-		this.elementId = elementId;
-		this.effectId = effectId;
-		this.params = params;
-	}
+  private readonly trackId: string;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedState = editor.scenes.getActiveScene().tracks;
+  private readonly elementId: string;
 
-		const updatedTracks = updateElementInSceneTracks({
-			tracks: this.savedState,
-			trackId: this.trackId,
-			elementId: this.elementId,
-			elementPredicate: isVisualElement,
-			update: (element) => {
-				return updateEffectParamsOnElement({
-					element: element as VisualElement,
-					effectId: this.effectId,
-					params: this.params,
-				});
-			},
-		});
+  private readonly effectId: string;
 
-		editor.timeline.updateTracks(updatedTracks);
-		return undefined;
-	}
+  private readonly params: Partial<ParamValues>;
 
-	undo(): void {
-		if (this.savedState) {
-			const editor = EditorCore.getInstance();
-			editor.timeline.updateTracks(this.savedState);
-		}
-	}
+  constructor({
+    trackId,
+    elementId,
+    effectId,
+    params,
+  }: {
+    trackId: string;
+    elementId: string;
+    effectId: string;
+    params: Partial<ParamValues>;
+  }) {
+    super();
+    this.trackId = trackId;
+    this.elementId = elementId;
+    this.effectId = effectId;
+    this.params = params;
+  }
+
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedState = editor.scenes.getActiveScene().tracks;
+
+    const updatedTracks = updateElementInSceneTracks({
+      tracks: this.savedState,
+      trackId: this.trackId,
+      elementId: this.elementId,
+      elementPredicate: isVisualElement,
+      update: (element) => {
+        return updateEffectParamsOnElement({
+          element: element as VisualElement,
+          effectId: this.effectId,
+          params: this.params,
+        });
+      },
+    });
+
+    editor.timeline.updateTracks(updatedTracks);
+    return undefined;
+  }
+
+  undo(): void {
+    if (this.savedState) {
+      const editor = EditorCore.getInstance();
+      editor.timeline.updateTracks(this.savedState);
+    }
+  }
 }

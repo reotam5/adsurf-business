@@ -21,6 +21,7 @@ export function vedDocumentAssetIds(document: VedDocumentRefLike | null | undefi
     const assetId = (entry as { assetId?: unknown } | null | undefined)?.assetId;
     if (typeof assetId === "string" && assetId) ids.add(assetId);
   }
+
   return [...ids];
 }
 

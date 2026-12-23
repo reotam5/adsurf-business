@@ -9,10 +9,16 @@ export function runCurrentForNode(graph: StudioGraph, node: StudioNode | undefin
   return run.nodeType === node.data.kind && run.nodeSigHash === nodeSemanticHash(graph, node);
 }
 
-
 // Captured workflow before resolving inputs; output publications change epoch
 // even if the graph/version are unchanged. Fail closed on missing legacy epoch.
-export function admissionSnapshotCurrent(captured: { version: number; outputEpoch: number }, locked: { version: number; output_epoch: number } | undefined): boolean {
-  return !!locked && Number.isInteger(captured.outputEpoch)
-    && locked.version === captured.version && locked.output_epoch === captured.outputEpoch;
+export function admissionSnapshotCurrent(
+  captured: { version: number; outputEpoch: number },
+  locked: { version: number; output_epoch: number } | undefined,
+): boolean {
+  return (
+    !!locked &&
+    Number.isInteger(captured.outputEpoch) &&
+    locked.version === captured.version &&
+    locked.output_epoch === captured.outputEpoch
+  );
 }

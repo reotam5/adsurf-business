@@ -13,8 +13,18 @@ export type GraphOperation =
   | { op: "add_node"; node: { id?: unknown; type?: unknown; position?: unknown; data?: unknown } }
   | { op: "move_node"; nodeId: unknown; position: unknown }
   | { op: "remove_node"; nodeId: unknown }
-  | { op: "add_edge"; edge: { id?: unknown; source?: unknown; target?: unknown; sourceHandle?: unknown; targetHandle?: unknown } }
-  | { op: "remove_edge"; edgeId?: unknown; source?: unknown; target?: unknown; sourceHandle?: unknown; targetHandle?: unknown }
+  | {
+      op: "add_edge";
+      edge: { id?: unknown; source?: unknown; target?: unknown; sourceHandle?: unknown; targetHandle?: unknown };
+    }
+  | {
+      op: "remove_edge";
+      edgeId?: unknown;
+      source?: unknown;
+      target?: unknown;
+      sourceHandle?: unknown;
+      targetHandle?: unknown;
+    }
   | { op: "update_node"; nodeId?: unknown; data?: unknown };
 
 // update_node patchable fields, mirroring exactly what the web editor edits in
@@ -29,18 +39,22 @@ const UPDATE_NODE_FIELDS = new Set(["label", "prompt", "parameters"]);
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-function bad(msg: string): never { throw new StudioError(400, "invalid_request", msg); }
+
+function bad(msg: string): never {
+  throw new StudioError(400, "invalid_request", msg);
+}
 
 const readPosition = (raw: unknown): { x: number; y: number } => {
   if (!isPlain(raw) || !isFiniteNumber(raw.x) || !isFiniteNumber(raw.y)) bad("ノードの位置が不正です。");
   return { x: raw.x, y: raw.y };
 };
+
 const readId = (raw: unknown, what: string): string => {
   if (typeof raw !== "string" || !raw || raw.length > 100) bad(`${what}が不正です。`);
   return raw;
 };
-const optId = (raw: unknown, what: string): string | undefined =>
-  raw === undefined ? undefined : readId(raw, what);
+
+const optId = (raw: unknown, what: string): string | undefined => (raw === undefined ? undefined : readId(raw, what));
 
 // Applies ops in order to a COPY of graph; the input is never mutated.
 // Returns the replacement graph (pre-validation; validateGraph runs on save).
@@ -86,8 +100,12 @@ export function applyOperations(graph: StudioGraph, ops: unknown[]): StudioGraph
         for (let j = i; j < nodes.length; j++) nodeIndex.set(nodes[j].id, j);
         // Editor semantics: deleting a node removes its connections too.
         for (let j = edges.length - 1; j >= 0; j--) {
-          if (edges[j].source === id || edges[j].target === id) { edgeIds.delete(edges[j].id); edges.splice(j, 1); }
+          if (edges[j].source === id || edges[j].target === id) {
+            edgeIds.delete(edges[j].id);
+            edges.splice(j, 1);
+          }
         }
+
         break;
       }
       case "add_edge": {
@@ -100,7 +118,9 @@ export function applyOperations(graph: StudioGraph, ops: unknown[]): StudioGraph
         const id = e.id === undefined ? `e-${randomUUID()}` : readId(e.id, "接続ID");
         if (edgeIds.has(id)) bad(`接続IDが重複しています: ${id}`);
         const edge: StudioEdge = {
-          id, source, target,
+          id,
+          source,
+          target,
           ...(optId(e.sourceHandle, "sourceHandle") ? { sourceHandle: optId(e.sourceHandle, "sourceHandle")! } : {}),
           ...(optId(e.targetHandle, "targetHandle") ? { targetHandle: optId(e.targetHandle, "targetHandle")! } : {}),
         };
@@ -109,26 +129,44 @@ export function applyOperations(graph: StudioGraph, ops: unknown[]): StudioGraph
         break;
       }
       case "remove_edge": {
-        const r = raw as { edgeId?: unknown; source?: unknown; target?: unknown; sourceHandle?: unknown; targetHandle?: unknown };
+        const r = raw as {
+          edgeId?: unknown;
+          source?: unknown;
+          target?: unknown;
+          sourceHandle?: unknown;
+          targetHandle?: unknown;
+        };
         let matches: number[];
         if (r.edgeId !== undefined) {
           const id = readId(r.edgeId, "接続ID");
           matches = edges.map((e, i) => (e.id === id ? i : -1)).filter((i) => i >= 0);
           if (!matches.length) bad(`接続が見つかりません: ${id}`);
         } else {
-          if (r.source === undefined && r.target === undefined) bad("切断する接続を接続IDまたは端点で指定してください。");
+          if (r.source === undefined && r.target === undefined)
+            bad("切断する接続を接続IDまたは端点で指定してください。");
           const source = optId(r.source, "接続元ノードID");
           const target = optId(r.target, "接続先ノードID");
           const sourceHandle = optId(r.sourceHandle, "sourceHandle");
           const targetHandle = optId(r.targetHandle, "targetHandle");
-          matches = edges.map((e, i) =>
-            (source === undefined || e.source === source) && (target === undefined || e.target === target) &&
-            (sourceHandle === undefined || e.sourceHandle === sourceHandle) && (targetHandle === undefined || e.targetHandle === targetHandle) ? i : -1
-          ).filter((i) => i >= 0);
+          matches = edges
+            .map((e, i) =>
+              (source === undefined || e.source === source) &&
+              (target === undefined || e.target === target) &&
+              (sourceHandle === undefined || e.sourceHandle === sourceHandle) &&
+              (targetHandle === undefined || e.targetHandle === targetHandle)
+                ? i
+                : -1,
+            )
+            .filter((i) => i >= 0);
           if (!matches.length) bad("条件に合う接続が見つかりません。");
           if (matches.length > 1) bad("条件に合う接続が複数あります。接続IDで指定してください。");
         }
-        for (let j = matches.length - 1; j >= 0; j--) { edgeIds.delete(edges[matches[j]].id); edges.splice(matches[j], 1); }
+
+        for (let j = matches.length - 1; j >= 0; j--) {
+          edgeIds.delete(edges[matches[j]].id);
+          edges.splice(matches[j], 1);
+        }
+
         break;
       }
       case "update_node": {
@@ -139,14 +177,27 @@ export function applyOperations(graph: StudioGraph, ops: unknown[]): StudioGraph
         if (!isPlain(d)) bad("更新するデータの形式が不正です。");
         for (const k of Object.keys(d)) if (!UPDATE_NODE_FIELDS.has(k)) bad(`この操作では更新できません: ${k}`);
         if (Object.keys(d).length === 0) bad("更新する項目が指定されていません。");
-        if (d.label !== undefined) { if (typeof d.label !== "string") bad("ラベルが不正です。"); nodes[i].data.label = d.label; }
-        if (d.prompt !== undefined) { if (typeof d.prompt !== "string") bad("プロンプトが不正です。"); nodes[i].data.prompt = d.prompt; }
-        if (d.parameters !== undefined) { if (!isPlain(d.parameters)) bad("設定が不正です。"); nodes[i].data.parameters = d.parameters; }
+        if (d.label !== undefined) {
+          if (typeof d.label !== "string") bad("ラベルが不正です。");
+          nodes[i].data.label = d.label;
+        }
+
+        if (d.prompt !== undefined) {
+          if (typeof d.prompt !== "string") bad("プロンプトが不正です。");
+          nodes[i].data.prompt = d.prompt;
+        }
+
+        if (d.parameters !== undefined) {
+          if (!isPlain(d.parameters)) bad("設定が不正です。");
+          nodes[i].data.parameters = d.parameters;
+        }
+
         break;
       }
       default:
         bad(`未対応の操作です: ${String(raw.op)}`);
     }
   }
+
   return { nodes, edges };
 }

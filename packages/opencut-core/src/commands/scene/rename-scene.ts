@@ -4,51 +4,47 @@ import type { TScene } from "../../timeline/index.js";
 import { updateSceneInArray } from "../../timeline/scenes.js";
 
 export class RenameSceneCommand extends Command {
-	private savedScenes: TScene[] | null = null;
-	private previousName: string | null = null;
+  private savedScenes: TScene[] | null = null;
 
-	constructor({
-		sceneId,
-		newName,
-	}: {
-		sceneId: string;
-		newName: string;
-	}) {
-		super();
-		this.sceneId = sceneId;
-		this.newName = newName;
-	}
+  private previousName: string | null = null;
 
-	private sceneId: string;
-	private newName: string;
+  constructor({ sceneId, newName }: { sceneId: string; newName: string }) {
+    super();
+    this.sceneId = sceneId;
+    this.newName = newName;
+  }
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		const scenes = editor.scenes.getScenes();
+  private sceneId: string;
 
-		this.savedScenes = [...scenes];
+  private newName: string;
 
-		const scene = scenes.find((s) => s.id === this.sceneId);
-		if (!scene) {
-			console.error("Scene not found:", this.sceneId);
-			return;
-		}
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    const scenes = editor.scenes.getScenes();
 
-		this.previousName = scene.name;
+    this.savedScenes = [...scenes];
 
-		const updatedScenes = updateSceneInArray({
-			scenes,
-			sceneId: this.sceneId,
-			updates: { name: this.newName, updatedAt: new Date() },
-		});
+    const scene = scenes.find((s) => s.id === this.sceneId);
+    if (!scene) {
+      console.error("Scene not found:", this.sceneId);
+      return;
+    }
 
-		editor.scenes.setScenes({ scenes: updatedScenes });
-	}
+    this.previousName = scene.name;
 
-	undo(): void {
-		if (this.savedScenes && this.previousName !== null) {
-			const editor = EditorCore.getInstance();
-			editor.scenes.setScenes({ scenes: this.savedScenes });
-		}
-	}
+    const updatedScenes = updateSceneInArray({
+      scenes,
+      sceneId: this.sceneId,
+      updates: { name: this.newName, updatedAt: new Date() },
+    });
+
+    editor.scenes.setScenes({ scenes: updatedScenes });
+  }
+
+  undo(): void {
+    if (this.savedScenes && this.previousName !== null) {
+      const editor = EditorCore.getInstance();
+      editor.scenes.setScenes({ scenes: this.savedScenes });
+    }
+  }
 }

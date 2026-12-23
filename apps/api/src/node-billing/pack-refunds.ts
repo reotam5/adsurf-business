@@ -1,4 +1,4 @@
-import {expectedStripeLivemode} from "./stripe.js";
+import { expectedStripeLivemode } from "./stripe.js";
 // Owner-processed FULL refunds for extra-credit PACK purchases (BIL #10).
 // Policy grounding (user original phonemsg-01M7E54DQY0GHE6XXPF1AXXK4Q, 2026-11-14,
 // approving the verbatim proposal "Full refund within 7 days if none of that pack's
@@ -66,14 +66,18 @@ async function isPackRefundSchemaReady(): Promise<boolean> {
 }
 
 export type PackRefundEligibility = {
-  sessionId: string; itemKey: string; credits: number; purchasedAt: Date | null;
+  sessionId: string;
+  itemKey: string;
+  credits: number;
+  purchasedAt: Date | null;
   // windowExact=false: purchasedAt is the LOCAL GRANT time (approximation for the
   // review list); execution re-checks the window against the succeeded charge.
   windowExact: boolean;
   // Advisory pre-screen ONLY. True means "execution may ATTEMPT the audit", not
   // that a refund is approved or will succeed: execution re-audits everything
   // under the user lock against provider facts.
-  autoRefundable: boolean; reason: string;
+  autoRefundable: boolean;
+  reason: string;
 };
 
 // Read-only eligibility review (runs under the caller's executor; pass the locked
@@ -82,8 +86,15 @@ export type PackRefundEligibility = {
 // already_processing | already_refunded | ledger_inconsistent (unattributable
 // manual adjustment; never auto-refunded). Only provably_unused proceeds.
 async function evaluatePackRefund(intent: any, ex: any = db): Promise<PackRefundEligibility> {
-  const base = { sessionId: String(intent.sessionId), itemKey: String(intent.itemKey), credits: 0, purchasedAt: null as Date | null, windowExact: false };
-  if (intent.kind !== "pack" || intent.status !== "completed") return { ...base, autoRefundable: false, reason: "not_completed" };
+  const base = {
+    sessionId: String(intent.sessionId),
+    itemKey: String(intent.itemKey),
+    credits: 0,
+    purchasedAt: null as Date | null,
+    windowExact: false,
+  };
+  if (intent.kind !== "pack" || intent.status !== "completed")
+    return { ...base, autoRefundable: false, reason: "not_completed" };
   const grantKey = `stripe:${String(intent.sessionId)}`;
   const grants = (await ex.execute(sql`
     SELECT id, amount, created_at AS "createdAt", idempotency_key AS "idempotencyKey"
@@ -96,13 +107,16 @@ async function evaluatePackRefund(intent: any, ex: any = db): Promise<PackRefund
   const credits = Number(grant.amount);
   const purchasedAt = grant.createdAt instanceof Date ? grant.createdAt : new Date(grant.createdAt);
   const pack = (USD_PACKS as Record<string, any>)[String(intent.itemKey)];
-  if (!pack || Number(pack.credits) !== credits) return { ...base, credits, purchasedAt, autoRefundable: false, reason: "grant_mismatch" };
-  if (Date.now() - purchasedAt.getTime() > REFUND_WINDOW_MS) return { ...base, credits, purchasedAt, autoRefundable: false, reason: "window_expired" };
+  if (!pack || Number(pack.credits) !== credits)
+    return { ...base, credits, purchasedAt, autoRefundable: false, reason: "grant_mismatch" };
+  if (Date.now() - purchasedAt.getTime() > REFUND_WINDOW_MS)
+    return { ...base, credits, purchasedAt, autoRefundable: false, reason: "window_expired" };
   const existing = (await ex.execute(sql`
     SELECT status FROM studio_billing_pack_refund_attempts WHERE session_id = ${String(intent.sessionId)} LIMIT 1`)) as any[];
   const st = existing[0] ? String(existing[0].status) : null;
   if (st === "applied") return { ...base, credits, purchasedAt, autoRefundable: false, reason: "already_refunded" };
-  if (st && st !== "failed") return { ...base, credits, purchasedAt, autoRefundable: false, reason: "already_processing" };
+  if (st && st !== "failed")
+    return { ...base, credits, purchasedAt, autoRefundable: false, reason: "already_processing" };
 
   // Net clawback per pack session (reservations minus their releases), keyed
   // `pack-refund-clawback:<sessionId>:<ordinal>` / `...-release:...`.
@@ -113,39 +127,53 @@ async function evaluatePackRefund(intent: any, ex: any = db): Promise<PackRefund
       AND entry_type IN ('refund_pack_clawback', 'refund_pack_clawback_release')`)) as any[];
   const netClawbackBySession = new Map<string, number>();
   for (const c of clawRows) {
-    const sid = String(c.idempotencyKey).replace(/^pack-refund-clawback(-release)?:/, "").replace(/:\d+$/, "");
+    const sid = String(c.idempotencyKey)
+      .replace(/^pack-refund-clawback(-release)?:/, "")
+      .replace(/:\d+$/, "");
     netClawbackBySession.set(sid, (netClawbackBySession.get(sid) ?? 0) - Number(c.amount));
   }
-  const effective = grants.map((g) =>
-    Number(g.amount) - (netClawbackBySession.get(String(g.idempotencyKey).replace(/^stripe:/, "")) ?? 0));
+
+  const effective = grants.map(
+    (g) => Number(g.amount) - (netClawbackBySession.get(String(g.idempotencyKey).replace(/^stripe:/, "")) ?? 0),
+  );
   // Net consumption: every pack-lot debit that is not a clawback/reservation,
   // minus every non-grant restore (e.g. generation-refund credits-back).
-  const agg = ((await ex.execute(sql`
+  const agg = (
+    (await ex.execute(sql`
     SELECT
       COALESCE(SUM(CASE WHEN amount < 0 AND entry_type NOT IN ('refund_pack_clawback') THEN -amount ELSE 0 END), 0) AS debits,
       COALESCE(SUM(CASE WHEN amount > 0 AND entry_type NOT IN ('purchase_pack', 'refund_pack_clawback_release') THEN amount ELSE 0 END), 0) AS restores
-    FROM studio_billing_ledger WHERE user_id = ${intent.userId} AND lot = 'pack'`)) as any[])[0] ?? { debits: 0, restores: 0 };
+    FROM studio_billing_ledger WHERE user_id = ${intent.userId} AND lot = 'pack'`)) as any[]
+  )[0] ?? { debits: 0, restores: 0 };
   const netConsumed = Math.max(Number(agg.debits) - Number(agg.restores), 0);
   // Cross-check derived state against the actual lot balance: any manual
   // adjustment the code cannot attribute makes the whole history untrusted.
-  const packBalance = Number(((await ex.execute(sql`
-    SELECT balance FROM studio_billing_lots WHERE user_id = ${intent.userId} AND lot = 'pack' LIMIT 1`)) as any[])[0]?.balance ?? 0);
+  const packBalance = Number(
+    (
+      (await ex.execute(sql`
+    SELECT balance FROM studio_billing_lots WHERE user_id = ${intent.userId} AND lot = 'pack' LIMIT 1`)) as any[]
+    )[0]?.balance ?? 0,
+  );
   const totalEffective = effective.reduce((s, v) => s + v, 0);
   if (totalEffective - netConsumed !== packBalance) {
     return { ...base, credits, purchasedAt, autoRefundable: false, reason: "ledger_inconsistent" };
   }
+
   // Provable-unused case ONLY: zero net pack consumption means every effective
   // grant is intact, this pack's included. Any consumption requires intra-pack
   // attribution the existing ledger cannot prove -> manual review.
   if (netConsumed > 0) return { ...base, credits, purchasedAt, autoRefundable: false, reason: "credits_used_unproven" };
-  if (effective[idx] !== credits) return { ...base, credits, purchasedAt, autoRefundable: false, reason: "already_processing" };
+  if (effective[idx] !== credits)
+    return { ...base, credits, purchasedAt, autoRefundable: false, reason: "already_processing" };
   return { ...base, credits, purchasedAt, autoRefundable: true, reason: "provably_unused" };
 }
 
 // Management review list: recent completed pack purchases with live eligibility
 // (window basis is the local grant time - approximate, see module header).
 export async function listPackRefundEligibility(): Promise<PackRefundEligibility[]> {
-  const intents = await db.select().from(studioBillingCheckoutIntents)
+  const intents = await db
+    .select()
+    .from(studioBillingCheckoutIntents)
     .where(eq(studioBillingCheckoutIntents.kind, "pack"));
   const completed = intents
     .filter((i: any) => i.status === "completed" && i.sessionId)
@@ -157,19 +185,24 @@ export async function listPackRefundEligibility(): Promise<PackRefundEligibility
 }
 
 const getAttempt = async (sessionId: string, ex: any = db) =>
-  ((await ex.execute(sql`
+  (
+    (await ex.execute(sql`
     SELECT id, status, attempt_count AS "attemptCount", idempotency_key AS "idempotencyKey",
            provider_refund_id AS "providerRefundId", payment_intent_id AS "paymentIntentId",
            amount_minor AS "amountMinor", currency, credits, created_at AS "createdAt", failure_reason AS "failureReason"
-    FROM studio_billing_pack_refund_attempts WHERE session_id = ${sessionId} LIMIT 1`)) as any[])[0] ?? null;
+    FROM studio_billing_pack_refund_attempts WHERE session_id = ${sessionId} LIMIT 1`)) as any[]
+  )[0] ?? null;
 
 // Release the reservation for a definitively failed attempt (idempotent per ordinal).
 async function releasePackRefundHold(tx: any, intent: any, attempt: any) {
   await applyEntry(tx, {
-    userId: intent.userId, lot: "pack", amount: Number(attempt.credits),
+    userId: intent.userId,
+    lot: "pack",
+    amount: Number(attempt.credits),
     entryType: "refund_pack_clawback_release",
     idempotencyKey: `pack-refund-clawback-release:${String(intent.sessionId)}:${Number(attempt.attemptCount)}`,
-    refType: "pack_refund", refId: String(attempt.providerRefundId ?? ""),
+    refType: "pack_refund",
+    refId: String(attempt.providerRefundId ?? ""),
   });
 }
 
@@ -179,37 +212,69 @@ export async function processAdminPackRefund(client: Stripe, input: { sessionId:
   if (!(await isPackRefundSchemaReady())) {
     throw new BillingError("pack_refund_schema_not_ready", "パック返金テーブルが未適用です。", 503);
   }
+
   const sessionId = String(input.sessionId ?? "");
   if (!sessionId) throw new BillingError("invalid_request", "sessionId が必要です。", 400);
-  const [intent] = await db.select().from(studioBillingCheckoutIntents)
+  const [intent] = await db
+    .select()
+    .from(studioBillingCheckoutIntents)
     .where(eq(studioBillingCheckoutIntents.sessionId, sessionId));
-  if (!intent || intent.kind !== "pack") throw new BillingError("pack_purchase_not_found", "対象のパック購入が見つかりません。", 404);
+  if (!intent || intent.kind !== "pack")
+    throw new BillingError("pack_purchase_not_found", "対象のパック購入が見つかりません。", 404);
 
   let attempt = await getAttempt(sessionId);
   if (attempt && String(attempt.status) === "applied") {
-    return { attempt: { sessionId, status: "applied", providerRefundId: attempt.providerRefundId, attemptCount: Number(attempt.attemptCount) } };
+    return {
+      attempt: {
+        sessionId,
+        status: "applied",
+        providerRefundId: attempt.providerRefundId,
+        attemptCount: Number(attempt.attemptCount),
+      },
+    };
   }
 
   // Continue an in-flight attempt: reconcile the stored provider refund instead
   // of creating anything new.
-  if (attempt && (String(attempt.status) === "merchant_pending" || String(attempt.status) === "merchant_succeeded") && attempt.providerRefundId) {
+  if (
+    attempt &&
+    (String(attempt.status) === "merchant_pending" || String(attempt.status) === "merchant_succeeded") &&
+    attempt.providerRefundId
+  ) {
     if (String(attempt.status) === "merchant_pending") {
       const refund = await client.refunds.retrieve(String(attempt.providerRefundId));
-      if(refund.payment_intent!==attempt.paymentIntentId||refund.amount!==Number(attempt.amountMinor)||refund.currency.toUpperCase()!==String(attempt.currency).toUpperCase())throw new BillingError('pack_refund_binding_mismatch','返金情報が購入記録と一致しません。',409);
+      if (
+        refund.payment_intent !== attempt.paymentIntentId ||
+        refund.amount !== Number(attempt.amountMinor) ||
+        refund.currency.toUpperCase() !== String(attempt.currency).toUpperCase()
+      )
+        throw new BillingError("pack_refund_binding_mismatch", "返金情報が購入記録と一致しません。", 409);
       if (refund.status === "failed" || refund.status === "canceled") {
         await db.transaction(async (tx) => {
           await lockUserRow(tx, intent.userId);
           await releasePackRefundHold(tx, intent, attempt);
-          await tx.execute(sql`UPDATE studio_billing_pack_refund_attempts SET status = 'failed', failure_reason = ${String(refund.status)}, updated_at = now() WHERE session_id = ${sessionId}`);
+          await tx.execute(
+            sql`UPDATE studio_billing_pack_refund_attempts SET status = 'failed', failure_reason = ${String(refund.status)}, updated_at = now() WHERE session_id = ${sessionId}`,
+          );
         });
         attempt = { ...attempt, status: "failed" };
       } else if (refund.status !== "succeeded") {
-        return { attempt: { sessionId, status: "merchant_pending", providerRefundId: attempt.providerRefundId, attemptCount: Number(attempt.attemptCount) } };
+        return {
+          attempt: {
+            sessionId,
+            status: "merchant_pending",
+            providerRefundId: attempt.providerRefundId,
+            attemptCount: Number(attempt.attemptCount),
+          },
+        };
       } else {
-        await db.execute(sql`UPDATE studio_billing_pack_refund_attempts SET status = 'merchant_succeeded', updated_at = now() WHERE session_id = ${sessionId}`);
+        await db.execute(
+          sql`UPDATE studio_billing_pack_refund_attempts SET status = 'merchant_succeeded', updated_at = now() WHERE session_id = ${sessionId}`,
+        );
         attempt = { ...attempt, status: "merchant_succeeded" };
       }
     }
+
     if (String(attempt.status) === "merchant_succeeded") {
       return await applyPackRefundLocalEffects(intent, attempt);
     }
@@ -230,40 +295,79 @@ export async function processAdminPackRefund(client: Stripe, input: { sessionId:
     if (!eligibility.autoRefundable) {
       throw new BillingError("pack_refund_not_eligible", `このパックは返金できません (${eligibility.reason})。`, 409);
     }
+
     // Merchant facts from the provider (authoritative paid amount, authoritative
     // purchase timestamp, already-refunded guard for refunds made outside this lane).
     const session = await client.checkout.sessions.retrieve(sessionId);
-    paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent as any)?.id;
+    paymentIntentId =
+      typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent as any)?.id;
     if (!paymentIntentId) throw new BillingError("pack_refund_unverifiable", "支払い情報を確認できません。", 502);
     const pi = await client.paymentIntents.retrieve(String(paymentIntentId));
-    const expectedMode=await expectedStripeLivemode();
-    const objectId=(v:any)=>typeof v==='string'?v:v?.id;
-    if(session.id!==sessionId||session.mode!=='payment'||session.payment_status!=='paid'||session.livemode!==expectedMode||pi.livemode!==expectedMode||pi.status!=='succeeded'||pi.currency!=='usd'||objectId(pi.customer)!==intent.stripeCustomerId||objectId(session.customer)!==intent.stripeCustomerId||pi.id!==String(paymentIntentId))throw new BillingError('pack_refund_binding_mismatch','支払い情報が購入記録と一致しません。',409);
+    const expectedMode = await expectedStripeLivemode();
+    const objectId = (v: any) => (typeof v === "string" ? v : v?.id);
+    if (
+      session.id !== sessionId ||
+      session.mode !== "payment" ||
+      session.payment_status !== "paid" ||
+      session.livemode !== expectedMode ||
+      pi.livemode !== expectedMode ||
+      pi.status !== "succeeded" ||
+      pi.currency !== "usd" ||
+      objectId(pi.customer) !== intent.stripeCustomerId ||
+      objectId(session.customer) !== intent.stripeCustomerId ||
+      pi.id !== String(paymentIntentId)
+    )
+      throw new BillingError("pack_refund_binding_mismatch", "支払い情報が購入記録と一致しません。", 409);
 
     amountMinor = Number((pi as any).amount_received ?? (pi as any).amount ?? 0);
     currency = String((pi as any).currency ?? "").toUpperCase();
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !/^[A-Z]{3}$/.test(currency)) {
       throw new BillingError("pack_refund_unverifiable", "支払い金額を確認できません。", 502);
     }
+
     // AUTHORITATIVE 7-day window: the SUCCEEDED charge's creation time is the
     // owning contract for when the purchase was paid (a payment intent's own
     // `created` is intent creation, not payment). Unreadable => fail closed.
-    const charge = (pi as any).latest_charge && typeof (pi as any).latest_charge === "object"
-      ? (pi as any).latest_charge
-      : (pi as any).latest_charge
-        ? await client.charges.retrieve(String((pi as any).latest_charge))
-        : null;
-    if(!charge||charge.livemode!==expectedMode||objectId(charge.payment_intent)!==pi.id||objectId(charge.customer)!==intent.stripeCustomerId||charge.currency!=='usd'||charge.paid!==true||charge.captured!==true||charge.amount!==pi.amount_received||charge.amount_captured!==pi.amount_received||Number(charge.amount_refunded??0)!==0)throw new BillingError('pack_refund_manual_review_required','この購入は個別の返金確認が必要です。',409);
+    const charge =
+      (pi as any).latest_charge && typeof (pi as any).latest_charge === "object"
+        ? (pi as any).latest_charge
+        : (pi as any).latest_charge
+          ? await client.charges.retrieve(String((pi as any).latest_charge))
+          : null;
+    if (
+      !charge ||
+      charge.livemode !== expectedMode ||
+      objectId(charge.payment_intent) !== pi.id ||
+      objectId(charge.customer) !== intent.stripeCustomerId ||
+      charge.currency !== "usd" ||
+      charge.paid !== true ||
+      charge.captured !== true ||
+      charge.amount !== pi.amount_received ||
+      charge.amount_captured !== pi.amount_received ||
+      Number(charge.amount_refunded ?? 0) !== 0
+    )
+      throw new BillingError("pack_refund_manual_review_required", "この購入は個別の返金確認が必要です。", 409);
     // Charge creation is only an earlier bound, never a claimed payment-success timestamp.
-    const paidAtMs=Number(charge.created??0)*1000;
+    const paidAtMs = Number(charge.created ?? 0) * 1000;
     if (!Number.isFinite(paidAtMs) || paidAtMs <= 0) {
-      throw new BillingError("pack_refund_unverifiable", "支払い完了時刻を確認できません (paid_at_unverifiable)。", 502);
+      throw new BillingError(
+        "pack_refund_unverifiable",
+        "支払い完了時刻を確認できません (paid_at_unverifiable)。",
+        502,
+      );
     }
+
     if (Date.now() - paidAtMs > REFUND_WINDOW_MS) {
-      throw new BillingError("pack_refund_not_eligible", "返金期間を自動確認できません。個別の返金確認が必要です (window_manual_review)。", 409);
+      throw new BillingError(
+        "pack_refund_not_eligible",
+        "返金期間を自動確認できません。個別の返金確認が必要です (window_manual_review)。",
+        409,
+      );
     }
-    const existingRefunds=await client.refunds.list({payment_intent:String(paymentIntentId),limit:100});
-    if(existingRefunds.has_more||existingRefunds.data.some(r=>r.status!=='failed'&&r.status!=='canceled'))throw new BillingError('pack_refund_manual_review_required','既存の返金状況を個別に確認してください。',409);
+
+    const existingRefunds = await client.refunds.list({ payment_intent: String(paymentIntentId), limit: 100 });
+    if (existingRefunds.has_more || existingRefunds.data.some((r) => r.status !== "failed" && r.status !== "canceled"))
+      throw new BillingError("pack_refund_manual_review_required", "既存の返金状況を個別に確認してください。", 409);
     if (Number((charge as any).amount_refunded ?? 0) >= amountMinor) {
       await db.execute(sql`
         INSERT INTO studio_billing_pack_refunds (event_id, kind, user_id, session_id, payment_intent_id, amount_minor, currency, status)
@@ -286,10 +390,12 @@ export async function processAdminPackRefund(client: Stripe, input: { sessionId:
         if (fresh && String(fresh.status) !== "failed") {
           throw new BillingError("pack_refund_not_eligible", "このパックは返金できません (already_processing)。", 409);
         }
+
         const audited = await evaluatePackRefund(intent, tx);
         if (!audited.autoRefundable) {
           throw new BillingError("pack_refund_not_eligible", `このパックは返金できません (${audited.reason})。`, 409);
         }
+
         if (attempt) {
           // Definitively failed attempt: advance the ordinal (safe - a failed refund
           // moved no money), refresh merchant facts, reuse the SAME durable row.
@@ -304,47 +410,95 @@ export async function processAdminPackRefund(client: Stripe, input: { sessionId:
             INSERT INTO studio_billing_pack_refund_attempts (session_id, user_id, payment_intent_id, amount_minor, currency, credits, attempt_count, idempotency_key, status, created_by)
             VALUES (${sessionId}, ${intent.userId}, ${String(paymentIntentId)}, ${amountMinor}, ${currency}, ${credits}, 1, ${idempotencyKey}, 'created', ${input.adminUserId})`);
         }
+
         // The reservation IS the clawback entry; released only on definitive failure.
         await applyEntry(tx, {
-          userId: intent.userId, lot: "pack", amount: -credits,
+          userId: intent.userId,
+          lot: "pack",
+          amount: -credits,
           entryType: "refund_pack_clawback",
           idempotencyKey: `pack-refund-clawback:${sessionId}:${ordinal}`,
-          refType: "pack_refund", refId: sessionId,
+          refType: "pack_refund",
+          refId: sessionId,
         });
       });
     }
-    attempt = { createdAt:new Date(),status: "created", attemptCount: ordinal, idempotencyKey, providerRefundId: null, paymentIntentId, amountMinor, currency, credits };
+    attempt = {
+      createdAt: new Date(),
+      status: "created",
+      attemptCount: ordinal,
+      idempotencyKey,
+      providerRefundId: null,
+      paymentIntentId,
+      amountMinor,
+      currency,
+      credits,
+    };
   }
 
   let refund: Stripe.Refund;
   // Never rely on a provider idempotency key after its retention window. An old
   // unknown outcome requires exact refund metadata recovery or manual reconciliation.
-  const attemptAge=Date.now()-new Date(attempt.createdAt).getTime();
-  if(!Number.isFinite(attemptAge)||attemptAge>23*60*60*1000)throw new BillingError('pack_refund_manual_review_required','以前の返金結果を個別に確認してください。新しい返金は送信していません。',409);
+  const attemptAge = Date.now() - new Date(attempt.createdAt).getTime();
+  if (!Number.isFinite(attemptAge) || attemptAge > 23 * 60 * 60 * 1000)
+    throw new BillingError(
+      "pack_refund_manual_review_required",
+      "以前の返金結果を個別に確認してください。新しい返金は送信していません。",
+      409,
+    );
   try {
     refund = await client.refunds.create(
-      { payment_intent: String(paymentIntentId), amount: amountMinor, reason: "requested_by_customer",metadata:{adsurfPackRefundKey:String(attempt.idempotencyKey),adsurfUserId:String(intent.userId)} },
+      {
+        payment_intent: String(paymentIntentId),
+        amount: amountMinor,
+        reason: "requested_by_customer",
+        metadata: { adsurfPackRefundKey: String(attempt.idempotencyKey), adsurfUserId: String(intent.userId) },
+      },
       { idempotencyKey: String(attempt.idempotencyKey) },
     );
   } catch (e) {
     // Unknown outcome: the stored key is reused verbatim on the next call and
     // collapses at Stripe. Never advance the ordinal, never release the hold.
-    await db.execute(sql`UPDATE studio_billing_pack_refund_attempts SET failure_reason = ${`outcome_unknown:${(e as any)?.code ?? "error"}`}, updated_at = now() WHERE session_id = ${sessionId}`);
-    throw new BillingError("pack_refund_outcome_unknown", "返金結果を確認できません。もう一度実行すると同じ結果に収束します。", 502);
+    await db.execute(
+      sql`UPDATE studio_billing_pack_refund_attempts SET failure_reason = ${`outcome_unknown:${(e as any)?.code ?? "error"}`}, updated_at = now() WHERE session_id = ${sessionId}`,
+    );
+    throw new BillingError(
+      "pack_refund_outcome_unknown",
+      "返金結果を確認できません。もう一度実行すると同じ結果に収束します。",
+      502,
+    );
   }
+
   if (refund.status === "failed" || refund.status === "canceled") {
     await db.transaction(async (tx) => {
       await lockUserRow(tx, intent.userId);
       await releasePackRefundHold(tx, intent, attempt);
-      await tx.execute(sql`UPDATE studio_billing_pack_refund_attempts SET status = 'failed', provider_refund_id = ${refund.id}, failure_reason = ${String(refund.status)}, updated_at = now() WHERE session_id = ${sessionId}`);
+      await tx.execute(
+        sql`UPDATE studio_billing_pack_refund_attempts SET status = 'failed', provider_refund_id = ${refund.id}, failure_reason = ${String(refund.status)}, updated_at = now() WHERE session_id = ${sessionId}`,
+      );
     });
-    return { attempt: { sessionId, status: "failed", providerRefundId: refund.id, attemptCount: Number(attempt.attemptCount) } };
+    return {
+      attempt: { sessionId, status: "failed", providerRefundId: refund.id, attemptCount: Number(attempt.attemptCount) },
+    };
   }
+
   if (refund.status !== "succeeded") {
-    await db.execute(sql`UPDATE studio_billing_pack_refund_attempts SET status = 'merchant_pending', provider_refund_id = ${refund.id}, updated_at = now() WHERE session_id = ${sessionId}`);
-    return { attempt: { sessionId, status: "merchant_pending", providerRefundId: refund.id, attemptCount: Number(attempt.attemptCount) } };
+    await db.execute(
+      sql`UPDATE studio_billing_pack_refund_attempts SET status = 'merchant_pending', provider_refund_id = ${refund.id}, updated_at = now() WHERE session_id = ${sessionId}`,
+    );
+    return {
+      attempt: {
+        sessionId,
+        status: "merchant_pending",
+        providerRefundId: refund.id,
+        attemptCount: Number(attempt.attemptCount),
+      },
+    };
   }
-  await db.execute(sql`UPDATE studio_billing_pack_refund_attempts SET status = 'merchant_succeeded', provider_refund_id = ${refund.id}, updated_at = now() WHERE session_id = ${sessionId}`);
+
+  await db.execute(
+    sql`UPDATE studio_billing_pack_refund_attempts SET status = 'merchant_succeeded', provider_refund_id = ${refund.id}, updated_at = now() WHERE session_id = ${sessionId}`,
+  );
   return await applyPackRefundLocalEffects(intent, { ...attempt, providerRefundId: refund.id });
 }
 
@@ -365,7 +519,11 @@ async function applyPackRefundLocalEffects(intent: any, attempt: any) {
       INSERT INTO studio_billing_pack_refunds (event_id, kind, user_id, session_id, payment_intent_id, amount_minor, currency, status)
       VALUES (${`admin:${refundId}`}, 'refunded', ${intent.userId}, ${sessionId}, ${String(attempt.paymentIntentId ?? "")}, ${Number(attempt.amountMinor ?? 0)}, ${String(attempt.currency ?? "")}, 'processed')
       ON CONFLICT (event_id) DO NOTHING`);
-    await tx.execute(sql`UPDATE studio_billing_pack_refund_attempts SET status = 'applied', failure_reason = NULL, updated_at = now() WHERE session_id = ${sessionId}`);
+    await tx.execute(
+      sql`UPDATE studio_billing_pack_refund_attempts SET status = 'applied', failure_reason = NULL, updated_at = now() WHERE session_id = ${sessionId}`,
+    );
   });
-  return { attempt: { sessionId, status: "applied", providerRefundId: refundId, attemptCount: Number(attempt.attemptCount) } };
+  return {
+    attempt: { sessionId, status: "applied", providerRefundId: refundId, attemptCount: Number(attempt.attemptCount) },
+  };
 }

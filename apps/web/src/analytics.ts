@@ -64,6 +64,7 @@ function readStoredAttribution(): CheckoutAttribution {
       const value = parsed[key];
       if (typeof value === "string" && CLICK_ID_PATTERN.test(value)) out[key] = value;
     }
+
     return out;
   } catch {
     return {};
@@ -72,7 +73,10 @@ function readStoredAttribution(): CheckoutAttribution {
 
 function readCookie(name: string): string | undefined {
   try {
-    const match = document.cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith(`${name}=`));
+    const match = document.cookie
+      .split(";")
+      .map((c) => c.trim())
+      .find((c) => c.startsWith(`${name}=`));
     const value = match ? decodeURIComponent(match.slice(name.length + 1)) : "";
     return value && CLICK_ID_PATTERN.test(value) ? value : undefined;
   } catch {
@@ -90,10 +94,13 @@ export function captureAttributionFromLocation(): void {
       const value = params.get(key);
       if (value && CLICK_ID_PATTERN.test(value)) found[key] = value;
     }
+
     if (Object.keys(found).length === 0) return;
     const next = { ...readStoredAttribution(), ...found, savedAt: Date.now() };
     localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(next));
-  } catch { /* storage unavailable: attribution is best-effort */ }
+  } catch {
+    /* storage unavailable: attribution is best-effort */
+  }
 }
 
 // The browser's GA4 client id from the _ga cookie ("GA1.<level>.<a>.<b>" -> "<a>.<b>").
@@ -115,7 +122,12 @@ export function getCheckoutAttribution(): CheckoutAttribution | null {
   const fbp = readCookie("_fbp") ?? stored.fbp;
   const fbc = readCookie("_fbc") ?? stored.fbc;
   const ga_cid = readGaClientId() ?? stored.ga_cid;
-  const out: CheckoutAttribution = { ...stored, ...(fbp ? { fbp } : {}), ...(fbc ? { fbc } : {}), ...(ga_cid ? { ga_cid } : {}) };
+  const out: CheckoutAttribution = {
+    ...stored,
+    ...(fbp ? { fbp } : {}),
+    ...(fbc ? { fbc } : {}),
+    ...(ga_cid ? { ga_cid } : {}),
+  };
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -131,7 +143,11 @@ function installGtag(gaId: string | null, adsId: string | null) {
     window.dataLayer = window.dataLayer ?? [];
     // Google's documented gtag bootstrap: the loader consumes queued commands from the
     // function's arguments object.
-    window.gtag = window.gtag ?? function () { window.dataLayer?.push(arguments); };
+    window.gtag =
+      window.gtag ??
+      function () {
+        window.dataLayer?.push(arguments);
+      };
     const script = document.createElement("script");
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(scriptId)}`;
@@ -144,16 +160,19 @@ function installGtag(gaId: string | null, adsId: string | null) {
     if (adsId) window.gtag("config", adsId);
     window.__adsurfGtagScriptId = scriptId;
   }
+
   if (gaId) window.__adsurfGoogleAnalyticsId = gaId;
 }
 
 function installClarity(id: string) {
   if (window.__adsurfClarityProjectId === id) return;
-  window.clarity = window.clarity ?? function (...args: unknown[]) {
-    const clarity = window.clarity as ((...items: unknown[]) => void) & { q?: unknown[][] };
-    clarity.q = clarity.q ?? [];
-    clarity.q.push(args);
-  };
+  window.clarity =
+    window.clarity ??
+    function (...args: unknown[]) {
+      const clarity = window.clarity as ((...items: unknown[]) => void) & { q?: unknown[][] };
+      clarity.q = clarity.q ?? [];
+      clarity.q.push(args);
+    };
   const script = document.createElement("script");
   script.async = true;
   script.src = `https://www.clarity.ms/tag/${encodeURIComponent(id)}`;
@@ -167,7 +186,9 @@ function installMetaPixel(id: string) {
   // Meta's documented pixel bootstrap (queueing stub until fbevents.js loads).
   const w = window as unknown as { fbq?: any; _fbq?: any };
   if (!w.fbq) {
-    const fbq: any = function (...args: unknown[]) { fbq.queue ? fbq.queue.push(args) : fbq.callMethod?.(...args); };
+    const fbq: any = function (...args: unknown[]) {
+      fbq.queue ? fbq.queue.push(args) : fbq.callMethod?.(...args);
+    };
     fbq.queue = [];
     fbq.loaded = true;
     fbq.version = "2.0";
@@ -179,6 +200,7 @@ function installMetaPixel(id: string) {
     script.dataset.adsurfMetaPixel = id;
     document.head.appendChild(script);
   }
+
   w.fbq("init", id);
   // No PageView here: trackPageView (below) emits the single deduped PageView per route,
   // including the landing route right after install.
@@ -190,9 +212,28 @@ function installTikTokPixel(id: string) {
   // TikTok's documented pixel bootstrap (queueing stub until events.js loads).
   const w = window as any;
   const ttq = (w.ttq = w.ttq ?? []);
-  ttq.methods = ["page", "track", "identify", "instances", "debug", "on", "off", "once", "ready", "alias", "group", "enableCookie", "disableCookie", "holdConsent", "revokeConsent", "grantConsent"];
+  ttq.methods = [
+    "page",
+    "track",
+    "identify",
+    "instances",
+    "debug",
+    "on",
+    "off",
+    "once",
+    "ready",
+    "alias",
+    "group",
+    "enableCookie",
+    "disableCookie",
+    "holdConsent",
+    "revokeConsent",
+    "grantConsent",
+  ];
   ttq.setAndDefer = (target: any, method: string) => {
-    target[method] = (...args: unknown[]) => { target.push([method, ...args]); };
+    target[method] = (...args: unknown[]) => {
+      target.push([method, ...args]);
+    };
   };
   for (const method of ttq.methods) ttq.setAndDefer(ttq, method);
   ttq.load = (sdkId: string) => {
@@ -228,9 +269,12 @@ function trackPageView(pathname: string) {
         page_title: document.title,
       });
     }
+
     if (window.__adsurfMetaPixelId) window.fbq?.("track", "PageView");
     if (window.__adsurfTiktokPixelId) window.ttq?.page?.();
-  } catch { /* analytics must never break the app */ }
+  } catch {
+    /* analytics must never break the app */
+  }
 }
 
 // sign_up: fired once per new account (account created within the last 15 minutes),
@@ -239,6 +283,7 @@ function trackPageView(pathname: string) {
 // destination tag is installed: a slow analytics-config fetch would otherwise burn the
 // one-shot marker and lose the signup; the app re-invokes this when tags report ready.
 const SIGNUP_WINDOW_MS = 15 * 60 * 1000;
+
 export function trackSignupIfNewAccount(user: { id: string; createdAt?: string | Date } | null | undefined): void {
   try {
     if (!user?.id || !user.createdAt) return;
@@ -251,14 +296,19 @@ export function trackSignupIfNewAccount(user: { id: string; createdAt?: string |
       const parsed = JSON.parse(raw ?? "[]");
       if (Array.isArray(parsed)) fired = parsed.filter((x): x is string => typeof x === "string");
       else if (typeof parsed === "string") fired = [parsed]; // legacy single-id marker
-    } catch { if (raw) fired = [raw]; }
+    } catch {
+      if (raw) fired = [raw];
+    }
+
     if (fired.includes(user.id)) return;
     if (window.__adsurfGoogleAnalyticsId) window.gtag?.("event", "sign_up");
     if (window.__adsurfMetaPixelId) window.fbq?.("track", "CompleteRegistration");
     if (window.__adsurfTiktokPixelId) window.ttq?.track?.("CompleteRegistration");
     fired.push(user.id);
     localStorage.setItem(SIGNUP_FIRED_KEY, JSON.stringify(fired.slice(-20)));
-  } catch { /* best-effort */ }
+  } catch {
+    /* best-effort */
+  }
 }
 
 // begin_checkout: fired when a checkout session was created, deduplicated by session id so
@@ -269,6 +319,7 @@ export function trackSignupIfNewAccount(user: { id: string; createdAt?: string |
 // the tags are installed (slow config never loses the funnel step).
 const CHECKOUT_STARTED_KEY = "adsurf:checkout-started:v1";
 const CHECKOUT_PENDING_KEY = "adsurf:checkout-pending:v1";
+
 function readJsonArray(key: string): unknown[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -277,20 +328,29 @@ function readJsonArray(key: string): unknown[] {
     return [];
   }
 }
+
 function readIdMarker(key: string): string[] {
   return readJsonArray(key).filter((x): x is string => typeof x === "string");
 }
+
 // Pending queues are a short-lived bridge across a config load, not permanent storage:
 // entries older than a day are dropped (a tag that never showed up for 24h will not
 // retroactively count that funnel step). Entries without a timestamp predate the cap
 // and are kept until their next drain.
 const PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 function prunePending<T extends { queuedAt?: unknown }>(entries: T[]): T[] {
   const now = Date.now();
   return entries.filter((e) => typeof e?.queuedAt !== "number" || now - e.queuedAt < PENDING_MAX_AGE_MS);
 }
-const anyEventDestination = () => !!(window.__adsurfGoogleAnalyticsId || window.__adsurfMetaPixelId || window.__adsurfTiktokPixelId);
-export function trackCheckoutStart(itemKey: string, opts?: { sessionId?: string; amountMinor?: number; currency?: string }): void {
+
+const anyEventDestination = () =>
+  !!(window.__adsurfGoogleAnalyticsId || window.__adsurfMetaPixelId || window.__adsurfTiktokPixelId);
+
+export function trackCheckoutStart(
+  itemKey: string,
+  opts?: { sessionId?: string; amountMinor?: number; currency?: string },
+): void {
   try {
     if (!itemKey) return;
     if (!anyEventDestination()) {
@@ -303,33 +363,69 @@ export function trackCheckoutStart(itemKey: string, opts?: { sessionId?: string;
           localStorage.setItem(CHECKOUT_PENDING_KEY, JSON.stringify(pending.slice(-20)));
         }
       }
+
       return;
     }
+
     if (opts?.sessionId) {
       const started = readIdMarker(CHECKOUT_STARTED_KEY);
       if (started.includes(opts.sessionId)) return;
       started.push(opts.sessionId);
       localStorage.setItem(CHECKOUT_STARTED_KEY, JSON.stringify(started.slice(-50)));
     }
+
     const value = typeof opts?.amountMinor === "number" && opts.amountMinor > 0 ? opts.amountMinor / 100 : undefined;
     const currency = (opts?.currency ?? "usd").toUpperCase();
-    if (window.__adsurfGoogleAnalyticsId) window.gtag?.("event", "begin_checkout", { currency, ...(value !== undefined ? { value } : {}), items: [{ item_id: itemKey, ...(value !== undefined ? { price: value } : {}), quantity: 1 }] });
-    if (window.__adsurfMetaPixelId) window.fbq?.("track", "InitiateCheckout", { content_ids: [itemKey], content_type: "product", currency, ...(value !== undefined ? { value } : {}) });
-    if (window.__adsurfTiktokPixelId) window.ttq?.track?.("InitiateCheckout", { content_id: itemKey, content_type: "product", currency, ...(value !== undefined ? { value } : {}) });
-  } catch { /* best-effort */ }
+    if (window.__adsurfGoogleAnalyticsId)
+      window.gtag?.("event", "begin_checkout", {
+        currency,
+        ...(value !== undefined ? { value } : {}),
+        items: [{ item_id: itemKey, ...(value !== undefined ? { price: value } : {}), quantity: 1 }],
+      });
+    if (window.__adsurfMetaPixelId)
+      window.fbq?.("track", "InitiateCheckout", {
+        content_ids: [itemKey],
+        content_type: "product",
+        currency,
+        ...(value !== undefined ? { value } : {}),
+      });
+    if (window.__adsurfTiktokPixelId)
+      window.ttq?.track?.("InitiateCheckout", {
+        content_id: itemKey,
+        content_type: "product",
+        currency,
+        ...(value !== undefined ? { value } : {}),
+      });
+  } catch {
+    /* best-effort */
+  }
 }
+
 // Drain events that arrived before their tags existed. Called by the runtime right after
 // installs; each tracker re-checks readiness and applies its own dedupe.
 function drainPendingCheckoutStarts(): void {
   try {
-    const pending = prunePending(readJsonArray(CHECKOUT_PENDING_KEY) as Array<{ itemKey?: unknown; sessionId?: string; amountMinor?: number; currency?: string; queuedAt?: number }>);
+    const pending = prunePending(
+      readJsonArray(CHECKOUT_PENDING_KEY) as Array<{
+        itemKey?: unknown;
+        sessionId?: string;
+        amountMinor?: number;
+        currency?: string;
+        queuedAt?: number;
+      }>,
+    );
     if (pending.length === 0) {
       localStorage.removeItem(CHECKOUT_PENDING_KEY);
       return;
     }
+
     localStorage.removeItem(CHECKOUT_PENDING_KEY);
-    for (const p of pending) if (p && typeof p.itemKey === "string") trackCheckoutStart(p.itemKey, p as { sessionId?: string; amountMinor?: number; currency?: string });
-  } catch { /* best-effort */ }
+    for (const p of pending)
+      if (p && typeof p.itemKey === "string")
+        trackCheckoutStart(p.itemKey, p as { sessionId?: string; amountMinor?: number; currency?: string });
+  } catch {
+    /* best-effort */
+  }
 }
 
 // Google Ads (AW-) purchase conversion, fired only after the SERVER verified fulfillment
@@ -338,6 +434,7 @@ function drainPendingCheckoutStarts(): void {
 // server-side via the webhook; both share that transaction id.
 const ADS_CONVERSION_FIRED_KEY = "adsurf:ads-conversion-fired:v1";
 const ADS_CONVERSION_PENDING_KEY = "adsurf:ads-conversion-pending:v1";
+
 export function trackAdsPurchaseConversion(sessionId: string): void {
   try {
     if (!sessionId) return;
@@ -347,13 +444,17 @@ export function trackAdsPurchaseConversion(sessionId: string): void {
       // fetch failed (__adsurfAnalyticsConfigFailed): keep the VERIFIED session pending
       // either way - the next load retries the fetch and drains. A RESOLVED config
       // without the Ads destination drops below; a transient failure must not.
-      const pending = prunePending(readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown; queuedAt?: number }>);
+      const pending = prunePending(
+        readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown; queuedAt?: number }>,
+      );
       if (!pending.some((p) => p?.sessionId === sessionId)) {
         pending.push({ sessionId, queuedAt: Date.now() });
         localStorage.setItem(ADS_CONVERSION_PENDING_KEY, JSON.stringify(pending.slice(-20)));
       }
+
       return;
     }
+
     const adsId = config.googleAdsId;
     const label = config.googleAdsConversionLabel;
     if (!adsId || !label || !window.gtag) return; // destination configured off: drop
@@ -362,18 +463,26 @@ export function trackAdsPurchaseConversion(sessionId: string): void {
     fired.push(sessionId);
     localStorage.setItem(ADS_CONVERSION_FIRED_KEY, JSON.stringify(fired.slice(-50)));
     window.gtag("event", "conversion", { send_to: `${adsId}/${label}`, transaction_id: sessionId });
-  } catch { /* best-effort */ }
+  } catch {
+    /* best-effort */
+  }
 }
+
 function drainPendingAdsConversions(): void {
   try {
-    const pending = prunePending(readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown; queuedAt?: number }>);
+    const pending = prunePending(
+      readJsonArray(ADS_CONVERSION_PENDING_KEY) as Array<{ sessionId?: unknown; queuedAt?: number }>,
+    );
     if (pending.length === 0) {
       localStorage.removeItem(ADS_CONVERSION_PENDING_KEY);
       return;
     }
+
     localStorage.removeItem(ADS_CONVERSION_PENDING_KEY);
     for (const p of pending) if (p && typeof p.sessionId === "string") trackAdsPurchaseConversion(p.sessionId);
-  } catch { /* best-effort */ }
+  } catch {
+    /* best-effort */
+  }
 }
 
 // Pending events belong to the account that created them: after a sign-out/sign-in on
@@ -382,6 +491,7 @@ function drainPendingAdsConversions(): void {
 // localStorage (survives page loads and works across tabs); a different non-null id
 // clears both queues. Called by the session effect before any event fires.
 const SESSION_USER_KEY = "adsurf:analytics-session-user:v1";
+
 export function resetPendingOnAccountSwitch(userId: string | null | undefined): void {
   try {
     if (!userId) return;
@@ -390,8 +500,11 @@ export function resetPendingOnAccountSwitch(userId: string | null | undefined): 
       localStorage.removeItem(CHECKOUT_PENDING_KEY);
       localStorage.removeItem(ADS_CONVERSION_PENDING_KEY);
     }
+
     localStorage.setItem(SESSION_USER_KEY, userId);
-  } catch { /* best-effort */ }
+  } catch {
+    /* best-effort */
+  }
 }
 
 // Capture attribution as early as module evaluation (before React mounts), so a landing
@@ -422,7 +535,8 @@ export function AnalyticsRuntime() {
           metaPixelId: typeof value?.metaPixelId === "string" ? value.metaPixelId : null,
           tiktokPixelId: typeof value?.tiktokPixelId === "string" ? value.tiktokPixelId : null,
           googleAdsId: typeof value?.googleAdsId === "string" ? value.googleAdsId : null,
-          googleAdsConversionLabel: typeof value?.googleAdsConversionLabel === "string" ? value.googleAdsConversionLabel : null,
+          googleAdsConversionLabel:
+            typeof value?.googleAdsConversionLabel === "string" ? value.googleAdsConversionLabel : null,
         });
       })
       .catch(() => {
@@ -432,7 +546,9 @@ export function AnalyticsRuntime() {
         // bounds them. The flag is diagnostic for the trackers' comments and tests.
         if (active) window.__adsurfAnalyticsConfigFailed = true;
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

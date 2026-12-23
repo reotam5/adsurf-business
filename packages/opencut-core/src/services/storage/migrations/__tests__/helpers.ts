@@ -11,29 +11,31 @@
  */
 
 function describe(value: unknown): string {
-	if (value === null) return "null";
-	if (Array.isArray(value)) return "array";
-	return typeof value;
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function asRecord(value: unknown): Record<string, unknown> {
-	if (!isRecord(value)) {
-		throw new Error(`Expected record, got ${describe(value)}`);
-	}
-	return value;
+  if (!isRecord(value)) {
+    throw new Error(`Expected record, got ${describe(value)}`);
+  }
+
+  return value;
 }
 
 export function asArray(value: unknown): unknown[] {
-	if (!Array.isArray(value)) {
-		throw new Error(`Expected array, got ${describe(value)}`);
-	}
-	return value;
+  if (!Array.isArray(value)) {
+    throw new Error(`Expected array, got ${describe(value)}`);
+  }
+
+  return value;
 }
 
 export function asRecordArray(value: unknown): Record<string, unknown>[] {
-	return asArray(value).map(asRecord);
+  return asArray(value).map(asRecord);
 }

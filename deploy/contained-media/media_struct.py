@@ -3,6 +3,7 @@
 walks only, no pixel decode; every indeterminate result is None (unknown),
 never a guessed value. Used by probe-worker (metadata) and convert-worker
 (source routing + pre-decode bounds)."""
+
 MAX_DIM = 8192
 
 
@@ -28,8 +29,7 @@ def png_animation(path):
                     if len(data) != 4:
                         return None
                     n = int.from_bytes(data, 'big')
-                    return {'animated': n > 1,
-                            'frameCount': n if 1 <= n <= 100000 else None}
+                    return {'animated': n > 1, 'frameCount': n if 1 <= n <= 100000 else None}
                 if fourcc == b'IDAT':
                     return {'animated': False, 'frameCount': None}
                 f.seek(ln + 4, 1)
@@ -99,7 +99,6 @@ def webp_structure(path):
                 elif fourcc == b'ANMF':
                     frames += 1
                 f.seek(ln + (ln & 1), 1)
-            return {'width': width, 'height': height, 'animated': anim,
-                    'frameCount': (frames if anim and frames >= 1 else None)}
+            return {'width': width, 'height': height, 'animated': anim, 'frameCount': (frames if anim and frames >= 1 else None)}
     except OSError:
         return None

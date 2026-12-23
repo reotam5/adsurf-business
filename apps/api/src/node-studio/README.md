@@ -10,7 +10,7 @@ import { registerNodeStudioRoutes, lookupStudioWorkflow } from "./node-studio/ro
 import * as nodeBilling from "./node-billing/helpers.js"; // payments worker module
 
 registerNodeBillingRoutes(app, { lookupWorkflow: lookupStudioWorkflow }); // payments module, its own file
-registerNodeStudioRoutes(app, { billing: nodeBilling });                  // this module
+registerNodeStudioRoutes(app, { billing: nodeBilling }); // this module
 ```
 
 - `registerNodeStudioRoutes(app, { billing })` starts the studio runner loop
@@ -139,6 +139,7 @@ provider usage, so it bypasses quoteGeneration/authorize/settle entirely and
 billingStatus stays "none" for the run's whole life).
 
 Contract (UI v11/v12 CompositionPreview):
+
 - `clipOrder`: upstream node ids in composition order (UI-owned master order).
   Default when absent = the VISIBLE spatial order (top-to-bottom, then
   left-to-right), matching the UI's own default sort - never a hidden creation
@@ -159,6 +160,7 @@ Contract (UI v11/v12 CompositionPreview):
   start-time snapshot).
 
 Deploy dependencies (lead):
+
 - ffmpeg + ffprobe in the API image. The e71dec4 staging image has NEITHER;
   add verified static binaries before wiring. The server checks availability
   (`composeRuntimeAvailable`) and fails closed/honestly (503
@@ -180,6 +182,7 @@ front; per-attempt temp cleanup in `finally` plus a janitor
 (`sweepComposeOrphans`, studio-compose-* prefix only, 1h TTL).
 
 ### v13 review fixes (lead API12 + independent security, 2026-11-04)
+
 - Caller-run resolution scoped to the SAME workflow (node ids repeat across workflows).
 - Text is a VISUAL track end-to-end (title cards): text-only compositions produce .mp4 video, never audio-only m4a.
 - Downloads: per-file cap 512MiB (kie MAX_OUTPUT_BYTES, aborts mid-stream); CUMULATIVE actual bytes counted after each download and rejected BEFORE write/probe at 2GiB.
@@ -195,6 +198,7 @@ front; per-attempt temp cleanup in `finally` plus a janitor
 - STUDIO_COMPOSE_ENABLED=1 is the LOCAL compose gate, separate from paid STUDIO_RUNS_ENABLED: authorized local testing never opens KIE-paid dispatch.
 
 ### v14 security closure (2026-11-04)
+
 - Demuxer pinning: the magic sniff selects the ONE demuxer ffprobe/ffmpeg may
   use (`-f mov,mp4,...` forced on probe AND every `-i`), so a polyglot is never
   reinterpreted as a playlist/delegate format. Verified: local m3u8 and a
@@ -209,7 +213,7 @@ front; per-attempt temp cleanup in `finally` plus a janitor
   filesystem. Closing that class needs real filesystem isolation (unshare/
   nsjail bind-mount of the workdir) in the runtime image - lead dependency.
 - Atomic per-user backpressure: advisory xact lock serializes inflight check
-  + insert per user (max 3, 429 beyond); no check-then-insert race.
+  - insert per user (max 3, 429 beyond); no check-then-insert race.
 - Fenced lease: terminal updates are conditioned on status="running", so a
   crash-recovered run can never be flipped back by a late worker.
 - Idempotency: replay AND loser branches bind user+workflow+node+quote+
@@ -217,6 +221,7 @@ front; per-attempt temp cleanup in `finally` plus a janitor
   preview paths.
 
 ### v15 fenced lease (2026-11-04, security round 3)
+
 - Compose runs carry a LEASE TOKEN (UUID in kie_task_id, unused on this path).
   Claim writes it atomically inside the global admission tx.
 - Heartbeats: every phase (per-input download/probe, post-encode, pre-upload)
@@ -237,6 +242,7 @@ front; per-attempt temp cleanup in `finally` plus a janitor
   is external identity-verified kill/wait, not signal semantics.)
 
 ### v16 atomic fenced commit + explicit MOV anti-dref flags (2026-11-04)
+
 - lead API15 race closed: the run row is taken FOR UPDATE inside the storage
   quota tx; asset insert + terminal success flip happen in the SAME tx while
   the row lock is held (janitor blocks behind it). Lease loss rolls back the
@@ -254,6 +260,7 @@ front; per-attempt temp cleanup in `finally` plus a janitor
   OPEN pending lead's verified hostile fixtures or the locked runner.
 
 ### v17 CPU fence + demuxer-conditional flags (2026-11-04)
+
 - AbortSignal threaded through probeInput/runCompose: children spawn DETACHED
   (own process group); on lease loss the heartbeat aborts and the WHOLE group
   is SIGKILLed. Verified on the actual binary: a 1.5s-mid-encode abort killed
@@ -280,6 +287,7 @@ composeWorkDir on its run row (internal only, stripped from the run DTO), and
 the workdir name itself embeds the run id: studio-compose-<runId>-<uuid>.
 
 Recovery procedure:
+
 1. Read the run row: SELECT id, output->>'composeHost' AS host,
    output->>'composePid' AS pid, output->>'composeWorkDir' AS workdir
    FROM studio_node_runs WHERE id='<run-id>';

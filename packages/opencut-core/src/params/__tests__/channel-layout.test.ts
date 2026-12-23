@@ -2,9 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { formatLinearRgba } from "../index.js";
 
 describe("channel layout", () => {
-	test("formats linear animated colors as hex", () => {
-		expect(formatLinearRgba({ color: { r: 1, g: 0, b: 0, a: 1 } })).toBe(
-			"#ff0000",
-		);
-	});
+  test("formats linear animated colors as hex", () => {
+    expect(formatLinearRgba({ color: { r: 1, g: 0, b: 0, a: 1 } })).toBe("#ff0000");
+  });
 });

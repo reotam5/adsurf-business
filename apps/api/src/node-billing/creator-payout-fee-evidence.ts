@@ -53,14 +53,13 @@ import { BillingError } from "./errors.js";
 
 const asRecord = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-const asNonemptyString = (v: unknown): string | null =>
-  typeof v === "string" && v.length > 0 ? v : null;
-const asSafeInt = (v: unknown): number | null =>
-  typeof v === "number" && Number.isSafeInteger(v) ? v : null;
+
+const asNonemptyString = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
+const asSafeInt = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) ? v : null);
 
 function invalid(why: string): never {
   throw new BillingError("payout_fee_evidence_invalid", `送金手数料の証跡を確認できません (${why})。`, 503);
-};
+}
 
 export interface TransferFeeDetail {
   amountMinor: number;
@@ -81,19 +80,18 @@ export interface VerifiedTransferFeeEvidence {
   transferId: string;
   balanceTransactionId: string;
   currency: "USD";
-  grossMinor: number;          // absolute outgoing amount on the platform balance
-  feeMinor: number;            // actual provider fee on THIS balance transaction
-  netMinor: number;            // amount - fee as reported AND verified by arithmetic
+  grossMinor: number; // absolute outgoing amount on the platform balance
+  feeMinor: number; // actual provider fee on THIS balance transaction
+  netMinor: number; // amount - fee as reported AND verified by arithmetic
   platformFee: "assessed" | "none_evidenced";
   feeDetails: TransferFeeDetail[];
   balanceStatus: "available" | "pending";
-  livemode: boolean;           // provenance: the bound TRANSFER's livemode (not the BT's)
+  livemode: boolean; // provenance: the bound TRANSFER's livemode (not the BT's)
 }
 
 /** The fee has not posted to a balance transaction yet. Never means zero. */
 export type TransferFeeEvidenceResult =
-  | { status: "evidenced"; evidence: VerifiedTransferFeeEvidence }
-  | { status: "not_posted"; transferId: string };
+  { status: "evidenced"; evidence: VerifiedTransferFeeEvidence } | { status: "not_posted"; transferId: string };
 
 /**
  * Parse + canonically bind a transfer's balance transaction. Pure; throws
@@ -106,7 +104,10 @@ export type TransferFeeEvidenceResult =
  * bind.balanceTransactionId is the exact pointer the transfer named: the
  * retrieved object's id must equal it.
  */
-export function parseTransferFeeEvidence(balanceTransaction: unknown, bind: { transferId: string; balanceTransactionId: string; livemode: boolean }): VerifiedTransferFeeEvidence {
+export function parseTransferFeeEvidence(
+  balanceTransaction: unknown,
+  bind: { transferId: string; balanceTransactionId: string; livemode: boolean },
+): VerifiedTransferFeeEvidence {
   const b = asRecord(balanceTransaction) ?? invalid("shape");
   if (b.object !== "balance_transaction") invalid("object");
   const id = asNonemptyString(b.id) ?? invalid("id");
@@ -185,7 +186,10 @@ export function makeTransferFeeEvidenceClient(stripe: StripeFeeEvidenceLike): Tr
       const bt = asNonemptyString(t.balance_transaction) ?? asNonemptyString(asRecord(t.balance_transaction)?.id);
       if (!bt) return { status: "not_posted", transferId };
       const txn = await stripe.balanceTransactions.retrieve(bt);
-      return { status: "evidenced", evidence: parseTransferFeeEvidence(txn, { transferId, balanceTransactionId: bt, livemode: expectedLivemode }) };
+      return {
+        status: "evidenced",
+        evidence: parseTransferFeeEvidence(txn, { transferId, balanceTransactionId: bt, livemode: expectedLivemode }),
+      };
     },
   };
 }

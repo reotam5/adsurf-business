@@ -72,7 +72,8 @@
   --ring: hsl(0, 0%, 53%);
 }
 
-:root[data-theme="dark"] .ved-editor-veil, .dark .ved-editor-veil {
+:root[data-theme="dark"] .ved-editor-veil,
+.dark .ved-editor-veil {
   --background: hsl(0, 0%, 5%);
   --foreground: hsl(0 0% 87%);
   --card: hsl(0, 0%, 5%);

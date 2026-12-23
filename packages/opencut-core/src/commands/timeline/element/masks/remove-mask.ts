@@ -3,65 +3,54 @@ import { Command, type CommandResult } from "../../../base-command.js";
 import { isMaskableElement, updateElementInSceneTracks } from "../../../../timeline/index.js";
 import type { SceneTracks, MaskableElement } from "../../../../timeline/index.js";
 
-function removeMaskFromElement({
-	element,
-	maskId,
-}: {
-	element: MaskableElement;
-	maskId: string;
-}): MaskableElement {
-	const currentMasks = element.masks ?? [];
-	const filteredMasks = currentMasks.filter((mask) => mask.id !== maskId);
-	return { ...element, masks: filteredMasks };
+function removeMaskFromElement({ element, maskId }: { element: MaskableElement; maskId: string }): MaskableElement {
+  const currentMasks = element.masks ?? [];
+  const filteredMasks = currentMasks.filter((mask) => mask.id !== maskId);
+  return { ...element, masks: filteredMasks };
 }
 
 export class RemoveMaskCommand extends Command {
-	private savedState: SceneTracks | null = null;
-	private readonly trackId: string;
-	private readonly elementId: string;
-	private readonly maskId: string;
+  private savedState: SceneTracks | null = null;
 
-	constructor({
-		trackId,
-		elementId,
-		maskId,
-	}: {
-		trackId: string;
-		elementId: string;
-		maskId: string;
-	}) {
-		super();
-		this.trackId = trackId;
-		this.elementId = elementId;
-		this.maskId = maskId;
-	}
+  private readonly trackId: string;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedState = editor.scenes.getActiveScene().tracks;
+  private readonly elementId: string;
 
-		const updatedTracks = updateElementInSceneTracks({
-			tracks: this.savedState,
-			trackId: this.trackId,
-			elementId: this.elementId,
-			elementPredicate: isMaskableElement,
-			update: (element) => {
-				if (!isMaskableElement(element)) return element;
-				return removeMaskFromElement({
-					element,
-					maskId: this.maskId,
-				});
-			},
-		});
+  private readonly maskId: string;
 
-		editor.timeline.updateTracks(updatedTracks);
-		return undefined;
-	}
+  constructor({ trackId, elementId, maskId }: { trackId: string; elementId: string; maskId: string }) {
+    super();
+    this.trackId = trackId;
+    this.elementId = elementId;
+    this.maskId = maskId;
+  }
 
-	undo(): void {
-		if (this.savedState) {
-			const editor = EditorCore.getInstance();
-			editor.timeline.updateTracks(this.savedState);
-		}
-	}
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedState = editor.scenes.getActiveScene().tracks;
+
+    const updatedTracks = updateElementInSceneTracks({
+      tracks: this.savedState,
+      trackId: this.trackId,
+      elementId: this.elementId,
+      elementPredicate: isMaskableElement,
+      update: (element) => {
+        if (!isMaskableElement(element)) return element;
+        return removeMaskFromElement({
+          element,
+          maskId: this.maskId,
+        });
+      },
+    });
+
+    editor.timeline.updateTracks(updatedTracks);
+    return undefined;
+  }
+
+  undo(): void {
+    if (this.savedState) {
+      const editor = EditorCore.getInstance();
+      editor.timeline.updateTracks(this.savedState);
+    }
+  }
 }

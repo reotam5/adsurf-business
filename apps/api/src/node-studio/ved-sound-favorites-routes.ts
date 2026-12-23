@@ -22,23 +22,41 @@ export function registerVedSoundFavoritesRoutes(
   // in the query/body and is checked against the authenticated principal in
   // the application functions (fail-closed 409 account_mismatch).
   app.get("/api/studio/sound-favorites", async (req: any, reply) => {
-    try { return await listSoundFavorites(await requireUser(req), (req.query ?? {}) as any); }
-    catch (e) { return handleError(reply, e); }
+    try {
+      return await listSoundFavorites(await requireUser(req), (req.query ?? {}) as any);
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
   // Idempotent add (PUT): the catalog sound id travels in the path; no
   // request-body metadata is trusted or stored.
   app.put("/api/studio/sound-favorites/:soundId", async (req: any, reply) => {
-    try { return await addSoundFavorite(await requireUser(req), { ...((req.body ?? {}) as any), soundId: req.params.soundId }); }
-    catch (e) { return handleError(reply, e); }
+    try {
+      return await addSoundFavorite(await requireUser(req), {
+        ...((req.body ?? {}) as any),
+        soundId: req.params.soundId,
+      });
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
   app.delete("/api/studio/sound-favorites/:soundId", async (req: any, reply) => {
-    try { return await removeSoundFavorite(await requireUser(req), { ...((req.body ?? {}) as any), soundId: req.params.soundId }); }
-    catch (e) { return handleError(reply, e); }
+    try {
+      return await removeSoundFavorite(await requireUser(req), {
+        ...((req.body ?? {}) as any),
+        soundId: req.params.soundId,
+      });
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
   // UI "Clear all": same account-scoped clear operation (issue #5: expose it).
   // The server requires an explicit confirm flag, matching the MCP tool.
   app.delete("/api/studio/sound-favorites", async (req: any, reply) => {
-    try { return await clearSoundFavorites(await requireUser(req), (req.body ?? {}) as any); }
-    catch (e) { return handleError(reply, e); }
+    try {
+      return await clearSoundFavorites(await requireUser(req), (req.body ?? {}) as any);
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
 }

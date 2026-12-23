@@ -67,7 +67,9 @@ export type ImageAdvancedParam = {
   label: string;
   type: "enum" | "number" | "boolean" | "string";
   values?: readonly string[];
-  min?: number; max?: number; step?: number;
+  min?: number;
+  max?: number;
+  step?: number;
   default?: string | number | boolean;
   maxChars?: number;
   hint?: string;
@@ -130,7 +132,7 @@ export type ImageModelDef = {
   aspectKey?: "aspect_ratio" | "size" | "image_size";
   fixedInput?: Record<string, unknown>;
   // Absent on models with no aspect control (kontext, gpt-image-2).
-  aspectRatios: readonly string[];  // always emitted (empty = model takes no aspect/size input)
+  aspectRatios: readonly string[]; // always emitted (empty = model takes no aspect/size input)
   aspectRequired?: boolean;
   editAspectRequired?: boolean;
   resolutions?: readonly string[];
@@ -146,13 +148,22 @@ export type ImageModelDef = {
   textModel: string;
   editModel: string;
   // Absent on text-to-image-only models (maxRefs 0).
-  refField?: "image_input" | "image_urls" | "input_urls" | "files_url" | "image_url" | "reference_image_urls" | "input_image";
+  refField?:
+    "image_input" | "image_urls" | "input_urls" | "files_url" | "image_url" | "reference_image_urls" | "input_image";
   // Reference field takes ONE url string, not an array (qwen legacy, kontext).
   refSingle?: boolean;
   // Additional reference roles beyond the primary refField (mask inputs, dual
   // base-image + character-reference models). Declarative: capabilities,
   // validation, task building and the port UI all derive from this list.
-  extraRefRoles?: readonly { role: string; field: string; min: number; max: number; required: boolean; single: boolean; label: string }[];
+  extraRefRoles?: readonly {
+    role: string;
+    field: string;
+    min: number;
+    max: number;
+    required: boolean;
+    single: boolean;
+    label: string;
+  }[];
   editAspectRatios?: readonly string[];
   // Ordinary supported settings beyond the curated set, rendered in the
   // "advanced" collapse. Validated server-side; unknown keys are rejected.
@@ -165,115 +176,76 @@ export type ImageModelDef = {
   unsupportedModes?: readonly string[];
 };
 
-
 export const IMAGE_MODELS: readonly ImageModelDef[] = [
   {
-    "id": "flux-2-pro",
-    "label": "FLUX 2 Pro",
-    "maker": "Black Forest Labs",
-    "textModel": "flux-2/pro-text-to-image",
-    "editModel": "flux-2/pro-image-to-image",
-    "maxPrompt": 5000,
-    "refField": "input_urls",
-    "maxRefs": 8,
-    "aspectKey": "aspect_ratio",
-    "aspectRatios": [
-      "1:1",
-      "4:3",
-      "3:4",
-      "16:9",
-      "9:16",
-      "3:2",
-      "2:3"
-    ],
-    "aspectRequired": true,
-    "editAspectRatios": [
-      "1:1",
-      "4:3",
-      "3:4",
-      "16:9",
-      "9:16",
-      "3:2",
-      "2:3",
-      "auto"
-    ],
-    "resolutions": [
-      "1K",
-      "2K"
-    ],
-    "resolutionRequired": true,
-    "pricing": {
-      "kind": "byResolution",
-      "exact": true,
-      "byResolution": {
+    id: "flux-2-pro",
+    label: "FLUX 2 Pro",
+    maker: "Black Forest Labs",
+    textModel: "flux-2/pro-text-to-image",
+    editModel: "flux-2/pro-image-to-image",
+    maxPrompt: 5000,
+    refField: "input_urls",
+    maxRefs: 8,
+    aspectKey: "aspect_ratio",
+    aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"],
+    aspectRequired: true,
+    editAspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "auto"],
+    resolutions: ["1K", "2K"],
+    resolutionRequired: true,
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: {
         "1K": 5,
-        "2K": 7
+        "2K": 7,
       },
-      "source": "https://kie.ai/flux-2",
-      "basis": "Kie Flux 2 owner page pricingDesc (pro-text-to-image / pro-image-to-image): \"5 credits (~$0.025) for 1K or 7 credits (~$0.035) for 2K - upload up to 8 reference images at no extra cost\""
+      source: "https://kie.ai/flux-2",
+      basis:
+        'Kie Flux 2 owner page pricingDesc (pro-text-to-image / pro-image-to-image): "5 credits (~$0.025) for 1K or 7 credits (~$0.035) for 2K - upload up to 8 reference images at no extra cost"',
     },
-    "advanced": [
+    advanced: [
       {
-        "key": "nsfw_checker",
-        "label": "追加のNSFWフィルター",
-        "type": "boolean",
-        "default": false
-      }
-    ]
+        key: "nsfw_checker",
+        label: "追加のNSFWフィルター",
+        type: "boolean",
+        default: false,
+      },
+    ],
   },
   {
-    "id": "flux-2-flex",
-    "label": "FLUX 2 Flex",
-    "maker": "Black Forest Labs",
-    "textModel": "flux-2/flex-text-to-image",
-    "editModel": "flux-2/flex-image-to-image",
-    "maxPrompt": 5000,
-    "refField": "input_urls",
-    "maxRefs": 8,
-    "aspectKey": "aspect_ratio",
-    "aspectRatios": [
-      "1:1",
-      "4:3",
-      "3:4",
-      "16:9",
-      "9:16",
-      "3:2",
-      "2:3"
-    ],
-    "aspectRequired": true,
-    "editAspectRatios": [
-      "1:1",
-      "4:3",
-      "3:4",
-      "16:9",
-      "9:16",
-      "3:2",
-      "2:3",
-      "auto"
-    ],
-    "resolutions": [
-      "1K",
-      "2K"
-    ],
-    "resolutionRequired": true,
-    "pricing": {
-      "kind": "byResolution",
-      "exact": true,
-      "byResolution": {
+    id: "flux-2-flex",
+    label: "FLUX 2 Flex",
+    maker: "Black Forest Labs",
+    textModel: "flux-2/flex-text-to-image",
+    editModel: "flux-2/flex-image-to-image",
+    maxPrompt: 5000,
+    refField: "input_urls",
+    maxRefs: 8,
+    aspectKey: "aspect_ratio",
+    aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"],
+    aspectRequired: true,
+    editAspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "auto"],
+    resolutions: ["1K", "2K"],
+    resolutionRequired: true,
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: {
         "1K": 14,
-        "2K": 24
+        "2K": 24,
       },
-      "source": "https://kie.ai/flux-2",
-      "basis": "Kie Flux 2 owner page pricingDesc (flex-text-to-image / flex-image-to-image): \"14 credits (~$0.07) for 1K or 24 credits (~$0.12) for 2K - upload up to 8 reference images at no extra cost\""
+      source: "https://kie.ai/flux-2",
+      basis:
+        'Kie Flux 2 owner page pricingDesc (flex-text-to-image / flex-image-to-image): "14 credits (~$0.07) for 1K or 24 credits (~$0.12) for 2K - upload up to 8 reference images at no extra cost"',
     },
-    "advanced": [
+    advanced: [
       {
-        "key": "nsfw_checker",
-        "label": "追加のNSFWフィルター",
-        "type": "boolean",
-        "default": false
-      }
-    ]
+        key: "nsfw_checker",
+        label: "追加のNSFWフィルター",
+        type: "boolean",
+        default: false,
+      },
+    ],
   },
   {
     // Legacy id kept byte-identical; now dual-mode (t2i + edit).
@@ -294,126 +266,124 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     resolutions: ["1K", "2K", "4K"],
     outputFormats: ["png", "jpeg", "webp"],
     numImages: { key: "num_images", min: 1, max: 4, default: 1 },
-    pricing: { kind: "byResolution", exact: true, byResolution: { "1K": 1.6, "2K": 2.5, "4K": 6.5 }, defaultResolution: "1K", source: "https://kie.ai/flux-3", basis: "Kie Flux 3 owner page FAQ: 1.6 credits per 1K image (~$0.008), 2.5 per 2K (~$0.0125), 6.5 per 4K (~$0.0325)" },
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: { "1K": 1.6, "2K": 2.5, "4K": 6.5 },
+      defaultResolution: "1K",
+      source: "https://kie.ai/flux-3",
+      basis:
+        "Kie Flux 3 owner page FAQ: 1.6 credits per 1K image (~$0.008), 2.5 per 2K (~$0.0125), 6.5 per 4K (~$0.0325)",
+    },
     unsupportedModes: ["width/height explicit size pair (t2i; overrides aspect+resolution)"],
   },
   {
-    "id": "flux-kontext-pro",
-    "label": "FLUX Kontext Pro",
-    "maker": "Black Forest Labs",
-    "textModel": "flux-kontext-pro",
-    "editModel": "flux-kontext-pro",
-    "refField": "input_image",
-    "refSingle": true,
-    "maxRefs": 1,
-    "aspectRatios": [
-      "21:9",
-      "16:9",
-      "4:3",
-      "1:1",
-      "3:4",
-      "9:16"
-    ],
-    "outputFormats": [
-      "jpeg",
-      "png"
-    ],
-    "fixedInput": {
-      "model": "flux-kontext-pro"
+    id: "flux-kontext-pro",
+    label: "FLUX Kontext Pro",
+    maker: "Black Forest Labs",
+    textModel: "flux-kontext-pro",
+    editModel: "flux-kontext-pro",
+    refField: "input_image",
+    refSingle: true,
+    maxRefs: 1,
+    aspectRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+    outputFormats: ["jpeg", "png"],
+    fixedInput: {
+      model: "flux-kontext-pro",
     },
-    "pricing": {
-      "kind": "flat",
-      "exact": true,
-      "flat": 5,
-      "source": "https://kie.ai/flux-kontext-api",
-      "basis": "Kie Flux Kontext owner page: \"Pro mode at 5 credits per image (approx $0.025)\""
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 5,
+      source: "https://kie.ai/flux-kontext-api",
+      basis: 'Kie Flux Kontext owner page: "Pro mode at 5 credits per image (approx $0.025)"',
     },
-    "advanced": [
-      {"key":"upload_cn","label":"中国のアップロードサーバーを使う","type":"boolean","hint":"オン: 中国、オフ: 中国以外。未設定時は提供元の既定値を使います。"},
+    advanced: [
       {
-        "key": "enable_translation",
-        "label": "プロンプトを英語に翻訳",
-        "type": "boolean",
-        "default": true
+        key: "upload_cn",
+        label: "中国のアップロードサーバーを使う",
+        type: "boolean",
+        hint: "オン: 中国、オフ: 中国以外。未設定時は提供元の既定値を使います。",
       },
       {
-        "key": "prompt_upsampling",
-        "label": "プロンプトを詳しくする",
-        "type": "boolean",
-        "default": false
+        key: "enable_translation",
+        label: "プロンプトを英語に翻訳",
+        type: "boolean",
+        default: true,
       },
       {
-        "key": "safety_tolerance",
-        "label": "安全設定（数値）",
-        "type": "number",
-        "default": 2
+        key: "prompt_upsampling",
+        label: "プロンプトを詳しくする",
+        type: "boolean",
+        default: false,
       },
       {
-        "key": "watermark",
-        "label": "追加する透かしの識別子",
-        "type": "string"
-      }
+        key: "safety_tolerance",
+        label: "安全設定（数値）",
+        type: "number",
+        default: 2,
+      },
+      {
+        key: "watermark",
+        label: "追加する透かしの識別子",
+        type: "string",
+      },
     ],
-    "aspectKey": "aspect_ratio"
+    aspectKey: "aspect_ratio",
   },
   {
-    "id": "flux-kontext-max",
-    "label": "FLUX Kontext Max",
-    "maker": "Black Forest Labs",
-    "textModel": "flux-kontext-max",
-    "editModel": "flux-kontext-max",
-    "refField": "input_image",
-    "refSingle": true,
-    "maxRefs": 1,
-    "aspectRatios": [
-      "21:9",
-      "16:9",
-      "4:3",
-      "1:1",
-      "3:4",
-      "9:16"
-    ],
-    "outputFormats": [
-      "jpeg",
-      "png"
-    ],
-    "fixedInput": {
-      "model": "flux-kontext-max"
+    id: "flux-kontext-max",
+    label: "FLUX Kontext Max",
+    maker: "Black Forest Labs",
+    textModel: "flux-kontext-max",
+    editModel: "flux-kontext-max",
+    refField: "input_image",
+    refSingle: true,
+    maxRefs: 1,
+    aspectRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+    outputFormats: ["jpeg", "png"],
+    fixedInput: {
+      model: "flux-kontext-max",
     },
-    "pricing": {
-      "kind": "flat",
-      "exact": true,
-      "flat": 10,
-      "source": "https://kie.ai/flux-kontext-api",
-      "basis": "Kie Flux Kontext owner page: \"Max mode at 10 credits per image (approx $0.05)\""
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 10,
+      source: "https://kie.ai/flux-kontext-api",
+      basis: 'Kie Flux Kontext owner page: "Max mode at 10 credits per image (approx $0.05)"',
     },
-    "advanced": [
-      {"key":"upload_cn","label":"中国のアップロードサーバーを使う","type":"boolean","hint":"オン: 中国、オフ: 中国以外。未設定時は提供元の既定値を使います。"},
+    advanced: [
       {
-        "key": "enable_translation",
-        "label": "プロンプトを英語に翻訳",
-        "type": "boolean",
-        "default": true
+        key: "upload_cn",
+        label: "中国のアップロードサーバーを使う",
+        type: "boolean",
+        hint: "オン: 中国、オフ: 中国以外。未設定時は提供元の既定値を使います。",
       },
       {
-        "key": "prompt_upsampling",
-        "label": "プロンプトを詳しくする",
-        "type": "boolean",
-        "default": false
+        key: "enable_translation",
+        label: "プロンプトを英語に翻訳",
+        type: "boolean",
+        default: true,
       },
       {
-        "key": "safety_tolerance",
-        "label": "安全設定（数値）",
-        "type": "number",
-        "default": 2
+        key: "prompt_upsampling",
+        label: "プロンプトを詳しくする",
+        type: "boolean",
+        default: false,
       },
       {
-        "key": "watermark",
-        "label": "追加する透かしの識別子",
-        "type": "string"
-      }
+        key: "safety_tolerance",
+        label: "安全設定（数値）",
+        type: "number",
+        default: 2,
+      },
+      {
+        key: "watermark",
+        label: "追加する透かしの識別子",
+        type: "string",
+      },
     ],
-    "aspectKey": "aspect_ratio"
+    aspectKey: "aspect_ratio",
   },
   {
     // Docs: https://docs.kie.ai/market/google/imagen4
@@ -427,8 +397,17 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectKey: "aspect_ratio",
     aspectRatios: ["1:1", "16:9", "9:16", "3:4", "4:3", "auto"],
     aspectRequired: true,
-    advanced: [{ key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }, { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 5000 }],
-    pricing: { kind: "flat", exact: true, flat: 8, source: "https://kie.ai/google/imagen4", basis: "Kie Imagen 4 owner page: \"Imagen 4 costs 8 credits per image ($0.04)\"" },
+    advanced: [
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 5000 },
+    ],
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 8,
+      source: "https://kie.ai/google/imagen4",
+      basis: 'Kie Imagen 4 owner page: "Imagen 4 costs 8 credits per image ($0.04)"',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/google/imagen4-fast
@@ -442,8 +421,17 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectKey: "aspect_ratio",
     aspectRatios: ["1:1", "16:9", "9:16", "3:4", "4:3", "auto"],
     aspectRequired: true,
-    advanced: [{ key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }, { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 5000 }],
-    pricing: { kind: "flat", exact: true, flat: 4, source: "https://kie.ai/google/imagen4", basis: "Kie Imagen 4 owner page: \"Imagen 4 Fast costs 4 credits per image (approx $0.020)\"" },
+    advanced: [
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 5000 },
+    ],
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 4,
+      source: "https://kie.ai/google/imagen4",
+      basis: 'Kie Imagen 4 owner page: "Imagen 4 Fast costs 4 credits per image (approx $0.020)"',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/google/imagen4-ultra
@@ -457,52 +445,47 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectKey: "aspect_ratio",
     aspectRatios: ["1:1", "16:9", "9:16", "3:4", "4:3", "auto"],
     aspectRequired: true,
-    advanced: [{ key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }, { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 5000 }],
-    pricing: { kind: "flat", exact: true, flat: 12, source: "https://kie.ai/google/imagen4", basis: "Kie Imagen 4 owner page: \"Imagen 4 Ultra costs 12 credits per image ($0.06)\"" },
+    advanced: [
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 5000 },
+    ],
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 12,
+      source: "https://kie.ai/google/imagen4",
+      basis: 'Kie Imagen 4 owner page: "Imagen 4 Ultra costs 12 credits per image ($0.06)"',
+    },
   },
   {
-    "id": "nano-banana",
-    "label": "Nano Banana",
-    "maker": "Google",
-    "textModel": "google/nano-banana",
-    "editModel": "google/nano-banana-edit",
-    "maxPrompt": 20000,
-    "refField": "image_urls",
-    "maxRefs": 10,
-    "aspectKey": "aspect_ratio",
-    "aspectRatios": [
-      "1:1",
-      "9:16",
-      "16:9",
-      "3:4",
-      "4:3",
-      "3:2",
-      "2:3",
-      "5:4",
-      "4:5",
-      "21:9",
-      "auto"
-    ],
-    "aspectRequired": false,
-    "outputFormats": [
-      "png",
-      "jpeg"
-    ],
-    "pricing": {
-      "kind": "flat",
-      "exact": true,
-      "flat": 4,
-      "source": "https://kie.ai/nano-banana",
-      "basis": "Kie Nano Banana owner page pricingDesc (google/nano-banana + google/nano-banana-edit): \"Nano Banana API costs 4 credits per image (~$0.02)\""
+    id: "nano-banana",
+    label: "Nano Banana",
+    maker: "Google",
+    textModel: "google/nano-banana",
+    editModel: "google/nano-banana-edit",
+    maxPrompt: 20000,
+    refField: "image_urls",
+    maxRefs: 10,
+    aspectKey: "aspect_ratio",
+    aspectRatios: ["1:1", "9:16", "16:9", "3:4", "4:3", "3:2", "2:3", "5:4", "4:5", "21:9", "auto"],
+    aspectRequired: false,
+    outputFormats: ["png", "jpeg"],
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 4,
+      source: "https://kie.ai/nano-banana",
+      basis:
+        'Kie Nano Banana owner page pricingDesc (google/nano-banana + google/nano-banana-edit): "Nano Banana API costs 4 credits per image (~$0.02)"',
     },
-    "advanced": [
+    advanced: [
       {
-        "key": "nsfw_checker",
-        "label": "追加のNSFWフィルター",
-        "type": "boolean",
-        "default": false
-      }
-    ]
+        key: "nsfw_checker",
+        label: "追加のNSFWフィルター",
+        type: "boolean",
+        default: false,
+      },
+    ],
   },
   {
     // Docs: https://docs.kie.ai/market/google/nano-banana-2-lite
@@ -515,9 +498,31 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     refField: "image_urls",
     maxRefs: 1,
     aspectKey: "aspect_ratio",
-    aspectRatios: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9", "auto"],
+    aspectRatios: [
+      "1:1",
+      "1:4",
+      "1:8",
+      "2:3",
+      "3:2",
+      "3:4",
+      "4:1",
+      "4:3",
+      "4:5",
+      "5:4",
+      "8:1",
+      "9:16",
+      "16:9",
+      "21:9",
+      "auto",
+    ],
     aspectRequired: true,
-    pricing: { kind: "flat", exact: true, flat: 4, source: "https://kie.ai/nano-banana-2-lite", basis: "Kie Nano Banana 2 Lite owner page: \"now just 4 credits ($0.02) for 1K\" (1K-only model)" },
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 4,
+      source: "https://kie.ai/nano-banana-2-lite",
+      basis: 'Kie Nano Banana 2 Lite owner page: "now just 4 credits ($0.02) for 1K" (1K-only model)',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/google/nanobanana2
@@ -530,11 +535,35 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     refField: "image_input",
     maxRefs: 10,
     aspectKey: "aspect_ratio",
-    aspectRatios: ["1:1", "2:3", "3:2", "1:4", "4:1", "3:4", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9", "auto"],
+    aspectRatios: [
+      "1:1",
+      "2:3",
+      "3:2",
+      "1:4",
+      "4:1",
+      "3:4",
+      "4:3",
+      "4:5",
+      "5:4",
+      "1:8",
+      "8:1",
+      "9:16",
+      "16:9",
+      "21:9",
+      "auto",
+    ],
     aspectRequired: false,
     resolutions: ["1K", "2K", "4K"],
     outputFormats: ["png", "jpg"],
-    pricing: { kind: "byResolution", exact: true, byResolution: { "1K": 8, "2K": 12, "4K": 18 }, defaultResolution: "1K", source: "https://kie.ai/nano-banana-2", basis: "Kie Nano Banana 2 owner page: \"8 credits ($0.04) for 1K, 12 credits ($0.06) for 2K, and 18 credits ($0.09) for 4K\"; docs resolution default 1K" },
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: { "1K": 8, "2K": 12, "4K": 18 },
+      defaultResolution: "1K",
+      source: "https://kie.ai/nano-banana-2",
+      basis:
+        'Kie Nano Banana 2 owner page: "8 credits ($0.04) for 1K, 12 credits ($0.06) for 2K, and 18 credits ($0.09) for 4K"; docs resolution default 1K',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/google/nanobanana-2-1
@@ -547,11 +576,35 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     refField: "image_input",
     maxRefs: 10,
     aspectKey: "aspect_ratio",
-    aspectRatios: ["1:1", "2:3", "3:2", "1:4", "4:1", "3:4", "4:3", "4:5", "5:4", "1:8", "8:1", "9:16", "16:9", "21:9", "auto"],
+    aspectRatios: [
+      "1:1",
+      "2:3",
+      "3:2",
+      "1:4",
+      "4:1",
+      "3:4",
+      "4:3",
+      "4:5",
+      "5:4",
+      "1:8",
+      "8:1",
+      "9:16",
+      "16:9",
+      "21:9",
+      "auto",
+    ],
     aspectRequired: false,
     resolutions: ["1K", "2K", "4K"],
     outputFormats: ["png", "jpg"],
-    pricing: { kind: "byResolution", exact: true, byResolution: { "1K": 4, "2K": 6, "4K": 9 }, defaultResolution: "1K", source: "https://kie.ai/nano-banana-2-1", basis: "Kie Nano Banana 2.1 owner page: \"4 credits ($0.02) for 1K, 6 credits ($0.03) for 2K, and 9 credits ($0.045) for 4K\"; docs resolution default 1K" },
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: { "1K": 4, "2K": 6, "4K": 9 },
+      defaultResolution: "1K",
+      source: "https://kie.ai/nano-banana-2-1",
+      basis:
+        'Kie Nano Banana 2.1 owner page: "4 credits ($0.02) for 1K, 6 credits ($0.03) for 2K, and 9 credits ($0.045) for 4K"; docs resolution default 1K',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/google/pro-image-to-image
@@ -568,7 +621,14 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRequired: false,
     resolutions: ["1K", "2K", "4K"],
     outputFormats: ["png", "jpg"],
-    pricing: { kind: "byResolution", exact: true, byResolution: { "1K": 18, "2K": 18, "4K": 24 }, defaultResolution: "1K", source: "https://kie.ai/nano-banana-pro", basis: "Kie Nano Banana Pro owner page: 18 credits (~$0.09) for 1K/2K and 24 credits (~$0.12) for 4K, flat rate" },
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: { "1K": 18, "2K": 18, "4K": 24 },
+      defaultResolution: "1K",
+      source: "https://kie.ai/nano-banana-pro",
+      basis: "Kie Nano Banana Pro owner page: 18 credits (~$0.09) for 1K/2K and 24 credits (~$0.12) for 4K, flat rate",
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/4o
@@ -582,7 +642,13 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectKey: "size",
     aspectRatios: ["1:1", "3:2", "2:3"],
     aspectRequired: true,
-    pricing: { kind: "flat", exact: true, flat: 6, source: "https://kie.ai/4o-image-api", basis: "Kie 4o owner page: 6 credits per image (~$0.03), flat all-inclusive" },
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 6,
+      source: "https://kie.ai/4o-image-api",
+      basis: "Kie 4o owner page: 6 credits per image (~$0.03), flat all-inclusive",
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/gpt-image/1-5-text-to-image
@@ -599,7 +665,14 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRequired: true,
     qualities: ["medium", "high"],
     qualityRequired: true,
-    pricing: { kind: "byQuality", exact: true, byQuality: { medium: 4, high: 22 }, source: "https://kie.ai/gpt-image-1.5", basis: "Kie GPT Image 1.5 owner page: \"text-to-image or image-to-image: medium quality 4 credits ($0.02) per image, high quality 22 credits ($0.11) per image\"; quality is docs-required" },
+    pricing: {
+      kind: "byQuality",
+      exact: true,
+      byQuality: { medium: 4, high: 22 },
+      source: "https://kie.ai/gpt-image-1.5",
+      basis:
+        'Kie GPT Image 1.5 owner page: "text-to-image or image-to-image: medium quality 4 credits ($0.02) per image, high quality 22 credits ($0.11) per image"; quality is docs-required',
+    },
   },
   {
     // aspect_ratio has no documented enum values; aspect not exposed until values verified.
@@ -616,8 +689,17 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRatios: [],
     resolutions: ["1K", "2K", "4K"],
     resolutionRequired: true,
-    advanced: [{ key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto" }],
-    pricing: { kind: "byResolution", exact: true, byResolution: { "1K": 6, "2K": 10, "4K": 16 }, source: "https://kie.ai/gpt-image-2", basis: "Kie GPT Image 2 owner page: \"6 credits ($0.03) for 1K, 10 credits ($0.05) for 2K, and 16 credits ($0.08) for 4K\". Resolution has no documented default and sets the price tier, so the registry requires an explicit pick." },
+    advanced: [
+      { key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto" },
+    ],
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: { "1K": 6, "2K": 10, "4K": 16 },
+      source: "https://kie.ai/gpt-image-2",
+      basis:
+        'Kie GPT Image 2 owner page: "6 credits ($0.03) for 1K, 10 credits ($0.05) for 2K, and 16 credits ($0.08) for 4K". Resolution has no documented default and sets the price tier, so the registry requires an explicit pick.',
+    },
     unsupportedModes: ["aspect_ratio (docs enum has resolution-conditional exclusions; needs cross-param gating)"],
   },
   {
@@ -636,8 +718,17 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRequired: false,
     resolutions: ["1K", "2K", "4K"],
     resolutionRequired: true,
-    advanced: [{ key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto" }],
-    pricing: { kind: "byResolution", exact: true, byResolution: { "1K": 6, "2K": 10, "4K": 16 }, source: "https://kie.ai/gpt-image-2-5", basis: "Kie GPT Image 2.5 owner page pricingDesc (flare text/image-to-image): \"6 credits ($0.03) for 1K, 10 credits ($0.05) for 2K, and 16 credits ($0.08) for 4K\". Resolution required (no documented default; price tier)." },
+    advanced: [
+      { key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto" },
+    ],
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: { "1K": 6, "2K": 10, "4K": 16 },
+      source: "https://kie.ai/gpt-image-2-5",
+      basis:
+        'Kie GPT Image 2.5 owner page pricingDesc (flare text/image-to-image): "6 credits ($0.03) for 1K, 10 credits ($0.05) for 2K, and 16 credits ($0.08) for 4K". Resolution required (no documented default; price tier).',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/gpt/gpt-image-2-5-sunburst-text-to-image
@@ -655,8 +746,17 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRequired: false,
     resolutions: ["1K", "2K", "4K"],
     resolutionRequired: true,
-    advanced: [{ key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto" }],
-    pricing: { kind: "byResolution", exact: true, byResolution: { "1K": 6, "2K": 10, "4K": 16 }, source: "https://kie.ai/gpt-image-2-5", basis: "Kie GPT Image 2.5 owner page pricingDesc (sunburst text/image-to-image): \"6 credits ($0.03) for 1K, 10 credits ($0.05) for 2K, and 16 credits ($0.08) for 4K\". Resolution required (no documented default; price tier)." },
+    advanced: [
+      { key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto" },
+    ],
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: { "1K": 6, "2K": 10, "4K": 16 },
+      source: "https://kie.ai/gpt-image-2-5",
+      basis:
+        'Kie GPT Image 2.5 owner page pricingDesc (sunburst text/image-to-image): "6 credits ($0.03) for 1K, 10 credits ($0.05) for 2K, and 16 credits ($0.08) for 4K". Resolution required (no documented default; price tier).',
+    },
   },
   {
     // output_format ['gif'] excluded: animation/vector output is a different pipeline contract
@@ -674,8 +774,17 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRatios: ["auto", "1:1", "16:9", "9:16", "3:2", "2:3", "21:9", "4:3"],
     aspectRequired: false,
     outputFormats: ["png"],
-    advanced: [{ key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto" }],
-    pricing: { kind: "flat", exact: true, flat: 5, source: "https://kie.ai/gpt-image-2-6", basis: "Kie GPT Image 2.6 owner page pricingDesc (economy text/image-to-image): \"just 5 credits ($0.025) per 1K image ... 1K only\"" },
+    advanced: [
+      { key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto" },
+    ],
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 5,
+      source: "https://kie.ai/gpt-image-2-6",
+      basis:
+        'Kie GPT Image 2.6 owner page pricingDesc (economy text/image-to-image): "just 5 credits ($0.025) per 1K image ... 1K only"',
+    },
     unsupportedModes: ["gif output + frame_count/frame_duration_ms (animation output contract)"],
   },
   {
@@ -691,14 +800,53 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     refField: "input_urls",
     maxRefs: 16,
     aspectKey: "aspect_ratio",
-    aspectRatios: ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "3:1", "1:3"],
+    aspectRatios: [
+      "auto",
+      "1:1",
+      "3:2",
+      "2:3",
+      "4:3",
+      "3:4",
+      "5:4",
+      "4:5",
+      "16:9",
+      "9:16",
+      "2:1",
+      "1:2",
+      "21:9",
+      "9:21",
+      "3:1",
+      "1:3",
+    ],
     aspectRequired: false,
     resolutions: ["1K", "2K", "4K"],
     qualities: ["low", "medium", "high", "xhigh", "max", "auto"],
     outputFormats: ["png", "jpeg", "webp"],
-    advanced: [{ key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto", hint: "transparent で背景透過" }, { key: "complexity", label: "複雑さ", type: "enum", values: ["low", "medium", "high"], default: "high" }, { key: "output_compression", label: "出力圧縮", type: "number", min: 0, max: 100, hint: "0-100" }],
-    pricing: { kind: "usageBased", exact: false, source: "https://kie.ai/gpt-image-2-6", basis: "Kie GPT Image 2.6 owner page: token-metered - text input 900 credits/1M tokens ($4.50), cached text input 225 ($1.125), image input 1,440 ($7.20), cached image input 360 ($1.80), image output 5,400 ($27.00), 10% below official. Total depends on measured token usage; renders as usage-based, never a fixed estimate." },
-    unsupportedModes: ["gif/svg output formats + frame_count/frame_duration_ms/svg params (animation/vector output contract)", "mask_url (edit; mask role pending)", "markup (edit annotation)", "moderation (policy, not a model control)"],
+    advanced: [
+      {
+        key: "background",
+        label: "背景",
+        type: "enum",
+        values: ["transparent", "opaque", "auto"],
+        default: "auto",
+        hint: "transparent で背景透過",
+      },
+      { key: "complexity", label: "複雑さ", type: "enum", values: ["low", "medium", "high"], default: "high" },
+      { key: "output_compression", label: "出力圧縮", type: "number", min: 0, max: 100, hint: "0-100" },
+    ],
+    pricing: {
+      kind: "usageBased",
+      exact: false,
+      source: "https://kie.ai/gpt-image-2-6",
+      basis:
+        "Kie GPT Image 2.6 owner page: token-metered - text input 900 credits/1M tokens ($4.50), cached text input 225 ($1.125), image input 1,440 ($7.20), cached image input 360 ($1.80), image output 5,400 ($27.00), 10% below official. Total depends on measured token usage; renders as usage-based, never a fixed estimate.",
+    },
+    unsupportedModes: [
+      "gif/svg output formats + frame_count/frame_duration_ms/svg params (animation/vector output contract)",
+      "mask_url (edit; mask role pending)",
+      "markup (edit annotation)",
+      "moderation (policy, not a model control)",
+    ],
   },
   {
     // output_format ['gif', 'svg'] excluded: animation/vector output is a different pipeline contract
@@ -713,14 +861,53 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     refField: "input_urls",
     maxRefs: 16,
     aspectKey: "aspect_ratio",
-    aspectRatios: ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "3:1", "1:3"],
+    aspectRatios: [
+      "auto",
+      "1:1",
+      "3:2",
+      "2:3",
+      "4:3",
+      "3:4",
+      "5:4",
+      "4:5",
+      "16:9",
+      "9:16",
+      "2:1",
+      "1:2",
+      "21:9",
+      "9:21",
+      "3:1",
+      "1:3",
+    ],
     aspectRequired: false,
     resolutions: ["1K", "2K", "4K"],
     qualities: ["low", "medium", "high", "xhigh", "max", "auto"],
     outputFormats: ["png", "jpeg", "webp"],
-    advanced: [{ key: "background", label: "背景", type: "enum", values: ["transparent", "opaque", "auto"], default: "auto", hint: "transparent で背景透過" }, { key: "complexity", label: "複雑さ", type: "enum", values: ["low", "medium", "high"], default: "high" }, { key: "output_compression", label: "出力圧縮", type: "number", min: 0, max: 100, hint: "0-100" }],
-    pricing: { kind: "usageBased", exact: false, source: "https://kie.ai/gpt-image-2-6", basis: "Kie GPT Image 2.6 owner page: token-metered - text input 900 credits/1M tokens ($4.50), cached text input 225 ($1.125), image input 1,440 ($7.20), cached image input 360 ($1.80), image output 5,400 ($27.00), 10% below official. Total depends on measured token usage; renders as usage-based, never a fixed estimate." },
-    unsupportedModes: ["gif/svg output formats + frame_count/frame_duration_ms/svg params (animation/vector output contract)", "mask_url (edit; mask role pending)", "markup (edit annotation)", "moderation (policy, not a model control)"],
+    advanced: [
+      {
+        key: "background",
+        label: "背景",
+        type: "enum",
+        values: ["transparent", "opaque", "auto"],
+        default: "auto",
+        hint: "transparent で背景透過",
+      },
+      { key: "complexity", label: "複雑さ", type: "enum", values: ["low", "medium", "high"], default: "high" },
+      { key: "output_compression", label: "出力圧縮", type: "number", min: 0, max: 100, hint: "0-100" },
+    ],
+    pricing: {
+      kind: "usageBased",
+      exact: false,
+      source: "https://kie.ai/gpt-image-2-6",
+      basis:
+        "Kie GPT Image 2.6 owner page: token-metered - text input 900 credits/1M tokens ($4.50), cached text input 225 ($1.125), image input 1,440 ($7.20), cached image input 360 ($1.80), image output 5,400 ($27.00), 10% below official. Total depends on measured token usage; renders as usage-based, never a fixed estimate.",
+    },
+    unsupportedModes: [
+      "gif/svg output formats + frame_count/frame_duration_ms/svg params (animation/vector output contract)",
+      "mask_url (edit; mask role pending)",
+      "markup (edit annotation)",
+      "moderation (policy, not a model control)",
+    ],
   },
   {
     // Legacy id kept byte-identical; now dual-mode. nsfw_checker off: user decision (verified iMessage 2026-11-03 4:17 PM, scoped Grok). t2i aspect required.
@@ -740,8 +927,23 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     // Legacy edit endpoint has no aspect_ratio input; text-to-image still does.
     editAspectRatios: [],
     fixedInput: { nsfw_checker: false },
-    pricing: { kind: "flat", exact: false, flat: 4, source: "https://kie.ai/pricing (grok-imagine, image-to-image: 4 credits per generation, verified 2026-11-05)", basis: "estimate_unit_ambiguity: 4 credits is the official per-GENERATION row, but the owner page says per IMAGE and a task may emit 2 images (text-to-image sibling bills per 2 images); actual settle can exceed this estimate - it is not an upper bound" },
-    advanced: [{key:"enable_pro",label:"品質優先モード",type:"boolean",textOnly:true,hint:"オン: 品質優先、オフ: 速度優先。テキストからの画像生成用。料金は実際の使用量で確定します。"}],
+    pricing: {
+      kind: "flat",
+      exact: false,
+      flat: 4,
+      source: "https://kie.ai/pricing (grok-imagine, image-to-image: 4 credits per generation, verified 2026-11-05)",
+      basis:
+        "estimate_unit_ambiguity: 4 credits is the official per-GENERATION row, but the owner page says per IMAGE and a task may emit 2 images (text-to-image sibling bills per 2 images); actual settle can exceed this estimate - it is not an upper bound",
+    },
+    advanced: [
+      {
+        key: "enable_pro",
+        label: "品質優先モード",
+        type: "boolean",
+        textOnly: true,
+        hint: "オン: 品質優先、オフ: 速度優先。テキストからの画像生成用。料金は実際の使用量で確定します。",
+      },
+    ],
   },
   {
     // Edit endpoint model id is grok-imagine-image-2-0/image-edit (docs page named image-to-image). Edit aspect REQUIRED; t2i aspect optional.
@@ -760,7 +962,14 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRequired: false,
     editAspectRatios: ["1:1", "2:3", "3:2", "16:9", "9:16", "auto"],
     editAspectRequired: true,
-    pricing: { kind: "flat", exact: true, flat: 4, source: "https://kie.ai/grok-imagine-image-2", basis: "Kie Grok Imagine Image 2.0 owner page pricingDesc (text-to-image / image-edit): \"4 credits per image (= $0.02)\"" },
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 4,
+      source: "https://kie.ai/grok-imagine-image-2",
+      basis:
+        'Kie Grok Imagine Image 2.0 owner page pricingDesc (text-to-image / image-edit): "4 credits per image (= $0.02)"',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/seedream/seedream
@@ -774,8 +983,25 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectKey: "image_size",
     aspectRatios: ["square", "square_hd", "portrait_4_3", "portrait_16_9", "landscape_4_3", "landscape_16_9"],
     aspectRequired: false,
-    advanced: [{ key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }, { key: "guidance_scale", label: "ガイダンススケール", type: "number", min: 1, max: 10, default: 2.5, hint: "1-10" }],
-    pricing: { kind: "flat", exact: true, flat: 3.5, source: "https://kie.ai/seedream", basis: "Kie Seedream owner page: \"Seedream V3 costs 3.5 credits per image ($0.0175)\"" },
+    advanced: [
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+      {
+        key: "guidance_scale",
+        label: "ガイダンススケール",
+        type: "number",
+        min: 1,
+        max: 10,
+        default: 2.5,
+        hint: "1-10",
+      },
+    ],
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 3.5,
+      source: "https://kie.ai/seedream",
+      basis: 'Kie Seedream owner page: "Seedream V3 costs 3.5 credits per image ($0.0175)"',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/seedream/seedream-v4-text-to-image
@@ -789,13 +1015,30 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     refField: "image_urls",
     maxRefs: 10,
     aspectKey: "image_size",
-    aspectRatios: ["square", "square_hd", "portrait_4_3", "portrait_3_2", "portrait_16_9", "landscape_4_3", "landscape_3_2", "landscape_16_9", "landscape_21_9"],
+    aspectRatios: [
+      "square",
+      "square_hd",
+      "portrait_4_3",
+      "portrait_3_2",
+      "portrait_16_9",
+      "landscape_4_3",
+      "landscape_3_2",
+      "landscape_16_9",
+      "landscape_21_9",
+    ],
     aspectRequired: false,
     resolutions: ["1K", "2K", "4K"],
     resolutionKey: "image_resolution",
     numImages: { key: "max_images", min: 1, max: 6, default: 1 },
     advanced: [{ key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }],
-    pricing: { kind: "flat", exact: true, flat: 5, source: "https://kie.ai/seedream-api", basis: "Kie Seedream V4 owner page: \"5 credits per image (~$0.025). The price is independent of image resolution and is solely determined by the final number of images returned\" (numImages multiplies)" },
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 5,
+      source: "https://kie.ai/seedream-api",
+      basis:
+        'Kie Seedream V4 owner page: "5 credits per image (~$0.025). The price is independent of image resolution and is solely determined by the final number of images returned" (numImages multiplies)',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/seedream/4-5-text-to-image
@@ -813,7 +1056,13 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRequired: true,
     qualities: ["basic", "high"],
     qualityRequired: true,
-    pricing: { kind: "flat", exact: true, flat: 6.5, source: "https://kie.ai/seedream-4-5", basis: "Kie Seedream 4.5 owner page: \"6.5 credits per image (=$0.0325)\"" },
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 6.5,
+      source: "https://kie.ai/seedream-4-5",
+      basis: 'Kie Seedream 4.5 owner page: "6.5 credits per image (=$0.0325)"',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/seedream/5-lite-text-to-image
@@ -832,7 +1081,14 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     qualities: ["basic", "high", "ultra"],
     qualityRequired: true,
     outputFormats: ["png", "jpeg"],
-    pricing: { kind: "flat", exact: true, flat: 5.5, source: "https://kie.ai/seedream5-0-lite", basis: "Kie Seedream 5.0 Lite owner page: \"5.5 credits per image (approx US $0.0275), up to 3K resolution text-to-image/edit\" (quality-independent per owner page)" },
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 5.5,
+      source: "https://kie.ai/seedream5-0-lite",
+      basis:
+        'Kie Seedream 5.0 Lite owner page: "5.5 credits per image (approx US $0.0275), up to 3K resolution text-to-image/edit" (quality-independent per owner page)',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/seedream/5-flash-text-to-image
@@ -851,7 +1107,14 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     resolutions: ["1K", "1.5K", "2K"],
     resolutionKey: "size",
     outputFormats: ["png", "jpeg"],
-    pricing: { kind: "flat", exact: true, flat: 3.24, source: "https://kie.ai/seedream-5-0-flash", basis: "Kie Seedream 5 Flash owner page: \"1K and 2K images are priced the same: 3.24 credits per image ($0.0162)\"" },
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 3.24,
+      source: "https://kie.ai/seedream-5-0-flash",
+      basis:
+        'Kie Seedream 5 Flash owner page: "1K and 2K images are priced the same: 3.24 credits per image ($0.0162)"',
+    },
   },
   {
     // Legacy id kept byte-identical; now dual-mode. quality basic=1K, high=2K, REQUIRED.
@@ -871,7 +1134,15 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     qualities: ["basic", "high"],
     qualityRequired: true,
     outputFormats: ["png", "jpeg"],
-    pricing: { kind: "byQuality", exact: true, byQuality: { basic: 7, high: 14 }, refCredits: { firstFree: true, each: 0.5 }, source: "https://kie.ai/seedream-5-0-pro", basis: "Kie Seedream 5.0 Pro owner page: 1K(basic) 7 credits ($0.035), 2K(high) 14 credits ($0.07) per image; input images 0.5 credits each ($0.0025), first input free" },
+    pricing: {
+      kind: "byQuality",
+      exact: true,
+      byQuality: { basic: 7, high: 14 },
+      refCredits: { firstFree: true, each: 0.5 },
+      source: "https://kie.ai/seedream-5-0-pro",
+      basis:
+        "Kie Seedream 5.0 Pro owner page: 1K(basic) 7 credits ($0.035), 2K(high) 14 credits ($0.07) per image; input images 0.5 credits each ($0.0025), first input free",
+    },
   },
   {
     // aspect text-only; n provider default 4 -> explicit default 1 always sent.
@@ -892,8 +1163,19 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     resolutions: ["1K", "2K"],
     numImages: { key: "n", min: 1, max: 4, default: 1 },
     advanced: [{ key: "thinking_mode", label: "思考モード", type: "boolean", default: false }],
-    pricing: { kind: "flat", exact: true, flat: 4.8, source: "https://kie.ai/wan-2-7-image", basis: "Kie Wan 2.7 Image owner page: 4.8 credits per image (~$0.024)" },
-    unsupportedModes: ["enable_sequential (group mode, n up to 12)", "color_palette (3-10 colors; provider rejects its empty default - never sent)", "bbox_list (region boxes)", "watermark (provider default false applies)"],
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 4.8,
+      source: "https://kie.ai/wan-2-7-image",
+      basis: "Kie Wan 2.7 Image owner page: 4.8 credits per image (~$0.024)",
+    },
+    unsupportedModes: [
+      "enable_sequential (group mode, n up to 12)",
+      "color_palette (3-10 colors; provider rejects its empty default - never sent)",
+      "bbox_list (region boxes)",
+      "watermark (provider default false applies)",
+    ],
   },
   {
     // 4K text-to-image only; aspect text-only; n provider default 4 -> explicit default 1 always sent.
@@ -915,8 +1197,19 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     editResolutions: ["1K", "2K"],
     numImages: { key: "n", min: 1, max: 4, default: 1 },
     advanced: [{ key: "thinking_mode", label: "思考モード", type: "boolean", default: false }],
-    pricing: { kind: "flat", exact: true, flat: 12, source: "https://kie.ai/wan-2-7-image", basis: "Kie Wan 2.7 Image owner page: Pro 12 credits per image (~$0.06)" },
-    unsupportedModes: ["enable_sequential (group mode, n up to 12)", "color_palette (3-10 colors; provider rejects its empty default - never sent)", "bbox_list (region boxes)", "watermark (provider default false applies)"],
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 12,
+      source: "https://kie.ai/wan-2-7-image",
+      basis: "Kie Wan 2.7 Image owner page: Pro 12 credits per image (~$0.06)",
+    },
+    unsupportedModes: [
+      "enable_sequential (group mode, n up to 12)",
+      "color_palette (3-10 colors; provider rejects its empty default - never sent)",
+      "bbox_list (region boxes)",
+      "watermark (provider default false applies)",
+    ],
   },
   {
     // Docs: https://docs.kie.ai/market/qwen/text-to-image
@@ -935,9 +1228,45 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectRatios: ["square", "square_hd", "portrait_4_3", "portrait_16_9", "landscape_4_3", "landscape_16_9"],
     aspectRequired: false,
     outputFormats: ["png", "jpeg"],
-    advanced: [{ key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }, { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 }, { key: "num_inference_steps", label: "推論ステップ数", type: "number", min: 2, max: 250, default: 30 }, { key: "guidance_scale", label: "ガイダンススケール", type: "number", min: 0, max: 20, default: 2.5 }, { key: "acceleration", label: "高速化", type: "enum", values: ["none", "regular", "high"], default: "none" }, { key: "strength", label: "変化の強さ", type: "number", editOnly: true, min: 0, max: 1, default: 0.8, hint: "0-1 (i2i)" }],
-    pricing: { kind: "perMegapixel", exact: false, rate: 4, editFlat: 4, defaultSize: "square_hd", sizeMegapixels: { square: 0.262144, square_hd: 1.048576, portrait_4_3: 0.786432, portrait_16_9: 0.589824, landscape_4_3: 0.786432, landscape_16_9: 0.589824 }, source: "https://kie.ai/qwen-image", basis: "Kie Qwen Image owner page: \"Qwen Image is priced at 4 credits per megapixel\" (t2i) and \"Qwen Image-to-Image costs 4 credits per image (= $0.02)\" (edit). Preset dims from the Kie owner-page playground config: square 512*512, square_hd 1024*1024, portrait_4_3 768*1024, portrait_16_9 576*1024, landscape_4_3 1024*768, landscape_16_9 1024*576. Unset size uses the playground default square_hd; per-billing rounding unverified, so the estimate is inexact." },
-    unsupportedModes: ["enable_safety_checker (safety policy, not a model control)", "num_images (edit endpoint only; per-endpoint param)"],
+    advanced: [
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 },
+      { key: "num_inference_steps", label: "推論ステップ数", type: "number", min: 2, max: 250, default: 30 },
+      { key: "guidance_scale", label: "ガイダンススケール", type: "number", min: 0, max: 20, default: 2.5 },
+      { key: "acceleration", label: "高速化", type: "enum", values: ["none", "regular", "high"], default: "none" },
+      {
+        key: "strength",
+        label: "変化の強さ",
+        type: "number",
+        editOnly: true,
+        min: 0,
+        max: 1,
+        default: 0.8,
+        hint: "0-1 (i2i)",
+      },
+    ],
+    pricing: {
+      kind: "perMegapixel",
+      exact: false,
+      rate: 4,
+      editFlat: 4,
+      defaultSize: "square_hd",
+      sizeMegapixels: {
+        square: 0.262144,
+        square_hd: 1.048576,
+        portrait_4_3: 0.786432,
+        portrait_16_9: 0.589824,
+        landscape_4_3: 0.786432,
+        landscape_16_9: 0.589824,
+      },
+      source: "https://kie.ai/qwen-image",
+      basis:
+        'Kie Qwen Image owner page: "Qwen Image is priced at 4 credits per megapixel" (t2i) and "Qwen Image-to-Image costs 4 credits per image (= $0.02)" (edit). Preset dims from the Kie owner-page playground config: square 512*512, square_hd 1024*1024, portrait_4_3 768*1024, portrait_16_9 576*1024, landscape_4_3 1024*768, landscape_16_9 1024*576. Unset size uses the playground default square_hd; per-billing rounding unverified, so the estimate is inexact.',
+    },
+    unsupportedModes: [
+      "enable_safety_checker (safety policy, not a model control)",
+      "num_images (edit endpoint only; per-endpoint param)",
+    ],
   },
   {
     // Docs: https://docs.kie.ai/market/qwen/image-edit
@@ -958,101 +1287,106 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     outputFormats: ["jpeg", "png"],
     // App default is one image; owning endpoint declares a string enum, no default.
     numImages: { key: "num_images", min: 1, max: 4, default: 1, wireType: "string" },
-    advanced: [{ key: "enable_safety_checker", label: "安全性チェック", type: "boolean" }, { key: "nsfw_checker", label: "追加コンテンツフィルター", type: "boolean" }, { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }, { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 }, { key: "num_inference_steps", label: "推論ステップ数", type: "number", min: 2, max: 49, default: 25 }, { key: "guidance_scale", label: "ガイダンススケール", type: "number", min: 0, max: 20, default: 4 }, { key: "acceleration", label: "高速化", type: "enum", values: ["none", "regular", "high"], default: "none" }],
-    pricing: { kind: "perMegapixel", exact: false, rate: 6, defaultSize: "landscape_4_3", sizeMegapixels: { square: 0.262144, square_hd: 1.048576, portrait_4_3: 0.786432, portrait_16_9: 0.589824, landscape_4_3: 0.786432, landscape_16_9: 0.589824 }, source: "https://kie.ai/qwen/image-edit", basis: "Kie Qwen Image Edit owner page: \"Price approx $0.03 per megapixel, depending on the image aspect ratio\" (~6 credits/MP); docs image_size default landscape_4_3. Preset dims from the Kie owner-page playground config: square 512*512, square_hd 1024*1024, portrait_4_3 768*1024, portrait_16_9 576*1024, landscape_4_3 1024*768, landscape_16_9 1024*576. Approximate page wording, so the estimate is inexact." },
+    advanced: [
+      { key: "enable_safety_checker", label: "安全性チェック", type: "boolean" },
+      { key: "nsfw_checker", label: "追加コンテンツフィルター", type: "boolean" },
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 },
+      { key: "num_inference_steps", label: "推論ステップ数", type: "number", min: 2, max: 49, default: 25 },
+      { key: "guidance_scale", label: "ガイダンススケール", type: "number", min: 0, max: 20, default: 4 },
+      { key: "acceleration", label: "高速化", type: "enum", values: ["none", "regular", "high"], default: "none" },
+    ],
+    pricing: {
+      kind: "perMegapixel",
+      exact: false,
+      rate: 6,
+      defaultSize: "landscape_4_3",
+      sizeMegapixels: {
+        square: 0.262144,
+        square_hd: 1.048576,
+        portrait_4_3: 0.786432,
+        portrait_16_9: 0.589824,
+        landscape_4_3: 0.786432,
+        landscape_16_9: 0.589824,
+      },
+      source: "https://kie.ai/qwen/image-edit",
+      basis:
+        'Kie Qwen Image Edit owner page: "Price approx $0.03 per megapixel, depending on the image aspect ratio" (~6 credits/MP); docs image_size default landscape_4_3. Preset dims from the Kie owner-page playground config: square 512*512, square_hd 1024*1024, portrait_4_3 768*1024, portrait_16_9 576*1024, landscape_4_3 1024*768, landscape_16_9 1024*576. Approximate page wording, so the estimate is inexact.',
+    },
   },
   {
-    "id": "qwen2",
-    "label": "Qwen Image 2",
-    "maker": "Alibaba",
-    "makerGroup": "Qwen",
-    "textModel": "qwen2/text-to-image",
-    "editModel": "qwen2/text-to-image",
-    "maxPrompt": 5000,
-    "maxRefs": 0,
-    "aspectKey": "image_size",
-    "aspectRatios": [
-      "1:1",
-      "3:4",
-      "4:3",
-      "9:16",
-      "16:9"
-    ],
-    "aspectRequired": false,
-    "outputFormats": [
-      "jpeg",
-      "png"
-    ],
-    "advanced": [
+    id: "qwen2",
+    label: "Qwen Image 2",
+    maker: "Alibaba",
+    makerGroup: "Qwen",
+    textModel: "qwen2/text-to-image",
+    editModel: "qwen2/text-to-image",
+    maxPrompt: 5000,
+    maxRefs: 0,
+    aspectKey: "image_size",
+    aspectRatios: ["1:1", "3:4", "4:3", "9:16", "16:9"],
+    aspectRequired: false,
+    outputFormats: ["jpeg", "png"],
+    advanced: [
       {
-        "key": "seed",
-        "label": "シード",
-        "type": "number",
-        "hint": "再現用の乱数シード"
+        key: "seed",
+        label: "シード",
+        type: "number",
+        hint: "再現用の乱数シード",
       },
       {
-        "key": "nsfw_checker",
-        "label": "追加のNSFWフィルター",
-        "type": "boolean",
-        "default": false
-      }
+        key: "nsfw_checker",
+        label: "追加のNSFWフィルター",
+        type: "boolean",
+        default: false,
+      },
     ],
-    "pricing": {
-      "kind": "flat",
-      "exact": false,
-      "flat": 6,
-      "source": "https://kie.ai/qwen-image-2",
-      "basis": "Kie Qwen Image 2 owner page pricingDesc (qwen2/text-to-image): \"Price approx $0.03 per image, depending on the image aspect ratio\" (~6 credits/image). Approximate page wording, so the estimate is inexact."
-    }
+    pricing: {
+      kind: "flat",
+      exact: false,
+      flat: 6,
+      source: "https://kie.ai/qwen-image-2",
+      basis:
+        'Kie Qwen Image 2 owner page pricingDesc (qwen2/text-to-image): "Price approx $0.03 per image, depending on the image aspect ratio" (~6 credits/image). Approximate page wording, so the estimate is inexact.',
+    },
   },
   {
-    "id": "qwen2-image-edit",
-    "label": "Qwen Image 2 Edit",
-    "maker": "Alibaba",
-    "makerGroup": "Qwen",
-    "textModel": "qwen2/image-edit",
-    "editModel": "qwen2/image-edit",
-    "maxPrompt": 800,
-    "refField": "image_url",
-    "maxRefs": 3,
-    "refsRequired": true,
-    "aspectKey": "image_size",
-    "aspectRatios": [
-      "1:1",
-      "2:3",
-      "3:2",
-      "3:4",
-      "4:3",
-      "9:16",
-      "16:9",
-      "21:9"
-    ],
-    "aspectRequired": false,
-    "outputFormats": [
-      "jpeg",
-      "png"
-    ],
-    "advanced": [
+    id: "qwen2-image-edit",
+    label: "Qwen Image 2 Edit",
+    maker: "Alibaba",
+    makerGroup: "Qwen",
+    textModel: "qwen2/image-edit",
+    editModel: "qwen2/image-edit",
+    maxPrompt: 800,
+    refField: "image_url",
+    maxRefs: 3,
+    refsRequired: true,
+    aspectKey: "image_size",
+    aspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "21:9"],
+    aspectRequired: false,
+    outputFormats: ["jpeg", "png"],
+    advanced: [
       {
-        "key": "seed",
-        "label": "シード",
-        "type": "number",
-        "hint": "再現用の乱数シード"
+        key: "seed",
+        label: "シード",
+        type: "number",
+        hint: "再現用の乱数シード",
       },
       {
-        "key": "nsfw_checker",
-        "label": "追加のNSFWフィルター",
-        "type": "boolean",
-        "default": false
-      }
+        key: "nsfw_checker",
+        label: "追加のNSFWフィルター",
+        type: "boolean",
+        default: false,
+      },
     ],
-    "pricing": {
-      "kind": "flat",
-      "exact": false,
-      "flat": 6,
-      "source": "https://kie.ai/qwen-image-2",
-      "basis": "Kie Qwen Image 2 owner page pricingDesc (qwen2/image-edit): \"Price approx $0.03 per image, depending on the image aspect ratio\" (~6 credits/image). Approximate page wording, so the estimate is inexact."
-    }
+    pricing: {
+      kind: "flat",
+      exact: false,
+      flat: 6,
+      source: "https://kie.ai/qwen-image-2",
+      basis:
+        'Kie Qwen Image 2 owner page pricingDesc (qwen2/image-edit): "Price approx $0.03 per image, depending on the image aspect ratio" (~6 credits/image). Approximate page wording, so the estimate is inexact.',
+    },
   },
   {
     // Docs: https://docs.kie.ai/market/qwen2-1/text-to-image
@@ -1072,153 +1406,137 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     editAspectRatios: ["auto", "1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "21:9", "9:21"],
     resolutions: ["1K", "2K"],
     outputFormats: ["png", "webp", "jpeg"],
-    advanced: [{ key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }, { key: "enhance_prompt", label: "プロンプト強化", type: "boolean", default: true }, { key: "background", label: "背景", type: "enum", values: ["opaque", "transparent"], default: "opaque" }],
-    pricing: { kind: "byResolution", exact: true, byResolution: { "1K": 4, "2K": 8 }, defaultResolution: "1K", source: "https://kie.ai/qwen-image-2.1", basis: "Kie Qwen-Image-2.1 owner page: \"4 credits per 1K image (approx $0.02) and 8 credits per 2K image (approx $0.04)\"; docs resolution default 1K" },
+    advanced: [
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+      { key: "enhance_prompt", label: "プロンプト強化", type: "boolean", default: true },
+      { key: "background", label: "背景", type: "enum", values: ["opaque", "transparent"], default: "opaque" },
+    ],
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: { "1K": 4, "2K": 8 },
+      defaultResolution: "1K",
+      source: "https://kie.ai/qwen-image-2.1",
+      basis:
+        'Kie Qwen-Image-2.1 owner page: "4 credits per 1K image (approx $0.02) and 8 credits per 2K image (approx $0.04)"; docs resolution default 1K',
+    },
     unsupportedModes: ["mask_url (optional inpaint mask; mask role pending)"],
   },
   {
-    "id": "qwen3",
-    "label": "Qwen Image 3",
-    "maker": "Alibaba",
-    "makerGroup": "Qwen",
-    "textModel": "qwen3/text-to-image",
-    "editModel": "qwen3/image-to-image",
-    "maxPrompt": 5000,
-    "refField": "image_urls",
-    "maxRefs": 3,
-    "aspectKey": "image_size",
-    "aspectRatios": [
-      "1:1",
-      "3:2",
-      "2:3",
-      "4:3",
-      "3:4",
-      "16:9",
-      "9:16",
-      "21:9"
-    ],
-    "aspectRequired": false,
-    "resolutions": [
-      "1K",
-      "2K"
-    ],
-    "outputFormats": [
-      "png",
-      "jpeg"
-    ],
-    "advanced": [
+    id: "qwen3",
+    label: "Qwen Image 3",
+    maker: "Alibaba",
+    makerGroup: "Qwen",
+    textModel: "qwen3/text-to-image",
+    editModel: "qwen3/image-to-image",
+    maxPrompt: 5000,
+    refField: "image_urls",
+    maxRefs: 3,
+    aspectKey: "image_size",
+    aspectRatios: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"],
+    aspectRequired: false,
+    resolutions: ["1K", "2K"],
+    outputFormats: ["png", "jpeg"],
+    advanced: [
       {
-        "key": "seed",
-        "label": "シード",
-        "type": "number",
-        "min": 0,
-        "max": 2147483647,
-        "hint": "再現用の乱数シード"
+        key: "seed",
+        label: "シード",
+        type: "number",
+        min: 0,
+        max: 2147483647,
+        hint: "再現用の乱数シード",
       },
       {
-        "key": "negative_prompt",
-        "label": "ネガティブプロンプト",
-        "type": "string",
-        "maxChars": 5000
+        key: "negative_prompt",
+        label: "ネガティブプロンプト",
+        type: "string",
+        maxChars: 5000,
       },
       {
-        "key": "prompt_extend",
-        "label": "プロンプト拡張",
-        "type": "boolean",
-        "default": true
+        key: "prompt_extend",
+        label: "プロンプト拡張",
+        type: "boolean",
+        default: true,
       },
       {
-        "key": "nsfw_checker",
-        "label": "追加のNSFWフィルター",
-        "type": "boolean",
-        "default": false
-      }
+        key: "nsfw_checker",
+        label: "追加のNSFWフィルター",
+        type: "boolean",
+        default: false,
+      },
     ],
-    "pricing": {
-      "kind": "flat",
-      "exact": true,
-      "flat": 4.8,
-      "refCredits": {
-        "firstFree": false,
-        "each": 0.5
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 4.8,
+      refCredits: {
+        firstFree: false,
+        each: 0.5,
       },
-      "source": "https://kie.ai/qwen-image-3",
-      "basis": "Kie Qwen Image 3.0 owner page: \"text-to-Image costs 4.8 credits per image (approx $0.024) for 1K/2K output\"; edit: \"Input images are charged at 0.5 credits per image\""
-    }
+      source: "https://kie.ai/qwen-image-3",
+      basis:
+        'Kie Qwen Image 3.0 owner page: "text-to-Image costs 4.8 credits per image (approx $0.024) for 1K/2K output"; edit: "Input images are charged at 0.5 credits per image"',
+    },
   },
   {
-    "id": "qwen3-pro",
-    "label": "Qwen Image 3 Pro",
-    "maker": "Alibaba",
-    "makerGroup": "Qwen",
-    "textModel": "qwen3/pro-text-to-image",
-    "editModel": "qwen3/pro-image-to-image",
-    "maxPrompt": 5000,
-    "refField": "image_urls",
-    "maxRefs": 3,
-    "aspectKey": "image_size",
-    "aspectRatios": [
-      "1:1",
-      "3:2",
-      "2:3",
-      "4:3",
-      "3:4",
-      "16:9",
-      "9:16",
-      "21:9"
-    ],
-    "aspectRequired": false,
-    "resolutions": [
-      "1K",
-      "2K"
-    ],
-    "outputFormats": [
-      "png",
-      "jpeg"
-    ],
-    "advanced": [
+    id: "qwen3-pro",
+    label: "Qwen Image 3 Pro",
+    maker: "Alibaba",
+    makerGroup: "Qwen",
+    textModel: "qwen3/pro-text-to-image",
+    editModel: "qwen3/pro-image-to-image",
+    maxPrompt: 5000,
+    refField: "image_urls",
+    maxRefs: 3,
+    aspectKey: "image_size",
+    aspectRatios: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"],
+    aspectRequired: false,
+    resolutions: ["1K", "2K"],
+    outputFormats: ["png", "jpeg"],
+    advanced: [
       {
-        "key": "seed",
-        "label": "シード",
-        "type": "number",
-        "min": 0,
-        "max": 2147483647,
-        "hint": "再現用の乱数シード"
+        key: "seed",
+        label: "シード",
+        type: "number",
+        min: 0,
+        max: 2147483647,
+        hint: "再現用の乱数シード",
       },
       {
-        "key": "negative_prompt",
-        "label": "ネガティブプロンプト",
-        "type": "string",
-        "maxChars": 5000
+        key: "negative_prompt",
+        label: "ネガティブプロンプト",
+        type: "string",
+        maxChars: 5000,
       },
       {
-        "key": "prompt_extend",
-        "label": "プロンプト拡張",
-        "type": "boolean",
-        "default": true
+        key: "prompt_extend",
+        label: "プロンプト拡張",
+        type: "boolean",
+        default: true,
       },
       {
-        "key": "nsfw_checker",
-        "label": "追加のNSFWフィルター",
-        "type": "boolean",
-        "default": false
-      }
+        key: "nsfw_checker",
+        label: "追加のNSFWフィルター",
+        type: "boolean",
+        default: false,
+      },
     ],
-    "pricing": {
-      "kind": "byResolution",
-      "exact": true,
-      "byResolution": {
+    pricing: {
+      kind: "byResolution",
+      exact: true,
+      byResolution: {
         "1K": 6.4,
-        "2K": 12
+        "2K": 12,
       },
-      "defaultResolution": "1K",
-      "refCredits": {
-        "firstFree": false,
-        "each": 0.5
+      defaultResolution: "1K",
+      refCredits: {
+        firstFree: false,
+        each: 0.5,
       },
-      "source": "https://kie.ai/qwen-image-3",
-      "basis": "Kie Qwen Image 3.0 Pro owner page: \"6.4 credits per image (approx $0.032) for 1K output and 12 credits per image (approx $0.06) for 2K output. Input images cost 0.5 credits per image\"; docs resolution default 1K"
-    }
+      source: "https://kie.ai/qwen-image-3",
+      basis:
+        'Kie Qwen Image 3.0 Pro owner page: "6.4 credits per image (approx $0.032) for 1K output and 12 credits per image (approx $0.06) for 2K output. Input images cost 0.5 credits per image"; docs resolution default 1K',
+    },
   },
   {
     // By Tongyi-MAI (Alibaba). t2i only; aspect required.
@@ -1234,157 +1552,132 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     aspectKey: "aspect_ratio",
     aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16"],
     aspectRequired: true,
-    pricing: { kind: "flat", exact: true, flat: 0.8, source: "https://kie.ai/z-image", basis: "Kie Z-Image owner page: \"flat 0.8 Kie credits per image (approx $0.004) - simple, all-inclusive pricing\"" },
-  },
-  {
-    "id": "ideogram-v3",
-    "label": "Ideogram V3",
-    "maker": "Ideogram",
-    "textModel": "ideogram/v3-text-to-image",
-    "editModel": "ideogram/v3-text-to-image",
-    "maxPrompt": 5000,
-    "maxRefs": 0,
-    "aspectKey": "image_size",
-    "aspectRatios": [
-      "square",
-      "square_hd",
-      "portrait_4_3",
-      "portrait_16_9",
-      "landscape_4_3",
-      "landscape_16_9"
-    ],
-    "aspectRequired": false,
-    "advanced": [
-      {
-        "key": "rendering_speed",
-        "label": "レンダリング速度",
-        "type": "enum",
-        "values": [
-          "TURBO",
-          "BALANCED",
-          "QUALITY"
-        ],
-        "default": "BALANCED"
-      },
-      {
-        "key": "style",
-        "label": "スタイル",
-        "type": "enum",
-        "values": [
-          "AUTO",
-          "GENERAL",
-          "REALISTIC",
-          "DESIGN"
-        ],
-        "default": "AUTO"
-      },
-      {
-        "key": "seed",
-        "label": "シード",
-        "type": "number",
-        "hint": "再現用の乱数シード"
-      },
-      {
-        "key": "negative_prompt",
-        "label": "ネガティブプロンプト",
-        "type": "string",
-        "maxChars": 5000
-      },
-      {
-        "key": "expand_prompt",
-        "label": "プロンプトを拡張",
-        "type": "boolean"
-      }
-    ],
-    "pricing": {
-      "kind": "byQuality",
-      "exact": true,
-      "byQuality": {
-        "TURBO": 3.5,
-        "BALANCED": 7,
-        "QUALITY": 10
-      },
-      "qualityKey": "rendering_speed",
-      "defaultQuality": "BALANCED",
-      "source": "https://kie.ai/ideogram/v3",
-      "basis": "Kie Ideogram V3 owner page: \"Ideogram V3 costs 3.5 credits ($0.0175) for Turbo, 7 credits ($0.035) for Balanced, or 10 credits (~$0.05) for Quality per image\"; docs rendering_speed default BALANCED"
-    }
-  },
-  {
-    "id": "ideogram-v3-remix",
-    "label": "Ideogram V3 Remix",
-    "maker": "Ideogram",
-    "textModel": "ideogram/v3-remix",
-    "editModel": "ideogram/v3-remix",
-    "maxPrompt": 5000,
-    "refField": "image_url",
-    "refSingle": true,
-    "maxRefs": 1,
-    "refsRequired": true,
-    "aspectKey": "image_size",
-    "aspectRatios": [
-      "square",
-      "square_hd",
-      "portrait_4_3",
-      "portrait_16_9",
-      "landscape_4_3",
-      "landscape_16_9"
-    ],
-    "aspectRequired": false,
-    "numImages": {
-      "key": "num_images",
-      "min": 1,
-      "max": 4,
-      "default": 1
+    pricing: {
+      kind: "flat",
+      exact: true,
+      flat: 0.8,
+      source: "https://kie.ai/z-image",
+      basis: 'Kie Z-Image owner page: "flat 0.8 Kie credits per image (approx $0.004) - simple, all-inclusive pricing"',
     },
-    "advanced": [
+  },
+  {
+    id: "ideogram-v3",
+    label: "Ideogram V3",
+    maker: "Ideogram",
+    textModel: "ideogram/v3-text-to-image",
+    editModel: "ideogram/v3-text-to-image",
+    maxPrompt: 5000,
+    maxRefs: 0,
+    aspectKey: "image_size",
+    aspectRatios: ["square", "square_hd", "portrait_4_3", "portrait_16_9", "landscape_4_3", "landscape_16_9"],
+    aspectRequired: false,
+    advanced: [
       {
-        "key": "rendering_speed",
-        "label": "レンダリング速度",
-        "type": "enum",
-        "values": [
-          "TURBO",
-          "BALANCED",
-          "QUALITY"
-        ],
-        "default": "BALANCED"
+        key: "rendering_speed",
+        label: "レンダリング速度",
+        type: "enum",
+        values: ["TURBO", "BALANCED", "QUALITY"],
+        default: "BALANCED",
       },
       {
-        "key": "style",
-        "label": "スタイル",
-        "type": "enum",
-        "values": [
-          "AUTO",
-          "GENERAL",
-          "REALISTIC",
-          "DESIGN"
-        ],
-        "default": "AUTO"
+        key: "style",
+        label: "スタイル",
+        type: "enum",
+        values: ["AUTO", "GENERAL", "REALISTIC", "DESIGN"],
+        default: "AUTO",
       },
       {
-        "key": "seed",
-        "label": "シード",
-        "type": "number",
-        "hint": "再現用の乱数シード"
+        key: "seed",
+        label: "シード",
+        type: "number",
+        hint: "再現用の乱数シード",
       },
       {
-        "key": "negative_prompt",
-        "label": "ネガティブプロンプト",
-        "type": "string",
-        "maxChars": 5000
+        key: "negative_prompt",
+        label: "ネガティブプロンプト",
+        type: "string",
+        maxChars: 5000,
       },
       {
-        "key": "expand_prompt",
-        "label": "プロンプトを拡張",
-        "type": "boolean"
+        key: "expand_prompt",
+        label: "プロンプトを拡張",
+        type: "boolean",
+      },
+    ],
+    pricing: {
+      kind: "byQuality",
+      exact: true,
+      byQuality: {
+        TURBO: 3.5,
+        BALANCED: 7,
+        QUALITY: 10,
+      },
+      qualityKey: "rendering_speed",
+      defaultQuality: "BALANCED",
+      source: "https://kie.ai/ideogram/v3",
+      basis:
+        'Kie Ideogram V3 owner page: "Ideogram V3 costs 3.5 credits ($0.0175) for Turbo, 7 credits ($0.035) for Balanced, or 10 credits (~$0.05) for Quality per image"; docs rendering_speed default BALANCED',
+    },
+  },
+  {
+    id: "ideogram-v3-remix",
+    label: "Ideogram V3 Remix",
+    maker: "Ideogram",
+    textModel: "ideogram/v3-remix",
+    editModel: "ideogram/v3-remix",
+    maxPrompt: 5000,
+    refField: "image_url",
+    refSingle: true,
+    maxRefs: 1,
+    refsRequired: true,
+    aspectKey: "image_size",
+    aspectRatios: ["square", "square_hd", "portrait_4_3", "portrait_16_9", "landscape_4_3", "landscape_16_9"],
+    aspectRequired: false,
+    numImages: {
+      key: "num_images",
+      min: 1,
+      max: 4,
+      default: 1,
+    },
+    advanced: [
+      {
+        key: "rendering_speed",
+        label: "レンダリング速度",
+        type: "enum",
+        values: ["TURBO", "BALANCED", "QUALITY"],
+        default: "BALANCED",
       },
       {
-        "key": "strength",
-        "label": "元画像の影響度",
-        "type": "number",
-        "step": 0.01
-      }
-    ]
+        key: "style",
+        label: "スタイル",
+        type: "enum",
+        values: ["AUTO", "GENERAL", "REALISTIC", "DESIGN"],
+        default: "AUTO",
+      },
+      {
+        key: "seed",
+        label: "シード",
+        type: "number",
+        hint: "再現用の乱数シード",
+      },
+      {
+        key: "negative_prompt",
+        label: "ネガティブプロンプト",
+        type: "string",
+        maxChars: 5000,
+      },
+      {
+        key: "expand_prompt",
+        label: "プロンプトを拡張",
+        type: "boolean",
+      },
+      {
+        key: "strength",
+        label: "元画像の影響度",
+        type: "number",
+        step: 0.01,
+      },
+    ],
   },
   {
     // inpainting endpoint: the docs yaml lists no required fields, but the edit operation needs the base image + mask (provider rejects otherwise); mask_url is the inpaint mask input.
@@ -1399,179 +1692,179 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     refSingle: true,
     maxRefs: 1,
     refsRequired: true,
-    extraRefRoles: [{ role: "mask", field: "mask_url", min: 1, max: 1, required: true, single: true, label: "マスク画像" }],
+    extraRefRoles: [
+      { role: "mask", field: "mask_url", min: 1, max: 1, required: true, single: true, label: "マスク画像" },
+    ],
     aspectRatios: [],
-    advanced: [{ key: "rendering_speed", label: "レンダリング速度", type: "enum", values: ["TURBO", "BALANCED", "QUALITY"], default: "BALANCED" }, { key: "expand_prompt", label: "MagicPrompt", type: "boolean", default: true }, { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }],
-    pricing: { kind: "byQuality", exact: true, byQuality: { TURBO: 3.5, BALANCED: 7, QUALITY: 10 }, qualityKey: "rendering_speed", defaultQuality: "BALANCED", source: "https://kie.ai/ideogram/v3", basis: "Kie Ideogram V3 owner page pricingDesc (v3-edit): \"Ideogram V3 costs 3.5 credits ($0.0175) for Turbo, 7 credits ($0.035) for Balanced, or 10 credits (~$0.05) for Quality per image\"" },
+    advanced: [
+      {
+        key: "rendering_speed",
+        label: "レンダリング速度",
+        type: "enum",
+        values: ["TURBO", "BALANCED", "QUALITY"],
+        default: "BALANCED",
+      },
+      { key: "expand_prompt", label: "MagicPrompt", type: "boolean", default: true },
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+    ],
+    pricing: {
+      kind: "byQuality",
+      exact: true,
+      byQuality: { TURBO: 3.5, BALANCED: 7, QUALITY: 10 },
+      qualityKey: "rendering_speed",
+      defaultQuality: "BALANCED",
+      source: "https://kie.ai/ideogram/v3",
+      basis:
+        'Kie Ideogram V3 owner page pricingDesc (v3-edit): "Ideogram V3 costs 3.5 credits ($0.0175) for Turbo, 7 credits ($0.035) for Balanced, or 10 credits (~$0.05) for Quality per image"',
+    },
   },
   {
-    "id": "ideogram-character",
-    "label": "Ideogram Character",
-    "maker": "Ideogram",
-    "textModel": "ideogram/character",
-    "editModel": "ideogram/character",
-    "maxPrompt": 5000,
-    "refField": "reference_image_urls",
-    "maxRefs": 1,
-    "refsRequired": true,
-    "aspectKey": "image_size",
-    "aspectRatios": [
-      "square",
-      "square_hd",
-      "portrait_4_3",
-      "portrait_16_9",
-      "landscape_4_3",
-      "landscape_16_9"
-    ],
-    "aspectRequired": false,
-    "numImages": {
-      "key": "num_images",
-      "min": 1,
-      "max": 4,
-      "default": 1
+    id: "ideogram-character",
+    label: "Ideogram Character",
+    maker: "Ideogram",
+    textModel: "ideogram/character",
+    editModel: "ideogram/character",
+    maxPrompt: 5000,
+    refField: "reference_image_urls",
+    maxRefs: 1,
+    refsRequired: true,
+    aspectKey: "image_size",
+    aspectRatios: ["square", "square_hd", "portrait_4_3", "portrait_16_9", "landscape_4_3", "landscape_16_9"],
+    aspectRequired: false,
+    numImages: {
+      key: "num_images",
+      min: 1,
+      max: 4,
+      default: 1,
     },
-    "advanced": [
+    advanced: [
       {
-        "key": "rendering_speed",
-        "label": "レンダリング速度",
-        "type": "enum",
-        "values": [
-          "TURBO",
-          "BALANCED",
-          "QUALITY"
-        ],
-        "default": "BALANCED"
+        key: "rendering_speed",
+        label: "レンダリング速度",
+        type: "enum",
+        values: ["TURBO", "BALANCED", "QUALITY"],
+        default: "BALANCED",
       },
       {
-        "key": "style",
-        "label": "スタイル",
-        "type": "enum",
-        "values": [
-          "AUTO",
-          "REALISTIC",
-          "FICTION"
-        ],
-        "default": "AUTO"
+        key: "style",
+        label: "スタイル",
+        type: "enum",
+        values: ["AUTO", "REALISTIC", "FICTION"],
+        default: "AUTO",
       },
       {
-        "key": "seed",
-        "label": "シード",
-        "type": "number",
-        "hint": "再現用の乱数シード"
+        key: "seed",
+        label: "シード",
+        type: "number",
+        hint: "再現用の乱数シード",
       },
       {
-        "key": "negative_prompt",
-        "label": "ネガティブプロンプト",
-        "type": "string",
-        "maxChars": 5000
+        key: "negative_prompt",
+        label: "ネガティブプロンプト",
+        type: "string",
+        maxChars: 5000,
       },
       {
-        "key": "expand_prompt",
-        "label": "プロンプトを拡張",
-        "type": "boolean",
-        "default": true
-      }
+        key: "expand_prompt",
+        label: "プロンプトを拡張",
+        type: "boolean",
+        default: true,
+      },
     ],
-    "pricing": {
-      "kind": "byQuality",
-      "exact": true,
-      "byQuality": {
-        "TURBO": 12,
-        "BALANCED": 18,
-        "QUALITY": 24
+    pricing: {
+      kind: "byQuality",
+      exact: true,
+      byQuality: {
+        TURBO: 12,
+        BALANCED: 18,
+        QUALITY: 24,
       },
-      "qualityKey": "rendering_speed",
-      "defaultQuality": "BALANCED",
-      "source": "https://kie.ai/ideogram/character",
-      "basis": "Kie Ideogram Character owner page: \"Ideogram Character costs 12 credits ($0.06) Turbo, 18 credits ($0.09) Balanced, 24 credits ($0.12) Quality\"; numImages multiplies"
-    }
+      qualityKey: "rendering_speed",
+      defaultQuality: "BALANCED",
+      source: "https://kie.ai/ideogram/character",
+      basis:
+        'Kie Ideogram Character owner page: "Ideogram Character costs 12 credits ($0.06) Turbo, 18 credits ($0.09) Balanced, 24 credits ($0.12) Quality"; numImages multiplies',
+    },
   },
   {
-    "id": "ideogram-character-edit",
-    "label": "Ideogram Character Edit",
-    "maker": "Ideogram",
-    "textModel": "ideogram/character-edit",
-    "editModel": "ideogram/character-edit",
-    "maxPrompt": 5000,
-    "refField": "reference_image_urls",
-    "maxRefs": 1,
-    "refsRequired": true,
-    "extraRefRoles": [
+    id: "ideogram-character-edit",
+    label: "Ideogram Character Edit",
+    maker: "Ideogram",
+    textModel: "ideogram/character-edit",
+    editModel: "ideogram/character-edit",
+    maxPrompt: 5000,
+    refField: "reference_image_urls",
+    maxRefs: 1,
+    refsRequired: true,
+    extraRefRoles: [
       {
-        "role": "source_image",
-        "field": "image_url",
-        "min": 1,
-        "max": 1,
-        "required": true,
-        "single": true,
-        "label": "元画像"
+        role: "source_image",
+        field: "image_url",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "元画像",
       },
       {
-        "role": "mask",
-        "field": "mask_url",
-        "min": 1,
-        "max": 1,
-        "required": true,
-        "single": true,
-        "label": "マスク画像"
-      }
+        role: "mask",
+        field: "mask_url",
+        min: 1,
+        max: 1,
+        required: true,
+        single: true,
+        label: "マスク画像",
+      },
     ],
-    "aspectRatios": [],
-    "numImages": {
-      "key": "num_images",
-      "min": 1,
-      "max": 4,
-      "default": 1
+    aspectRatios: [],
+    numImages: {
+      key: "num_images",
+      min: 1,
+      max: 4,
+      default: 1,
     },
-    "advanced": [
+    advanced: [
       {
-        "key": "rendering_speed",
-        "label": "レンダリング速度",
-        "type": "enum",
-        "values": [
-          "TURBO",
-          "BALANCED",
-          "QUALITY"
-        ],
-        "default": "BALANCED"
+        key: "rendering_speed",
+        label: "レンダリング速度",
+        type: "enum",
+        values: ["TURBO", "BALANCED", "QUALITY"],
+        default: "BALANCED",
       },
       {
-        "key": "style",
-        "label": "スタイル",
-        "type": "enum",
-        "values": [
-          "AUTO",
-          "REALISTIC",
-          "FICTION"
-        ],
-        "default": "AUTO"
+        key: "style",
+        label: "スタイル",
+        type: "enum",
+        values: ["AUTO", "REALISTIC", "FICTION"],
+        default: "AUTO",
       },
       {
-        "key": "seed",
-        "label": "シード",
-        "type": "number",
-        "hint": "再現用の乱数シード"
+        key: "seed",
+        label: "シード",
+        type: "number",
+        hint: "再現用の乱数シード",
       },
       {
-        "key": "expand_prompt",
-        "label": "プロンプトを拡張",
-        "type": "boolean",
-        "default": true
-      }
+        key: "expand_prompt",
+        label: "プロンプトを拡張",
+        type: "boolean",
+        default: true,
+      },
     ],
-    "pricing": {
-      "kind": "byQuality",
-      "exact": true,
-      "byQuality": {
-        "TURBO": 12,
-        "BALANCED": 18,
-        "QUALITY": 24
+    pricing: {
+      kind: "byQuality",
+      exact: true,
+      byQuality: {
+        TURBO: 12,
+        BALANCED: 18,
+        QUALITY: 24,
       },
-      "qualityKey": "rendering_speed",
-      "defaultQuality": "BALANCED",
-      "source": "https://kie.ai/ideogram/character",
-      "basis": "Kie Ideogram Character owner page pricingDesc (character-edit): \"12 credits ($0.06) Turbo, 18 credits ($0.09) Balanced, 24 credits ($0.12) Quality\""
-    }
+      qualityKey: "rendering_speed",
+      defaultQuality: "BALANCED",
+      source: "https://kie.ai/ideogram/character",
+      basis:
+        'Kie Ideogram Character owner page pricingDesc (character-edit): "12 credits ($0.06) Turbo, 18 credits ($0.09) Balanced, 24 credits ($0.12) Quality"',
+    },
   },
   {
     // docs-required: prompt+image_url+reference_image_urls; reference_image_urls maxItems=1; style enum AUTO|REALISTIC|FICTION.
@@ -1585,23 +1878,48 @@ export const IMAGE_MODELS: readonly ImageModelDef[] = [
     refField: "reference_image_urls",
     maxRefs: 1,
     refsRequired: true,
-    extraRefRoles: [{ role: "source_image", field: "image_url", min: 1, max: 1, required: true, single: true, label: "元画像" }],
+    extraRefRoles: [
+      { role: "source_image", field: "image_url", min: 1, max: 1, required: true, single: true, label: "元画像" },
+    ],
     aspectKey: "image_size",
     aspectRatios: ["square", "square_hd", "portrait_4_3", "portrait_16_9", "landscape_4_3", "landscape_16_9"],
     aspectRequired: false,
     numImages: { key: "num_images", min: 1, max: 4, default: 1 },
-    advanced: [{ key: "rendering_speed", label: "レンダリング速度", type: "enum", values: ["TURBO", "BALANCED", "QUALITY"], default: "BALANCED" }, { key: "style", label: "スタイル", type: "enum", values: ["AUTO", "REALISTIC", "FICTION"], default: "AUTO" }, { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" }, { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 }, { key: "strength", label: "変化の強さ", type: "number", min: 0.1, max: 1, default: 0.8, hint: "0-1" }],
-    pricing: { kind: "byQuality", exact: true, byQuality: { TURBO: 12, BALANCED: 18, QUALITY: 24 }, qualityKey: "rendering_speed", defaultQuality: "BALANCED", source: "https://kie.ai/ideogram/character", basis: "Kie Ideogram Character owner page pricingDesc (character-remix): \"12 credits ($0.06) Turbo, 18 credits ($0.09) Balanced, 24 credits ($0.12) Quality\"" },
+    advanced: [
+      {
+        key: "rendering_speed",
+        label: "レンダリング速度",
+        type: "enum",
+        values: ["TURBO", "BALANCED", "QUALITY"],
+        default: "BALANCED",
+      },
+      { key: "style", label: "スタイル", type: "enum", values: ["AUTO", "REALISTIC", "FICTION"], default: "AUTO" },
+      { key: "seed", label: "シード", type: "number", hint: "再現用の乱数シード" },
+      { key: "negative_prompt", label: "ネガティブプロンプト", type: "string", maxChars: 500 },
+      { key: "strength", label: "変化の強さ", type: "number", min: 0.1, max: 1, default: 0.8, hint: "0-1" },
+    ],
+    pricing: {
+      kind: "byQuality",
+      exact: true,
+      byQuality: { TURBO: 12, BALANCED: 18, QUALITY: 24 },
+      qualityKey: "rendering_speed",
+      defaultQuality: "BALANCED",
+      source: "https://kie.ai/ideogram/character",
+      basis:
+        'Kie Ideogram Character owner page pricingDesc (character-remix): "12 credits ($0.06) Turbo, 18 credits ($0.09) Balanced, 24 credits ($0.12) Quality"',
+    },
     unsupportedModes: ["optional image_urls (up to 5 extra images) and reference_mask_urls inputs not yet wired"],
   },
 ];
 
 export const IMAGE_MODEL_IDS = IMAGE_MODELS.map((m) => m.id) as [ImageModelId, ...ImageModelId[]];
-export function imageModelDef(id: string) { return IMAGE_MODELS.find((m) => m.id === id); }
+
+export function imageModelDef(id: string) {
+  return IMAGE_MODELS.find((m) => m.id === id);
+}
 
 export type ImageValidation =
-  | { ok: true; def: ImageModelDef; kieModel: string; edit: boolean }
-  | { ok: false; error: string };
+  { ok: true; def: ImageModelDef; kieModel: string; edit: boolean } | { ok: false; error: string };
 
 // Validates one request for ROUTING AND MAPPING only. Never substitutes a
 // model or drops an unsupported setting. Model-input policy (prompt length,
@@ -1616,26 +1934,32 @@ export type ImageValidation =
 export function validateImageRequest(r: ImageRequest): ImageValidation {
   const def = imageModelDef(r.model);
   if (!def) return { ok: false, error: `未対応のモデルです: ${r.model}（利用可能: ${IMAGE_MODEL_IDS.join(", ")}）` };
-  if (def.disabledReason) return { ok: false, error: `${def.label} は現在有効化されていません（${def.disabledReason}）` };
+  if (def.disabledReason)
+    return { ok: false, error: `${def.label} は現在有効化されていません（${def.disabledReason}）` };
   const edit = r.referenceCount > 0;
-  const ratios = edit && def.editAspectRatios ? def.editAspectRatios : def.aspectRatios ?? [];
-  if (r.aspectRatio && ratios.length === 0) return { ok: false, error: `${def.label} はアスペクト比の指定に対応していません` };
+  const ratios = edit && def.editAspectRatios ? def.editAspectRatios : (def.aspectRatios ?? []);
+  if (r.aspectRatio && ratios.length === 0)
+    return { ok: false, error: `${def.label} はアスペクト比の指定に対応していません` };
   if (r.resolution) {
     const resolutions = edit && def.editResolutions ? def.editResolutions : def.resolutions;
     if (!resolutions) return { ok: false, error: `${def.label} は解像度の指定に対応していません` };
   }
+
   if (r.quality) {
     const qualities = edit && def.editQualities ? def.editQualities : def.qualities;
     if (!qualities) return { ok: false, error: `${def.label} は品質の指定に対応していません` };
   }
+
   if (r.numImages !== undefined) {
     if (!def.numImages) return { ok: false, error: `${def.label} は生成枚数の指定に対応していません` };
     if (!Number.isInteger(r.numImages)) return { ok: false, error: `${def.label} の生成枚数は整数で指定してください` };
   }
+
   if (r.outputFormat) {
     const formats = edit && def.editOutputFormats ? def.editOutputFormats : def.outputFormats;
     if (!formats) return { ok: false, error: `${def.label} は出力形式の指定に対応していません` };
   }
+
   if (r.advanced) {
     for (const [key, value] of Object.entries(r.advanced)) {
       const spec = (def.advanced ?? []).find((a) => a.key === key);
@@ -1653,11 +1977,16 @@ export function validateImageRequest(r: ImageRequest): ImageValidation {
         return { ok: false, error: `${def.label} の ${key} は文字列で指定してください` };
     }
   }
+
   return { ok: true, def, kieModel: edit ? def.editModel : def.textModel, edit };
 }
 
 // Builds the exact Kie createTask body. Reference URLs go in the model's own field.
-export function buildImageTask(r: ImageRequest, refUrls: string[], extraRoleUrls?: Record<string, string[]>): { model: string; input: Record<string, unknown> } {
+export function buildImageTask(
+  r: ImageRequest,
+  refUrls: string[],
+  extraRoleUrls?: Record<string, string[]>,
+): { model: string; input: Record<string, unknown> } {
   const roleCounts = Object.fromEntries(Object.entries(extraRoleUrls ?? {}).map(([k, u]) => [k, u.length]));
   const v = validateImageRequest({ ...r, referenceCount: refUrls.length, roleCounts });
   if (!v.ok) throw new Error(v.error);
@@ -1669,6 +1998,7 @@ export function buildImageTask(r: ImageRequest, refUrls: string[], extraRoleUrls
     // error. Never fabricate a placeholder.
     if (urls.length) input[er.field] = er.single ? urls[0] : urls;
   }
+
   if (r.aspectRatio) input[v.def.aspectKey ?? "aspect_ratio"] = r.aspectRatio;
   if (v.def.fixedInput) Object.assign(input, v.def.fixedInput);
   if (r.resolution) input[v.def.resolutionKey ?? "resolution"] = r.resolution;
@@ -1680,6 +2010,7 @@ export function buildImageTask(r: ImageRequest, refUrls: string[], extraRoleUrls
     const count = r.numImages ?? v.def.numImages.default ?? v.def.numImages.min;
     input[v.def.numImages.key] = v.def.numImages.wireType === "string" ? String(count) : count;
   }
+
   if (r.advanced) {
     for (const spec of v.def.advanced ?? []) {
       const val = r.advanced[spec.key];
@@ -1687,12 +2018,16 @@ export function buildImageTask(r: ImageRequest, refUrls: string[], extraRoleUrls
       input[spec.key] = spec.type === "number" ? Number(val) : val;
     }
   }
+
   return { model: v.kieModel, input };
 }
 
 // Declarative pricing -> estimate. Resolution/quality defaults apply when the
 // provider auto-picks one (the quote must match what the run will bill).
-export function priceImage(def: ImageModelDef, opts: { resolution?: string; quality?: string; size?: string; referenceCount: number }): { providerCredits: number; exact: boolean; source: string; basis?: string } | null {
+export function priceImage(
+  def: ImageModelDef,
+  opts: { resolution?: string; quality?: string; size?: string; referenceCount: number },
+): { providerCredits: number; exact: boolean; source: string; basis?: string } | null {
   const p = def.pricing;
   if (!p) return null;
   let credits: number | null = null;
@@ -1713,16 +2048,24 @@ export function priceImage(def: ImageModelDef, opts: { resolution?: string; qual
     const billable = p.refCredits.firstFree ? Math.max(0, opts.referenceCount - 1) : opts.referenceCount;
     credits += billable * p.refCredits.each;
   }
+
   return { providerCredits: credits, exact: p.exact, source: p.source, basis: p.basis };
 }
 
 // Provider credits to show before the user starts; label tells whether this is
 // a lower bound ("from") or a published fixed price. Unpriced models return
 // null: the quote route lists them disabled with a reason.
-export function imageEstimate(r: ImageRequest): { providerCredits: number; exact: boolean; source: string; basis?: string } | null {
+export function imageEstimate(
+  r: ImageRequest,
+): { providerCredits: number; exact: boolean; source: string; basis?: string } | null {
   const def = imageModelDef(r.model);
   if (!def) return null;
-  return priceImage(def, { resolution: r.resolution, quality: r.quality, size: r.aspectRatio, referenceCount: r.referenceCount });
+  return priceImage(def, {
+    resolution: r.resolution,
+    quality: r.quality,
+    size: r.aspectRatio,
+    referenceCount: r.referenceCount,
+  });
 }
 
 // Default priority (unchanged from the original lineup): with reference images
@@ -1733,7 +2076,8 @@ export const IMAGE_MODEL_PRIORITY = {
 };
 
 const MODEL_NOTES: Partial<Record<ImageModelId, string>> = {
-  "grok-imagine-image-to-image": "プロンプトでは参照画像を「@image1 」「@image2 」のように指せる（@の後ろの番号、末尾に半角スペース）。",
+  "grok-imagine-image-to-image":
+    "プロンプトでは参照画像を「@image1 」「@image2 」のように指せる（@の後ろの番号、末尾に半角スペース）。",
 };
 
 // list_image_models output. Built from the same registry validateImageRequest uses,

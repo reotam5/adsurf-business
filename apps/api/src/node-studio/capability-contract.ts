@@ -2,7 +2,9 @@
 // JSON Schema draft-07 handles nested values and conditional shape validation.
 // These declarations contain data only: no provider IDs in the evaluator.
 export type ContractSchema = boolean | Readonly<Record<string, unknown>>;
+
 export type CapabilityMediaKind = "image" | "video" | "audio" | "text" | "document" | "midi";
+
 export type CapabilityValueKind = CapabilityMediaKind | "structured";
 import type { CapabilityTransport } from "./capability-transport.js";
 
@@ -16,8 +18,9 @@ export type CapabilityLineage = {
   outputIndex?: number;
   createdAt?: string;
   ageSeconds?: number;
-  request?: Record<string,unknown>;
+  request?: Record<string, unknown>;
 };
+
 // Populated ONLY from authorized stored asset rows/probes and completed runs,
 // never from the caller's parameters. URLs are signed immediately before dispatch.
 export type CapabilityAsset = {
@@ -30,6 +33,7 @@ export type CapabilityAsset = {
   metadata?: Record<string, unknown>;
   lineage?: CapabilityLineage;
 };
+
 export type CapabilityContext = {
   mode: string;
   settings: Record<string, unknown>;
@@ -40,6 +44,7 @@ export type CapabilityContext = {
   // forEach rule evaluation only, never persisted caller context.
   item?: unknown;
 };
+
 export type ContractQualification = {
   feature: string;
   state: "verified" | "unresolved" | "excluded";
@@ -49,30 +54,86 @@ export type ContractQualification = {
   // when this is an evidence note, not a blanket model exclusion.
   when?: ContractSchema;
 };
+
 // Dot paths address context/response fields. '*' expands arrays/objects. Keys
 // containing dots and prototype keys are forbidden. A missing path yields [].
 export type ContractSelector = string;
-export type ContractMetric = number | {path:ContractSelector} | {dimension:{path:ContractSelector;axis:"width"|"height"}} | {multiply:readonly ContractMetric[]};
-export type ContractPredicate = {all:readonly ContractPredicate[]} | {any:readonly ContractPredicate[]} | {compare:"lte"|"gt"|"eq";left:ContractMetric;right:ContractMetric} | {moduloZero:{value:ContractMetric;divisor:ContractMetric}};
+
+export type ContractMetric =
+  | number
+  | { path: ContractSelector }
+  | { dimension: { path: ContractSelector; axis: "width" | "height" } }
+  | { multiply: readonly ContractMetric[] };
+
+export type ContractPredicate =
+  | { all: readonly ContractPredicate[] }
+  | { any: readonly ContractPredicate[] }
+  | { compare: "lte" | "gt" | "eq"; left: ContractMetric; right: ContractMetric }
+  | { moduloZero: { value: ContractMetric; divisor: ContractMetric } };
+
 export type ContractRule = {
   id: string;
   message: string;
   when?: ContractSchema;
 } & (
   | { kind: "assert"; schema: ContractSchema }
-  | { kind: "expression"; expression:ContractPredicate }
-  | { kind: "count" | "sum"; exclusiveMin?: boolean; exclusiveMax?: boolean; paths: readonly ContractSelector[]; filters?: Readonly<Record<string,ContractSchema>>; weights?: Readonly<Record<string, number>>; min?: number; max?: number; minPath?: ContractSelector; maxPath?: ContractSelector; equalsPath?: ContractSelector }
-  | { kind: "range"; exclusiveMin?: boolean; exclusiveMax?: boolean; path: ContractSelector; min?: number; max?: number; minPath?: ContractSelector; maxPath?: ContractSelector }
+  | { kind: "expression"; expression: ContractPredicate }
+  | {
+      kind: "count" | "sum";
+      exclusiveMin?: boolean;
+      exclusiveMax?: boolean;
+      paths: readonly ContractSelector[];
+      filters?: Readonly<Record<string, ContractSchema>>;
+      weights?: Readonly<Record<string, number>>;
+      min?: number;
+      max?: number;
+      minPath?: ContractSelector;
+      maxPath?: ContractSelector;
+      equalsPath?: ContractSelector;
+    }
+  | {
+      kind: "range";
+      exclusiveMin?: boolean;
+      exclusiveMax?: boolean;
+      path: ContractSelector;
+      min?: number;
+      max?: number;
+      minPath?: ContractSelector;
+      maxPath?: ContractSelector;
+    }
   | { kind: "forEach"; path: ContractSelector; rules: readonly ContractRule[] }
-  | { kind: "difference"; leftPath: ContractSelector; rightPath: ContractSelector; min?: number; max?: number; minPath?: ContractSelector; maxPath?: ContractSelector; exclusiveMin?: boolean; exclusiveMax?: boolean }
+  | {
+      kind: "difference";
+      leftPath: ContractSelector;
+      rightPath: ContractSelector;
+      min?: number;
+      max?: number;
+      minPath?: ContractSelector;
+      maxPath?: ContractSelector;
+      exclusiveMin?: boolean;
+      exclusiveMax?: boolean;
+    }
   | { kind: "same"; paths: readonly ContractSelector[] }
   | { kind: "unique"; paths: readonly ContractSelector[]; caseInsensitive?: boolean }
   | { kind: "ordered"; path: ContractSelector; strict?: boolean; minSeparation?: number }
 );
+
 export type ContractInputRole = {
   // Server-owned result mapping integrity, never provider input policy.
-  sourceIdentity?: { provider: string; providerModels: readonly string[]; outputName?: string; outputIndex?: number; outputIndices?: readonly number[] };
-  documentedInputLimit?: { condition?: string; conditional?: boolean; maxCount?: number; totalDurationSeconds?: number; sources: readonly string[] };
+  sourceIdentity?: {
+    provider: string;
+    providerModels: readonly string[];
+    outputName?: string;
+    outputIndex?: number;
+    outputIndices?: readonly number[];
+  };
+  documentedInputLimit?: {
+    condition?: string;
+    conditional?: boolean;
+    maxCount?: number;
+    totalDurationSeconds?: number;
+    sources: readonly string[];
+  };
   role: string;
   label: string;
   kind: CapabilityValueKind;
@@ -90,9 +151,15 @@ export type ContractInputRole = {
     // means the whole item. Schema anyOf/oneOf titles label branch choices.
     // These drive
     // generic asset/result pickers, not a model-specific component branch.
-    references?: readonly { path: string; kind: "asset" | "result"; accepts?: readonly CapabilityMediaKind[]; resultName?: string }[];
+    references?: readonly {
+      path: string;
+      kind: "asset" | "result";
+      accepts?: readonly CapabilityMediaKind[];
+      resultName?: string;
+    }[];
   };
 };
+
 export type ContractSetting = {
   key: string;
   label: string;
@@ -105,6 +172,7 @@ export type ContractSetting = {
   control?: "select" | "number" | "boolean" | "text" | "structured";
   priority?: "primary" | "advanced";
 };
+
 export type ContractRequestBinding = {
   // Request destination is a dot path, not arbitrary executable code.
   to: string;
@@ -112,8 +180,15 @@ export type ContractRequestBinding = {
   required?: boolean;
 } & (
   | { value: unknown }
-  | { from: ContractSelector; shape: "one" | "many" | "join"; separator?: string; encode?: "string" | "number"; map?: readonly ContractRequestBinding[] }
+  | {
+      from: ContractSelector;
+      shape: "one" | "many" | "join";
+      separator?: string;
+      encode?: "string" | "number";
+      map?: readonly ContractRequestBinding[];
+    }
 );
+
 export type ContractOutput = {
   socketWhen?: ContractSchema;
   name: string;
@@ -122,14 +197,26 @@ export type ContractOutput = {
   primary?: boolean;
   required?: boolean;
   transport?: "url" | "value";
-  publicProjection?: "scalar" | "private" | {fields:Readonly<Record<string,string>>;items?:boolean};
+  publicProjection?: "scalar" | "private" | { fields: Readonly<Record<string, string>>; items?: boolean };
   // media paths select URL strings; structured paths select arbitrary values
   // validated by schema. No outputs are inferred from the node's media type.
   schema?: ContractSchema;
   when?: ContractSchema;
 };
+
 export type CapabilityContract = {
-  resultActions?: readonly {id:string;label:string;operationModel:string;sourceRole:string;sourceOutput:string;sourceKind:CapabilityMediaKind;when?:ContractSchema;maxAgeSeconds?:number;settings:Readonly<Record<string,unknown>>;copySettings?:Readonly<Record<string,string>>}[];
+  resultActions?: readonly {
+    id: string;
+    label: string;
+    operationModel: string;
+    sourceRole: string;
+    sourceOutput: string;
+    sourceKind: CapabilityMediaKind;
+    when?: ContractSchema;
+    maxAgeSeconds?: number;
+    settings: Readonly<Record<string, unknown>>;
+    copySettings?: Readonly<Record<string, string>>;
+  }[];
   version: 2;
   execution?: "replace" | "constraints";
   modes: readonly { id: string; when?: ContractSchema; label: string }[];
@@ -146,7 +233,17 @@ export type CapabilityContract = {
   qualifications?: readonly ContractQualification[];
   transport?: CapabilityTransport;
 };
-export type CapabilityIssue = { code: string; path: string; keyword?: string; missingProperty?: string; paths?: readonly string[]; message: string; severity?: "error" | "unverified" };
+
+export type CapabilityIssue = {
+  code: string;
+  path: string;
+  keyword?: string;
+  missingProperty?: string;
+  paths?: readonly string[];
+  message: string;
+  severity?: "error" | "unverified";
+};
+
 export type CapabilityResult = {
   name: string;
   index: number;

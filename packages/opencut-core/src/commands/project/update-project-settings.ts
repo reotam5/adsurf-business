@@ -3,48 +3,49 @@ import { EditorCore } from "../../core/index.js";
 import type { TProject, TProjectSettings } from "../../project/types.js";
 
 export class UpdateProjectSettingsCommand extends Command {
-	private savedSettings: TProjectSettings | null = null;
-	private savedUpdatedAt: Date | null = null;
+  private savedSettings: TProjectSettings | null = null;
 
-	constructor(private updates: Partial<TProjectSettings>) {
-		super();
-	}
+  private savedUpdatedAt: Date | null = null;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-        // A real settings command supersedes a visual-only preview. Cancel
-        // before reading/snapshotting so preview state cannot mask or enter it.
-        editor.project.cancelSettingsPreview();
-		const activeProject = editor.project.getActive();
-		if (!activeProject) return;
+  constructor(private updates: Partial<TProjectSettings>) {
+    super();
+  }
 
-		this.savedSettings = activeProject.settings;
-		this.savedUpdatedAt = activeProject.metadata.updatedAt;
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    // A real settings command supersedes a visual-only preview. Cancel
+    // before reading/snapshotting so preview state cannot mask or enter it.
+    editor.project.cancelSettingsPreview();
+    const activeProject = editor.project.getActive();
+    if (!activeProject) return;
 
-		const updatedProject: TProject = {
-			...activeProject,
-			settings: { ...activeProject.settings, ...this.updates },
-			metadata: { ...activeProject.metadata, updatedAt: new Date() },
-		};
+    this.savedSettings = activeProject.settings;
+    this.savedUpdatedAt = activeProject.metadata.updatedAt;
 
-		editor.project.setActiveProject({ project: updatedProject });
-		editor.save.markDirty();
-	}
+    const updatedProject: TProject = {
+      ...activeProject,
+      settings: { ...activeProject.settings, ...this.updates },
+      metadata: { ...activeProject.metadata, updatedAt: new Date() },
+    };
 
-	undo(): void {
-		if (!this.savedSettings || !this.savedUpdatedAt) return;
-		const editor = EditorCore.getInstance();
-        editor.project.cancelSettingsPreview();
-		const activeProject = editor.project.getActive();
-		if (!activeProject) return;
+    editor.project.setActiveProject({ project: updatedProject });
+    editor.save.markDirty();
+  }
 
-		const updatedProject: TProject = {
-			...activeProject,
-			settings: this.savedSettings,
-			metadata: { ...activeProject.metadata, updatedAt: this.savedUpdatedAt },
-		};
+  undo(): void {
+    if (!this.savedSettings || !this.savedUpdatedAt) return;
+    const editor = EditorCore.getInstance();
+    editor.project.cancelSettingsPreview();
+    const activeProject = editor.project.getActive();
+    if (!activeProject) return;
 
-		editor.project.setActiveProject({ project: updatedProject });
-		editor.save.markDirty();
-	}
+    const updatedProject: TProject = {
+      ...activeProject,
+      settings: this.savedSettings,
+      metadata: { ...activeProject.metadata, updatedAt: this.savedUpdatedAt },
+    };
+
+    editor.project.setActiveProject({ project: updatedProject });
+    editor.save.markDirty();
+  }
 }

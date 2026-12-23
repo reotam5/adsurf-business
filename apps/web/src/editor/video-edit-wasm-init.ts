@@ -18,7 +18,9 @@ import * as bg from "opencut-wasm/opencut_wasm_bg.js";
 import initWasm from "opencut-wasm/opencut_wasm_bg.wasm?init";
 
 const instance = await initWasm({ "./opencut_wasm_bg.js": bg });
+
 (bg as unknown as { __wbg_set_wasm: (w: WebAssembly.Exports) => void }).__wbg_set_wasm(instance.exports);
+
 (instance.exports as { __wbindgen_start: () => void }).__wbindgen_start();
 
 // @ts-expect-error - same surface the package entry re-exports

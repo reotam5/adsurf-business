@@ -6,205 +6,166 @@ import { mediaTime, snapSeekMediaTime, TICKS_PER_SECOND, type MediaTime } from "
 type SeekSource = "ruler" | "tracks";
 
 interface PendingSeekSession {
-	kind: "pending";
-	source: SeekSource;
-	downX: number;
-	downY: number;
-	downTime: number;
+  kind: "pending";
+  source: SeekSource;
+  downX: number;
+  downY: number;
+  downTime: number;
 }
 
 type Session = { kind: "idle" } | PendingSeekSession;
 
 export interface SeekConfig {
-	zoomLevel: number;
-	duration: MediaTime;
-	isSelecting: boolean;
-	getPlayheadEl: () => HTMLDivElement | null;
-	getTrackLabelsEl: () => HTMLDivElement | null;
-	getRulerScrollEl: () => HTMLDivElement | null;
-	getTracksScrollEl: () => HTMLDivElement | null;
-	getActiveProjectFps: () => FrameRate | null;
-	clearSelectedElements: () => void;
-	seek: (time: MediaTime) => void;
-	setTimelineViewState: (viewState: {
-		zoomLevel: number;
-		scrollLeft: number;
-		playheadTime: MediaTime;
-	}) => void;
+  zoomLevel: number;
+  duration: MediaTime;
+  isSelecting: boolean;
+  getPlayheadEl: () => HTMLDivElement | null;
+  getTrackLabelsEl: () => HTMLDivElement | null;
+  getRulerScrollEl: () => HTMLDivElement | null;
+  getTracksScrollEl: () => HTMLDivElement | null;
+  getActiveProjectFps: () => FrameRate | null;
+  clearSelectedElements: () => void;
+  seek: (time: MediaTime) => void;
+  setTimelineViewState: (viewState: { zoomLevel: number; scrollLeft: number; playheadTime: MediaTime }) => void;
 }
 
 export interface SeekConfigRef {
-	readonly current: SeekConfig;
+  readonly current: SeekConfig;
 }
 
 function pixelToTime({
-	clientX,
-	scrollContainer,
-	zoomLevel,
-	duration,
+  clientX,
+  scrollContainer,
+  zoomLevel,
+  duration,
 }: {
-	clientX: number;
-	scrollContainer: HTMLDivElement;
-	zoomLevel: number;
-	duration: MediaTime;
+  clientX: number;
+  scrollContainer: HTMLDivElement;
+  zoomLevel: number;
+  duration: MediaTime;
 }): MediaTime {
-	const rect = scrollContainer.getBoundingClientRect();
-	const mouseX = clientX - rect.left;
-	const scrollLeft = scrollContainer.scrollLeft;
+  const rect = scrollContainer.getBoundingClientRect();
+  const mouseX = clientX - rect.left;
+  const scrollLeft = scrollContainer.scrollLeft;
 
-	const rawTimeSeconds = Math.max(
-		0,
-		Math.min(
-			duration / TICKS_PER_SECOND,
-			(mouseX + scrollLeft) / (BASE_TIMELINE_PIXELS_PER_SECOND * zoomLevel),
-		),
-	);
+  const rawTimeSeconds = Math.max(
+    0,
+    Math.min(duration / TICKS_PER_SECOND, (mouseX + scrollLeft) / (BASE_TIMELINE_PIXELS_PER_SECOND * zoomLevel)),
+  );
 
-	return mediaTime({ ticks: Math.round(rawTimeSeconds * TICKS_PER_SECOND) });
+  return mediaTime({ ticks: Math.round(rawTimeSeconds * TICKS_PER_SECOND) });
 }
 
-function isClickGesture({
-	event,
-	session,
-}: {
-	event: ReactMouseEvent;
-	session: PendingSeekSession;
-}): boolean {
-	const deltaX = Math.abs(event.clientX - session.downX);
-	const deltaY = Math.abs(event.clientY - session.downY);
-	const deltaTime = event.timeStamp - session.downTime;
+function isClickGesture({ event, session }: { event: ReactMouseEvent; session: PendingSeekSession }): boolean {
+  const deltaX = Math.abs(event.clientX - session.downX);
+  const deltaY = Math.abs(event.clientY - session.downY);
+  const deltaTime = event.timeStamp - session.downTime;
 
-	return deltaX <= 5 && deltaY <= 5 && deltaTime <= 500;
+  return deltaX <= 5 && deltaY <= 5 && deltaTime <= 500;
 }
 
 export class SeekController {
-	private session: Session = { kind: "idle" };
-	private readonly configRef: SeekConfigRef;
+  private session: Session = { kind: "idle" };
 
-	constructor(deps: { configRef: SeekConfigRef }) {
-		this.configRef = deps.configRef;
-		this.onTracksMouseDown = this.onTracksMouseDown.bind(this);
-		this.onRulerMouseDown = this.onRulerMouseDown.bind(this);
-		this.onTracksClick = this.onTracksClick.bind(this);
-		this.onRulerClick = this.onRulerClick.bind(this);
-	}
+  private readonly configRef: SeekConfigRef;
 
-	private get config(): SeekConfig {
-		return this.configRef.current;
-	}
+  constructor(deps: { configRef: SeekConfigRef }) {
+    this.configRef = deps.configRef;
+    this.onTracksMouseDown = this.onTracksMouseDown.bind(this);
+    this.onRulerMouseDown = this.onRulerMouseDown.bind(this);
+    this.onTracksClick = this.onTracksClick.bind(this);
+    this.onRulerClick = this.onRulerClick.bind(this);
+  }
 
-	destroy(): void {
-		this.session = { kind: "idle" };
-	}
+  private get config(): SeekConfig {
+    return this.configRef.current;
+  }
 
-	onTracksMouseDown(event: ReactMouseEvent): void {
-		this.beginPendingSeek({ event, source: "tracks" });
-	}
+  destroy(): void {
+    this.session = { kind: "idle" };
+  }
 
-	onRulerMouseDown(event: ReactMouseEvent): void {
-		this.beginPendingSeek({ event, source: "ruler" });
-	}
+  onTracksMouseDown(event: ReactMouseEvent): void {
+    this.beginPendingSeek({ event, source: "tracks" });
+  }
 
-	onTracksClick(event: ReactMouseEvent): void {
-		this.handleClick({ event, source: "tracks" });
-	}
+  onRulerMouseDown(event: ReactMouseEvent): void {
+    this.beginPendingSeek({ event, source: "ruler" });
+  }
 
-	onRulerClick(event: ReactMouseEvent): void {
-		this.handleClick({ event, source: "ruler" });
-	}
+  onTracksClick(event: ReactMouseEvent): void {
+    this.handleClick({ event, source: "tracks" });
+  }
 
-	private beginPendingSeek({
-		event,
-		source,
-	}: {
-		event: ReactMouseEvent;
-		source: SeekSource;
-	}): void {
-		if (event.button !== 0) return;
+  onRulerClick(event: ReactMouseEvent): void {
+    this.handleClick({ event, source: "ruler" });
+  }
 
-		this.session = {
-			kind: "pending",
-			source,
-			downX: event.clientX,
-			downY: event.clientY,
-			downTime: event.timeStamp,
-		};
-	}
+  private beginPendingSeek({ event, source }: { event: ReactMouseEvent; source: SeekSource }): void {
+    if (event.button !== 0) return;
 
-	private handleClick({
-		event,
-		source,
-	}: {
-		event: ReactMouseEvent;
-		source: SeekSource;
-	}): void {
-		const shouldProcess = this.shouldProcessClick({ event, source });
-		this.session = { kind: "idle" };
+    this.session = {
+      kind: "pending",
+      source,
+      downX: event.clientX,
+      downY: event.clientY,
+      downTime: event.timeStamp,
+    };
+  }
 
-		if (!shouldProcess) return;
+  private handleClick({ event, source }: { event: ReactMouseEvent; source: SeekSource }): void {
+    const shouldProcess = this.shouldProcessClick({ event, source });
+    this.session = { kind: "idle" };
 
-		this.config.clearSelectedElements();
-		this.seekFromEvent({ event, source });
-	}
+    if (!shouldProcess) return;
 
-	private shouldProcessClick({
-		event,
-		source,
-	}: {
-		event: ReactMouseEvent;
-		source: SeekSource;
-	}): boolean {
-		if (this.session.kind !== "pending") return false;
-		if (this.session.source !== source) return false;
-		if (!isClickGesture({ event, session: this.session })) return false;
-		if (this.config.isSelecting) return false;
+    this.config.clearSelectedElements();
+    this.seekFromEvent({ event, source });
+  }
 
-		const target = event.target as HTMLElement;
-		if (this.config.getPlayheadEl()?.contains(target)) return false;
+  private shouldProcessClick({ event, source }: { event: ReactMouseEvent; source: SeekSource }): boolean {
+    if (this.session.kind !== "pending") return false;
+    if (this.session.source !== source) return false;
+    if (!isClickGesture({ event, session: this.session })) return false;
+    if (this.config.isSelecting) return false;
 
-		if (this.config.getTrackLabelsEl()?.contains(target)) {
-			this.config.clearSelectedElements();
-			return false;
-		}
+    const target = event.target as HTMLElement;
+    if (this.config.getPlayheadEl()?.contains(target)) return false;
 
-		return true;
-	}
+    if (this.config.getTrackLabelsEl()?.contains(target)) {
+      this.config.clearSelectedElements();
+      return false;
+    }
 
-	private seekFromEvent({
-		event,
-		source,
-	}: {
-		event: ReactMouseEvent;
-		source: SeekSource;
-	}): void {
-		const scrollContainer =
-			source === "ruler"
-				? this.config.getRulerScrollEl()
-				: this.config.getTracksScrollEl();
-		if (!scrollContainer) return;
+    return true;
+  }
 
-		const rawTime = pixelToTime({
-			clientX: event.clientX,
-			scrollContainer,
-			zoomLevel: this.config.zoomLevel,
-			duration: this.config.duration,
-		});
+  private seekFromEvent({ event, source }: { event: ReactMouseEvent; source: SeekSource }): void {
+    const scrollContainer = source === "ruler" ? this.config.getRulerScrollEl() : this.config.getTracksScrollEl();
+    if (!scrollContainer) return;
 
-		const fps = this.config.getActiveProjectFps();
-		const time =
-			fps != null
-				? snapSeekMediaTime({
-						time: rawTime,
-						duration: this.config.duration,
-						fps,
-					})
-				: rawTime;
+    const rawTime = pixelToTime({
+      clientX: event.clientX,
+      scrollContainer,
+      zoomLevel: this.config.zoomLevel,
+      duration: this.config.duration,
+    });
 
-		this.config.seek(time);
-		this.config.setTimelineViewState({
-			zoomLevel: this.config.zoomLevel,
-			scrollLeft: scrollContainer.scrollLeft,
-			playheadTime: time,
-		});
-	}
+    const fps = this.config.getActiveProjectFps();
+    const time =
+      fps != null
+        ? snapSeekMediaTime({
+            time: rawTime,
+            duration: this.config.duration,
+            fps,
+          })
+        : rawTime;
+
+    this.config.seek(time);
+    this.config.setTimelineViewState({
+      zoomLevel: this.config.zoomLevel,
+      scrollLeft: scrollContainer.scrollLeft,
+      playheadTime: time,
+    });
+  }
 }

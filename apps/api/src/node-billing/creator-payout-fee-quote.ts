@@ -65,20 +65,44 @@ import { db } from "../db/index.js";
 import { sql } from "drizzle-orm";
 import { BillingError } from "./errors.js";
 import {
-  makeVerifiedPayoutRouteContext, parseStoredRouteSnapshot, serializeRouteSnapshot,
+  makeVerifiedPayoutRouteContext,
+  parseStoredRouteSnapshot,
+  serializeRouteSnapshot,
   type VerifiedPayoutRouteContext,
 } from "./creator-payout-accounting.js";
-import { makeConversionRatio, percentOfBpsHalfUp, usdMinorToMicros, convertMinorHalfUp, toSafeNumber, toBigIntChecked, type ExactRatio } from "./fee-exact-arithmetic.js";
+import {
+  makeConversionRatio,
+  percentOfBpsHalfUp,
+  usdMinorToMicros,
+  convertMinorHalfUp,
+  toSafeNumber,
+  toBigIntChecked,
+  type ExactRatio,
+} from "./fee-exact-arithmetic.js";
 
-const fail = (): never => { throw new BillingError("payout_fee_unverifiable", "送金手数料を確認できません。", 503); };
-const conflict = (): never => { throw new BillingError("fee_quote_request_conflict", "送金手数料の見積もりが競合しました。再度お試しください。", 409); };
+const fail = (): never => {
+  throw new BillingError("payout_fee_unverifiable", "送金手数料を確認できません。", 503);
+};
+
+const conflict = (): never => {
+  throw new BillingError("fee_quote_request_conflict", "送金手数料の見積もりが競合しました。再度お試しください。", 409);
+};
 
 export type FeeComponentKind =
-  | "payout_send_percent" | "payout_send_flat" | "funds_routing_percent"
-  | "cross_border_percent" | "fx_conversion" | "monthly_active_account";
+  | "payout_send_percent"
+  | "payout_send_flat"
+  | "funds_routing_percent"
+  | "cross_border_percent"
+  | "fx_conversion"
+  | "monthly_active_account";
+
 const KINDS: readonly FeeComponentKind[] = [
-  "payout_send_percent", "payout_send_flat", "funds_routing_percent",
-  "cross_border_percent", "fx_conversion", "monthly_active_account",
+  "payout_send_percent",
+  "payout_send_flat",
+  "funds_routing_percent",
+  "cross_border_percent",
+  "fx_conversion",
+  "monthly_active_account",
 ];
 
 /** HELD this phase (HIS 05:09:31): close unconditionally when required. The
@@ -87,13 +111,25 @@ const KINDS: readonly FeeComponentKind[] = [
 const PHASE_HELD_KINDS: ReadonlySet<FeeComponentKind> = new Set(["monthly_active_account", "fx_conversion"]);
 
 export type BasisKind = "GROSS_USD" | "TRANSFER_AMOUNT_USD" | "PAYOUT_VOLUME_USD" | "PER_ACCOUNT_MONTH" | "PER_PAYMENT";
-const BASIS_KINDS: readonly BasisKind[] = ["GROSS_USD", "TRANSFER_AMOUNT_USD", "PAYOUT_VOLUME_USD", "PER_ACCOUNT_MONTH", "PER_PAYMENT"];
+
+const BASIS_KINDS: readonly BasisKind[] = [
+  "GROSS_USD",
+  "TRANSFER_AMOUNT_USD",
+  "PAYOUT_VOLUME_USD",
+  "PER_ACCOUNT_MONTH",
+  "PER_PAYMENT",
+];
+
 export type ApplicabilityState = "UNKNOWN" | "CONFIRMED" | "NOT_APPLICABLE";
+
 export type FxState = "UNKNOWN" | "CONFIRMED" | "NO_CONVERSION_REQUIRED";
+
 export type Lane = "domestic" | "cross_border";
+
 /** Explicit scope-dependency completeness (HIS 05:26 #1): does the exact
  * route scope capture every fact the tariff depends on? */
 export type DependencyState = "UNKNOWN" | "REQUIRES_UNAVAILABLE_FACTS" | "EXACT_ROUTE_COMPLETE";
+
 const DEPENDENCY_STATES: readonly DependencyState[] = ["UNKNOWN", "REQUIRES_UNAVAILABLE_FACTS", "EXACT_ROUTE_COMPLETE"];
 /** Constrained collection/recovery semantics: evidence must support one of
  * these exact values; free-text channels are rejected. */
@@ -107,41 +143,78 @@ const SUPPORTED_ROUNDING = "half_up";
 const SUPPORTED_ROUNDING_NONE = "none";
 
 export interface FeeComponent {
-  id: number; version: number; kind: FeeComponentKind;
-  platformAccountId: string; livemode: boolean; lane: Lane; recipientCountry: string;
-  connectAccountId: string; currency: string;
-  rateState: "UNKNOWN" | "KNOWN"; rateEvidence: string | null;
+  id: number;
+  version: number;
+  kind: FeeComponentKind;
+  platformAccountId: string;
+  livemode: boolean;
+  lane: Lane;
+  recipientCountry: string;
+  connectAccountId: string;
+  currency: string;
+  rateState: "UNKNOWN" | "KNOWN";
+  rateEvidence: string | null;
   rateBps: bigint | null;
-  rateFlatMinor: bigint | null; rateCurrency: string | null;
+  rateFlatMinor: bigint | null;
+  rateCurrency: string | null;
   basisKind: BasisKind;
-  basisValueMicros: bigint | null; basisCurrency: string | null;
-  basisPeriod: string | null; basisScope: string | null;
-  basisEquation: string | null; basisRounding: string | null;
-  effectiveFrom: Date | null; effectiveTo: Date | null;
-  applicability: ApplicabilityState; applicabilityEvidence: string | null;
-  fxState: FxState; fxEvidence: string | null;
-  conversion: ExactRatio | null; conversionBasis: string | null;
-  collectionState: "UNKNOWN" | "CONFIRMED"; collectionChannel: string | null; collectionEvidence: string | null;
-  recoveryState: "UNKNOWN" | "APPROVED"; recoverySemantics: string | null; recoveryEvidence: string | null;
-  dependencyState: DependencyState; dependencyEvidence: string | null;
-  source: string; attestedBy: string; attestedAt: Date;
+  basisValueMicros: bigint | null;
+  basisCurrency: string | null;
+  basisPeriod: string | null;
+  basisScope: string | null;
+  basisEquation: string | null;
+  basisRounding: string | null;
+  effectiveFrom: Date | null;
+  effectiveTo: Date | null;
+  applicability: ApplicabilityState;
+  applicabilityEvidence: string | null;
+  fxState: FxState;
+  fxEvidence: string | null;
+  conversion: ExactRatio | null;
+  conversionBasis: string | null;
+  collectionState: "UNKNOWN" | "CONFIRMED";
+  collectionChannel: string | null;
+  collectionEvidence: string | null;
+  recoveryState: "UNKNOWN" | "APPROVED";
+  recoverySemantics: string | null;
+  recoveryEvidence: string | null;
+  dependencyState: DependencyState;
+  dependencyEvidence: string | null;
+  source: string;
+  attestedBy: string;
+  attestedAt: Date;
 }
 
 export interface FeeObligationSet {
-  id: number; version: number;
-  platformAccountId: string; livemode: boolean; lane: Lane; recipientCountry: string;
-  connectAccountId: string; currency: string;
-  effectiveFrom: Date; effectiveTo: Date | null;
-  requiredKinds: FeeComponentKind[]; evidenceRef: string;
-  dependencyState: DependencyState; dependencyEvidence: string | null;
-  recordedBy: string; recordedAt: Date;
+  id: number;
+  version: number;
+  platformAccountId: string;
+  livemode: boolean;
+  lane: Lane;
+  recipientCountry: string;
+  connectAccountId: string;
+  currency: string;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  requiredKinds: FeeComponentKind[];
+  evidenceRef: string;
+  dependencyState: DependencyState;
+  dependencyEvidence: string | null;
+  recordedBy: string;
+  recordedAt: Date;
 }
 
 export interface FeeQuotePrepRecord {
-  prepId: string; callerKey: string; payoutId: string;
-  contentHash: string; requestHash: string;
-  totalUsdMicros: number; payloadText: string;
-  nonce: string; createdAt: Date; expiresAt: Date;
+  prepId: string;
+  callerKey: string;
+  payoutId: string;
+  contentHash: string;
+  requestHash: string;
+  totalUsdMicros: number;
+  payloadText: string;
+  nonce: string;
+  createdAt: Date;
+  expiresAt: Date;
   /** false once expired or once any used evidence interval no longer covers
    * now: the retained original is audit-only, never a calculable quote. */
   usable: boolean;
@@ -151,47 +224,71 @@ export interface FeeQuotePrepRecord {
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const ACCOUNT_ID_RE = /^[A-Za-z0-9_]+$/; // mirrors frozen R3 ROUTE_ACCOUNT_ID
+
 function reqStr(v: unknown): string {
-  return (typeof v === "string" && v.trim().length > 0) ? v : fail();
+  return typeof v === "string" && v.trim().length > 0 ? v : fail();
 }
+
 function optStr(v: unknown): string | null {
   if (v === null || v === undefined) return null;
   return typeof v === "string" ? v : fail();
 }
+
 function reqUuid(v: unknown): string {
-  return (typeof v === "string" && UUID_RE.test(v)) ? v : fail();
+  return typeof v === "string" && UUID_RE.test(v) ? v : fail();
 }
+
 function reqAccountId(v: unknown): string {
-  return (typeof v === "string" && ACCOUNT_ID_RE.test(v)) ? v : fail();
+  return typeof v === "string" && ACCOUNT_ID_RE.test(v) ? v : fail();
 }
+
 function reqPosInt(v: unknown): number {
   const n = typeof v === "string" && /^\d{1,10}$/.test(v) ? Number(v) : v;
-  return (typeof n === "number" && Number.isSafeInteger(n) && n > 0) ? n : fail();
+  return typeof n === "number" && Number.isSafeInteger(n) && n > 0 ? n : fail();
 }
+
 function reqDate(v: unknown): Date {
-  const d = v instanceof Date ? v : (typeof v === "string" ? new Date(v) : null);
-  return (d && Number.isFinite(d.getTime())) ? d : fail();
+  const d = v instanceof Date ? v : typeof v === "string" ? new Date(v) : null;
+  return d && Number.isFinite(d.getTime()) ? d : fail();
 }
+
 function optDate(v: unknown): Date | null {
   if (v === null || v === undefined) return null;
   return reqDate(v);
 }
+
 function optBigInt(v: unknown): bigint | null {
-  return (v === null || v === undefined) ? null : toBigIntChecked(v);
+  return v === null || v === undefined ? null : toBigIntChecked(v);
 }
-function reqBool(v: unknown): boolean { return typeof v === "boolean" ? v : fail(); }
-function reqKind(v: unknown): FeeComponentKind { return KINDS.includes(v as FeeComponentKind) ? (v as FeeComponentKind) : fail(); }
-function reqBasisKind(v: unknown): BasisKind { return BASIS_KINDS.includes(v as BasisKind) ? (v as BasisKind) : fail(); }
-function reqLane(v: unknown): Lane { return (v === "domestic" || v === "cross_border") ? v : fail(); }
+
+function reqBool(v: unknown): boolean {
+  return typeof v === "boolean" ? v : fail();
+}
+
+function reqKind(v: unknown): FeeComponentKind {
+  return KINDS.includes(v as FeeComponentKind) ? (v as FeeComponentKind) : fail();
+}
+
+function reqBasisKind(v: unknown): BasisKind {
+  return BASIS_KINDS.includes(v as BasisKind) ? (v as BasisKind) : fail();
+}
+
+function reqLane(v: unknown): Lane {
+  return v === "domestic" || v === "cross_border" ? v : fail();
+}
+
 function reqCountry(v: unknown): string {
-  return (typeof v === "string" && /^[A-Z]{2}$/.test(v)) ? v : fail();
+  return typeof v === "string" && /^[A-Z]{2}$/.test(v) ? v : fail();
 }
+
 function reqCurrency(v: unknown): string {
-  return (typeof v === "string" && /^[A-Z]{3}$/.test(v)) ? v : fail();
+  return typeof v === "string" && /^[A-Z]{3}$/.test(v) ? v : fail();
 }
+
 function reqDependencyState(v: unknown): DependencyState {
   return DEPENDENCY_STATES.includes(v as DependencyState) ? (v as DependencyState) : fail();
 }
+
 /** EXACT_ROUTE_COMPLETE requires evidence naming WHY the available route
  * scope suffices; every other dependency state is always HELD downstream. */
 function checkDependency(state: DependencyState, evidence: string | null): void {
@@ -204,15 +301,18 @@ function validateComponentRow(r: any): FeeComponent {
   const isPercent = kind.endsWith("_percent");
   const rateState = r.rateState === "UNKNOWN" || r.rateState === "KNOWN" ? r.rateState : fail();
   const rateEvidence = optStr(r.rateEvidence);
-  const rateBps = optBigInt(r.rateBps), rateFlatMinor = optBigInt(r.rateFlatMinor);
+  const rateBps = optBigInt(r.rateBps),
+    rateFlatMinor = optBigInt(r.rateFlatMinor);
   const rateCurrency = optStr(r.rateCurrency);
-  const effectiveFrom = optDate(r.effectiveFrom), effectiveTo = optDate(r.effectiveTo);
+  const effectiveFrom = optDate(r.effectiveFrom),
+    effectiveTo = optDate(r.effectiveTo);
   if (effectiveFrom && effectiveTo && effectiveTo.getTime() <= effectiveFrom.getTime()) fail();
   if (rateState === "KNOWN") {
     if (!rateEvidence?.trim()) fail();
     if (!effectiveFrom) fail(); // KNOWN rate requires an evidence validity start
     if (isPercent) {
-      if (rateBps === null || rateBps < 0n || rateBps > 10000n || rateFlatMinor !== null || rateCurrency !== null) fail();
+      if (rateBps === null || rateBps < 0n || rateBps > 10000n || rateFlatMinor !== null || rateCurrency !== null)
+        fail();
     } else {
       if (rateFlatMinor === null || rateFlatMinor < 0n || rateBps !== null) fail();
       if (!rateCurrency || !/^[A-Z]{3}$/.test(rateCurrency)) fail();
@@ -220,19 +320,23 @@ function validateComponentRow(r: any): FeeComponent {
   } else {
     if (rateBps !== null || rateFlatMinor !== null || rateCurrency !== null) fail();
   }
+
   const basisKind = reqBasisKind(r.basisKind);
   const applicability: ApplicabilityState =
-    (r.applicability === "UNKNOWN" || r.applicability === "CONFIRMED" || r.applicability === "NOT_APPLICABLE") ? r.applicability : fail();
+    r.applicability === "UNKNOWN" || r.applicability === "CONFIRMED" || r.applicability === "NOT_APPLICABLE"
+      ? r.applicability
+      : fail();
   const applicabilityEvidence = optStr(r.applicabilityEvidence);
   if (applicability !== "UNKNOWN" && !applicabilityEvidence?.trim()) fail();
   // NA evidence also needs a validity start (05:22 #2).
   if (applicability === "NOT_APPLICABLE" && !effectiveFrom) fail();
   const fxState: FxState =
-    (r.fxState === "UNKNOWN" || r.fxState === "CONFIRMED" || r.fxState === "NO_CONVERSION_REQUIRED") ? r.fxState : fail();
+    r.fxState === "UNKNOWN" || r.fxState === "CONFIRMED" || r.fxState === "NO_CONVERSION_REQUIRED" ? r.fxState : fail();
   const fxEvidence = optStr(r.fxEvidence);
   // EVERY permitting fx state needs explicit evidence - no-conversion too.
   if (fxState !== "UNKNOWN" && !fxEvidence?.trim()) fail();
-  const conversionNum = optBigInt(r.conversionNum), conversionDen = optBigInt(r.conversionDen);
+  const conversionNum = optBigInt(r.conversionNum),
+    conversionDen = optBigInt(r.conversionDen);
   if ((conversionNum === null) !== (conversionDen === null)) fail();
   const conversion: ExactRatio | null =
     conversionNum !== null && conversionDen !== null ? makeConversionRatio(conversionNum, conversionDen) : null;
@@ -242,13 +346,16 @@ function validateComponentRow(r: any): FeeComponent {
   if (isPercent || rateCurrency === "USD" || rateCurrency === null) {
     if (conversion !== null || conversionBasis !== null) fail();
   } else if (conversion === null || !conversionBasis?.trim()) fail();
-  const collectionState = r.collectionState === "UNKNOWN" || r.collectionState === "CONFIRMED" ? r.collectionState : fail();
+
+  const collectionState =
+    r.collectionState === "UNKNOWN" || r.collectionState === "CONFIRMED" ? r.collectionState : fail();
   const collectionChannel = optStr(r.collectionChannel);
   const collectionEvidence = optStr(r.collectionEvidence);
   if (collectionState === "CONFIRMED") {
     if (!collectionEvidence?.trim()) fail();
     if (!COLLECTION_CHANNELS.includes(collectionChannel as any)) fail();
   }
+
   const recoveryState = r.recoveryState === "UNKNOWN" || r.recoveryState === "APPROVED" ? r.recoveryState : fail();
   const recoverySemantics = optStr(r.recoverySemantics);
   const recoveryEvidence = optStr(r.recoveryEvidence);
@@ -256,25 +363,50 @@ function validateComponentRow(r: any): FeeComponent {
     if (!recoveryEvidence?.trim()) fail();
     if (!RECOVERY_SEMANTICS.includes(recoverySemantics as any)) fail();
   }
+
   const dependencyState = reqDependencyState(r.dependencyState);
   const dependencyEvidence = optStr(r.dependencyEvidence);
   checkDependency(dependencyState, dependencyEvidence);
   return {
-    id: reqPosInt(r.id), version: reqPosInt(r.version), kind,
-    platformAccountId: reqStr(r.platformAccountId), livemode: reqBool(r.livemode),
-    lane: reqLane(r.lane), recipientCountry: reqCountry(r.recipientCountry),
-    connectAccountId: reqAccountId(r.connectAccountId), currency: reqCurrency(r.currency),
-    rateState, rateEvidence, rateBps, rateFlatMinor, rateCurrency,
-    basisKind, basisValueMicros: optBigInt(r.basisValueMicros),
-    basisCurrency: optStr(r.basisCurrency), basisPeriod: optStr(r.basisPeriod),
-    basisScope: optStr(r.basisScope), basisEquation: optStr(r.basisEquation), basisRounding: optStr(r.basisRounding),
-    effectiveFrom, effectiveTo,
-    applicability, applicabilityEvidence, fxState, fxEvidence,
-    conversion, conversionBasis,
-    collectionState, collectionChannel, collectionEvidence,
-    recoveryState, recoverySemantics, recoveryEvidence,
-    dependencyState, dependencyEvidence,
-    source: reqStr(r.source), attestedBy: reqStr(r.attestedBy),
+    id: reqPosInt(r.id),
+    version: reqPosInt(r.version),
+    kind,
+    platformAccountId: reqStr(r.platformAccountId),
+    livemode: reqBool(r.livemode),
+    lane: reqLane(r.lane),
+    recipientCountry: reqCountry(r.recipientCountry),
+    connectAccountId: reqAccountId(r.connectAccountId),
+    currency: reqCurrency(r.currency),
+    rateState,
+    rateEvidence,
+    rateBps,
+    rateFlatMinor,
+    rateCurrency,
+    basisKind,
+    basisValueMicros: optBigInt(r.basisValueMicros),
+    basisCurrency: optStr(r.basisCurrency),
+    basisPeriod: optStr(r.basisPeriod),
+    basisScope: optStr(r.basisScope),
+    basisEquation: optStr(r.basisEquation),
+    basisRounding: optStr(r.basisRounding),
+    effectiveFrom,
+    effectiveTo,
+    applicability,
+    applicabilityEvidence,
+    fxState,
+    fxEvidence,
+    conversion,
+    conversionBasis,
+    collectionState,
+    collectionChannel,
+    collectionEvidence,
+    recoveryState,
+    recoverySemantics,
+    recoveryEvidence,
+    dependencyState,
+    dependencyEvidence,
+    source: reqStr(r.source),
+    attestedBy: reqStr(r.attestedBy),
     attestedAt: reqDate(r.attestedAt),
   };
 }
@@ -292,13 +424,20 @@ function validateObligationRow(r: any): FeeObligationSet {
   const dependencyEvidence = optStr(r.dependencyEvidence);
   checkDependency(dependencyState, dependencyEvidence);
   return {
-    id: reqPosInt(r.id), version: reqPosInt(r.version),
-    platformAccountId: reqStr(r.platformAccountId), livemode: reqBool(r.livemode),
-    lane: reqLane(r.lane), recipientCountry: reqCountry(r.recipientCountry),
-    connectAccountId: reqAccountId(r.connectAccountId), currency: reqCurrency(r.currency),
-    effectiveFrom, effectiveTo,
-    requiredKinds, evidenceRef: reqStr(r.evidenceRef),
-    dependencyState, dependencyEvidence,
+    id: reqPosInt(r.id),
+    version: reqPosInt(r.version),
+    platformAccountId: reqStr(r.platformAccountId),
+    livemode: reqBool(r.livemode),
+    lane: reqLane(r.lane),
+    recipientCountry: reqCountry(r.recipientCountry),
+    connectAccountId: reqAccountId(r.connectAccountId),
+    currency: reqCurrency(r.currency),
+    effectiveFrom,
+    effectiveTo,
+    requiredKinds,
+    evidenceRef: reqStr(r.evidenceRef),
+    dependencyState,
+    dependencyEvidence,
     recordedBy: reqStr(r.recordedBy),
     recordedAt: reqDate(r.recordedAt),
   };
@@ -335,11 +474,18 @@ export async function isSchemaReady(): Promise<boolean> {
 
 // ---------- coherent one-statement snapshot (bigint fields cast to text) ----------
 
-export interface ConfigSnapshot { obligation: FeeObligationSet | null; components: FeeComponent[]; }
+export interface ConfigSnapshot {
+  obligation: FeeObligationSet | null;
+  components: FeeComponent[];
+}
 
 export interface RouteScope {
-  platformAccountId: string; livemode: boolean; lane: Lane; recipientCountry: string;
-  connectAccountId: string; currency: string;
+  platformAccountId: string;
+  livemode: boolean;
+  lane: Lane;
+  recipientCountry: string;
+  connectAccountId: string;
+  currency: string;
 }
 
 export async function loadConfigSnapshot(scope: RouteScope): Promise<ConfigSnapshot> {
@@ -394,11 +540,25 @@ export async function loadConfigSnapshot(scope: RouteScope): Promise<ConfigSnaps
 }
 
 /** Exact scope equality between a validated record and the route scope (#1). */
-export function scopeMatches(rec: { platformAccountId: string; livemode: boolean; lane: Lane; recipientCountry: string; connectAccountId: string; currency: string }, scope: RouteScope): boolean {
-  return rec.platformAccountId === scope.platformAccountId &&
-    rec.livemode === scope.livemode && rec.lane === scope.lane &&
+export function scopeMatches(
+  rec: {
+    platformAccountId: string;
+    livemode: boolean;
+    lane: Lane;
+    recipientCountry: string;
+    connectAccountId: string;
+    currency: string;
+  },
+  scope: RouteScope,
+): boolean {
+  return (
+    rec.platformAccountId === scope.platformAccountId &&
+    rec.livemode === scope.livemode &&
+    rec.lane === scope.lane &&
     rec.recipientCountry === scope.recipientCountry &&
-    rec.connectAccountId === scope.connectAccountId && rec.currency === scope.currency;
+    rec.connectAccountId === scope.connectAccountId &&
+    rec.currency === scope.currency
+  );
 }
 
 // ---------- CALCULABLE classification (kernel contract, #2) ----------
@@ -426,26 +586,33 @@ export function notCalculableReason(c: FeeComponent, now: Date): string | null {
   if (c.basisPeriod !== null || c.basisScope !== null || c.basisValueMicros !== null) {
     return "unsupported basis period/scope/value";
   }
+
   if (c.kind.endsWith("_percent")) {
     // Supported contract ONLY: gross-USD base, USD basis currency, named
     // equation + rounding, no-conversion evidence.
-    if (c.basisKind !== "GROSS_USD" || c.basisCurrency !== "USD" ||
-        c.basisEquation !== SUPPORTED_PERCENT_EQUATION ||
-        c.basisRounding !== SUPPORTED_ROUNDING) return "unsupported percent basis/currency/equation/rounding";
+    if (
+      c.basisKind !== "GROSS_USD" ||
+      c.basisCurrency !== "USD" ||
+      c.basisEquation !== SUPPORTED_PERCENT_EQUATION ||
+      c.basisRounding !== SUPPORTED_ROUNDING
+    )
+      return "unsupported percent basis/currency/equation/rounding";
     if (c.fxState !== "NO_CONVERSION_REQUIRED") return "fx state incoherent for USD percent";
   } else {
     // Supported contract ONLY: per-payment flat, named equation 'flat',
     // rounding named for the actual arithmetic path.
-    if (c.basisKind !== "PER_PAYMENT" || c.basisCurrency !== null ||
-        c.basisEquation !== SUPPORTED_FLAT_EQUATION) return "unsupported flat basis/equation";
+    if (c.basisKind !== "PER_PAYMENT" || c.basisCurrency !== null || c.basisEquation !== SUPPORTED_FLAT_EQUATION)
+      return "unsupported flat basis/equation";
     if (c.rateCurrency === "USD") {
       if (c.basisRounding !== SUPPORTED_ROUNDING_NONE) return "unsupported USD flat rounding";
       if (c.fxState !== "NO_CONVERSION_REQUIRED") return "fx state incoherent for USD flat";
     } else {
       if (c.basisRounding !== SUPPORTED_ROUNDING) return "unsupported non-USD flat rounding";
-      if (c.fxState !== "CONFIRMED" || c.conversion === null || !c.conversionBasis?.trim()) return "fx/conversion unevidenced";
+      if (c.fxState !== "CONFIRMED" || c.conversion === null || !c.conversionBasis?.trim())
+        return "fx/conversion unevidenced";
     }
   }
+
   return null;
 }
 
@@ -457,10 +624,13 @@ const PREP_TTL_MS = 10 * 60 * 1000;
 const PREP_CLOCK_TOLERANCE_MS = 60_000;
 
 export interface PreparedFeeLine {
-  kind: FeeComponentKind; componentId: number; componentVersion: number;
+  kind: FeeComponentKind;
+  componentId: number;
+  componentVersion: number;
   notApplicable: boolean;
   sourceAmountMinor: string | null;
-  sourceCurrency: string | null; conversionBasis: string | null;
+  sourceCurrency: string | null;
+  conversionBasis: string | null;
   deductedUsdMicros: string;
 }
 
@@ -470,67 +640,115 @@ export interface PreparedFeeLine {
 function computeLine(c: FeeComponent, grossUsdMicros: bigint): PreparedFeeLine {
   const base = { kind: c.kind, componentId: c.id, componentVersion: c.version };
   if (c.applicability === "NOT_APPLICABLE") {
-    return { ...base, notApplicable: true, sourceAmountMinor: null, sourceCurrency: null,
-             conversionBasis: c.applicabilityEvidence, deductedUsdMicros: "0" };
+    return {
+      ...base,
+      notApplicable: true,
+      sourceAmountMinor: null,
+      sourceCurrency: null,
+      conversionBasis: c.applicabilityEvidence,
+      deductedUsdMicros: "0",
+    };
   }
+
   if (c.kind.endsWith("_percent")) {
     const micros = percentOfBpsHalfUp(grossUsdMicros, c.rateBps ?? fail());
-    return { ...base, notApplicable: false, sourceAmountMinor: null, sourceCurrency: null,
-             conversionBasis: null, deductedUsdMicros: micros.toString() };
+    return {
+      ...base,
+      notApplicable: false,
+      sourceAmountMinor: null,
+      sourceCurrency: null,
+      conversionBasis: null,
+      deductedUsdMicros: micros.toString(),
+    };
   }
+
   const flat = c.rateFlatMinor ?? fail();
-  const micros = c.rateCurrency === "USD"
-    ? usdMinorToMicros(flat)
-    : convertMinorHalfUp(flat, c.conversion ?? fail());
-  return { ...base, notApplicable: false, sourceAmountMinor: flat.toString(),
-           sourceCurrency: c.rateCurrency, conversionBasis: c.conversionBasis,
-           deductedUsdMicros: micros.toString() };
+  const micros = c.rateCurrency === "USD" ? usdMinorToMicros(flat) : convertMinorHalfUp(flat, c.conversion ?? fail());
+  return {
+    ...base,
+    notApplicable: false,
+    sourceAmountMinor: flat.toString(),
+    sourceCurrency: c.rateCurrency,
+    conversionBasis: c.conversionBasis,
+    deductedUsdMicros: micros.toString(),
+  };
 }
 
-function sha256(text: string): string { return createHash("sha256").update(text).digest("hex"); }
+function sha256(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
 
 export interface PrepRequest {
-  callerKey: string; payoutId: string; grossUsdMicros: number;
+  callerKey: string;
+  payoutId: string;
+  grossUsdMicros: number;
   route: VerifiedPayoutRouteContext;
 }
 
 function requestHashOf(input: PrepRequest, route: VerifiedPayoutRouteContext): string {
-  return "rq1:" + sha256(JSON.stringify({
-    payoutId: input.payoutId, grossUsdMicros: input.grossUsdMicros,
-    platformAccountId: route.platformAccountId, connectAccountId: route.connectAccountId,
-    livemode: route.livemode, lane: route.lane, routeFingerprint: route.fingerprint,
-    currency: route.currency, destinationCountry: route.destinationCountry,
-  }));
+  return (
+    "rq1:" +
+    sha256(
+      JSON.stringify({
+        payoutId: input.payoutId,
+        grossUsdMicros: input.grossUsdMicros,
+        platformAccountId: route.platformAccountId,
+        connectAccountId: route.connectAccountId,
+        livemode: route.livemode,
+        lane: route.lane,
+        routeFingerprint: route.fingerprint,
+        currency: route.currency,
+        destinationCountry: route.destinationCountry,
+      }),
+    )
+  );
 }
 
 /** Canonical payload snapshot of a validated component (string-valued exact
  * fields; feeds both the stored JSON and verification). */
 function snapshotComponent(c: FeeComponent): Record<string, unknown> {
   return {
-    id: c.id, version: c.version, kind: c.kind,
-    platformAccountId: c.platformAccountId, livemode: c.livemode,
-    lane: c.lane, recipientCountry: c.recipientCountry,
-    connectAccountId: c.connectAccountId, currency: c.currency,
-    rateState: c.rateState, rateEvidence: c.rateEvidence,
+    id: c.id,
+    version: c.version,
+    kind: c.kind,
+    platformAccountId: c.platformAccountId,
+    livemode: c.livemode,
+    lane: c.lane,
+    recipientCountry: c.recipientCountry,
+    connectAccountId: c.connectAccountId,
+    currency: c.currency,
+    rateState: c.rateState,
+    rateEvidence: c.rateEvidence,
     rateBps: c.rateBps?.toString() ?? null,
     rateFlatMinor: c.rateFlatMinor?.toString() ?? null,
     rateCurrency: c.rateCurrency,
-    basisKind: c.basisKind, basisValueMicros: c.basisValueMicros?.toString() ?? null,
-    basisCurrency: c.basisCurrency, basisPeriod: c.basisPeriod, basisScope: c.basisScope,
-    basisEquation: c.basisEquation, basisRounding: c.basisRounding,
+    basisKind: c.basisKind,
+    basisValueMicros: c.basisValueMicros?.toString() ?? null,
+    basisCurrency: c.basisCurrency,
+    basisPeriod: c.basisPeriod,
+    basisScope: c.basisScope,
+    basisEquation: c.basisEquation,
+    basisRounding: c.basisRounding,
     effectiveFrom: c.effectiveFrom?.toISOString() ?? null,
     effectiveTo: c.effectiveTo?.toISOString() ?? null,
-    applicability: c.applicability, applicabilityEvidence: c.applicabilityEvidence,
-    fxState: c.fxState, fxEvidence: c.fxEvidence,
+    applicability: c.applicability,
+    applicabilityEvidence: c.applicabilityEvidence,
+    fxState: c.fxState,
+    fxEvidence: c.fxEvidence,
     conversionNum: c.conversion?.num.toString() ?? null,
     conversionDen: c.conversion?.den.toString() ?? null,
     conversionBasis: c.conversionBasis,
-    collectionState: c.collectionState, collectionChannel: c.collectionChannel,
+    collectionState: c.collectionState,
+    collectionChannel: c.collectionChannel,
     collectionEvidence: c.collectionEvidence,
-    recoveryState: c.recoveryState, recoverySemantics: c.recoverySemantics,
+    recoveryState: c.recoveryState,
+    recoverySemantics: c.recoverySemantics,
     recoveryEvidence: c.recoveryEvidence,
-    dependencyState: c.dependencyState, dependencyEvidence: c.dependencyEvidence,
-    source: c.source, attestedBy: c.attestedBy, attestedAt: c.attestedAt.toISOString(),
+    dependencyState: c.dependencyState,
+    dependencyEvidence: c.dependencyEvidence,
+    source: c.source,
+    attestedBy: c.attestedBy,
+    attestedAt: c.attestedAt.toISOString(),
   };
 }
 
@@ -540,25 +758,43 @@ function snapshotComponent(c: FeeComponent): Record<string, unknown> {
  * alone returns the original with usable:false (audit, #4). */
 function verifyStoredPrep(r: any): FeeQuotePrepRecord {
   if (!r || typeof r !== "object" || Array.isArray(r)) fail();
-  const prepId = reqUuid(r.prepId), callerKey = reqStr(r.callerKey), payoutId = reqUuid(r.payoutId);
-  const contentHash = reqStr(r.contentHash), requestHash = reqStr(r.requestHash);
+  const prepId = reqUuid(r.prepId),
+    callerKey = reqStr(r.callerKey),
+    payoutId = reqUuid(r.payoutId);
+  const contentHash = reqStr(r.contentHash),
+    requestHash = reqStr(r.requestHash);
   const payloadText = reqStr(r.payload);
   const nonce = reqStr(r.nonce);
-  const createdAt = reqDate(r.createdAt), expiresAt = reqDate(r.expiresAt);
+  const createdAt = reqDate(r.createdAt),
+    expiresAt = reqDate(r.expiresAt);
   if (expiresAt.getTime() <= createdAt.getTime()) fail();
   if ("q1:" + sha256(payloadText) !== contentHash) fail();
   if (nonce !== sha256(`prep:${callerKey}:${contentHash}`).slice(0, 32)) fail();
   let payload: any;
-  try { payload = JSON.parse(payloadText); } catch { return fail(); }
+  try {
+    payload = JSON.parse(payloadText);
+  } catch {
+    return fail();
+  }
+
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) fail();
   if (payload.payoutId !== payoutId) fail();
   // Reconstruct the request hash from the persisted projection (#5).
-  const projected = "rq1:" + sha256(JSON.stringify({
-    payoutId: payload.payoutId, grossUsdMicros: payload.grossUsdMicros,
-    platformAccountId: payload.platformAccountId, connectAccountId: payload.connectAccountId,
-    livemode: payload.livemode, lane: payload.lane, routeFingerprint: payload.routeFingerprint,
-    currency: payload.currency, destinationCountry: payload.destinationCountry,
-  }));
+  const projected =
+    "rq1:" +
+    sha256(
+      JSON.stringify({
+        payoutId: payload.payoutId,
+        grossUsdMicros: payload.grossUsdMicros,
+        platformAccountId: payload.platformAccountId,
+        connectAccountId: payload.connectAccountId,
+        livemode: payload.livemode,
+        lane: payload.lane,
+        routeFingerprint: payload.routeFingerprint,
+        currency: payload.currency,
+        destinationCountry: payload.destinationCountry,
+      }),
+    );
   if (projected !== requestHash) fail();
   if (!Number.isSafeInteger(payload.grossUsdMicros) || payload.grossUsdMicros <= 0) fail();
   const gross = BigInt(payload.grossUsdMicros);
@@ -569,17 +805,23 @@ function verifyStoredPrep(r: any): FeeQuotePrepRecord {
   // parser: lane and fingerprint are re-derived, never trusted (#3).
   const rebuilt = parseStoredRouteSnapshot(reqStr(payload.routeSnapshot)) ?? fail();
   if (rebuilt.fingerprint !== reqStr(payload.routeFingerprint)) fail();
-  if (rebuilt.platformAccountId !== reqStr(payload.platformAccountId) ||
-      rebuilt.connectAccountId !== reqStr(payload.connectAccountId) ||
-      rebuilt.destinationCountry !== reqStr(payload.destinationCountry) ||
-      rebuilt.currency !== reqStr(payload.currency) ||
-      rebuilt.livemode !== reqBool(payload.livemode) ||
-      rebuilt.lane !== reqLane(payload.lane) ||
-      rebuilt.platformCountry !== reqStr(payload.platformCountry)) fail();
+  if (
+    rebuilt.platformAccountId !== reqStr(payload.platformAccountId) ||
+    rebuilt.connectAccountId !== reqStr(payload.connectAccountId) ||
+    rebuilt.destinationCountry !== reqStr(payload.destinationCountry) ||
+    rebuilt.currency !== reqStr(payload.currency) ||
+    rebuilt.livemode !== reqBool(payload.livemode) ||
+    rebuilt.lane !== reqLane(payload.lane) ||
+    rebuilt.platformCountry !== reqStr(payload.platformCountry)
+  )
+    fail();
   const scope: RouteScope = {
-    platformAccountId: rebuilt.platformAccountId, livemode: rebuilt.livemode,
-    lane: rebuilt.lane, recipientCountry: rebuilt.destinationCountry.toUpperCase(),
-    connectAccountId: rebuilt.connectAccountId, currency: rebuilt.currency,
+    platformAccountId: rebuilt.platformAccountId,
+    livemode: rebuilt.livemode,
+    lane: rebuilt.lane,
+    recipientCountry: rebuilt.destinationCountry.toUpperCase(),
+    connectAccountId: rebuilt.connectAccountId,
+    currency: rebuilt.currency,
   };
 
   // SAME validators on the persisted obligation and component snapshots (#3).
@@ -618,16 +860,23 @@ function verifyStoredPrep(r: any): FeeQuotePrepRecord {
     const expected = computeLine(c, gross);
     // Full line equality INCLUDING display fields (#4): itemization cannot
     // diverge from the snapshot while the total stays right.
-    if (l.componentId !== expected.componentId ||
-        l.componentVersion !== expected.componentVersion ||
-        l.notApplicable !== expected.notApplicable ||
-        (l.sourceAmountMinor ?? null) !== expected.sourceAmountMinor ||
-        (l.sourceCurrency ?? null) !== expected.sourceCurrency ||
-        (l.conversionBasis ?? null) !== expected.conversionBasis ||
-        reqStr(l.deductedUsdMicros) !== expected.deductedUsdMicros) fail();
+    if (
+      l.componentId !== expected.componentId ||
+      l.componentVersion !== expected.componentVersion ||
+      l.notApplicable !== expected.notApplicable ||
+      (l.sourceAmountMinor ?? null) !== expected.sourceAmountMinor ||
+      (l.sourceCurrency ?? null) !== expected.sourceCurrency ||
+      (l.conversionBasis ?? null) !== expected.conversionBasis ||
+      reqStr(l.deductedUsdMicros) !== expected.deductedUsdMicros
+    )
+      fail();
     sum += BigInt(expected.deductedUsdMicros);
   }
-  for (const k of obligation.requiredKinds) { if (!seen.has(k)) fail(); }
+
+  for (const k of obligation.requiredKinds) {
+    if (!seen.has(k)) fail();
+  }
+
   const total = toBigIntChecked(r.totalUsdMicros);
   if (sum !== total || total >= gross || total < 0n) fail();
 
@@ -638,6 +887,7 @@ function verifyStoredPrep(r: any): FeeQuotePrepRecord {
   for (const c of components) {
     if (c.effectiveTo && (!earliestTo || c.effectiveTo.getTime() < earliestTo.getTime())) earliestTo = c.effectiveTo;
   }
+
   if (earliestTo && expiresAt.getTime() > earliestTo.getTime() + PREP_CLOCK_TOLERANCE_MS) fail();
 
   // Usability NOW: row expiry in the future AND every evidence interval still
@@ -645,16 +895,28 @@ function verifyStoredPrep(r: any): FeeQuotePrepRecord {
   const nowMs = Date.now();
   let usable = expiresAt.getTime() > nowMs;
   if (usable) {
-    if (nowMs < obligation.effectiveFrom.getTime() ||
-        (obligation.effectiveTo && nowMs >= obligation.effectiveTo.getTime())) usable = false;
+    if (
+      nowMs < obligation.effectiveFrom.getTime() ||
+      (obligation.effectiveTo && nowMs >= obligation.effectiveTo.getTime())
+    )
+      usable = false;
     for (const c of components) {
-      if (!c.effectiveFrom || nowMs < c.effectiveFrom.getTime() ||
-          (c.effectiveTo && nowMs >= c.effectiveTo.getTime())) usable = false;
+      if (!c.effectiveFrom || nowMs < c.effectiveFrom.getTime() || (c.effectiveTo && nowMs >= c.effectiveTo.getTime()))
+        usable = false;
     }
   }
+
   return {
-    prepId, callerKey, payoutId, contentHash, requestHash,
-    totalUsdMicros: toSafeNumber(total), payloadText, nonce, createdAt, expiresAt,
+    prepId,
+    callerKey,
+    payoutId,
+    contentHash,
+    requestHash,
+    totalUsdMicros: toSafeNumber(total),
+    payloadText,
+    nonce,
+    createdAt,
+    expiresAt,
     usable,
   };
 }
@@ -667,6 +929,7 @@ export async function prepareFeeQuote(input: PrepRequest): Promise<FeeQuotePrepR
   if (!route || route.fingerprint !== input.route.fingerprint) {
     throw new BillingError("payout_route_unverifiable", "送金ルートを確認できません。", 503);
   }
+
   if (!(await isSchemaReady())) fail();
   const requestHash = requestHashOf(input, route);
 
@@ -684,9 +947,12 @@ export async function prepareFeeQuote(input: PrepRequest): Promise<FeeQuotePrepR
   }
 
   const scope: RouteScope = {
-    platformAccountId: route.platformAccountId, livemode: route.livemode, lane: route.lane,
+    platformAccountId: route.platformAccountId,
+    livemode: route.livemode,
+    lane: route.lane,
     recipientCountry: route.destinationCountry.toUpperCase(),
-    connectAccountId: route.connectAccountId, currency: route.currency,
+    connectAccountId: route.connectAccountId,
+    currency: route.currency,
   };
   const { obligation, components } = await loadConfigSnapshot(scope);
   if (!obligation) return fail();
@@ -714,36 +980,51 @@ export async function prepareFeeQuote(input: PrepRequest): Promise<FeeQuotePrepR
     total += BigInt(line.deductedUsdMicros);
     lines.push(line);
   }
+
   // Evidence-backed all-zero tariff is supported: every line is zero only
   // through NA evidence or an evidenced zero rate.
   if (total < 0n || total >= BigInt(input.grossUsdMicros)) return fail();
   const totalNum = toSafeNumber(total);
 
-  const snapshotComponents = obligation.requiredKinds.slice().sort().map((kind) => {
-    return snapshotComponent(byKind.get(kind) as FeeComponent);
-  });
+  const snapshotComponents = obligation.requiredKinds
+    .slice()
+    .sort()
+    .map((kind) => {
+      return snapshotComponent(byKind.get(kind) as FeeComponent);
+    });
   const payload = {
-    payoutId: input.payoutId, grossUsdMicros: input.grossUsdMicros,
+    payoutId: input.payoutId,
+    grossUsdMicros: input.grossUsdMicros,
     preparedAt: now.toISOString(),
     routeSnapshot: serializeRouteSnapshot(route),
-    connectAccountId: route.connectAccountId, routeFingerprint: route.fingerprint,
-    platformAccountId: route.platformAccountId, platformCountry: route.platformCountry,
+    connectAccountId: route.connectAccountId,
+    routeFingerprint: route.fingerprint,
+    platformAccountId: route.platformAccountId,
+    platformCountry: route.platformCountry,
     destinationCountry: route.destinationCountry,
-    currency: route.currency, lane: route.lane, livemode: route.livemode,
-    obligation: { id: obligation.id, version: obligation.version,
-                  platformAccountId: obligation.platformAccountId, livemode: obligation.livemode,
-                  lane: obligation.lane, recipientCountry: obligation.recipientCountry,
-                  connectAccountId: obligation.connectAccountId, currency: obligation.currency,
-                  effectiveFrom: obligation.effectiveFrom.toISOString(),
-                  effectiveTo: obligation.effectiveTo?.toISOString() ?? null,
-                  requiredKinds: obligation.requiredKinds,
-                  evidenceRef: obligation.evidenceRef,
-                  dependencyState: obligation.dependencyState,
-                  dependencyEvidence: obligation.dependencyEvidence,
-                  recordedBy: obligation.recordedBy,
-                  recordedAt: obligation.recordedAt.toISOString() },
+    currency: route.currency,
+    lane: route.lane,
+    livemode: route.livemode,
+    obligation: {
+      id: obligation.id,
+      version: obligation.version,
+      platformAccountId: obligation.platformAccountId,
+      livemode: obligation.livemode,
+      lane: obligation.lane,
+      recipientCountry: obligation.recipientCountry,
+      connectAccountId: obligation.connectAccountId,
+      currency: obligation.currency,
+      effectiveFrom: obligation.effectiveFrom.toISOString(),
+      effectiveTo: obligation.effectiveTo?.toISOString() ?? null,
+      requiredKinds: obligation.requiredKinds,
+      evidenceRef: obligation.evidenceRef,
+      dependencyState: obligation.dependencyState,
+      dependencyEvidence: obligation.dependencyEvidence,
+      recordedBy: obligation.recordedBy,
+      recordedAt: obligation.recordedAt.toISOString(),
+    },
     components: snapshotComponents,
-    lines: lines.slice().sort((a, b) => a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0),
+    lines: lines.slice().sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0)),
   };
   const payloadText = JSON.stringify(payload);
   const contentHash = "q1:" + sha256(payloadText);
@@ -769,6 +1050,7 @@ export async function prepareFeeQuote(input: PrepRequest): Promise<FeeQuotePrepR
     const again = (await db.execute(selectPrep)) as any[];
     row = again[0];
   }
+
   if (!row) return fail();
   const rec = verifyStoredPrep(row);
   if (rec.requestHash !== requestHash) return conflict();

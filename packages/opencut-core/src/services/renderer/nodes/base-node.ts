@@ -1,26 +1,25 @@
 export type BaseNodeParams = object | undefined;
+
 export type AnyBaseNode = BaseNode<BaseNodeParams, unknown>;
 
-export class BaseNode<
-	Params extends BaseNodeParams = BaseNodeParams,
-	Resolved = unknown,
-> {
-	params: Params;
-	resolved: Resolved | null = null;
+export class BaseNode<Params extends BaseNodeParams = BaseNodeParams, Resolved = unknown> {
+  params: Params;
 
-	constructor(params?: Params) {
-		this.params = params ?? ({} as Params);
-	}
+  resolved: Resolved | null = null;
 
-	children: AnyBaseNode[] = [];
+  constructor(params?: Params) {
+    this.params = params ?? ({} as Params);
+  }
 
-	add(child: AnyBaseNode) {
-		this.children.push(child);
-		return this;
-	}
+  children: AnyBaseNode[] = [];
 
-	remove(child: AnyBaseNode) {
-		this.children = this.children.filter((c) => c !== child);
-		return this;
-	}
+  add(child: AnyBaseNode) {
+    this.children.push(child);
+    return this;
+  }
+
+  remove(child: AnyBaseNode) {
+    this.children = this.children.filter((c) => c !== child);
+    return this;
+  }
 }

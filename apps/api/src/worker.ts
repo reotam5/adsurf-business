@@ -1,5 +1,5 @@
 import "./env.js";
-import {studioProcessReceipt} from "./studio-process-receipt.js";
+import { studioProcessReceipt } from "./studio-process-receipt.js";
 import { llmDrainTimeoutMs } from "./node-studio/llm-execution-policy.js";
 // Studio durable executor. Runs sync-chat dispatch plus
 // orphan and completed-receipt recovery OUTSIDE the watch-reloaded API
@@ -25,7 +25,8 @@ import { llmDrainTimeoutMs } from "./node-studio/llm-execution-policy.js";
 import { startStudioRunner, stopStudioRunner, preflightLlmExecutor } from "./node-studio/execution.js";
 import * as billing from "./node-billing/helpers.js";
 
-const receipt=studioProcessReceipt('worker');
+const receipt = studioProcessReceipt("worker");
+
 if (process.env.STUDIO_BACKGROUND_ENABLED !== "1") {
   console.info("AdSurf worker idle: STUDIO_BACKGROUND_ENABLED is not 1 (studio execution loops disabled).");
   setInterval(() => {}, 60_000);
@@ -40,18 +41,21 @@ if (process.env.STUDIO_BACKGROUND_ENABLED !== "1") {
 }
 
 let stopping = false;
+
 async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
   console.info(`AdSurf worker: ${signal} received; draining in-flight execution (no new cycles).`);
   try {
     await stopStudioRunner(llmDrainTimeoutMs());
-    receipt.shutdown(signal,{drained:true,pending:[],failed:[]});
+    receipt.shutdown(signal, { drained: true, pending: [], failed: [] });
     process.exit(0);
   } catch {
-    receipt.shutdown(signal,{drained:false,pending:['executor'],failed:[]});
+    receipt.shutdown(signal, { drained: false, pending: ["executor"], failed: [] });
     process.exit(1);
   }
 }
+
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
+
 process.on("SIGINT", () => void shutdown("SIGINT"));

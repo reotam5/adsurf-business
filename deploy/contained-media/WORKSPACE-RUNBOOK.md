@@ -9,4 +9,5 @@ Runbook image pin must be reviewed and refreshed with every candidate rollout. I
 Writable /tmp has NOT been applied to the active API. New source is not committed or deployed. Actual guards and small tests are candidates only. No reboot persistence or recovery autostart is qualified. No standing operator alert transport exists.
 
 ## Managed signal behavior
+
 The final proposed API override must use init:true plus FD9 shared-lock shell then exec the unchanged Node entrypoint. Docker init forwards SIGTERM; isolated test stopped in0.234s/exit143, which is termination, not app drain. Any compose-enabled API stop can leave a stale owner, partial.fetch-tmp or in-flight PUT: after exact process/host quiescence, use checked reconciliation/offline cleanup, never assume graceful rollback. FD9 can be inherited by children, causing cleanup to remain blocked until they exit; this is fail-safe and requires inspection, not deleting/replacing the lock.

@@ -57,6 +57,7 @@ export type PurchaseConversion = {
 };
 
 type Log = (level: "warn" | "error", obj: Record<string, unknown>, msg: string) => void;
+
 const noopLog: Log = () => {};
 
 const DISPATCH_TIMEOUT_MS = 5_000;
@@ -70,7 +71,11 @@ function metaFbc(clickIds: ConversionClickIds | null | undefined): string | unde
   return undefined;
 }
 
-async function postJson(url: string, body: unknown, headers: Record<string, string> = {}): Promise<{ ok: boolean; status: number }> {
+async function postJson(
+  url: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Promise<{ ok: boolean; status: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DISPATCH_TIMEOUT_MS);
   try {
@@ -86,7 +91,12 @@ async function postJson(url: string, body: unknown, headers: Record<string, stri
   }
 }
 
-async function dispatchMeta(pixelId: string, token: string, input: PurchaseConversion, eventTimeSec: number): Promise<void> {
+async function dispatchMeta(
+  pixelId: string,
+  token: string,
+  input: PurchaseConversion,
+  eventTimeSec: number,
+): Promise<void> {
   const base = process.env.ADSURF_CONVERSIONS_META_BASE_URL ?? "https://graph.facebook.com/v21.0";
   const userData: Record<string, unknown> = {};
   if (input.email) userData.em = [sha256(input.email)];
@@ -95,20 +105,30 @@ async function dispatchMeta(pixelId: string, token: string, input: PurchaseConve
   if (input.clickIds?.fbp) userData.fbp = input.clickIds.fbp;
   userData.external_id = [sha256(input.userId)];
   const body = {
-    data: [{
-      event_name: "Purchase",
-      event_time: eventTimeSec,
-      event_id: input.eventId,
-      action_source: "website",
-      user_data: userData,
-      custom_data: { currency: input.currency.toUpperCase(), value: input.valueUsd },
-    }],
+    data: [
+      {
+        event_name: "Purchase",
+        event_time: eventTimeSec,
+        event_id: input.eventId,
+        action_source: "website",
+        user_data: userData,
+        custom_data: { currency: input.currency.toUpperCase(), value: input.valueUsd },
+      },
+    ],
   };
-  const res = await postJson(`${base}/${encodeURIComponent(pixelId)}/events?access_token=${encodeURIComponent(token)}`, body);
+  const res = await postJson(
+    `${base}/${encodeURIComponent(pixelId)}/events?access_token=${encodeURIComponent(token)}`,
+    body,
+  );
   if (!res.ok) throw new Error(`meta_capi_http_${res.status}`);
 }
 
-async function dispatchTikTok(pixelId: string, token: string, input: PurchaseConversion, eventTimeSec: number): Promise<void> {
+async function dispatchTikTok(
+  pixelId: string,
+  token: string,
+  input: PurchaseConversion,
+  eventTimeSec: number,
+): Promise<void> {
   const base = process.env.ADSURF_CONVERSIONS_TIKTOK_BASE_URL ?? "https://business-api.tiktok.com/open_api/v1.3";
   const user: Record<string, unknown> = {};
   if (input.email) user.email = sha256(input.email);
@@ -117,13 +137,20 @@ async function dispatchTikTok(pixelId: string, token: string, input: PurchaseCon
   const body = {
     event_source: "web",
     event_source_id: pixelId,
-    data: [{
-      event: "CompletePayment",
-      event_time: eventTimeSec,
-      event_id: input.eventId,
-      user,
-      properties: { currency: input.currency.toUpperCase(), value: input.valueUsd, content_type: "product", content_name: input.itemKey },
-    }],
+    data: [
+      {
+        event: "CompletePayment",
+        event_time: eventTimeSec,
+        event_id: input.eventId,
+        user,
+        properties: {
+          currency: input.currency.toUpperCase(),
+          value: input.valueUsd,
+          content_type: "product",
+          content_name: input.itemKey,
+        },
+      },
+    ],
   };
   const res = await postJson(`${base}/event/track/`, body, { "Access-Token": token });
   if (!res.ok) throw new Error(`tiktok_events_http_${res.status}`);
@@ -135,17 +162,19 @@ async function dispatchGa4(measurementId: string, apiSecret: string, input: Purc
     // Prefer the browser's real GA4 client id so the purchase lands on the same user as
     // their page views; fall back to a stable synthetic id when no tag ever ran.
     client_id: input.clickIds?.ga_cid ?? `server.${input.userId}`,
-    events: [{
-      name: "purchase",
-      params: {
-        currency: input.currency.toUpperCase(),
-        value: input.valueUsd,
-        transaction_id: input.eventId,
-        // gclid lets the GA4/Google Ads link attribute this purchase to the ad click.
-        ...(input.clickIds?.gclid ? { gclid: input.clickIds.gclid } : {}),
-        items: [{ item_id: input.itemKey, item_name: input.itemKey, price: input.valueUsd, quantity: 1 }],
+    events: [
+      {
+        name: "purchase",
+        params: {
+          currency: input.currency.toUpperCase(),
+          value: input.valueUsd,
+          transaction_id: input.eventId,
+          // gclid lets the GA4/Google Ads link attribute this purchase to the ad click.
+          ...(input.clickIds?.gclid ? { gclid: input.clickIds.gclid } : {}),
+          items: [{ item_id: input.itemKey, item_name: input.itemKey, price: input.valueUsd, quantity: 1 }],
+        },
       },
-    }],
+    ],
   };
   const url = `${base}?measurement_id=${encodeURIComponent(measurementId)}&api_secret=${encodeURIComponent(apiSecret)}`;
   const res = await postJson(url, body);
@@ -178,22 +207,39 @@ async function resolveConversionSecrets(): Promise<ConversionSecrets> {
 // the others. Returns the destination names that accepted, for harness assertions.
 // Exported with explicit secrets so the fixture harness drives the real HTTP path
 // without a database; production callers use dispatchPurchaseConversion below.
-export async function dispatchWithSecrets(input: PurchaseConversion, secrets: ConversionSecrets, log: Log = noopLog): Promise<string[]> {
+export async function dispatchWithSecrets(
+  input: PurchaseConversion,
+  secrets: ConversionSecrets,
+  log: Log = noopLog,
+): Promise<string[]> {
   if (!Number.isFinite(input.valueUsd) || input.valueUsd <= 0) return [];
   const eventTimeSec = Math.floor((input.occurredAt ?? new Date()).getTime() / 1000);
   const jobs: [string, () => Promise<void>][] = [];
-  if (secrets.metaPixel && secrets.metaToken) jobs.push(["meta", () => dispatchMeta(secrets.metaPixel!, secrets.metaToken!, input, eventTimeSec)]);
-  if (secrets.tiktokPixel && secrets.tiktokToken) jobs.push(["tiktok", () => dispatchTikTok(secrets.tiktokPixel!, secrets.tiktokToken!, input, eventTimeSec)]);
+  if (secrets.metaPixel && secrets.metaToken)
+    jobs.push(["meta", () => dispatchMeta(secrets.metaPixel!, secrets.metaToken!, input, eventTimeSec)]);
+  if (secrets.tiktokPixel && secrets.tiktokToken)
+    jobs.push(["tiktok", () => dispatchTikTok(secrets.tiktokPixel!, secrets.tiktokToken!, input, eventTimeSec)]);
   if (secrets.gaId && secrets.gaSecret) jobs.push(["ga4", () => dispatchGa4(secrets.gaId!, secrets.gaSecret!, input)]);
   const accepted: string[] = [];
-  await Promise.all(jobs.map(async ([name, run]) => {
-    try {
-      await run();
-      accepted.push(name);
-    } catch (e) {
-      log("warn", { destination: name, eventId: input.eventId, kind: input.kind, err: e instanceof Error ? e.message : String(e) }, "conversion dispatch failed (purchase fulfillment unaffected)");
-    }
-  }));
+  await Promise.all(
+    jobs.map(async ([name, run]) => {
+      try {
+        await run();
+        accepted.push(name);
+      } catch (e) {
+        log(
+          "warn",
+          {
+            destination: name,
+            eventId: input.eventId,
+            kind: input.kind,
+            err: e instanceof Error ? e.message : String(e),
+          },
+          "conversion dispatch failed (purchase fulfillment unaffected)",
+        );
+      }
+    }),
+  );
   return accepted;
 }
 
@@ -206,6 +252,7 @@ export async function dispatchPurchaseConversion(input: PurchaseConversion, log:
     const claimed = await claimConversionDispatch(input.userId, input.claimDedupeKey);
     if (!claimed) return [];
   }
+
   let email = input.email ?? null;
   if (!email) {
     try {
@@ -216,6 +263,7 @@ export async function dispatchPurchaseConversion(input: PurchaseConversion, log:
       email = null; // best-effort: never let attribution plumbing break fulfillment
     }
   }
+
   return dispatchWithSecrets({ ...input, email }, await resolveConversionSecrets(), log);
 }
 
@@ -230,13 +278,13 @@ export async function claimConversionDispatch(userId: string, dedupeKey: string)
       // Same per-user serialization convention as every ledger mutation.
       await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
       return applyEntry(tx, {
-      userId,
-      lot: "plan",
-      amount: 0,
-      entryType: "conversion_reported",
-      idempotencyKey: `conversion_reported:${dedupeKey}`,
-      refType: "stripe",
-      refId: dedupeKey,
+        userId,
+        lot: "plan",
+        amount: 0,
+        entryType: "conversion_reported",
+        idempotencyKey: `conversion_reported:${dedupeKey}`,
+        refType: "stripe",
+        refId: dedupeKey,
       });
     });
   } catch {
@@ -248,13 +296,18 @@ export async function claimConversionDispatch(userId: string, dedupeKey: string)
 // Fire-and-forget wrapper for webhook call sites: never awaited into the grant path.
 export function dispatchPurchaseConversionInBackground(input: PurchaseConversion, log: Log = noopLog): void {
   void dispatchPurchaseConversion(input, log).catch((e) => {
-    log("warn", { eventId: input.eventId, kind: input.kind, err: e instanceof Error ? e.message : String(e) }, "conversion dispatch failed (purchase fulfillment unaffected)");
+    log(
+      "warn",
+      { eventId: input.eventId, kind: input.kind, err: e instanceof Error ? e.message : String(e) },
+      "conversion dispatch failed (purchase fulfillment unaffected)",
+    );
   });
 }
 
 // Attribution passed from the browser at checkout start. Strictly validated: unknown
 // keys rejected, values length-capped (Stripe metadata values cap at 500 chars).
 const CLICK_ID_MAX = 200;
+
 export function validateAttribution(raw: unknown): ConversionClickIds | null {
   if (raw == null) return null;
   if (typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -267,16 +320,23 @@ export function validateAttribution(raw: unknown): ConversionClickIds | null {
     out[key] = value;
     any = true;
   }
+
   return any ? out : null;
 }
 
-export function attributionFromMetadata(metadata: Record<string, string | undefined> | null | undefined): ConversionClickIds | null {
+export function attributionFromMetadata(
+  metadata: Record<string, string | undefined> | null | undefined,
+): ConversionClickIds | null {
   if (!metadata) return null;
   const out: ConversionClickIds = {};
   let any = false;
   for (const key of ["gclid", "fbclid", "ttclid", "fbp", "fbc", "ga_cid"] as const) {
     const value = metadata[key];
-    if (typeof value === "string" && value) { out[key] = value; any = true; }
+    if (typeof value === "string" && value) {
+      out[key] = value;
+      any = true;
+    }
   }
+
   return any ? out : null;
 }

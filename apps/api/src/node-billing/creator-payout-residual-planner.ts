@@ -4,9 +4,9 @@
 // No provider calls, no DB access, no estimates.
 
 export interface RootState {
-  rootPayoutId: string;      // payout A whose dust d_A anchors the root
-  createdAt: string;         // deterministic order key (immutable)
-  settledV: bigint;          // V_A = SUM(settlement journal deltas for A)
+  rootPayoutId: string; // payout A whose dust d_A anchors the root
+  createdAt: string; // deterministic order key (immutable)
+  settledV: bigint; // V_A = SUM(settlement journal deltas for A)
   unsettledPositive: bigint; // SUM(positive legs on in-scope non-terminal payouts)
   unsettledNegative: bigint; // SUM(|negative legs| on in-scope non-terminal payouts)
   // Negative-leg reservations split by reserving payout status (view only;
@@ -31,18 +31,21 @@ export interface PlannerSnapshot {
 
 export interface NegativeLeg {
   rootPayoutId: string;
-  amountUsdMicros: bigint;   // > 0n magnitude; stored as signed -amount
+  amountUsdMicros: bigint; // > 0n magnitude; stored as signed -amount
   backing: Array<{ rewardId: string; offsetUsdMicros: bigint }>; // SUM = amount
 }
 
-export interface PositiveLeg { rootPayoutId: string; amountUsdMicros: bigint } // > 0n
+export interface PositiveLeg {
+  rootPayoutId: string;
+  amountUsdMicros: bigint;
+} // > 0n
 
 export interface PayoutPlan {
   selectedRewards: EligibleReward[];
   positiveLegs: PositiveLeg[];
   negativeLegs: NegativeLeg[];
   rawRewardMicros: bigint;
-  adjustedGrossUsdMicros: bigint;    // raw + positive - negative; threshold basis (F3)
+  adjustedGrossUsdMicros: bigint; // raw + positive - negative; threshold basis (F3)
 }
 
 export type PlannerFailure =
@@ -51,12 +54,14 @@ export type PlannerFailure =
   | { kind: "payout_amount_out_of_range" };
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+
 const byRootOrder = (a: RootState, b: RootState) =>
   a.createdAt.localeCompare(b.createdAt) || a.rootPayoutId.localeCompare(b.rootPayoutId);
 
 /** Reservable positive credit per root (model section 3). */
 export const reservablePositive = (r: RootState): bigint =>
   r.settledV - r.unsettledPositive > 0n ? r.settledV - r.unsettledPositive : 0n;
+
 /** Reservable negative demand per root (model section 3), before backing limit. */
 export const reservableNegativeDemand = (r: RootState): bigint =>
   -r.settledV - r.unsettledNegative > 0n ? -r.settledV - r.unsettledNegative : 0n;
@@ -87,9 +92,11 @@ export function replanNegativeLegs(rewards: EligibleReward[], roots: RootState[]
       remainingCapacity.set(w.rewardId, cap - offset);
       demand -= offset;
     }
+
     const amount = backing.reduce((t, b) => t + b.offsetUsdMicros, 0n);
     if (amount > 0n) legs.push({ rootPayoutId: root.rootPayoutId, amountUsdMicros: amount, backing });
   }
+
   return legs;
 }
 
@@ -117,16 +124,30 @@ export function planPayout(snapshot: PlannerSnapshot): PayoutPlan | PlannerFailu
   if (snapshot.minimumUsdMicros !== null && adjustedGrossUsdMicros < snapshot.minimumUsdMicros) {
     return { kind: "payout_below_minimum", adjustedGrossUsdMicros, minimumUsdMicros: snapshot.minimumUsdMicros };
   }
+
   if (adjustedGrossUsdMicros > MAX_SAFE) return { kind: "payout_amount_out_of_range" };
   return { selectedRewards: rewards, positiveLegs, negativeLegs, rawRewardMicros, adjustedGrossUsdMicros };
 }
 
-export interface FrozenLeg { rootPayoutId: string; amountUsdMicros: bigint /* signed */ }
-export interface FrozenBacking { rootPayoutId: string; rewardId: string; offsetUsdMicros: bigint }
-export interface FrozenSelection { rewardId: string; amountUsdMicros: bigint }
+export interface FrozenLeg {
+  rootPayoutId: string;
+  amountUsdMicros: bigint; /* signed */
+}
+
+export interface FrozenBacking {
+  rootPayoutId: string;
+  rewardId: string;
+  offsetUsdMicros: bigint;
+}
+
+export interface FrozenSelection {
+  rewardId: string;
+  amountUsdMicros: bigint;
+}
 
 const legsEqual = (a: NegativeLeg, b: NegativeLeg): boolean =>
-  a.rootPayoutId === b.rootPayoutId && a.amountUsdMicros === b.amountUsdMicros &&
+  a.rootPayoutId === b.rootPayoutId &&
+  a.amountUsdMicros === b.amountUsdMicros &&
   a.backing.length === b.backing.length &&
   a.backing.every((x, i) => x.rewardId === b.backing[i].rewardId && x.offsetUsdMicros === b.backing[i].offsetUsdMicros);
 
@@ -166,45 +187,68 @@ export function validateFrozenPlan(
   const byRoot = new Map(roots.map((r) => [r.rootPayoutId, r] as const));
   const selected = new Map(frozen.selection.map((r) => [r.rewardId, r.amountUsdMicros] as const));
 
-  let posTotal = 0n, negTotal = 0n;
+  let posTotal = 0n,
+    negTotal = 0n;
   const legRoots = new Set<string>();
   const negByRoot = new Map<string, bigint>();
   for (const leg of frozen.legs) {
     if (typeof leg.amountUsdMicros !== "bigint" || leg.amountUsdMicros === 0n) {
       return { kind: "payout_stale_adjustment_plan", detail: `non-integer or zero leg on root ${leg.rootPayoutId}` };
     }
+
     if (legRoots.has(leg.rootPayoutId)) {
       return { kind: "payout_stale_adjustment_plan", detail: `duplicate leg for root ${leg.rootPayoutId}` };
     }
+
     legRoots.add(leg.rootPayoutId);
     if (leg.amountUsdMicros > 0n) posTotal += leg.amountUsdMicros;
     else negByRoot.set(leg.rootPayoutId, -leg.amountUsdMicros);
   }
+
   const backingByRoot = new Map<string, bigint>();
   const backingKeys = new Set<string>();
   for (const b of frozen.backing) {
     if (typeof b.offsetUsdMicros !== "bigint" || b.offsetUsdMicros <= 0n) {
-      return { kind: "payout_stale_adjustment_plan", detail: `non-positive or non-integer backing offset on reward ${b.rewardId}` };
+      return {
+        kind: "payout_stale_adjustment_plan",
+        detail: `non-positive or non-integer backing offset on reward ${b.rewardId}`,
+      };
     }
+
     const key = `${b.rootPayoutId}:${b.rewardId}`;
     if (backingKeys.has(key)) {
       return { kind: "payout_stale_adjustment_plan", detail: `duplicate backing link ${key}` };
     }
+
     backingKeys.add(key);
     if (!negByRoot.has(b.rootPayoutId)) {
-      return { kind: "payout_stale_adjustment_plan", detail: `backing to root ${b.rootPayoutId} without a negative leg` };
+      return {
+        kind: "payout_stale_adjustment_plan",
+        detail: `backing to root ${b.rootPayoutId} without a negative leg`,
+      };
     }
+
     if (!selected.has(b.rewardId)) {
-      return { kind: "payout_stale_adjustment_plan", detail: `backing reward ${b.rewardId} is not in this plan's frozen selection` };
+      return {
+        kind: "payout_stale_adjustment_plan",
+        detail: `backing reward ${b.rewardId} is not in this plan's frozen selection`,
+      };
     }
+
     backingByRoot.set(b.rootPayoutId, (backingByRoot.get(b.rootPayoutId) ?? 0n) + b.offsetUsdMicros);
   }
+
   for (const [rootId, magnitude] of negByRoot) {
     if (backingByRoot.get(rootId) !== magnitude) {
-      return { kind: "payout_stale_adjustment_plan", detail: `backing sum ${backingByRoot.get(rootId) ?? 0n} != negative leg ${magnitude} on root ${rootId}` };
+      return {
+        kind: "payout_stale_adjustment_plan",
+        detail: `backing sum ${backingByRoot.get(rootId) ?? 0n} != negative leg ${magnitude} on root ${rootId}`,
+      };
     }
+
     negTotal += magnitude;
   }
+
   const rawTotal = frozen.selection.reduce((t, r) => t + r.amountUsdMicros, 0n);
   if (rawTotal + posTotal - negTotal !== frozen.adjustedGrossUsdMicros) {
     return { kind: "payout_stale_adjustment_plan", detail: "adjusted gross identity no longer holds" };
@@ -214,7 +258,10 @@ export function validateFrozenPlan(
     const root = byRoot.get(leg.rootPayoutId);
     if (!root) return { kind: "payout_stale_adjustment_plan", detail: `root ${leg.rootPayoutId} has no settled state` };
     if (leg.amountUsdMicros > 0n && leg.amountUsdMicros > reservablePositive(root)) {
-      return { kind: "payout_stale_adjustment_plan", detail: `positive leg ${leg.amountUsdMicros} exceeds reservable credit ${reservablePositive(root)} on root ${leg.rootPayoutId}` };
+      return {
+        kind: "payout_stale_adjustment_plan",
+        detail: `positive leg ${leg.amountUsdMicros} exceeds reservable credit ${reservablePositive(root)} on root ${leg.rootPayoutId}`,
+      };
     }
   }
 
@@ -226,18 +273,24 @@ export function validateFrozenPlan(
   const replanned = replanNegativeLegs(selectionAsRewards, roots);
   const frozenNegatives: NegativeLeg[] = [...negByRoot.entries()]
     .sort((a, b) => {
-      const ra = byRoot.get(a[0])!, rb = byRoot.get(b[0])!;
+      const ra = byRoot.get(a[0])!,
+        rb = byRoot.get(b[0])!;
       return ra.createdAt.localeCompare(rb.createdAt) || a[0].localeCompare(b[0]);
     })
     .map(([rootPayoutId, amountUsdMicros]) => ({
-      rootPayoutId, amountUsdMicros,
+      rootPayoutId,
+      amountUsdMicros,
       backing: frozen.backing
         .filter((b) => b.rootPayoutId === rootPayoutId)
         .sort((x, y) => x.rewardId.localeCompare(y.rewardId))
         .map((b) => ({ rewardId: b.rewardId, offsetUsdMicros: b.offsetUsdMicros })),
     }));
   if (replanned.length !== frozenNegatives.length || !replanned.every((l, i) => legsEqual(l, frozenNegatives[i]))) {
-    return { kind: "payout_stale_adjustment_plan", detail: "required withholding changed since reservation (requote, not resize)" };
+    return {
+      kind: "payout_stale_adjustment_plan",
+      detail: "required withholding changed since reservation (requote, not resize)",
+    };
   }
+
   return null;
 }

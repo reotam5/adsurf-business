@@ -63,6 +63,7 @@ function hasDirectText(el: Element): boolean {
   for (const n of Array.from(el.childNodes)) {
     if (n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "") return true;
   }
+
   return false;
 }
 
@@ -84,6 +85,7 @@ function dottedSurfaceAt(x: number, y: number): HTMLElement | null {
     node = node.parentElement;
     depth++;
   }
+
   return null;
 }
 
@@ -106,10 +108,14 @@ function start(): void {
     collectOccluders();
   };
 
-  let px = 0, py = 0; // eased pointer (head)
-  let wx = 0, wy = 0; // slower trailing point (wake): the links are drawn around this
-  let svx = 0, svy = 0; // smoothed head velocity, for momentum direction and stretch
-  let tx = 0, ty = 0; // raw pointer
+  let px = 0,
+    py = 0; // eased pointer (head)
+  let wx = 0,
+    wy = 0; // slower trailing point (wake): the links are drawn around this
+  let svx = 0,
+    svy = 0; // smoothed head velocity, for momentum direction and stretch
+  let tx = 0,
+    ty = 0; // raw pointer
   let active = false;
   let fade = 0;
   let raf = 0;
@@ -134,8 +140,10 @@ function start(): void {
     occluders = [];
     occluderAt = performance.now();
     if (!surface || !surface.isConnected) return;
-    const sx = window.scrollX, sy = window.scrollY;
-    const vw = window.innerWidth, vh = window.innerHeight;
+    const sx = window.scrollX,
+      sy = window.scrollY;
+    const vw = window.innerWidth,
+      vh = window.innerHeight;
     for (const el of surface.querySelectorAll("*")) {
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
@@ -164,41 +172,65 @@ function start(): void {
   };
 
   const pointBlocked = (x: number, y: number): boolean => {
-    const dx = x + window.scrollX, dy = y + window.scrollY;
+    const dx = x + window.scrollX,
+      dy = y + window.scrollY;
     for (const rc of occluders) {
       if (dx > rc.l && dx < rc.r && dy > rc.t && dy < rc.b) return true;
     }
+
     return false;
   };
 
   // Liang-Barsky segment-vs-rect clip; true when the segment touches any content box.
   const segBlocked = (x1: number, y1: number, x2: number, y2: number): boolean => {
-    const sx = window.scrollX, sy = window.scrollY;
-    const ax = x1 + sx, ay = y1 + sy, bx = x2 + sx, by = y2 + sy;
-    const minX = Math.min(ax, bx), maxX = Math.max(ax, bx);
-    const minY = Math.min(ay, by), maxY = Math.max(ay, by);
-    const dx = bx - ax, dy = by - ay;
+    const sx = window.scrollX,
+      sy = window.scrollY;
+    const ax = x1 + sx,
+      ay = y1 + sy,
+      bx = x2 + sx,
+      by = y2 + sy;
+    const minX = Math.min(ax, bx),
+      maxX = Math.max(ax, bx);
+    const minY = Math.min(ay, by),
+      maxY = Math.max(ay, by);
+    const dx = bx - ax,
+      dy = by - ay;
     for (const rc of occluders) {
       if (maxX < rc.l || minX > rc.r || maxY < rc.t || minY > rc.b) continue;
-      let t0 = 0, t1 = 1, hit = true;
+      let t0 = 0,
+        t1 = 1,
+        hit = true;
       const p = [-dx, dx, -dy, dy];
       const q = [ax - rc.l, rc.r - ax, ay - rc.t, rc.b - ay];
       for (let i = 0; i < 4; i++) {
         if (p[i] === 0) {
-          if (q[i] < 0) { hit = false; break; }
+          if (q[i] < 0) {
+            hit = false;
+            break;
+          }
         } else {
           const t = q[i] / p[i];
           if (p[i] < 0) {
-            if (t > t1) { hit = false; break; }
+            if (t > t1) {
+              hit = false;
+              break;
+            }
+
             if (t > t0) t0 = t;
           } else {
-            if (t < t0) { hit = false; break; }
+            if (t < t0) {
+              hit = false;
+              break;
+            }
+
             if (t < t1) t1 = t;
           }
         }
       }
+
       if (hit && t0 <= t1) return true;
     }
+
     return false;
   };
 
@@ -227,8 +259,13 @@ function start(): void {
 
   const draw = () => {
     raf = 0;
-    if (!permitted()) { active = false; fade = 0; }
-    const opx = px, opy = py;
+    if (!permitted()) {
+      active = false;
+      fade = 0;
+    }
+
+    const opx = px,
+      opy = py;
     px += (tx - px) * EASE;
     py += (ty - py) * EASE;
     wx += (tx - wx) * WAKE_EASE;
@@ -264,6 +301,7 @@ function start(): void {
           const r = RADIUS_PX * 0.5;
           n = (rx * rx + ry * ry) / (r * r);
         }
+
         if (n >= 1) return 0;
         return Math.pow(1 - Math.sqrt(n), 2);
       };
@@ -321,6 +359,7 @@ function start(): void {
           ctx.stroke();
         }
       }
+
       ctx.restore();
     }
 
@@ -336,31 +375,82 @@ function start(): void {
   window.addEventListener("resize", resize, { passive: true });
   resize();
 
-  window.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "touch" || !permitted()) return;
-    const s = dottedSurfaceAt(e.clientX, e.clientY);
-    if (s) {
-      if (s !== surface) { surface = s; readInk(s); collectOccluders(); }
-      if (pointBlocked(e.clientX, e.clientY)) {
-        active = false; // over card / media / text: let any live links fade out
+  window.addEventListener(
+    "pointermove",
+    (e) => {
+      if (e.pointerType === "touch" || !permitted()) return;
+      const s = dottedSurfaceAt(e.clientX, e.clientY);
+      if (s) {
+        if (s !== surface) {
+          surface = s;
+          readInk(s);
+          collectOccluders();
+        }
+
+        if (pointBlocked(e.clientX, e.clientY)) {
+          active = false; // over card / media / text: let any live links fade out
+        } else {
+          tx = e.clientX;
+          ty = e.clientY;
+          if (!active) {
+            active = true;
+            px = tx;
+            py = ty;
+            wx = tx;
+            wy = ty;
+            svx = 0;
+            svy = 0;
+            fade = 0;
+          }
+        }
       } else {
-        tx = e.clientX;
-        ty = e.clientY;
-        if (!active) { active = true; px = tx; py = ty; wx = tx; wy = ty; svx = 0; svy = 0; fade = 0; }
+        active = false;
       }
-    } else {
-      active = false;
-    }
+
+      poke();
+    },
+    { passive: true },
+  );
+
+  reducedMotion.addEventListener("change", () => {
+    active = false;
+    fade = 0;
     poke();
-  }, { passive: true });
+  });
+  finePointer.addEventListener("change", () => {
+    active = false;
+    fade = 0;
+    poke();
+  });
+  document.addEventListener("visibilitychange", () => {
+    active = false;
+    fade = 0;
+    poke();
+  });
 
-  reducedMotion.addEventListener("change", () => { active = false; fade = 0; poke(); });
-  finePointer.addEventListener("change", () => { active = false; fade = 0; poke(); });
-  document.addEventListener("visibilitychange", () => { active = false; fade = 0; poke(); });
-
-  window.addEventListener("pointerdown", () => { active = false; poke(); }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => { active = false; poke(); }, { passive: true });
-  window.addEventListener("scroll", () => { if (fade > 0.01) poke(); }, { capture: true, passive: true });
+  window.addEventListener(
+    "pointerdown",
+    () => {
+      active = false;
+      poke();
+    },
+    { passive: true },
+  );
+  document.documentElement.addEventListener(
+    "pointerleave",
+    () => {
+      active = false;
+      poke();
+    },
+    { passive: true },
+  );
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (fade > 0.01) poke();
+    },
+    { capture: true, passive: true },
+  );
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {

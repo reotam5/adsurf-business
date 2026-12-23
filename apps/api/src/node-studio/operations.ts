@@ -18,7 +18,9 @@ export const OPERATION_MODEL_IDS = [
   "infinitalk/from-audio",
   "wan/2-7-videoedit",
 ] as const;
+
 export type OperationModelId = (typeof OPERATION_MODEL_IDS)[number];
+
 export const isOperationModel = (id: string): id is OperationModelId =>
   (OPERATION_MODEL_IDS as readonly string[]).includes(id);
 
@@ -42,12 +44,18 @@ const fpsValue = (m: OperationMediaInfo): number | null =>
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 const bool = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
+
 const int = (v: unknown): number | undefined => {
   const n = Number(v);
   return Number.isInteger(n) ? n : undefined;
 };
 
-function one(roles: Record<string, OperationMediaInfo[]>, role: string, label: string, required: boolean): OperationMediaInfo | null {
+function one(
+  roles: Record<string, OperationMediaInfo[]>,
+  role: string,
+  label: string,
+  required: boolean,
+): OperationMediaInfo | null {
   const rows = roles[role] ?? [];
   // A missing role is no longer rejected locally: the builder omits the field
   // and the provider's own error comes back. `required` kept for call-site
@@ -59,14 +67,21 @@ function one(roles: Record<string, OperationMediaInfo[]>, role: string, label: s
 }
 
 function requireVerified(m: OperationMediaInfo, label: string): void {
-  if (!m.verified) throw new StudioError(400, "unsupported_media", `${label}のメディア情報を確認できません。アップロードし直してください。`);
+  if (!m.verified)
+    throw new StudioError(
+      400,
+      "unsupported_media",
+      `${label}のメディア情報を確認できません。アップロードし直してください。`,
+    );
 }
+
 function requireDimensions(m: OperationMediaInfo, label: string): { width: number; height: number } {
   requireVerified(m, label);
   if (typeof m.width !== "number" || typeof m.height !== "number" || m.width <= 0 || m.height <= 0)
     throw new StudioError(400, "unsupported_media", `${label}の解像度を確認できません。`);
   return { width: m.width, height: m.height };
 }
+
 function requireDuration(m: OperationMediaInfo, label: string): number {
   requireVerified(m, label);
   if (typeof m.durationSeconds !== "number" || !(m.durationSeconds > 0) || !Number.isFinite(m.durationSeconds))
@@ -84,6 +99,7 @@ function validateTopazImage(roles: Record<string, OperationMediaInfo[]>, paramet
   if (!img) return;
   requireDimensions(img, "元画像");
 }
+
 // Never throws: the estimate falls back to the highest tier for an
 // unparsable factor, and the builder passes the user's value through.
 function topazImageFactor(parameters: Record<string, unknown>): number {
@@ -100,6 +116,7 @@ function validateTopazVideo(roles: Record<string, OperationMediaInfo[]>, paramet
   if (!video) return;
   requireDuration(video, "元動画"); // per-second billing: unknown duration = no honest quote
 }
+
 // Never throws: the raw value goes to the provider; the estimate treats an
 // unparsable factor as the highest rate.
 function topazVideoFactor(parameters: Record<string, unknown>): string {
@@ -114,6 +131,7 @@ function topazVideoFactor(parameters: Record<string, unknown>): string {
 function volcengineMode(parameters: Record<string, unknown>): string {
   return str(parameters.mode) ?? "lite";
 }
+
 // Verification only: both durations feed the per-second quote. Resolution/fps/
 // bitrate/audio-length/mode rules are the provider's to enforce.
 function validateVolcengine(roles: Record<string, OperationMediaInfo[]>, parameters: Record<string, unknown>): void {
@@ -132,6 +150,7 @@ function validateInfinitalk(roles: Record<string, OperationMediaInfo[]>, paramet
   const audio = one(roles, "speech_audio", "音声", true);
   if (audio) requireDuration(audio, "音声"); // per-second quote
 }
+
 // Never throws: the raw value goes to the provider; the estimate treats an
 // unparsable resolution as the higher rate.
 function infinitalkResolution(parameters: Record<string, unknown>): string {
@@ -158,14 +177,24 @@ function validateWanEdit(roles: Record<string, OperationMediaInfo[]>, parameters
 // Shared quote/run admission. Media-level constraints only; prompt and
 // parameter-shape validation also live in buildOperationInput so both the
 // quote path (asset:// bindings) and the run path (signed URLs) re-check them.
-export function validateOperationMedia(modelId: string, roles: Record<string, OperationMediaInfo[]>, parameters: Record<string, unknown>): void {
+export function validateOperationMedia(
+  modelId: string,
+  roles: Record<string, OperationMediaInfo[]>,
+  parameters: Record<string, unknown>,
+): void {
   switch (modelId) {
-    case "topaz/image-upscale": return validateTopazImage(roles, parameters);
-    case "topaz/video-upscale": return validateTopazVideo(roles, parameters);
-    case "volcengine/video-to-video-lip-sync": return validateVolcengine(roles, parameters);
-    case "infinitalk/from-audio": return validateInfinitalk(roles, parameters);
-    case "wan/2-7-videoedit": return validateWanEdit(roles, parameters);
-    default: throw new StudioError(400, "invalid_model", "未対応のモデルです。");
+    case "topaz/image-upscale":
+      return validateTopazImage(roles, parameters);
+    case "topaz/video-upscale":
+      return validateTopazVideo(roles, parameters);
+    case "volcengine/video-to-video-lip-sync":
+      return validateVolcengine(roles, parameters);
+    case "infinitalk/from-audio":
+      return validateInfinitalk(roles, parameters);
+    case "wan/2-7-videoedit":
+      return validateWanEdit(roles, parameters);
+    default:
+      throw new StudioError(400, "invalid_model", "未対応のモデルです。");
   }
 }
 
@@ -185,12 +214,23 @@ function urlOne(roleUrls: Record<string, string[]>, role: string, label: string,
 const stripNulls = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
 
-export function buildOperationInput(modelId: string, roleUrls: Record<string, string[]>, parameters: Record<string, unknown>, prompt: string): Record<string, unknown> {
+export function buildOperationInput(
+  modelId: string,
+  roleUrls: Record<string, string[]>,
+  parameters: Record<string, unknown>,
+  prompt: string,
+): Record<string, unknown> {
   switch (modelId) {
     case "topaz/image-upscale":
-      return stripNulls({ image_url: urlOne(roleUrls, "source_image", "元画像", true), upscale_factor: str(parameters.upscaleFactor) ?? "2" });
+      return stripNulls({
+        image_url: urlOne(roleUrls, "source_image", "元画像", true),
+        upscale_factor: str(parameters.upscaleFactor) ?? "2",
+      });
     case "topaz/video-upscale":
-      return stripNulls({ video_url: urlOne(roleUrls, "source_video", "元動画", true), upscale_factor: topazVideoFactor(parameters) });
+      return stripNulls({
+        video_url: urlOne(roleUrls, "source_video", "元動画", true),
+        upscale_factor: topazVideoFactor(parameters),
+      });
     case "volcengine/video-to-video-lip-sync": {
       const mode = volcengineMode(parameters);
       const input: Record<string, unknown> = {
@@ -235,6 +275,7 @@ export function buildOperationInput(modelId: string, roleUrls: Record<string, st
         const d = int(parameters.duration);
         input.duration = d !== undefined ? d : parameters.duration;
       }
+
       input.audio_setting = str(parameters.audioSetting) ?? "auto";
       const extend = bool(parameters.promptExtend);
       input.prompt_extend = extend ?? true;
@@ -243,13 +284,17 @@ export function buildOperationInput(modelId: string, roleUrls: Record<string, st
       // filtering; the provider default already matches the owner's posture.
       return stripNulls(input);
     }
-    default: throw new StudioError(400, "invalid_model", "未対応のモデルです。");
+    default:
+      throw new StudioError(400, "invalid_model", "未対応のモデルです。");
   }
 }
 
 // ---- Estimates (owner-page pricing fetched live 2026-11-05; see catalog) ----
 
-export type OperationEstimateMedia = Record<string, { durationSeconds: number | null; width: number | null; height: number | null } | undefined>;
+export type OperationEstimateMedia = Record<
+  string,
+  { durationSeconds: number | null; width: number | null; height: number | null } | undefined
+>;
 
 export function estimateOperationCredits(
   modelId: string,
@@ -265,12 +310,24 @@ export function estimateOperationCredits(
       const m = media?.["source_image"];
       if (!m || typeof m.width !== "number" || typeof m.height !== "number") return null;
       const factor = topazImageFactor(parameters);
-      if (!Number.isFinite(factor) || ![2,4].includes(factor)) return null;
+      if (!Number.isFinite(factor) || ![2, 4].includes(factor)) return null;
       const outLong = Math.max(m.width, m.height) * factor;
       const source = "https://kie.ai/topaz-image-upscale";
       if (outLong <= 2000) return { providerCredits: 10, exact: true, source };
-      if (outLong <= 4000) return { providerCredits: 20, exact: false, source, basis: "4Kティアは1枚20クレジット（販売者ページ）。ティア基準（入力/出力解像度のどちらか）は未記載のため概算です。実際の使用量で精算します。" };
-      return { providerCredits: 20, exact: false, source, basis: "4K超の出力価格は未公表です。表示は4Kティアの金額で、実際の請求は使用量で精算されます。" };
+      if (outLong <= 4000)
+        return {
+          providerCredits: 20,
+          exact: false,
+          source,
+          basis:
+            "4Kティアは1枚20クレジット（販売者ページ）。ティア基準（入力/出力解像度のどちらか）は未記載のため概算です。実際の使用量で精算します。",
+        };
+      return {
+        providerCredits: 20,
+        exact: false,
+        source,
+        basis: "4K超の出力価格は未公表です。表示は4Kティアの金額で、実際の請求は使用量で精算されます。",
+      };
     }
     case "topaz/video-upscale": {
       // https://kie.ai/topaz-video-upscaler (2026-11-05): 8 credits/second for
@@ -279,9 +336,14 @@ export function estimateOperationCredits(
       const seconds = media?.["source_video"]?.durationSeconds;
       if (typeof seconds !== "number" || !(seconds > 0)) return null;
       const f = topazVideoFactor(parameters);
-      if (!["1","2","4"].includes(f)) return null;
+      if (!["1", "2", "4"].includes(f)) return null;
       const rate = f === "1" || f === "2" ? 8 : 14;
-      return { providerCredits: rate * Math.ceil(seconds), exact: false, source: "https://kie.ai/topaz-video-upscaler", basis: "1秒あたりの課金（端数処理・最低課金は未公表）。秒単位で切り上げた概算で、実際の使用量で精算します。" };
+      return {
+        providerCredits: rate * Math.ceil(seconds),
+        exact: false,
+        source: "https://kie.ai/topaz-video-upscaler",
+        basis: "1秒あたりの課金（端数処理・最低課金は未公表）。秒単位で切り上げた概算で、実際の使用量で精算します。",
+      };
     }
     case "volcengine/video-to-video-lip-sync": {
       // https://kie.ai/volcengine-video-to-video-lip-sync (2026-11-05):
@@ -290,7 +352,13 @@ export function estimateOperationCredits(
       const v = media?.["source_video"]?.durationSeconds;
       const a = media?.["speech_audio"]?.durationSeconds;
       if (typeof v !== "number" || !(v > 0) || typeof a !== "number" || !(a > 0)) return null;
-      return { providerCredits: 8 * Math.ceil(Math.max(v, a)), exact: false, source: "https://kie.ai/volcengine-video-to-video-lip-sync", basis: "1秒あたり8クレジット（販売者ページ）。課金対象の時間基準（動画/音声のどちらか）は未記載のため長い方で概算。実際の使用量で精算します。" };
+      return {
+        providerCredits: 8 * Math.ceil(Math.max(v, a)),
+        exact: false,
+        source: "https://kie.ai/volcengine-video-to-video-lip-sync",
+        basis:
+          "1秒あたり8クレジット（販売者ページ）。課金対象の時間基準（動画/音声のどちらか）は未記載のため長い方で概算。実際の使用量で精算します。",
+      };
     }
     case "infinitalk/from-audio": {
       // https://kie.ai/infinitalk-from-audio (2026-11-05): 3 credits/second at
@@ -298,9 +366,14 @@ export function estimateOperationCredits(
       const seconds = media?.["speech_audio"]?.durationSeconds;
       if (typeof seconds !== "number" || !(seconds > 0)) return null;
       const resolution = infinitalkResolution(parameters);
-      if (!["480p","720p"].includes(resolution)) return null;
+      if (!["480p", "720p"].includes(resolution)) return null;
       const rate = resolution === "480p" ? 3 : 12;
-      return { providerCredits: rate * Math.ceil(seconds), exact: false, source: "https://kie.ai/infinitalk-from-audio", basis: "音声1秒あたりの課金（端数処理は未公表）。秒単位で切り上げた概算で、実際の使用量で精算します。" };
+      return {
+        providerCredits: rate * Math.ceil(seconds),
+        exact: false,
+        source: "https://kie.ai/infinitalk-from-audio",
+        basis: "音声1秒あたりの課金（端数処理は未公表）。秒単位で切り上げた概算で、実際の使用量で精算します。",
+      };
     }
     case "wan/2-7-videoedit": {
       // https://kie.ai/wan-2-7-videoedit (2026-11-05): 16 credits/second at
@@ -308,8 +381,14 @@ export function estimateOperationCredits(
       const seconds = media?.["source_video"]?.durationSeconds;
       if (typeof seconds !== "number" || !(seconds > 0)) return null;
       const rate = (str(parameters.resolution) ?? "1080p") === "720p" ? 16 : 24;
-      return { providerCredits: rate * Math.ceil(seconds), exact: false, source: "https://kie.ai/wan-2-7-videoedit", basis: "1秒あたりの課金（端数処理は未公表）。秒単位で切り上げた概算で、実際の使用量で精算します。" };
+      return {
+        providerCredits: rate * Math.ceil(seconds),
+        exact: false,
+        source: "https://kie.ai/wan-2-7-videoedit",
+        basis: "1秒あたりの課金（端数処理は未公表）。秒単位で切り上げた概算で、実際の使用量で精算します。",
+      };
     }
-    default: return null;
+    default:
+      return null;
   }
 }

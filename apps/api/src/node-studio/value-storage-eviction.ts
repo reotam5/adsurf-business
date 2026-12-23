@@ -1,7 +1,7 @@
-import {db} from "../db/index.js";
-import {sql} from "drizzle-orm";
-import {deleteObject} from "./storage.js";
-import {planValueEnabled} from "../node-billing/plan-value.js";
+import { db } from "../db/index.js";
+import { sql } from "drizzle-orm";
+import { deleteObject } from "./storage.js";
+import { planValueEnabled } from "../node-billing/plan-value.js";
 // VAL storage eviction - fixture-only candidate v2 (SCF storage-author lane).
 // HIS integrates and activates; he owns init SQL, the activation gate, the
 // outbox retry pass, the missing-media UI and DB fixtures. This module owns
@@ -9,9 +9,14 @@ import {planValueEnabled} from "../node-billing/plan-value.js";
 //
 // Caller gates local rollout; fixtures precede activation.
 import { and, eq, inArray } from "drizzle-orm";
-import { studioAssets, studioNodeRuns, studioValueStorageDeletions, studioWorkflows } from "../db/node-studio-schema.js";
+import {
+  studioAssets,
+  studioNodeRuns,
+  studioValueStorageDeletions,
+  studioWorkflows,
+} from "../db/node-studio-schema.js";
 import { inspectStoredCapabilityInputs } from "./capability-inputs.js";
-import { graphAssetIds, vedOwnerAssetIdsByWorkflow } from './graph-asset-references.js';
+import { graphAssetIds, vedOwnerAssetIdsByWorkflow } from "./graph-asset-references.js";
 import { StudioError, type StudioGraph, type StudioNode } from "./types.js";
 
 // ==== VALUE-EVICTION PURE CORE BEGIN ====
@@ -50,7 +55,8 @@ export function buildEvictionUnits(
 ): { candidates: EvictionUnit[]; protectedCount: number } {
   // Cross-owner safety: fail closed rather than group or delete another
   // owner's row (same contract as the library page's scope guard).
-  if (rows.some((r) => r.userId !== ownerId)) throw new StudioError(500, "eviction_scope", "削除対象を特定できません。");
+  if (rows.some((r) => r.userId !== ownerId))
+    throw new StudioError(500, "eviction_scope", "削除対象を特定できません。");
   const byId = new Map(rows.map((r) => [r.id, r]));
   const parentOf = (r: EvictionAssetRow): string | null =>
     r.normalizedFromAssetId && byId.has(r.normalizedFromAssetId) ? r.normalizedFromAssetId : null;
@@ -59,6 +65,7 @@ export function buildEvictionUnits(
     const p = parentOf(r);
     if (p) childrenOf.set(p, [...(childrenOf.get(p) ?? []), r]);
   }
+
   const visited = new Set<string>();
   const candidates: EvictionUnit[] = [];
   let protectedCount = 0;
@@ -73,14 +80,30 @@ export function buildEvictionUnits(
       const cur = queue.pop()!;
       members.push(cur);
       const p = parentOf(cur);
-      if (p && !visited.has(p)) { visited.add(p); queue.push(byId.get(p)!); }
-      for (const c of childrenOf.get(cur.id) ?? []) if (!visited.has(c.id)) { visited.add(c.id); queue.push(c); }
+      if (p && !visited.has(p)) {
+        visited.add(p);
+        queue.push(byId.get(p)!);
+      }
+
+      for (const c of childrenOf.get(cur.id) ?? [])
+        if (!visited.has(c.id)) {
+          visited.add(c.id);
+          queue.push(c);
+        }
     }
+
     const memberIds = members.map((m) => m.id);
-    if (memberIds.some((id) => protectedIds.has(id))) { protectedCount++; continue; }
+    if (memberIds.some((id) => protectedIds.has(id))) {
+      protectedCount++;
+      continue;
+    }
+
     // Root: the member with no parent inside the rows; ties or pure cycles
     // resolve to the smallest id so output is deterministic.
-    const roots = members.filter((m) => parentOf(m) === null).map((m) => m.id).sort();
+    const roots = members
+      .filter((m) => parentOf(m) === null)
+      .map((m) => m.id)
+      .sort();
     const rootId = roots[0] ?? memberIds.slice().sort()[0];
     const root = byId.get(rootId)!;
     const rest = memberIds.filter((id) => id !== rootId).sort();
@@ -94,10 +117,10 @@ export function buildEvictionUnits(
       createdAt: root.createdAt,
     });
   }
-  candidates.sort((a, b) =>
-    a.tier - b.tier ||
-    a.createdAt.getTime() - b.createdAt.getTime() ||
-    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+
+  candidates.sort(
+    (a, b) =>
+      a.tier - b.tier || a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
   return { candidates, protectedCount };
 }
@@ -115,6 +138,7 @@ export function selectEvictionUnits(
     selected.push(unit);
     freedBytes += unit.bytes;
   }
+
   return { selected, freedBytes, shortfallBytes: Math.max(0, bytesToFree - freedBytes) };
 }
 
@@ -132,17 +156,27 @@ export function extractSnapshotAssetIds(snapshot: unknown): string[] {
         const id = value.slice(8);
         if (EVICTION_UUID.test(id)) ids.add(id);
       }
+
       return;
     }
+
     if (typeof value !== "object") return;
-    if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, depth + 1);
+      return;
+    }
+
     for (const item of Object.values(value as Record<string, unknown>)) visit(item, depth + 1);
   };
   visit(snapshot, 0);
   return [...ids].sort();
 }
 
-export type CapabilityInputInspection = { assetIds: string[]; resultRefs: { runId: string; name: string; index: number }[] };
+export type CapabilityInputInspection = {
+  assetIds: string[];
+  resultRefs: { runId: string; name: string; index: number }[];
+};
+
 export type CapabilityInputInspector = (input: unknown) => CapabilityInputInspection;
 
 // One node's own persisted refs (upload assetId, version strip, capability
@@ -156,7 +190,10 @@ export function nodeInputAssetIds(node: StudioNode | undefined, inspect: Capabil
   if (Array.isArray(vs)) for (const v of vs) if (typeof v === "string" && v) ids.add(v);
   try {
     for (const id of inspect((node.data.parameters ?? {}).capabilityInputs).assetIds) ids.add(id);
-  } catch { return []; } // corrupt stored inputs: the graph guards fail closed too
+  } catch {
+    return [];
+  } // corrupt stored inputs: the graph guards fail closed too
+
   return [...ids].sort();
 }
 
@@ -184,6 +221,7 @@ export function runPinnedInputs(
       recoverable = false; // corrupt stored inputs: do not guess from them
     }
   }
+
   return { assetIds: [...assetIds].sort(), resultRunIds: [...resultRunIds].sort(), recoverable };
 }
 
@@ -214,18 +252,36 @@ async function ownerUsedAssetIds(tx: any, userId: string): Promise<Set<string>> 
 //   dispatcher resolves them at execution);
 // - narrow fallback: only when a run's pinned record is unrecoverable, its
 //   OWN node's current graph refs. Whole-graph protection is never taken.
-async function ownerProtectedAssetIds(tx:any,userId:string,rows:readonly EvictionAssetRow[]):Promise<Set<string>>{
- const protectedIds=new Set<string>();
- const runs=await tx.select({id:studioNodeRuns.id,configSnapshot:studioNodeRuns.configSnapshot}).from(studioNodeRuns).where(and(eq(studioNodeRuns.userId,userId),inArray(studioNodeRuns.status,["queued","running","recovery_required"])));
- const runIds=new Set(runs.map((r:any)=>r.id));
- for(const r of rows)if(r.runId&&runIds.has(r.runId))protectedIds.add(r.id);
- for(const run of runs){
-  const ids=(run.configSnapshot as any)?.inputAssetIds;
-  // Old runs without exact pins cannot prove safety. Hold eviction until resolved.
-  if(!Array.isArray(ids)||ids.some((id:unknown)=>typeof id!=="string"))throw new StudioError(409,"storage_inputs_unverifiable","実行中の入力を確認できないため、自動削除を保留しています。");
-  for(const id of ids)protectedIds.add(id);
- }
- return protectedIds;
+async function ownerProtectedAssetIds(
+  tx: any,
+  userId: string,
+  rows: readonly EvictionAssetRow[],
+): Promise<Set<string>> {
+  const protectedIds = new Set<string>();
+  const runs = await tx
+    .select({ id: studioNodeRuns.id, configSnapshot: studioNodeRuns.configSnapshot })
+    .from(studioNodeRuns)
+    .where(
+      and(
+        eq(studioNodeRuns.userId, userId),
+        inArray(studioNodeRuns.status, ["queued", "running", "recovery_required"]),
+      ),
+    );
+  const runIds = new Set(runs.map((r: any) => r.id));
+  for (const r of rows) if (r.runId && runIds.has(r.runId)) protectedIds.add(r.id);
+  for (const run of runs) {
+    const ids = (run.configSnapshot as any)?.inputAssetIds;
+    // Old runs without exact pins cannot prove safety. Hold eviction until resolved.
+    if (!Array.isArray(ids) || ids.some((id: unknown) => typeof id !== "string"))
+      throw new StudioError(
+        409,
+        "storage_inputs_unverifiable",
+        "実行中の入力を確認できないため、自動削除を保留しています。",
+      );
+    for (const id of ids) protectedIds.add(id);
+  }
+
+  return protectedIds;
 }
 
 export type EvictionOutcome = { units: number; freedBytes: number; assetIds: string[] };
@@ -260,28 +316,55 @@ export async function evictStorageForQuota(
   const { selected, freedBytes, shortfallBytes } = selectEvictionUnits(candidates, bytesToFree);
   if (shortfallBytes > 0) {
     // All-or-nothing: identical error to the pre-eviction behavior.
-    throw new StudioError(402, "storage_quota_exceeded", "ストレージ容量が不足しています。不要なファイルを削除するかプランを確認してください。");
+    throw new StudioError(
+      402,
+      "storage_quota_exceeded",
+      "ストレージ容量が不足しています。不要なファイルを削除するかプランを確認してください。",
+    );
   }
+
   for (const unit of selected) {
     for (let i = 0; i < unit.memberIds.length; i++) {
-      await tx.insert(studioValueStorageDeletions).values({ userId, assetId: unit.memberIds[i], objectKey: unit.objectKeys[i] });
+      await tx
+        .insert(studioValueStorageDeletions)
+        .values({ userId, assetId: unit.memberIds[i], objectKey: unit.objectKeys[i] });
     }
   }
-  await tx.delete(studioAssets).where(inArray(studioAssets.id, selected.flatMap((u) => u.memberIds)));
+
+  await tx.delete(studioAssets).where(
+    inArray(
+      studioAssets.id,
+      selected.flatMap((u) => u.memberIds),
+    ),
+  );
   return { units: selected.length, freedBytes, assetIds: selected.flatMap((u) => u.memberIds) };
 }
 
-let deletionPassRunning=false;
-export async function retryValueStorageDeletions(remove:(key:string)=>Promise<void>=deleteObject){
- if(deletionPassRunning||process.env.STUDIO_PLAN_VALUE_ENABLED!=="1")return;
- deletionPassRunning=true;
- try{
- const qaUser=process.env.STUDIO_PLAN_VALUE_QA_USER_ID??null;
- const pending=await db.execute(sql`SELECT id,user_id,object_key FROM studio_value_storage_deletions WHERE done_at IS NULL AND source='val_quota' AND (${qaUser}::text IS NULL OR user_id=${qaUser}) ORDER BY attempts,created_at,id LIMIT 100`); // source filter : the account-deletion lane owns its own rows; never drain another source's outbox
- for(const row of pending){if(!planValueEnabled(String(row.user_id)))continue;
-  // Deleting an object is idempotent. No transaction remains open across storage IO.
-  try{await remove(String(row.object_key));await db.execute(sql`UPDATE studio_value_storage_deletions SET done_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${String(row.id)}::uuid AND done_at IS NULL`)}
-  catch(error){await db.execute(sql`UPDATE studio_value_storage_deletions SET attempts=attempts+1,last_error=${String((error as Error).message).slice(0,500)} WHERE id=${String(row.id)}::uuid AND done_at IS NULL`)}
- }
- }finally{deletionPassRunning=false}
+let deletionPassRunning = false;
+
+export async function retryValueStorageDeletions(remove: (key: string) => Promise<void> = deleteObject) {
+  if (deletionPassRunning || process.env.STUDIO_PLAN_VALUE_ENABLED !== "1") return;
+  deletionPassRunning = true;
+  try {
+    const qaUser = process.env.STUDIO_PLAN_VALUE_QA_USER_ID ?? null;
+    const pending = await db.execute(
+      sql`SELECT id,user_id,object_key FROM studio_value_storage_deletions WHERE done_at IS NULL AND source='val_quota' AND (${qaUser}::text IS NULL OR user_id=${qaUser}) ORDER BY attempts,created_at,id LIMIT 100`,
+    ); // source filter : the account-deletion lane owns its own rows; never drain another source's outbox
+    for (const row of pending) {
+      if (!planValueEnabled(String(row.user_id))) continue;
+      // Deleting an object is idempotent. No transaction remains open across storage IO.
+      try {
+        await remove(String(row.object_key));
+        await db.execute(
+          sql`UPDATE studio_value_storage_deletions SET done_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${String(row.id)}::uuid AND done_at IS NULL`,
+        );
+      } catch (error) {
+        await db.execute(
+          sql`UPDATE studio_value_storage_deletions SET attempts=attempts+1,last_error=${String((error as Error).message).slice(0, 500)} WHERE id=${String(row.id)}::uuid AND done_at IS NULL`,
+        );
+      }
+    }
+  } finally {
+    deletionPassRunning = false;
+  }
 }
