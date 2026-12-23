@@ -21,3 +21,50 @@ apps/web/src/editor/ved-local-runtime/
 
 # Nitro build output
 .output/
+
+# --- Generated / local QA artifacts (not source; added 2026-12-22) ---
+# Local Docker dev stack runtime. Bind-mounted by compose; local-dev/.env.compose holds live credentials.
+/local-dev/
+
+# QA evidence output: screenshots and captured runs
+/verify-shots/
+/soc-qa-*/
+
+# Local media-probe runtime state
+/.media-runtime/
+
+# Patch leftovers from applying hunks by hand
+*.orig
+*.rej
+
+# Generated sample site copied into the web app's public folder
+/apps/web/public/interactive-sample-2968/
+
+# Throwaway verification and screenshot scripts run from the repo root
+/*.cjs
+/*.mjs
+/cv-*.js
+/.mockcv-*.cjs
+/.emb_*.py
+/.prv-patch.py
+
+# Local dev and build logs
+/*.log
+
+# Generated review notes
+/PRODUCTION-READINESS-REPORT.md
+/PROPOSED-HUNKS.md
+
+# Stray package-manager files left by running pnpm inside the npm workspaces
+/pnpm-lock.yaml
+/pnpm-workspace.yaml
+/apps/web/pnpm-lock.yaml
+/apps/web/pnpm-workspace.yaml
+
+# QA scripts left beside the API app (the app's source lives in apps/api/src)
+/apps/api/soc-*.mjs
+/apps/api/verify-*.cjs
+/apps/api/devlogin*.cjs
+/apps/api/mint-*.cjs
+/apps/api/mint-*.mjs
+/apps/api/decline-sim.mjs
