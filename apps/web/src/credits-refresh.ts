@@ -7,12 +7,15 @@ import { billing, type BillingBalance } from "./api";
 // settle window instead of reading once. Mirrors toasts.tsx's tiny pub/sub pattern.
 
 type Listener = () => void;
+
 const listeners = new Set<Listener>();
 let lastNotifyAt = 0;
 
 export function onCreditsRefresh(listener: Listener): () => void {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 // CRD: balance-read freshness. Any read that STARTED before the latest purchase/recovery notify
@@ -21,14 +24,25 @@ export function onCreditsRefresh(listener: Listener): () => void {
 // Reads started after the notify (the subscribers' own refetches) are current.
 let readSeq = 0;
 let staleFloor = 0;
-export function invalidateBalanceReads(): void { staleFloor = readSeq; }
+
+export function invalidateBalanceReads(): void {
+  staleFloor = readSeq;
+}
+
 export function loadBalanceOnce(apply: (b: BillingBalance | null) => void): () => void {
   const seq = ++readSeq;
   let cancelled = false;
-  billing.balance()
-    .then((b) => { if (!cancelled && seq > staleFloor) apply(b); })
-    .catch(() => { if (!cancelled && seq > staleFloor) apply(null); });
-  return () => { cancelled = true; };
+  billing
+    .balance()
+    .then((b) => {
+      if (!cancelled && seq > staleFloor) apply(b);
+    })
+    .catch(() => {
+      if (!cancelled && seq > staleFloor) apply(null);
+    });
+  return () => {
+    cancelled = true;
+  };
 }
 
 export function notifyCreditsRefresh(): void {
@@ -61,11 +75,15 @@ export function refetchBalanceThroughSettle(apply: (b: BillingBalance | null) =>
       const b = await billing.balance();
       if (cancelled) return;
       // A read that started before a grant/account change is stale: a newer refetch owns the value.
-      if (seq > staleFloor) { apply(b); value = b?.balance?.balance ?? null; }
+      if (seq > staleFloor) {
+        apply(b);
+        value = b?.balance?.balance ?? null;
+      }
     } catch {
       if (cancelled) return;
       // a transient read failure says nothing about the balance; keep the window alive
     }
+
     reads += 1;
     if (first === null && value !== null) first = value;
     const settled = first !== null && value !== null && value !== first;
@@ -73,5 +91,8 @@ export function refetchBalanceThroughSettle(apply: (b: BillingBalance | null) =>
     timer = setTimeout(() => void tick(), 2000);
   };
   void tick();
-  return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  return () => {
+    cancelled = true;
+    if (timer) clearTimeout(timer);
+  };
 }

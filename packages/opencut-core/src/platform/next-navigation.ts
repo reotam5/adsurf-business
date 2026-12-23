@@ -11,19 +11,19 @@ type Navigate = (to: string) => void;
 let hostNavigate: Navigate | null = null;
 
 export function bindVedNavigation(navigate: Navigate): void {
-	hostNavigate = navigate;
+  hostNavigate = navigate;
 }
 
 export function useRouter(): { push: (href: string) => void; replace: (href: string) => void; back: () => void } {
-	return {
-		push: (href: string) => {
-			if (hostNavigate) hostNavigate(href);
-			else window.location.assign(href);
-		},
-		replace: (href: string) => {
-			if (hostNavigate) hostNavigate(href);
-			else window.location.replace(href);
-		},
-		back: () => window.history.back(),
-	};
+  return {
+    push: (href: string) => {
+      if (hostNavigate) hostNavigate(href);
+      else window.location.assign(href);
+    },
+    replace: (href: string) => {
+      if (hostNavigate) hostNavigate(href);
+      else window.location.replace(href);
+    },
+    back: () => window.history.back(),
+  };
 }

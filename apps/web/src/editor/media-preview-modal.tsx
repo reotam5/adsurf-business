@@ -41,7 +41,15 @@ export type MediaPreviewTarget = {
   };
 };
 
-export function MediaPreviewModal({ target, onClose, onAnnotationSaved }: { target: MediaPreviewTarget; onClose: () => void; onAnnotationSaved?: (result: AnnotateResult) => void }) {
+export function MediaPreviewModal({
+  target,
+  onClose,
+  onAnnotationSaved,
+}: {
+  target: MediaPreviewTarget;
+  onClose: () => void;
+  onAnnotationSaved?: (result: AnnotateResult) => void;
+}) {
   const { t } = useTranslation();
   const label = target.label?.trim() || t("メディア");
   const [mode, setMode] = useState<"preview" | "confirm" | "annotate">("preview");
@@ -56,20 +64,68 @@ export function MediaPreviewModal({ target, onClose, onAnnotationSaved }: { targ
   // first frame / bounded raster), saved as a new PNG; the original stays.
   const rasterInfo = useRasterInfo(canAnnotate ? target.url : null);
   const annotateUrl = (rasterInfo ? rasterUrlFor(target.url, target.annotate?.workflowId) : null) ?? target.url;
-  const enterAnnotate = () => { if (rasterInfo) { setMode("confirm"); return; } setAnnotateOpened(true); setMode("annotate"); };
-  const confirmAnnotate = () => { setAnnotateOpened(true); setMode("annotate"); };
+  const enterAnnotate = () => {
+    if (rasterInfo) {
+      setMode("confirm");
+      return;
+    }
+
+    setAnnotateOpened(true);
+    setMode("annotate");
+  };
+  const confirmAnnotate = () => {
+    setAnnotateOpened(true);
+    setMode("annotate");
+  };
   return (
-    <VeilDialog label={annotating ? t("{{label}}に注釈", { label }) : t("{{label}}のプレビュー", { label })} onClose={onClose}>
+    <VeilDialog
+      label={annotating ? t("{{label}}に注釈", { label }) : t("{{label}}のプレビュー", { label })}
+      onClose={onClose}
+    >
       <div className={`media-preview-modal${isImage ? " mpm-full" : ""}`}>
         <div className="mpm-head">
-          <span className="mpm-title" title={label}>{label}</span>
+          <span className="mpm-title" title={label}>
+            {label}
+          </span>
           {annotating ? (
-            <button type="button" className="icon-btn mpm-action" onClick={() => setMode("preview")} aria-label={t("プレビューに戻る")} title={t("プレビューに戻る")}><Undo2 size={15} /></button>
+            <button
+              type="button"
+              className="icon-btn mpm-action"
+              onClick={() => setMode("preview")}
+              aria-label={t("プレビューに戻る")}
+              title={t("プレビューに戻る")}
+            >
+              <Undo2 size={15} />
+            </button>
           ) : canAnnotate ? (
-            <button type="button" className="icon-btn mpm-action" onClick={enterAnnotate} aria-label={t("画像を編集")} title={t("画像を編集")}><Pencil size={15} /></button>
+            <button
+              type="button"
+              className="icon-btn mpm-action"
+              onClick={enterAnnotate}
+              aria-label={t("画像を編集")}
+              title={t("画像を編集")}
+            >
+              <Pencil size={15} />
+            </button>
           ) : null}
-          <MediaDownload className="icon-btn mpm-action" url={target.url} downloadUrl={target.downloadUrl} aria-label={t("ダウンロード")} title={t("ダウンロード")}><Download size={15} /></MediaDownload>
-          <button type="button" className="icon-btn mpm-action" onClick={onClose} aria-label={t("閉じる")} title={t("閉じる")}><X size={15} /></button>
+          <MediaDownload
+            className="icon-btn mpm-action"
+            url={target.url}
+            downloadUrl={target.downloadUrl}
+            aria-label={t("ダウンロード")}
+            title={t("ダウンロード")}
+          >
+            <Download size={15} />
+          </MediaDownload>
+          <button
+            type="button"
+            className="icon-btn mpm-action"
+            onClick={onClose}
+            aria-label={t("閉じる")}
+            title={t("閉じる")}
+          >
+            <X size={15} />
+          </button>
         </div>
         {isImage ? (
           <>
@@ -92,16 +148,66 @@ export function MediaPreviewModal({ target, onClose, onAnnotationSaved }: { targ
       </div>
       {mode === "confirm" && rasterInfo ? (
         // Compact, content-sized confirmation in the existing dialog pattern (same as node delete).
-        <VeilDialog label={rasterInfo.meaning === "unverified" ? t("アニメーション未確認") : rasterInfo.format === "SVG" ? t("SVG画像に注釈") : rasterInfo.meaning === "animation" ? t("アニメーション画像に注釈") : t("{{format}}画像に注釈", { format: rasterInfo.format })} onClose={() => setMode("preview")}>
-          <h2>{rasterInfo.meaning === "unverified" ? t("アニメーション未確認") : rasterInfo.format === "SVG" ? t("SVG画像に注釈") : rasterInfo.meaning === "animation" ? t("アニメーション画像に注釈") : t("{{format}}画像に注釈", { format: rasterInfo.format })}</h2>
-          <p style={{ fontSize: 12, margin: 0, color: "var(--ed-ink, var(--ink))" }}>{rasterInfo.meaning === "unverified" ? t("この画像にアニメーションがあるか確認できませんでした。しばらくしてからもう一度お試しください。元の画像はそのまま残ります。") : rasterInfo.format === "SVG"
-            ? t("注釈にはラスター化した画像を使い、編集後は新しいPNG画像として保存します。元のSVGはそのまま残ります。")
-            : rasterInfo.meaning === "animation"
-              ? t("注釈には1コマ目を使い、編集後は新しいPNG画像として保存します。元の{{format}}はそのまま残ります。", { format: rasterInfo.format })
-              : t("注釈には1コマ目を使います。アニメーションがある場合、その動きは保存されません。編集後は新しいPNG画像として保存し、元の{{format}}はそのまま残します。", { format: rasterInfo.format })}</p>
+        <VeilDialog
+          label={
+            rasterInfo.meaning === "unverified"
+              ? t("アニメーション未確認")
+              : rasterInfo.format === "SVG"
+                ? t("SVG画像に注釈")
+                : rasterInfo.meaning === "animation"
+                  ? t("アニメーション画像に注釈")
+                  : t("{{format}}画像に注釈", { format: rasterInfo.format })
+          }
+          onClose={() => setMode("preview")}
+        >
+          <h2>
+            {rasterInfo.meaning === "unverified"
+              ? t("アニメーション未確認")
+              : rasterInfo.format === "SVG"
+                ? t("SVG画像に注釈")
+                : rasterInfo.meaning === "animation"
+                  ? t("アニメーション画像に注釈")
+                  : t("{{format}}画像に注釈", { format: rasterInfo.format })}
+          </h2>
+          <p style={{ fontSize: 12, margin: 0, color: "var(--ed-ink, var(--ink))" }}>
+            {rasterInfo.meaning === "unverified"
+              ? t(
+                  "この画像にアニメーションがあるか確認できませんでした。しばらくしてからもう一度お試しください。元の画像はそのまま残ります。",
+                )
+              : rasterInfo.format === "SVG"
+                ? t(
+                    "注釈にはラスター化した画像を使い、編集後は新しいPNG画像として保存します。元のSVGはそのまま残ります。",
+                  )
+                : rasterInfo.meaning === "animation"
+                  ? t(
+                      "注釈には1コマ目を使い、編集後は新しいPNG画像として保存します。元の{{format}}はそのまま残ります。",
+                      { format: rasterInfo.format },
+                    )
+                  : t(
+                      "注釈には1コマ目を使います。アニメーションがある場合、その動きは保存されません。編集後は新しいPNG画像として保存し、元の{{format}}はそのまま残します。",
+                      { format: rasterInfo.format },
+                    )}
+          </p>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-sm" style={{ minHeight: 44, minWidth: 44 }} autoFocus onClick={() => setMode("preview")}>{t("キャンセル")}</button>
-            {rasterInfo.meaning !== "unverified" && <button type="button" className="btn btn-sm btn-primary" style={{ minHeight: 44, minWidth: 44 }} onClick={confirmAnnotate}>{rasterInfo.format === "SVG" ? t("PNG画像に注釈する") : t("1コマ目に注釈する")}</button>}
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ minHeight: 44, minWidth: 44 }}
+              autoFocus
+              onClick={() => setMode("preview")}
+            >
+              {t("キャンセル")}
+            </button>
+            {rasterInfo.meaning !== "unverified" && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                style={{ minHeight: 44, minWidth: 44 }}
+                onClick={confirmAnnotate}
+              >
+                {rasterInfo.format === "SVG" ? t("PNG画像に注釈する") : t("1コマ目に注釈する")}
+              </button>
+            )}
           </div>
         </VeilDialog>
       ) : null}

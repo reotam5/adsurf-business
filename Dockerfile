@@ -8,8 +8,8 @@ COPY apps/web/package.json apps/web/package.json
 # before npm ci - a workspace listed in the root manifest without its
 # package.json makes npm ci fail.
 COPY packages/opencut-core/package.json packages/opencut-core/package.json
-# Skip only optional native CUDA downloads; browser providers are unchanged.
-RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+COPY packages/ved-workspace-core/package.json packages/ved-workspace-core/package.json
+RUN npm ci
 COPY apps ./apps
 COPY scripts ./scripts
 COPY packages ./packages
@@ -24,8 +24,8 @@ COPY vendor ./vendor
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/opencut-core/package.json packages/opencut-core/package.json
-# Skip only optional native CUDA downloads; retain all other install hooks.
-RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci --omit=dev --workspace=@adsurf/api
+COPY packages/ved-workspace-core/package.json packages/ved-workspace-core/package.json
+RUN npm ci --omit=dev --workspace=@adsurf/api
 
 FROM node:22-alpine AS api
 RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
@@ -34,7 +34,6 @@ COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY package.json ./package.json
 COPY vendor ./vendor
 COPY apps/api/package.json ./apps/api/package.json
-COPY apps/api/skills ./apps/api/skills
 COPY apps/api/data ./apps/api/data
 COPY packages/opencut-core/package.json ./packages/opencut-core/package.json
 COPY --from=build /app/packages/opencut-core/dist ./packages/opencut-core/dist
@@ -140,15 +139,3 @@ RUN apk add --no-cache chromium nss freetype harfbuzz ttf-freefont util-linux \
   && chown -R 1000:1000 /var/tmp/ved-spool
 COPY --from=ved-render-bundle-build /app/ved-render-bundle /app/ved-render-bundle
 COPY apps/api/src/ved-render-worker-flock.sh /app/ved-render/ved-render-worker-flock.sh
-
-FROM studio-api AS studio-ved-schema
-WORKDIR /app
-COPY scripts/install-ved-schema.mjs ./scripts/install-ved-schema.mjs
-COPY apps/api/src/node-studio/ved-migrations ./apps/api/src/node-studio/ved-migrations
-ENTRYPOINT ["node", "scripts/install-ved-schema.mjs"]
-
-FROM studio-api AS studio-bil-schema
-WORKDIR /app
-COPY scripts/install-bil-release-schema.mjs ./scripts/install-bil-release-schema.mjs
-COPY apps/api/src/node-billing/release-migrations ./apps/api/src/node-billing/release-migrations
-ENTRYPOINT ["node", "scripts/install-bil-release-schema.mjs"]

@@ -1,75 +1,71 @@
 import { EditorCore } from "../../../core/index.js";
 import { Command, type CommandResult } from "../../base-command.js";
 import type { SceneTracks, TimelineElement } from "../../../timeline/index.js";
-import {
-	findTrackInSceneTracks,
-	updateElementInSceneTracks,
-} from "../../../timeline/index.js";
+import { findTrackInSceneTracks, updateElementInSceneTracks } from "../../../timeline/index.js";
 import { applyElementUpdate } from "../../../timeline/update-pipeline.js";
 
 export class UpdateElementsCommand extends Command {
-	private savedState: SceneTracks | null = null;
-	private readonly updates: Array<{
-		trackId: string;
-		elementId: string;
-		patch: Partial<TimelineElement>;
-	}>;
+  private savedState: SceneTracks | null = null;
 
-	constructor({
-		updates,
-	}: {
-		updates: Array<{
-			trackId: string;
-			elementId: string;
-			patch: Partial<TimelineElement>;
-		}>;
-	}) {
-		super();
-		this.updates = updates;
-	}
+  private readonly updates: Array<{
+    trackId: string;
+    elementId: string;
+    patch: Partial<TimelineElement>;
+  }>;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedState = editor.scenes.getActiveScene().tracks;
-		let updatedTracks = this.savedState;
+  constructor({
+    updates,
+  }: {
+    updates: Array<{
+      trackId: string;
+      elementId: string;
+      patch: Partial<TimelineElement>;
+    }>;
+  }) {
+    super();
+    this.updates = updates;
+  }
 
-		for (const updateEntry of this.updates) {
-			const currentTrack = findTrackInSceneTracks({
-				tracks: updatedTracks,
-				trackId: updateEntry.trackId,
-			});
-			const currentElement = currentTrack?.elements.find(
-				(element) => element.id === updateEntry.elementId,
-			);
-			if (!currentTrack || !currentElement) {
-				continue;
-			}
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedState = editor.scenes.getActiveScene().tracks;
+    let updatedTracks = this.savedState;
 
-			const nextElement = applyElementUpdate({
-				element: currentElement,
-				patch: updateEntry.patch,
-				context: {
-					tracks: updatedTracks,
-					trackId: updateEntry.trackId,
-				},
-			});
+    for (const updateEntry of this.updates) {
+      const currentTrack = findTrackInSceneTracks({
+        tracks: updatedTracks,
+        trackId: updateEntry.trackId,
+      });
+      const currentElement = currentTrack?.elements.find((element) => element.id === updateEntry.elementId);
+      if (!currentTrack || !currentElement) {
+        continue;
+      }
 
-			updatedTracks = updateElementInSceneTracks({
-				tracks: updatedTracks,
-				trackId: updateEntry.trackId,
-				elementId: updateEntry.elementId,
-				update: () => nextElement,
-			});
-		}
+      const nextElement = applyElementUpdate({
+        element: currentElement,
+        patch: updateEntry.patch,
+        context: {
+          tracks: updatedTracks,
+          trackId: updateEntry.trackId,
+        },
+      });
 
-		editor.timeline.updateTracks(updatedTracks);
-		return undefined;
-	}
+      updatedTracks = updateElementInSceneTracks({
+        tracks: updatedTracks,
+        trackId: updateEntry.trackId,
+        elementId: updateEntry.elementId,
+        update: () => nextElement,
+      });
+    }
 
-	undo(): void {
-		if (this.savedState) {
-			const editor = EditorCore.getInstance();
-			editor.timeline.updateTracks(this.savedState);
-		}
-	}
+    editor.timeline.updateTracks(updatedTracks);
+    return undefined;
+  }
+
+  undo(): void {
+    if (this.savedState) {
+      const editor = EditorCore.getInstance();
+      editor.timeline.updateTracks(this.savedState);
+    }
+  }
 }

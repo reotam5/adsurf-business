@@ -44,5 +44,6 @@ export function namedOutputPosition(results: readonly unknown[], name: string, i
       seen++;
     }
   }
+
   return null;
 }

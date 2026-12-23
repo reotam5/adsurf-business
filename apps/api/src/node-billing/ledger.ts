@@ -9,6 +9,7 @@ import { studioBillingLedger, studioBillingLots } from "../db/node-billing-schem
 import { BillingError } from "./errors.js";
 
 export type Lot = "signup_bonus" | "pack" | "plan";
+
 export const LOTS: Lot[] = ["signup_bonus", "pack", "plan"];
 // Generation draws plan (refreshes monthly) -> bonus -> pack.
 export const GENERATION_LOT_ORDER: Lot[] = ["plan", "signup_bonus", "pack"];
@@ -24,8 +25,10 @@ async function lockUser(tx: Executor, userId: string) {
 }
 
 export async function getLotBalances(executor: Executor, userId: string): Promise<Record<Lot, number>> {
-  const rows = await executor.select({ lot: studioBillingLots.lot, balance: studioBillingLots.balance })
-    .from(studioBillingLots).where(eq(studioBillingLots.userId, userId));
+  const rows = await executor
+    .select({ lot: studioBillingLots.lot, balance: studioBillingLots.balance })
+    .from(studioBillingLots)
+    .where(eq(studioBillingLots.userId, userId));
   const out: Record<Lot, number> = { signup_bonus: 0, pack: 0, plan: 0 };
   for (const r of rows) if (r.lot in out) out[r.lot as Lot] = Number(r.balance);
   return out;
@@ -47,19 +50,25 @@ type EntryInput = {
 
 // Returns true when the entry was applied, false when the idempotency key already existed.
 export async function applyEntry(tx: Executor, input: EntryInput): Promise<boolean> {
-  const inserted = await tx.insert(studioBillingLedger).values({
-    userId: input.userId,
-    lot: input.lot,
-    amount: input.amount,
-    entryType: input.entryType,
-    idempotencyKey: input.idempotencyKey,
-    refType: input.refType ?? null,
-    refId: input.refId ?? null,
-    reversalOf: input.reversalOf ?? null,
-    metadata: input.metadata ?? null,
-  }).onConflictDoNothing({ target: studioBillingLedger.idempotencyKey }).returning({ id: studioBillingLedger.id });
+  const inserted = await tx
+    .insert(studioBillingLedger)
+    .values({
+      userId: input.userId,
+      lot: input.lot,
+      amount: input.amount,
+      entryType: input.entryType,
+      idempotencyKey: input.idempotencyKey,
+      refType: input.refType ?? null,
+      refId: input.refId ?? null,
+      reversalOf: input.reversalOf ?? null,
+      metadata: input.metadata ?? null,
+    })
+    .onConflictDoNothing({ target: studioBillingLedger.idempotencyKey })
+    .returning({ id: studioBillingLedger.id });
   if (!inserted.length) return false;
-  await tx.insert(studioBillingLots).values({ userId: input.userId, lot: input.lot, balance: input.amount })
+  await tx
+    .insert(studioBillingLots)
+    .values({ userId: input.userId, lot: input.lot, balance: input.amount })
     .onConflictDoUpdate({
       target: [studioBillingLots.userId, studioBillingLots.lot],
       set: { balance: sql`${studioBillingLots.balance} + ${input.amount}`, updatedAt: new Date() },
@@ -84,17 +93,37 @@ export async function grantCredits(userId: string, opts: Omit<EntryInput, "userI
 export async function debitCredits(
   tx: Executor,
   userId: string,
-  opts: { amount: number; entryType: string; idempotencyKey: string; lotOrder: Lot[]; allowNegative?: boolean; refType?: string; refId?: string; metadata?: Record<string, unknown> },
+  opts: {
+    amount: number;
+    entryType: string;
+    idempotencyKey: string;
+    lotOrder: Lot[];
+    allowNegative?: boolean;
+    refType?: string;
+    refId?: string;
+    metadata?: Record<string, unknown>;
+  },
 ): Promise<{ applied: boolean; charged: number }> {
   // Stable retry: exact keys only (never LIKE - provider ids can contain _ or % wildcards).
-  const existing = await tx.select({ amount: studioBillingLedger.amount })
-    .from(studioBillingLedger).where(and(
-      eq(studioBillingLedger.userId, userId),
-      inArray(studioBillingLedger.idempotencyKey, LOTS.map((l) => `${opts.idempotencyKey}:${l}`)),
-    ));
+  const existing = await tx
+    .select({ amount: studioBillingLedger.amount })
+    .from(studioBillingLedger)
+    .where(
+      and(
+        eq(studioBillingLedger.userId, userId),
+        inArray(
+          studioBillingLedger.idempotencyKey,
+          LOTS.map((l) => `${opts.idempotencyKey}:${l}`),
+        ),
+      ),
+    );
   if (existing.length) {
-    return { applied: false, charged: existing.reduce((sum: number, r: any) => sum + Math.abs(Math.min(Number(r.amount), 0)), 0) };
+    return {
+      applied: false,
+      charged: existing.reduce((sum: number, r: any) => sum + Math.abs(Math.min(Number(r.amount), 0)), 0),
+    };
   }
+
   const lots = await getLotBalances(tx, userId);
   // One allocation pass: lot -> combined debit (overflow merged into pack).
   const allocation = new Map<Lot, number>();
@@ -102,51 +131,82 @@ export async function debitCredits(
   for (const lot of opts.lotOrder) {
     if (remaining <= 0) break;
     const take = Math.min(Math.max(lots[lot], 0), remaining);
-    if (take > 0) { allocation.set(lot, take); remaining -= take; }
+    if (take > 0) {
+      allocation.set(lot, take);
+      remaining -= take;
+    }
   }
+
   if (remaining > 0) {
     if (!opts.allowNegative) throw new BillingError("insufficient_credits", "クレジットが不足しています。", 402);
     allocation.set("pack", (allocation.get("pack") ?? 0) + remaining);
   }
+
   let anyApplied = false;
   for (const [lot, take] of allocation) {
     const applied = await applyEntry(tx, {
-      userId, lot, amount: -take, entryType: opts.entryType,
+      userId,
+      lot,
+      amount: -take,
+      entryType: opts.entryType,
       idempotencyKey: `${opts.idempotencyKey}:${lot}`,
-      refType: opts.refType, refId: opts.refId,
+      refType: opts.refType,
+      refId: opts.refId,
       metadata: take > Math.max(lots[lot], 0) ? { ...(opts.metadata ?? {}), negativeOverflow: true } : opts.metadata,
     });
     anyApplied = anyApplied || applied;
   }
+
   return { applied: anyApplied, charged: opts.amount };
 }
 
 // Refund every debit entry made under `${baseKey}:*`, exactly once per entry.
 export async function refundByBaseKey(tx: Executor, userId: string, baseKey: string, refType = "reversal") {
-  const entries = await tx.select({
-    id: studioBillingLedger.id,
-    idempotencyKey: studioBillingLedger.idempotencyKey,
-    lot: studioBillingLedger.lot,
-    amount: studioBillingLedger.amount,
-  }).from(studioBillingLedger).where(and(
-    eq(studioBillingLedger.userId, userId),
-    inArray(studioBillingLedger.idempotencyKey, LOTS.map((l) => `${baseKey}:${l}`)),
-    sql`${studioBillingLedger.amount} < 0`,
-  ));
+  const entries = await tx
+    .select({
+      id: studioBillingLedger.id,
+      idempotencyKey: studioBillingLedger.idempotencyKey,
+      lot: studioBillingLedger.lot,
+      amount: studioBillingLedger.amount,
+    })
+    .from(studioBillingLedger)
+    .where(
+      and(
+        eq(studioBillingLedger.userId, userId),
+        inArray(
+          studioBillingLedger.idempotencyKey,
+          LOTS.map((l) => `${baseKey}:${l}`),
+        ),
+        sql`${studioBillingLedger.amount} < 0`,
+      ),
+    );
   let refunded = 0;
   for (const e of entries) {
     const applied = await applyEntry(tx, {
-      userId, lot: e.lot as Lot, amount: -e.amount, entryType: "refund_generation",
-      idempotencyKey: `refund:${e.idempotencyKey}`, refType, refId: baseKey, reversalOf: e.id,
+      userId,
+      lot: e.lot as Lot,
+      amount: -e.amount,
+      entryType: "refund_generation",
+      idempotencyKey: `refund:${e.idempotencyKey}`,
+      refType,
+      refId: baseKey,
+      reversalOf: e.id,
     });
     if (applied) refunded += -e.amount;
   }
+
   return refunded;
 }
 
 // Plan cycle grant with reset semantics (provisional read of PRD "毎月更新"; policy UNRESOLVED).
 // Applies the signed delta so the plan lot equals planAmount after the grant.
-export async function resetPlanLot(userId: string, planAmount: number, idempotencyKey: string, refId?: string, metadata?: Record<string, unknown>) {
+export async function resetPlanLot(
+  userId: string,
+  planAmount: number,
+  idempotencyKey: string,
+  refId?: string,
+  metadata?: Record<string, unknown>,
+) {
   return db.transaction(async (tx) => {
     await lockUser(tx, userId);
     const lots = await getLotBalances(tx, userId);
@@ -156,8 +216,14 @@ export async function resetPlanLot(userId: string, planAmount: number, idempoten
     // Always record the cycle marker, even at delta 0: the idempotency key is what stops a
     // later replay of the same cycle from granting again after the user has spent credits.
     const applied = await applyEntry(tx, {
-      userId, lot: "plan", amount: delta, entryType: "grant_plan_monthly",
-      idempotencyKey, refType: "plan_cycle", refId, metadata: { ...(metadata ?? {}), delta, debtOffset: lots.plan < 0 ? -lots.plan : 0 },
+      userId,
+      lot: "plan",
+      amount: delta,
+      entryType: "grant_plan_monthly",
+      idempotencyKey,
+      refType: "plan_cycle",
+      refId,
+      metadata: { ...(metadata ?? {}), delta, debtOffset: lots.plan < 0 ? -lots.plan : 0 },
     });
     return { applied, lots: await getLotBalances(tx, userId) };
   });

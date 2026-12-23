@@ -4,9 +4,9 @@ import { useCommittedRef } from "../../../hooks/use-committed-ref.js";
 import { useKeyframeSelection } from "./use-keyframe-selection.js";
 import { registerCanceller } from "../../../editor/cancel-interaction.js";
 import {
-	KeyframeDragController,
-	type KeyframeDragConfig,
-	type KeyframeDragState,
+  KeyframeDragController,
+  type KeyframeDragConfig,
+  type KeyframeDragState,
 } from "../../controllers/keyframe-drag-controller.js";
 import type { TimelineElement } from "../../index.js";
 import type { MediaTime } from "../../../wasm/index.js";
@@ -14,56 +14,49 @@ import type { MediaTime } from "../../../wasm/index.js";
 export type { KeyframeDragState };
 
 export function useKeyframeDrag({
-	zoomLevel,
-	element,
-	displayedStartTime,
+  zoomLevel,
+  element,
+  displayedStartTime,
 }: {
-	zoomLevel: number;
-	element: TimelineElement;
-	displayedStartTime: MediaTime;
+  zoomLevel: number;
+  element: TimelineElement;
+  displayedStartTime: MediaTime;
 }) {
-	const editor = useEditor();
-	const {
-		selectedKeyframes,
-		isKeyframeSelected,
-		setKeyframeSelection,
-		toggleKeyframeSelection,
-		selectKeyframeRange,
-	} = useKeyframeSelection();
+  const editor = useEditor();
+  const { selectedKeyframes, isKeyframeSelected, setKeyframeSelection, toggleKeyframeSelection, selectKeyframeRange } =
+    useKeyframeSelection();
 
-	const config: KeyframeDragConfig = {
-		zoomLevel,
-		element,
-		displayedStartTime,
-		getFps: () => editor.project.getActive()?.settings.fps ?? null,
-		selectedKeyframes,
-		isKeyframeSelected,
-		setKeyframeSelection,
-		toggleKeyframeSelection,
-		selectKeyframeRange,
-		executeCommand: (command) => editor.command.execute({ command }),
-		seek: ({ time }) => editor.playback.seek({ time }),
-		getTotalDuration: () => editor.timeline.getTotalDuration(),
-	};
-	const configRef = useCommittedRef(config);
-	const [controller] = useState(
-		() => new KeyframeDragController({ configRef }),
-	);
+  const config: KeyframeDragConfig = {
+    zoomLevel,
+    element,
+    displayedStartTime,
+    getFps: () => editor.project.getActive()?.settings.fps ?? null,
+    selectedKeyframes,
+    isKeyframeSelected,
+    setKeyframeSelection,
+    toggleKeyframeSelection,
+    selectKeyframeRange,
+    executeCommand: (command) => editor.command.execute({ command }),
+    seek: ({ time }) => editor.playback.seek({ time }),
+    getTotalDuration: () => editor.timeline.getTotalDuration(),
+  };
+  const configRef = useCommittedRef(config);
+  const [controller] = useState(() => new KeyframeDragController({ configRef }));
 
-	const [, rerender] = useReducer((n: number) => n + 1, 0);
-	useEffect(() => controller.subscribe(rerender), [controller]);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => controller.subscribe(rerender), [controller]);
 
-	useEffect(() => {
-		if (!controller.isActive) return;
-		return registerCanceller({ fn: () => controller.cancel() });
-	}, [controller.isActive, controller]);
+  useEffect(() => {
+    if (!controller.isActive) return;
+    return registerCanceller({ fn: () => controller.cancel() });
+  }, [controller.isActive, controller]);
 
-	useEffect(() => () => controller.destroy(), [controller]);
+  useEffect(() => () => controller.destroy(), [controller]);
 
-	return {
-		keyframeDragState: controller.keyframeDragState,
-		handleKeyframeMouseDown: controller.onKeyframeMouseDown,
-		handleKeyframeClick: controller.onKeyframeClick,
-		getVisualOffsetPx: controller.getVisualOffsetPx,
-	};
+  return {
+    keyframeDragState: controller.keyframeDragState,
+    handleKeyframeMouseDown: controller.onKeyframeMouseDown,
+    handleKeyframeClick: controller.onKeyframeClick,
+    getVisualOffsetPx: controller.getVisualOffsetPx,
+  };
 }

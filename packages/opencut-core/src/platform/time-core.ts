@@ -29,25 +29,20 @@ export type MediaTime = number & { readonly __mediaTime: unique symbol };
 export const TICKS_PER_SECOND = 120_000;
 
 function isMediaTime(value: number): value is MediaTime {
-	return Number.isInteger(value);
+  return Number.isInteger(value);
 }
 
-function requireMediaTime({
-	value,
-	context,
-}: {
-	value: number;
-	context: string;
-}): MediaTime {
-	if (!isMediaTime(value)) {
-		throw new Error(`${context}: expected an integer tick count, got ${value}`);
-	}
-	return value;
+function requireMediaTime({ value, context }: { value: number; context: string }): MediaTime {
+  if (!isMediaTime(value)) {
+    throw new Error(`${context}: expected an integer tick count, got ${value}`);
+  }
+
+  return value;
 }
 
 export const ZERO_MEDIA_TIME = requireMediaTime({
-	value: 0,
-	context: "ZERO_MEDIA_TIME",
+  value: 0,
+  context: "ZERO_MEDIA_TIME",
 });
 
 /**
@@ -55,10 +50,10 @@ export const ZERO_MEDIA_TIME = requireMediaTime({
  * when the input may be fractional.
  */
 export function mediaTime({ ticks }: { ticks: number }): MediaTime {
-	return requireMediaTime({
-		value: ticks,
-		context: "mediaTime()",
-	});
+  return requireMediaTime({
+    value: ticks,
+    context: "mediaTime()",
+  });
 }
 
 /**
@@ -69,43 +64,32 @@ export function mediaTime({ ticks }: { ticks: number }): MediaTime {
  * `Math.round(-0.5) === -0` quirk that propagates `-0` into stored data.
  */
 export function roundMediaTime({ time }: { time: number }): MediaTime {
-	const roundedMagnitude = Math.round(Math.abs(time));
-	if (roundedMagnitude === 0) {
-		return ZERO_MEDIA_TIME;
-	}
-	return requireMediaTime({
-		value: time < 0 ? -roundedMagnitude : roundedMagnitude,
-		context: "roundMediaTime()",
-	});
+  const roundedMagnitude = Math.round(Math.abs(time));
+  if (roundedMagnitude === 0) {
+    return ZERO_MEDIA_TIME;
+  }
+
+  return requireMediaTime({
+    value: time < 0 ? -roundedMagnitude : roundedMagnitude,
+    context: "roundMediaTime()",
+  });
 }
 
 /**
  * Sum `MediaTime` values. Inputs are integer ticks, so the sum is integer too.
  */
-export function addMediaTime({
-	a,
-	b,
-}: {
-	a: MediaTime;
-	b: MediaTime;
-}): MediaTime {
-	return requireMediaTime({
-		value: a + b,
-		context: "addMediaTime()",
-	});
+export function addMediaTime({ a, b }: { a: MediaTime; b: MediaTime }): MediaTime {
+  return requireMediaTime({
+    value: a + b,
+    context: "addMediaTime()",
+  });
 }
 
-export function subMediaTime({
-	a,
-	b,
-}: {
-	a: MediaTime;
-	b: MediaTime;
-}): MediaTime {
-	return requireMediaTime({
-		value: a - b,
-		context: "subMediaTime()",
-	});
+export function subMediaTime({ a, b }: { a: MediaTime; b: MediaTime }): MediaTime {
+  return requireMediaTime({
+    value: a - b,
+    context: "subMediaTime()",
+  });
 }
 
 /**
@@ -114,10 +98,10 @@ export function subMediaTime({
  * is also half away from zero): ONE rule, no wasm boundary in the API.
  */
 export function mediaTimeFromSeconds({ seconds }: { seconds: number }): MediaTime {
-	return roundMediaTime({ time: seconds * TICKS_PER_SECOND });
+  return roundMediaTime({ time: seconds * TICKS_PER_SECOND });
 }
 
 /** Ticks -> seconds. Exact inverse on the integer lattice. */
 export function mediaTimeToSeconds({ time }: { time: MediaTime }): number {
-	return time / TICKS_PER_SECOND;
+  return time / TICKS_PER_SECOND;
 }

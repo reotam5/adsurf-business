@@ -1,0 +1,9 @@
+[tool.ruff]
+# Release receiver scripts under scripts/release/ only; nothing else in this
+# repo is Python. Line length follows the existing receiver style.
+line-length = 200
+target-version = "py39"
+
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "space"

@@ -18,7 +18,23 @@ import { createPortal } from "react-dom";
 // onPaneContextMenu and opened the canvas menu instead of the native one.
 // Stop only propagation - default is untouched, so the native context menu
 // (e.g. the image menu in the media preview) keeps working.
-export function VeilDialog({ label, onClose, children, accountLayout = false, restoreFocusRef, fallbackFocusRef, finalFallbackFocusRef }: { label: string; onClose: () => void; children: ReactNode; accountLayout?: boolean; restoreFocusRef?: RefObject<HTMLElement | null>; fallbackFocusRef?: RefObject<HTMLElement | null>; finalFallbackFocusRef?: RefObject<HTMLElement | null> }) {
+export function VeilDialog({
+  label,
+  onClose,
+  children,
+  accountLayout = false,
+  restoreFocusRef,
+  fallbackFocusRef,
+  finalFallbackFocusRef,
+}: {
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+  accountLayout?: boolean;
+  restoreFocusRef?: RefObject<HTMLElement | null>;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
+  finalFallbackFocusRef?: RefObject<HTMLElement | null>;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -45,7 +61,8 @@ export function VeilDialog({ label, onClose, children, accountLayout = false, re
     };
   }, [accountLayout]);
   useEffect(() => {
-    const restore = restoreFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const restore =
+      restoreFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (accountLayout) box.current?.focus({ preventScroll: true });
     else box.current?.focus();
     return () => {
@@ -53,8 +70,7 @@ export function VeilDialog({ label, onClose, children, accountLayout = false, re
         const status = fallbackFocusRef?.current;
         const target = restore?.isConnected ? restore : status?.isConnected ? status : finalFallbackFocusRef?.current;
         if (target?.isConnected) target.focus({ preventScroll: true });
-      }
-      else restore?.focus();
+      } else restore?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -65,8 +81,11 @@ export function VeilDialog({ label, onClose, children, accountLayout = false, re
       onClose();
       return;
     }
+
     if (e.key === "Tab") {
-      const items = [...(box.current?.querySelectorAll<HTMLElement>("input,button:not(:disabled),select,textarea,a[href]") ?? [])];
+      const items = [
+        ...(box.current?.querySelectorAll<HTMLElement>("input,button:not(:disabled),select,textarea,a[href]") ?? []),
+      ];
       const first = items[0];
       const last = items.at(-1);
       if (!first || !last) return;
@@ -80,8 +99,23 @@ export function VeilDialog({ label, onClose, children, accountLayout = false, re
     }
   };
   return createPortal(
-    <div ref={veil} className={accountLayout ? "dialog-veil acct-modal-veil" : "dialog-veil"} onClick={onClose} onContextMenu={(e) => e.stopPropagation()}>
-      <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className="dialog" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()} onKeyDown={onKey}>
+    <div
+      ref={veil}
+      className={accountLayout ? "dialog-veil acct-modal-veil" : "dialog-veil"}
+      onClick={onClose}
+      onContextMenu={(e) => e.stopPropagation()}
+    >
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        className="dialog"
+        onClick={(e) => e.stopPropagation()}
+        onContextMenu={(e) => e.stopPropagation()}
+        onKeyDown={onKey}
+      >
         {children}
       </div>
     </div>,

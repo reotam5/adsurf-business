@@ -14,17 +14,17 @@ import type { ParamDefinition, ParamValues } from "../params/index.js";
  * as effect params (resolved by id in resolve.ts).
  */
 export interface Filter {
-	id: string;
-	type: string;
-	params: ParamValues;
-	enabled: boolean;
+  id: string;
+  type: string;
+  params: ParamValues;
+  enabled: boolean;
 }
 
 export interface FilterDefinition {
-	type: string;
-	name: string;
-	keywords: string[];
-	params: ParamDefinition[];
-	/** CSS `filter` function chain for the resolved params. */
-	toCssFilter: (args: { params: ParamValues }) => string;
+  type: string;
+  name: string;
+  keywords: string[];
+  params: ParamDefinition[];
+  /** CSS `filter` function chain for the resolved params. */
+  toCssFilter: (args: { params: ParamValues }) => string;
 }

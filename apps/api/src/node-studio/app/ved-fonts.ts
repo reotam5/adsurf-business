@@ -1,4 +1,4 @@
-import {fenceVedAccountMutation} from "../ved-account-deletion-fence.js";
+import { fenceVedAccountMutation } from "../ved-account-deletion-fence.js";
 // app/ved-fonts.ts - VED owned declared-font application functions (HIS arch B,
 // checkpoint5 resolution). Bounded SERVER-SIDE acquisition through the actual
 // family resolver surface (Google CSS2), persisted as immutable verified bytes
@@ -42,7 +42,13 @@ import {
   studioWorkflows,
 } from "../../db/node-studio-schema.js";
 import {
-  accessError, accessFor, canRun, canView, isAdminUser, loadWorkflow, requireNotSuspended,
+  accessError,
+  accessFor,
+  canRun,
+  canView,
+  isAdminUser,
+  loadWorkflow,
+  requireNotSuspended,
   type SessionUser,
 } from "../access.js";
 import { lockWorkflowForOutput, withStorageQuota } from "../execution.js";
@@ -65,8 +71,13 @@ export const VED_FONT_MAX_EXPANDED_BYTES = VED_MAX_FONT_EXPANDED_BYTES;
 export const VED_FONT_MAX_STYLESHEET_BYTES = VED_MAX_FONT_STYLESHEET_BYTES;
 const FETCH_TIMEOUT_MS = 10_000;
 
-function bad(msg: string): never { throw new StudioError(400, "invalid_request", msg); }
-function upstream(msg: string): never { throw new StudioError(502, "font_acquisition_failed", msg); }
+function bad(msg: string): never {
+  throw new StudioError(400, "invalid_request", msg);
+}
+
+function upstream(msg: string): never {
+  throw new StudioError(502, "font_acquisition_failed", msg);
+}
 
 // ---------------------------------------------------------------------------
 // Input validation: structured selection only.
@@ -92,6 +103,7 @@ function parseSelection(body: any): VedFontSelection {
     subset = typeof rawSubset === "string" ? rawSubset.trim() : "";
     if (!SUBSET_RE.test(subset)) bad("フォントサブセットが不正です。");
   }
+
   return { family, weight, style, subset };
 }
 
@@ -106,17 +118,76 @@ function parseSelection(body: any): VedFontSelection {
 // ---------------------------------------------------------------------------
 const WOFF2_HEADER_LEN = 48;
 const TT_COLLECTION_FLAVOR = 0x74746366; // 'ttcf'
+
 // Known sfnt tags in WOFF2 directory order (indices 0-62; 63 = raw tag follows).
 const WOFF2_KNOWN_TAGS = [
-  "cmap","head","hhea","hmtx","maxp","name","OS/2","post","cvt ","fpgm",
-  "glyf","loca","prep","CFF ","VORG","EBDT","EBLC","gasp","hdmx","kern",
-  "LTSH","PCLT","VDMX","vhea","vmtx","BASE","GDEF","GPOS","GSUB","EBSC",
-  "JSTF","MATH","CBDT","CBLC","COLR","CPAL","SVG ","sbix","acnt","avar",
-  "bdat","bloc","bsln","cvar","fdsc","feat","fmtx","fvar","gvar","hsty",
-  "just","lcar","mort","morx","opbd","prop","trak","Zapf","Silf","Glat",
-  "Gloc","Feat","Sill",
+  "cmap",
+  "head",
+  "hhea",
+  "hmtx",
+  "maxp",
+  "name",
+  "OS/2",
+  "post",
+  "cvt ",
+  "fpgm",
+  "glyf",
+  "loca",
+  "prep",
+  "CFF ",
+  "VORG",
+  "EBDT",
+  "EBLC",
+  "gasp",
+  "hdmx",
+  "kern",
+  "LTSH",
+  "PCLT",
+  "VDMX",
+  "vhea",
+  "vmtx",
+  "BASE",
+  "GDEF",
+  "GPOS",
+  "GSUB",
+  "EBSC",
+  "JSTF",
+  "MATH",
+  "CBDT",
+  "CBLC",
+  "COLR",
+  "CPAL",
+  "SVG ",
+  "sbix",
+  "acnt",
+  "avar",
+  "bdat",
+  "bloc",
+  "bsln",
+  "cvar",
+  "fdsc",
+  "feat",
+  "fmtx",
+  "fvar",
+  "gvar",
+  "hsty",
+  "just",
+  "lcar",
+  "mort",
+  "morx",
+  "opbd",
+  "prop",
+  "trak",
+  "Zapf",
+  "Silf",
+  "Glat",
+  "Gloc",
+  "Feat",
+  "Sill",
 ];
-const GLYF_INDEX = 10, LOCA_INDEX = 11;
+
+const GLYF_INDEX = 10,
+  LOCA_INDEX = 11;
 
 // base128 variable-length uint32 (WOFF2 spec sec. 4): at most 5 bytes,
 // high bit = continuation, no leading zero bytes allowed.
@@ -129,6 +200,7 @@ function readBase128(buf: Buffer, pos: number, end: number): { value: number; ne
     value = (value << 7) | (b & 0x7f);
     if (!(b & 0x80)) return { value, next: pos + i + 1 };
   }
+
   bad("フォントのテーブル目録が破損しています。");
 }
 
@@ -197,6 +269,7 @@ export function validateWoff2Container(buf: Buffer): { expandedBytes: number; ri
       if (tagIndex >= WOFF2_KNOWN_TAGS.length) bad("フォントのテーブルタグが不正です。");
       tag = WOFF2_KNOWN_TAGS[tagIndex];
     }
+
     // Transform semantics (HIS v16 group 2 - this was REVERSED): for glyf
     // and loca, transformVersion 0 MEANS the transform is applied and 3 is
     // the null transform; versions 1-2 are reserved and rejected. For hmtx,
@@ -213,25 +286,37 @@ export function validateWoff2Container(buf: Buffer): { expandedBytes: number; ri
       if (transformVersion !== 0) bad("フォントの変換指定が不正です。");
       transformed = false;
     }
-    const orig = readBase128(buf, pos, buf.length); pos = orig.next;
+
+    const orig = readBase128(buf, pos, buf.length);
+    pos = orig.next;
     if (orig.value > VED_FONT_MAX_EXPANDED_BYTES) bad("フォントテーブルが大きすぎます。");
     reconstructedPayload += orig.value;
     if (reconstructedPayload > VED_FONT_MAX_EXPANDED_BYTES) bad("フォントの展開サイズが上限を超えています。");
     let stored = orig.value;
     if (transformed) {
-      const tl = readBase128(buf, pos, buf.length); pos = tl.next;
+      const tl = readBase128(buf, pos, buf.length);
+      pos = tl.next;
       if (tl.value > VED_FONT_MAX_EXPANDED_BYTES) bad("フォントテーブルが大きすぎます。");
       // loca with a null transform stores nothing.
       stored = tagIndex === LOCA_INDEX && tl.value === 0 ? 0 : tl.value;
     }
-    tableEntries.push({ tag, transformed, origLength: orig.value, storedLength: stored, streamOffset: expectedStoredBytes });
+
+    tableEntries.push({
+      tag,
+      transformed,
+      origLength: orig.value,
+      storedLength: stored,
+      streamOffset: expectedStoredBytes,
+    });
     expectedStoredBytes += stored;
   }
+
   const directoryEnd = pos;
   if (directoryEnd + totalCompressedSize > buf.length) bad("フォントの圧縮データが範囲外です。");
   if (metaLength > 0 && (metaOffset < directoryEnd || metaOffset + metaLength > buf.length)) {
     bad("フォントのメタデータが範囲外です。");
   }
+
   if (metaOrigLength > VED_FONT_MAX_EXPANDED_BYTES) bad("フォントのメタデータが大きすぎます。");
   if (privLength > 0 && (privOffset < directoryEnd || privOffset + privLength > buf.length)) {
     bad("フォントのプライベートブロックが範囲外です。");
@@ -251,6 +336,7 @@ export function validateWoff2Container(buf: Buffer): { expandedBytes: number; ri
   } catch {
     bad("フォントデータの展開に失敗しました。");
   }
+
   if (decompressed.length !== expectedStoredBytes) bad("フォントの展開サイズが目録と一致しません。");
 
   // REAL bounded reconstruction (HIS v16 group 2): inverse-transform
@@ -273,13 +359,18 @@ export function validateWoff2Container(buf: Buffer): { expandedBytes: number; ri
   // of browser-internal decode memory (not observable server-side).
   let reconstructedBytes: number;
   try {
-    reconstructedBytes = reconstructWoff2Sfnt(decompressed, tableEntries, flavor, VED_FONT_MAX_EXPANDED_BYTES).expandedBytes;
+    reconstructedBytes = reconstructWoff2Sfnt(
+      decompressed,
+      tableEntries,
+      flavor,
+      VED_FONT_MAX_EXPANDED_BYTES,
+    ).expandedBytes;
   } catch (e) {
     if (e instanceof Woff2ReconstructError) bad("フォントの内部構造を復元できません。");
     throw e;
   }
-  const declaredSfntBytes = 12 + 16 * numTables
-    + tableEntries.reduce((sum, t) => sum + ((t.origLength + 3) & ~3), 0);
+
+  const declaredSfntBytes = 12 + 16 * numTables + tableEntries.reduce((sum, t) => sum + ((t.origLength + 3) & ~3), 0);
   const expandedBytes = Math.max(reconstructedBytes, declaredSfntBytes);
   if (expandedBytes > VED_FONT_MAX_EXPANDED_BYTES) bad("フォントの展開サイズが上限を超えています。");
 
@@ -291,8 +382,11 @@ export function validateWoff2Container(buf: Buffer): { expandedBytes: number; ri
   let rights: FontRightsRecord[] = [];
   const nameEntry = tableEntries.find((t) => t.tag === "name" && !t.transformed);
   if (nameEntry && nameEntry.origLength <= 1024 * 1024) {
-    rights = extractFontRights(decompressed.subarray(nameEntry.streamOffset, nameEntry.streamOffset + nameEntry.storedLength));
+    rights = extractFontRights(
+      decompressed.subarray(nameEntry.streamOffset, nameEntry.streamOffset + nameEntry.storedLength),
+    );
   }
+
   return { expandedBytes, rights };
 }
 
@@ -306,8 +400,7 @@ const FONT_HOST = "fonts.gstatic.com";
 // Server-controlled content negotiation: a current-Chrome UA makes the CSS2
 // API answer with woff2 blocks. The received container is still validated
 // structurally above; the UA is negotiation, never proof.
-const CSS2_UA =
-  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+const CSS2_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
 async function fetchBounded(url: URL, maxBytes: number, headers: Record<string, string>): Promise<Buffer> {
   let res: Response;
@@ -316,6 +409,7 @@ async function fetchBounded(url: URL, maxBytes: number, headers: Record<string, 
   } catch {
     upstream("フォント配信元に接続できませんでした。");
   }
+
   if (res.status >= 300 && res.status < 400) upstream("フォント配信元のリダイレクトは受け付けられません。");
   if (!res.ok) upstream("フォント配信元がエラーを返しました。");
   const declared = Number(res.headers.get("content-length") ?? 0);
@@ -329,9 +423,19 @@ async function fetchBounded(url: URL, maxBytes: number, headers: Record<string, 
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > maxBytes) { try { await reader.cancel(); } catch { /* best effort */ } upstream("フォントデータが上限を超えています。"); }
+    if (total > maxBytes) {
+      try {
+        await reader.cancel();
+      } catch {
+        /* best effort */
+      }
+
+      upstream("フォントデータが上限を超えています。");
+    }
+
     chunks.push(Buffer.from(value));
   }
+
   return Buffer.concat(chunks, total);
 }
 
@@ -346,6 +450,7 @@ const NOTICE_DOC_HOST = "raw.githubusercontent.com";
 const NOTICE_DOC_MAX_BYTES = 256 * 1024;
 const NOTICE_DOC_CACHE_MAX_ENTRIES = 512;
 const noticeDocCache = new Map<string, Promise<Uint8Array>>();
+
 async function fetchNoticeDocument(url: string, maxBytes: number): Promise<Uint8Array> {
   const cached = noticeDocCache.get(url);
   if (cached) return cached;
@@ -354,6 +459,7 @@ async function fetchNoticeDocument(url: string, maxBytes: number): Promise<Uint8
     if (u.protocol !== "https:" || u.hostname !== NOTICE_DOC_HOST || u.username || u.password || u.port) {
       throw new FontNoticeError("notice document host is not the pinned upstream host");
     }
+
     let res: Response;
     try {
       res = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
@@ -361,6 +467,7 @@ async function fetchNoticeDocument(url: string, maxBytes: number): Promise<Uint8
       if (e instanceof FontNoticeError) throw e;
       throw new FontNoticeError("notice document source unreachable");
     }
+
     if (res.status >= 300 && res.status < 400) throw new FontNoticeError("notice document redirects are not accepted");
     if (!res.ok) throw new FontNoticeError(`notice document source returned ${res.status}`);
     const cap = Math.min(maxBytes, NOTICE_DOC_MAX_BYTES);
@@ -374,19 +481,36 @@ async function fetchNoticeDocument(url: string, maxBytes: number): Promise<Uint8
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > cap) { try { await reader.cancel(); } catch { /* best effort */ } throw new FontNoticeError("notice document exceeds the supported size"); }
+      if (total > cap) {
+        try {
+          await reader.cancel();
+        } catch {
+          /* best effort */
+        }
+
+        throw new FontNoticeError("notice document exceeds the supported size");
+      }
+
       chunks.push(value);
     }
+
     const out = new Uint8Array(total);
     let at = 0;
-    for (const c of chunks) { out.set(c, at); at += c.byteLength; }
+    for (const c of chunks) {
+      out.set(c, at);
+      at += c.byteLength;
+    }
+
     return out;
   })();
   noticeDocCache.set(url, pending);
   if (noticeDocCache.size > NOTICE_DOC_CACHE_MAX_ENTRIES) noticeDocCache.clear(); // bounded; documents re-resolve on demand
-  pending.catch(() => { if (noticeDocCache.get(url) === pending) noticeDocCache.delete(url); });
+  pending.catch(() => {
+    if (noticeDocCache.get(url) === pending) noticeDocCache.delete(url);
+  });
   return pending;
 }
+
 const fontNoticeIO: FontNoticeIO = {
   fetchBytes: fetchNoticeDocument,
   sha256: async (bytes) => createHash("sha256").update(Buffer.from(bytes)).digest("hex"),
@@ -400,7 +524,9 @@ const fontNoticeIO: FontNoticeIO = {
 // URL, legacy name 13/14 snippet) is NOT complete: acquire dedup migrates
 // it under owner locks, and save/render/copy/publication refuse it
 // truthfully (409 font_reacquire_required). Nonempty never means complete.
-const COMPLETE_NOTICE_HEADER_RE = /^Font: [^\n]+\nAcquired content SHA-256: ([0-9a-f]{64})\nOriginal font bytes are distributed unchanged\.\nLicense: (OFL-1\.1|Apache-2\.0|UFL-1\.0)\nSource: https:\/\/fonts\.gstatic\.com\/[^\n]+\nGoogle Fonts revision: [0-9a-f]{40}\nDirectory: (?:ofl|apache|ufl)\/[^\n]+$/;
+const COMPLETE_NOTICE_HEADER_RE =
+  /^Font: [^\n]+\nAcquired content SHA-256: ([0-9a-f]{64})\nOriginal font bytes are distributed unchanged\.\nLicense: (OFL-1\.1|Apache-2\.0|UFL-1\.0)\nSource: https:\/\/fonts\.gstatic\.com\/[^\n]+\nGoogle Fonts revision: [0-9a-f]{40}\nDirectory: (?:ofl|apache|ufl)\/[^\n]+$/;
+
 export function isCompleteFontNoticeArtifact(license: string | null | undefined, expectedSha256: string): boolean {
   if (!license) return false;
   const headerEnd = license.indexOf("\n\n");
@@ -422,7 +548,10 @@ function css2UrlFor(sel: VedFontSelection): URL {
 // the requested family/style/weight (restricted to one subset when given).
 // Subset identity comes from the CSS2 `/* subset */` comment convention; a
 // block without a subset comment is never selected.
-function selectFaceBlocks(css: string, sel: VedFontSelection): Array<{ subset: string; url: URL; unicodeRange: string }> {
+function selectFaceBlocks(
+  css: string,
+  sel: VedFontSelection,
+): Array<{ subset: string; url: URL; unicodeRange: string }> {
   const out: Array<{ subset: string; url: URL; unicodeRange: string }> = [];
   const blockRe = /\/\*\s*([a-z0-9-]+)\s*\*\/\s*@font-face\s*\{([^}]*)\}/g;
   let m: RegExpExecArray | null;
@@ -438,11 +567,17 @@ function selectFaceBlocks(css: string, sel: VedFontSelection): Array<{ subset: s
     if (!src) continue;
     const range = /unicode-range:\s*([^;]+);/.exec(body)?.[1]?.trim() ?? null;
     let url: URL;
-    try { url = new URL(src); } catch { continue; }
+    try {
+      url = new URL(src);
+    } catch {
+      continue;
+    }
+
     // Strict parsed host policy: only the pinned font host over HTTPS.
     if (url.protocol !== "https:" || url.hostname !== FONT_HOST) continue;
     out.push({ subset, url, unicodeRange: range ?? "" });
   }
+
   if (out.length === 0) upstream("指定されたフォント面が配信元に見つかりませんでした。");
   return out;
 }
@@ -458,6 +593,7 @@ async function requireVedFontWriteAccess(user: SessionUser, workflowId: string) 
   if (workflow.ownerId !== user.id && !isAdminUser(user)) {
     throw new StudioError(403, "forbidden", "このワークフローを編集する権限がありません。");
   }
+
   return workflow;
 }
 
@@ -490,13 +626,22 @@ export async function acquireVedFont(
   //    resolve only the expected matching blocks, then stream/validate/hash
   //    each subset under hard per-subset bounds (16 MiB compressed, 64 MiB
   //    declared expansion). Every block gets its own owned content row.
-  const css = (await fetchBounded(css2UrlFor(sel), VED_FONT_MAX_STYLESHEET_BYTES, { "user-agent": CSS2_UA })).toString("utf8");
+  const css = (await fetchBounded(css2UrlFor(sel), VED_FONT_MAX_STYLESHEET_BYTES, { "user-agent": CSS2_UA })).toString(
+    "utf8",
+  );
   const blocks = selectFaceBlocks(css, sel);
   if (blocks.length > VED_MAX_FONT_SUBSETS_PER_FACE) bad("フォントサブセット数が上限を超えています。"); // absurd-input guard
 
   const assets: Array<{
-    contentId: string; sha256: string; url: string; subset: string;
-    unicodeRange: string | null; sizeBytes: number; expandedBytes: number; license: string | null; noticeUrl: string;
+    contentId: string;
+    sha256: string;
+    url: string;
+    subset: string;
+    unicodeRange: string | null;
+    sizeBytes: number;
+    expandedBytes: number;
+    license: string | null;
+    noticeUrl: string;
   }> = [];
 
   for (const block of blocks) {
@@ -516,14 +661,23 @@ export async function acquireVedFont(
     let license: string;
     try {
       const artifact = await qualifyGoogleFontNotices({
-        family: sel.family, sourceUrl, contentSha256: sha256, rights,
-        catalog: GOOGLE_FONT_NOTICE_CATALOG, io: fontNoticeIO,
+        family: sel.family,
+        sourceUrl,
+        contentSha256: sha256,
+        rights,
+        catalog: GOOGLE_FONT_NOTICE_CATALOG,
+        io: fontNoticeIO,
       });
       license = artifact.text;
     } catch (e) {
       if (e instanceof FontNoticeError) {
-        throw new StudioError(422, "font_notice_unresolved", "このフォントのライセンス・著作権表示を確認できないため取得できません。");
+        throw new StudioError(
+          422,
+          "font_notice_unresolved",
+          "このフォントのライセンス・著作権表示を確認できないため取得できません。",
+        );
       }
+
       throw e;
     }
 
@@ -535,10 +689,13 @@ export async function acquireVedFont(
     // Durable attempt manifest (HIS v16 group 3): registered BEFORE the
     // upload so the orphan reconciler never has to infer attempt state from
     // object age. Pending = the reconciler must not touch this key.
-    await db.transaction(async(tx:any)=>{
-      await fenceVedAccountMutation(tx,user.id);
+    await db.transaction(async (tx: any) => {
+      await fenceVedAccountMutation(tx, user.id);
       await tx.insert(studioVedFontAcquireAttempts).values({
-        attemptId, userId: user.id, objectKey, status: "pending",
+        attemptId,
+        userId: user.id,
+        objectKey,
+        status: "pending",
       });
     });
     let staged = false;
@@ -553,105 +710,164 @@ export async function acquireVedFont(
       // workflow (lockWorkflowForOutput) - the SAME order the delete route
       // uses, so acquire/delete can never deadlock or interleave a
       // tombstone between dedup and ref insert.
-      const committed = await withStorageQuota(deps.billing, user.id, bytes.length, async (tx) => {
-        // Attempt-ownership CAS at COMMIT ADMISSION (HIS v17 defect 2):
-        // this transaction may only bind content/ref rows to the staged
-        // object while THIS attempt is still pending and owned by this
-        // user. The stuck-attempt settlement pass flips >6h pending rows
-        // to aborted under the SAME user advisory lock withStorageQuota
-        // holds here, so a pending->committed update that matches a row is
-        // proof the settlement pass did not win; if it did win, the orphan
-        // reconciler may already have deleted the staged object and this
-        // transaction MUST NOT commit rows referencing it. Age is not
-        // ownership - the CAS is.
-        const admission = await tx.update(studioVedFontAcquireAttempts)
-          .set({ status: "committed", settledAt: new Date() })
-          .where(and(
-            eq(studioVedFontAcquireAttempts.attemptId, attemptId),
-            eq(studioVedFontAcquireAttempts.userId, user.id),
-            eq(studioVedFontAcquireAttempts.status, "pending"),
-          ))
-          .returning({ attemptId: studioVedFontAcquireAttempts.attemptId });
-        if (admission.length === 0) {
-          throw new StudioError(409, "font_acquire_attempt_settled", "フォント取得の試行が既に終結しているため、保存をやり直してください。");
-        }
-        const lockedGraph = await lockWorkflowForOutput(tx, workflowId); // serialize with save/copy/delete on the locked graph
-        // Node identity from the LOCKED graph (HIS v15: acquisition had no
-        // node existence gate): the target must be a live video_edit node.
-        const lockedNode = (lockedGraph?.nodes ?? []).find((n) => n.id === nodeId);
-        if (!lockedNode || (lockedNode.data as { kind?: string } | undefined)?.kind !== "video_edit") {
-          throw new StudioError(404, "not_found", "video_edit ノードが見つかりません。");
-        }
-        const existing = (await tx.select().from(studioVedFontContents)
-          .where(and(eq(studioVedFontContents.userId, user.id), eq(studioVedFontContents.sha256, sha256))).limit(1))[0];
-        let cid: string;
-        let fresh = false;
-        // Notice authority on dedup (LIC integration + HIS v20 integrated
-        // findings 1-2): a row carrying a COMPLETE server-qualified artifact
-        // (strict schema + content digest, isCompleteFontNoticeArtifact)
-        // keeps it immutably - dedup never swaps notices across requests.
-        // A legacy row (null, truncated URL, name 13/14 snippet) is MIGRATED
-        // NOW under the owner locks this transaction already holds: the
-        // fresh qualification above was computed from THIS fetch's bytes and
-        // dedup matched the digest, so the artifact is bound to the row's
-        // exact content. Nonempty is never treated as complete. The
-        // response returns EXACTLY the persisted row artifact in every
-        // branch - never a value the DB does not hold.
-        let rowLicense: string;
-        if (existing && existing.state === "active") {
-          cid = existing.id; // owner-scoped dedup: reuse committed content
-          if (isCompleteFontNoticeArtifact(existing.license, existing.sha256)) {
-            rowLicense = existing.license as string;
-          } else {
-            await tx.update(studioVedFontContents).set({ license })
-              .where(and(eq(studioVedFontContents.id, existing.id), eq(studioVedFontContents.state, "active")));
-            rowLicense = license;
+      const committed = await withStorageQuota(
+        deps.billing,
+        user.id,
+        bytes.length,
+        async (tx) => {
+          // Attempt-ownership CAS at COMMIT ADMISSION (HIS v17 defect 2):
+          // this transaction may only bind content/ref rows to the staged
+          // object while THIS attempt is still pending and owned by this
+          // user. The stuck-attempt settlement pass flips >6h pending rows
+          // to aborted under the SAME user advisory lock withStorageQuota
+          // holds here, so a pending->committed update that matches a row is
+          // proof the settlement pass did not win; if it did win, the orphan
+          // reconciler may already have deleted the staged object and this
+          // transaction MUST NOT commit rows referencing it. Age is not
+          // ownership - the CAS is.
+          const admission = await tx
+            .update(studioVedFontAcquireAttempts)
+            .set({ status: "committed", settledAt: new Date() })
+            .where(
+              and(
+                eq(studioVedFontAcquireAttempts.attemptId, attemptId),
+                eq(studioVedFontAcquireAttempts.userId, user.id),
+                eq(studioVedFontAcquireAttempts.status, "pending"),
+              ),
+            )
+            .returning({ attemptId: studioVedFontAcquireAttempts.attemptId });
+          if (admission.length === 0) {
+            throw new StudioError(
+              409,
+              "font_acquire_attempt_settled",
+              "フォント取得の試行が既に終結しているため、保存をやり直してください。",
+            );
           }
-        } else if (existing) {
-          // Tombstoned dedup row: revive under the SAME locks that guard GC,
-          // re-pointing at THIS attempt's already-written object. The old
-          // tombstoned key is deleted post-commit (best-effort; the orphan
-          // reconciler is the durable backstop). A complete immutable
-          // artifact is preserved; a legacy/null one is migrated to the
-          // fresh qualification of the row's exact (digest-matched) bytes.
-          const persistedLicense = isCompleteFontNoticeArtifact(existing.license, existing.sha256) ? (existing.license as string) : license;
-          supersededKey = existing.objectKey;
-          await tx.update(studioVedFontContents).set({
-            state: "active", objectKey, sizeBytes: bytes.length,
-            expandedBytes, sourceUrl, license: persistedLicense,
-          }).where(and(eq(studioVedFontContents.id, existing.id), eq(studioVedFontContents.state, "tombstoned")));
-          cid = existing.id;
-          rowLicense = persistedLicense;
-          fresh = true;
-        } else {
-          const rows = await tx.insert(studioVedFontContents).values({
-            userId: user.id, sha256, sizeBytes: bytes.length, expandedBytes,
-            container: "woff2", objectKey, sourceUrl, license, state: "active",
-          }).returning({ id: studioVedFontContents.id });
-          cid = rows[0].id as string;
-          rowLicense = license;
-          fresh = true;
-        }
-        // Declaration ref INSIDE the same transaction (HIS v15 blocker: a
-        // ref outside the fence let deletion tombstone content between
-        // dedup and ref insert).
-        await tx.insert(studioVedFontRefs).values({
-          contentId: cid, userId: user.id, workflowId, nodeId,
-          family: sel.family, weight: sel.weight, style: sel.style,
-          subset: block.subset, unicodeRange: block.unicodeRange || null,
-        }).onConflictDoNothing();
-        // The attempt was already settled COMMITTED at admission above, in
-        // the same transaction as the content row/ref that owns its
-        // outcome - an ambiguous transport failure leaves BOTH committed
-        // or BOTH rolled back.
-        return { cid, fresh, rowLicense };
-      },{beforeUserLock:async(tx:any)=>{await fenceVedAccountMutation(tx,user.id);}});
+
+          const lockedGraph = await lockWorkflowForOutput(tx, workflowId); // serialize with save/copy/delete on the locked graph
+          // Node identity from the LOCKED graph (HIS v15: acquisition had no
+          // node existence gate): the target must be a live video_edit node.
+          const lockedNode = (lockedGraph?.nodes ?? []).find((n) => n.id === nodeId);
+          if (!lockedNode || (lockedNode.data as { kind?: string } | undefined)?.kind !== "video_edit") {
+            throw new StudioError(404, "not_found", "video_edit ノードが見つかりません。");
+          }
+
+          const existing = (
+            await tx
+              .select()
+              .from(studioVedFontContents)
+              .where(and(eq(studioVedFontContents.userId, user.id), eq(studioVedFontContents.sha256, sha256)))
+              .limit(1)
+          )[0];
+          let cid: string;
+          let fresh = false;
+          // Notice authority on dedup (LIC integration + HIS v20 integrated
+          // findings 1-2): a row carrying a COMPLETE server-qualified artifact
+          // (strict schema + content digest, isCompleteFontNoticeArtifact)
+          // keeps it immutably - dedup never swaps notices across requests.
+          // A legacy row (null, truncated URL, name 13/14 snippet) is MIGRATED
+          // NOW under the owner locks this transaction already holds: the
+          // fresh qualification above was computed from THIS fetch's bytes and
+          // dedup matched the digest, so the artifact is bound to the row's
+          // exact content. Nonempty is never treated as complete. The
+          // response returns EXACTLY the persisted row artifact in every
+          // branch - never a value the DB does not hold.
+          let rowLicense: string;
+          if (existing && existing.state === "active") {
+            cid = existing.id; // owner-scoped dedup: reuse committed content
+            if (isCompleteFontNoticeArtifact(existing.license, existing.sha256)) {
+              rowLicense = existing.license as string;
+            } else {
+              await tx
+                .update(studioVedFontContents)
+                .set({ license })
+                .where(and(eq(studioVedFontContents.id, existing.id), eq(studioVedFontContents.state, "active")));
+              rowLicense = license;
+            }
+          } else if (existing) {
+            // Tombstoned dedup row: revive under the SAME locks that guard GC,
+            // re-pointing at THIS attempt's already-written object. The old
+            // tombstoned key is deleted post-commit (best-effort; the orphan
+            // reconciler is the durable backstop). A complete immutable
+            // artifact is preserved; a legacy/null one is migrated to the
+            // fresh qualification of the row's exact (digest-matched) bytes.
+            const persistedLicense = isCompleteFontNoticeArtifact(existing.license, existing.sha256)
+              ? (existing.license as string)
+              : license;
+            supersededKey = existing.objectKey;
+            await tx
+              .update(studioVedFontContents)
+              .set({
+                state: "active",
+                objectKey,
+                sizeBytes: bytes.length,
+                expandedBytes,
+                sourceUrl,
+                license: persistedLicense,
+              })
+              .where(and(eq(studioVedFontContents.id, existing.id), eq(studioVedFontContents.state, "tombstoned")));
+            cid = existing.id;
+            rowLicense = persistedLicense;
+            fresh = true;
+          } else {
+            const rows = await tx
+              .insert(studioVedFontContents)
+              .values({
+                userId: user.id,
+                sha256,
+                sizeBytes: bytes.length,
+                expandedBytes,
+                container: "woff2",
+                objectKey,
+                sourceUrl,
+                license,
+                state: "active",
+              })
+              .returning({ id: studioVedFontContents.id });
+            cid = rows[0].id as string;
+            rowLicense = license;
+            fresh = true;
+          }
+
+          // Declaration ref INSIDE the same transaction (HIS v15 blocker: a
+          // ref outside the fence let deletion tombstone content between
+          // dedup and ref insert).
+          await tx
+            .insert(studioVedFontRefs)
+            .values({
+              contentId: cid,
+              userId: user.id,
+              workflowId,
+              nodeId,
+              family: sel.family,
+              weight: sel.weight,
+              style: sel.style,
+              subset: block.subset,
+              unicodeRange: block.unicodeRange || null,
+            })
+            .onConflictDoNothing();
+          // The attempt was already settled COMMITTED at admission above, in
+          // the same transaction as the content row/ref that owns its
+          // outcome - an ambiguous transport failure leaves BOTH committed
+          // or BOTH rolled back.
+          return { cid, fresh, rowLicense };
+        },
+        {
+          beforeUserLock: async (tx: any) => {
+            await fenceVedAccountMutation(tx, user.id);
+          },
+        },
+      );
       contentId = committed.cid;
       assetLicense = committed.rowLicense;
       if (!committed.fresh) {
         // Dedup winner reuse: this attempt's object is unreferenced - safe
         // to delete (it is attempt-owned, never shared).
-        try { await deleteObject(objectKey); } catch { /* orphan: reconciler sweep */ }
+        try {
+          await deleteObject(objectKey);
+        } catch {
+          /* orphan: reconciler sweep */
+        }
       }
     } catch (e) {
       // Ambiguous commit (HIS v16 group 3): the transaction MAY have
@@ -661,19 +877,30 @@ export async function acquireVedFont(
       // reverted, and NOTHING is deleted here. The fenced reconciler owns
       // the object once the attempt is durably settled.
       try {
-        await db.update(studioVedFontAcquireAttempts)
+        await db
+          .update(studioVedFontAcquireAttempts)
           .set({ status: "aborted", settledAt: new Date() })
-          .where(and(
-            eq(studioVedFontAcquireAttempts.attemptId, attemptId),
-            eq(studioVedFontAcquireAttempts.status, "pending"),
-          ));
-      } catch { /* attempt row stays pending: reconciler never touches the key */ }
+          .where(
+            and(
+              eq(studioVedFontAcquireAttempts.attemptId, attemptId),
+              eq(studioVedFontAcquireAttempts.status, "pending"),
+            ),
+          );
+      } catch {
+        /* attempt row stays pending: reconciler never touches the key */
+      }
+
       throw e;
     }
+
     // Revival superseded an older tombstoned object: delete it best-effort
     // AFTER commit; the reconciler sweep is the durable backstop.
     if (supersededKey && supersededKey !== objectKey) {
-      try { await deleteObject(supersededKey); } catch { /* orphan: reconciler sweep */ }
+      try {
+        await deleteObject(supersededKey);
+      } catch {
+        /* orphan: reconciler sweep */
+      }
     }
 
     assets.push({
@@ -707,35 +934,39 @@ export async function listVedFonts(user: SessionUser, deps: StudioAppDeps, workf
   if (!workflow) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
   const access = await accessFor(user, workflow, deps.billing);
   if (!canView(access) && workflow.ownerId !== user.id && !isAdminUser(user)) throw accessError(access);
-  const refs = await db.select({
-    id: studioVedFontRefs.id,
-    contentId: studioVedFontRefs.contentId,
-    family: studioVedFontRefs.family,
-    weight: studioVedFontRefs.weight,
-    style: studioVedFontRefs.style,
-    subset: studioVedFontRefs.subset,
-    unicodeRange: studioVedFontRefs.unicodeRange,
-    sha256: studioVedFontContents.sha256,
-    sizeBytes: studioVedFontContents.sizeBytes,
-    state: studioVedFontContents.state,
-    license: studioVedFontContents.license,
-  }).from(studioVedFontRefs)
+  const refs = await db
+    .select({
+      id: studioVedFontRefs.id,
+      contentId: studioVedFontRefs.contentId,
+      family: studioVedFontRefs.family,
+      weight: studioVedFontRefs.weight,
+      style: studioVedFontRefs.style,
+      subset: studioVedFontRefs.subset,
+      unicodeRange: studioVedFontRefs.unicodeRange,
+      sha256: studioVedFontContents.sha256,
+      sizeBytes: studioVedFontContents.sizeBytes,
+      state: studioVedFontContents.state,
+      license: studioVedFontContents.license,
+    })
+    .from(studioVedFontRefs)
     .innerJoin(studioVedFontContents, eq(studioVedFontRefs.contentId, studioVedFontContents.id))
     .where(and(eq(studioVedFontRefs.workflowId, workflowId), eq(studioVedFontRefs.nodeId, nodeId)));
-  return refs.filter((r) => r.state === "active").map((r) => ({
-    refId: r.id,
-    contentId: r.contentId,
-    family: r.family,
-    weight: r.weight,
-    style: r.style,
-    subset: r.subset,
-    unicodeRange: r.unicodeRange,
-    sha256: r.sha256,
-    sizeBytes: r.sizeBytes,
-    bytesUrl: `/api/studio/ved-fonts/${r.contentId}/bytes`,
-    noticeUrl: `/api/studio/ved-fonts/${r.contentId}/notices`,
-    license: r.license, // full notice artifact accompanies the binary reference
-  }));
+  return refs
+    .filter((r) => r.state === "active")
+    .map((r) => ({
+      refId: r.id,
+      contentId: r.contentId,
+      family: r.family,
+      weight: r.weight,
+      style: r.style,
+      subset: r.subset,
+      unicodeRange: r.unicodeRange,
+      sha256: r.sha256,
+      sizeBytes: r.sizeBytes,
+      bytesUrl: `/api/studio/ved-fonts/${r.contentId}/bytes`,
+      noticeUrl: `/api/studio/ved-fonts/${r.contentId}/notices`,
+      license: r.license, // full notice artifact accompanies the binary reference
+    }));
 }
 
 // List the font declarations of a PUBLISHED listing (HIS v15): buyers read
@@ -751,44 +982,60 @@ export async function listVedPublicationFonts(user: SessionUser, deps: StudioApp
   // alone never implies disclosure. The publication must be the workflow's
   // CURRENT listing, the workflow public AND active - the same gate the
   // house applies to the public workflow view (workflows.ts:825).
-  const pub = (await db.select({
-    id: studioMarketplacePublications.id,
-    videoEdits: studioMarketplacePublications.videoEdits,
-    visibility: studioWorkflows.visibility,
-    status: studioWorkflows.status,
-    currentListingId: studioWorkflows.marketplaceListingId,
-  })
-    .from(studioMarketplacePublications)
-    .innerJoin(studioWorkflows, eq(studioMarketplacePublications.workflowId, studioWorkflows.id))
-    .where(eq(studioMarketplacePublications.id, publicationId)).limit(1))[0];
+  const pub = (
+    await db
+      .select({
+        id: studioMarketplacePublications.id,
+        videoEdits: studioMarketplacePublications.videoEdits,
+        visibility: studioWorkflows.visibility,
+        status: studioWorkflows.status,
+        currentListingId: studioWorkflows.marketplaceListingId,
+      })
+      .from(studioMarketplacePublications)
+      .innerJoin(studioWorkflows, eq(studioMarketplacePublications.workflowId, studioWorkflows.id))
+      .where(eq(studioMarketplacePublications.id, publicationId))
+      .limit(1)
+  )[0];
   if (!pub || pub.visibility !== "public" || pub.status !== "active" || pub.currentListingId !== pub.id) {
     throw new StudioError(404, "not_found", "公開が見つかりません。");
   }
+
   const contentIds = new Set<string>();
   type PubDoc = { document?: { fonts?: Array<{ assets?: Array<{ contentId?: string }> }> } };
-  for (const d of ((pub.videoEdits as PubDoc[] | null) ?? [])) {
-    for (const f of d?.document?.fonts ?? []) for (const a of f?.assets ?? []) if (a?.contentId) contentIds.add(a.contentId);
+  for (const d of (pub.videoEdits as PubDoc[] | null) ?? []) {
+    for (const f of d?.document?.fonts ?? [])
+      for (const a of f?.assets ?? []) if (a?.contentId) contentIds.add(a.contentId);
   }
+
   if (contentIds.size === 0) return [];
-  const rows = await db.select({
-    contentId: studioVedFontPublicationPins.contentId,
-    sha256: studioVedFontContents.sha256,
-    sizeBytes: studioVedFontContents.sizeBytes,
-    expandedBytes: studioVedFontContents.expandedBytes,
-    state: studioVedFontContents.state,
-    license: studioVedFontContents.license,
-  }).from(studioVedFontPublicationPins)
+  const rows = await db
+    .select({
+      contentId: studioVedFontPublicationPins.contentId,
+      sha256: studioVedFontContents.sha256,
+      sizeBytes: studioVedFontContents.sizeBytes,
+      expandedBytes: studioVedFontContents.expandedBytes,
+      state: studioVedFontContents.state,
+      license: studioVedFontContents.license,
+    })
+    .from(studioVedFontPublicationPins)
     .innerJoin(studioVedFontContents, eq(studioVedFontPublicationPins.contentId, studioVedFontContents.id))
-    .where(and(eq(studioVedFontPublicationPins.publicationId, pub.id), inArray(studioVedFontPublicationPins.contentId, [...contentIds])));
-  return rows.filter((r) => r.state === "active").map((r) => ({
-    contentId: r.contentId,
-    sha256: r.sha256,
-    sizeBytes: r.sizeBytes,
-    expandedBytes: r.expandedBytes,
-    bytesUrl: `/api/studio/ved-fonts/${r.contentId}/bytes`,
-    noticeUrl: `/api/studio/ved-fonts/${r.contentId}/notices`,
-    license: r.license, // buyers receive the applicable terms with the font
-  }));
+    .where(
+      and(
+        eq(studioVedFontPublicationPins.publicationId, pub.id),
+        inArray(studioVedFontPublicationPins.contentId, [...contentIds]),
+      ),
+    );
+  return rows
+    .filter((r) => r.state === "active")
+    .map((r) => ({
+      contentId: r.contentId,
+      sha256: r.sha256,
+      sizeBytes: r.sizeBytes,
+      expandedBytes: r.expandedBytes,
+      bytesUrl: `/api/studio/ved-fonts/${r.contentId}/bytes`,
+      noticeUrl: `/api/studio/ved-fonts/${r.contentId}/notices`,
+      license: r.license, // buyers receive the applicable terms with the font
+    }));
 }
 
 // ---------------------------------------------------------------------------
@@ -801,7 +1048,9 @@ export async function listVedPublicationFonts(user: SessionUser, deps: StudioApp
 // two paths can never drift apart.
 async function requireVedFontContentAccess(user: SessionUser, contentId: string) {
   await requireNotSuspended(user.id);
-  const row = (await db.select().from(studioVedFontContents).where(eq(studioVedFontContents.id, contentId)).limit(1))[0];
+  const row = (
+    await db.select().from(studioVedFontContents).where(eq(studioVedFontContents.id, contentId)).limit(1)
+  )[0];
   if (!row || row.state !== "active") throw new StudioError(404, "not_found", "フォントが見つかりません。");
   if (row.userId !== user.id && !isAdminUser(user)) {
     // Publication ACL (HIS v16 closeout): a non-owner may stream bytes ONLY
@@ -810,20 +1059,33 @@ async function requireVedFontContentAccess(user: SessionUser, contentId: string)
     // superseded publications, and pins on workflows since made private or
     // suspended, never imply disclosure - the pin row's mere existence was
     // the v15 leak.
-    const pin = (await db.select({ publicationId: studioVedFontPublicationPins.publicationId })
-      .from(studioVedFontPublicationPins)
-      .innerJoin(studioMarketplacePublications, eq(studioVedFontPublicationPins.publicationId, studioMarketplacePublications.id))
-      .innerJoin(studioWorkflows, and(
-        eq(studioMarketplacePublications.workflowId, studioWorkflows.id),
-        eq(studioWorkflows.visibility, "public"),
-        eq(studioWorkflows.status, "active"),
-      ))
-      .where(and(
-        eq(studioVedFontPublicationPins.contentId, contentId),
-        eq(studioWorkflows.marketplaceListingId, studioMarketplacePublications.id),
-      )).limit(1))[0];
+    const pin = (
+      await db
+        .select({ publicationId: studioVedFontPublicationPins.publicationId })
+        .from(studioVedFontPublicationPins)
+        .innerJoin(
+          studioMarketplacePublications,
+          eq(studioVedFontPublicationPins.publicationId, studioMarketplacePublications.id),
+        )
+        .innerJoin(
+          studioWorkflows,
+          and(
+            eq(studioMarketplacePublications.workflowId, studioWorkflows.id),
+            eq(studioWorkflows.visibility, "public"),
+            eq(studioWorkflows.status, "active"),
+          ),
+        )
+        .where(
+          and(
+            eq(studioVedFontPublicationPins.contentId, contentId),
+            eq(studioWorkflows.marketplaceListingId, studioMarketplacePublications.id),
+          ),
+        )
+        .limit(1)
+    )[0];
     if (!pin) throw new StudioError(404, "not_found", "フォントが見つかりません。");
   }
+
   return row;
 }
 
@@ -873,7 +1135,7 @@ export async function deleteVedFontRef(
   let reclaimed = false;
   let objectKeyToDelete: string | null = null;
   await db.transaction(async (tx) => {
-    await fenceVedAccountMutation(tx,user.id);
+    await fenceVedAccountMutation(tx, user.id);
     // Lock order user advisory -> workflow, the SAME order acquire/quota
     // uses (HIS v15: the reverse order was an inversion).
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`);
@@ -882,24 +1144,45 @@ export async function deleteVedFontRef(
     if (!ref || ref.workflowId !== workflowId || ref.nodeId !== nodeId || ref.userId !== user.id) {
       throw new StudioError(404, "not_found", "フォント宣言が見つかりません。");
     }
+
     // Current saved document still pinning this content -> refuse (HIS v15:
     // deleting the last loose ref must not break a saved edit). The project
     // row is read under the workflow lock above, so this is authoritative.
-    const project = (await tx.select({ document: studioVideoEditProjects.document }).from(studioVideoEditProjects)
-      .where(and(eq(studioVideoEditProjects.workflowId, workflowId), eq(studioVideoEditProjects.nodeId, nodeId))).limit(1))[0];
-    const docFonts = ((project?.document as { fonts?: Array<{ assets?: Array<{ contentId?: string }> }> })?.fonts) ?? [];
+    const project = (
+      await tx
+        .select({ document: studioVideoEditProjects.document })
+        .from(studioVideoEditProjects)
+        .where(and(eq(studioVideoEditProjects.workflowId, workflowId), eq(studioVideoEditProjects.nodeId, nodeId)))
+        .limit(1)
+    )[0];
+    const docFonts = (project?.document as { fonts?: Array<{ assets?: Array<{ contentId?: string }> }> })?.fonts ?? [];
     if (docFonts.some((f) => (f.assets ?? []).some((a) => a?.contentId === ref.contentId))) {
-      throw new StudioError(409, "font_in_use", "保存済みの編集がこのフォントを使用しています。先に編集から削除してください。");
+      throw new StudioError(
+        409,
+        "font_in_use",
+        "保存済みの編集がこのフォントを使用しています。先に編集から削除してください。",
+      );
     }
-    const active = await tx.select({ id: studioVedRenderJobs.id }).from(studioVedRenderJobs)
-      .where(and(
-        eq(studioVedRenderJobs.workflowId, workflowId),
-        eq(studioVedRenderJobs.nodeId, nodeId),
-        inArray(studioVedRenderJobs.status, NONTERMINAL_RENDER_STATUSES as unknown as string[]),
-      )).limit(1);
+
+    const active = await tx
+      .select({ id: studioVedRenderJobs.id })
+      .from(studioVedRenderJobs)
+      .where(
+        and(
+          eq(studioVedRenderJobs.workflowId, workflowId),
+          eq(studioVedRenderJobs.nodeId, nodeId),
+          inArray(studioVedRenderJobs.status, NONTERMINAL_RENDER_STATUSES as unknown as string[]),
+        ),
+      )
+      .limit(1);
     if (active.length > 0) {
-      throw new StudioError(409, "render_in_flight", "レンダリング実行中のためフォント宣言を削除できません。完了またはキャンセルを待ってください。");
+      throw new StudioError(
+        409,
+        "render_in_flight",
+        "レンダリング実行中のためフォント宣言を削除できません。完了またはキャンセルを待ってください。",
+      );
     }
+
     await tx.delete(studioVedFontRefs).where(eq(studioVedFontRefs.id, refId));
 
     // Guarded GC: reclaim only when NO declaration ref AND NO retained job
@@ -907,22 +1190,33 @@ export async function deleteVedFontRef(
     // user advisory + workflow locks already held by this transaction, so a
     // concurrent acquire cannot resurrect a reference to content being
     // reclaimed.
-    const remainingRefs = await tx.select({ id: studioVedFontRefs.id }).from(studioVedFontRefs)
-      .where(eq(studioVedFontRefs.contentId, ref.contentId)).limit(1);
+    const remainingRefs = await tx
+      .select({ id: studioVedFontRefs.id })
+      .from(studioVedFontRefs)
+      .where(eq(studioVedFontRefs.contentId, ref.contentId))
+      .limit(1);
     if (remainingRefs.length > 0) return;
-    const remainingPins = await tx.select({ jobId: studioVedFontJobPins.jobId }).from(studioVedFontJobPins)
-      .where(eq(studioVedFontJobPins.contentId, ref.contentId)).limit(1);
+    const remainingPins = await tx
+      .select({ jobId: studioVedFontJobPins.jobId })
+      .from(studioVedFontJobPins)
+      .where(eq(studioVedFontJobPins.contentId, ref.contentId))
+      .limit(1);
     if (remainingPins.length > 0) return;
     // Publication pin retention (HIS copy/publication ruling + v15):
     // authoritative immutable pin rows written at publish; unpublish
     // cascades them with the publication row. No substring scans.
-    const remainingPubPins = await tx.select({ publicationId: studioVedFontPublicationPins.publicationId }).from(studioVedFontPublicationPins)
-      .where(eq(studioVedFontPublicationPins.contentId, ref.contentId)).limit(1);
+    const remainingPubPins = await tx
+      .select({ publicationId: studioVedFontPublicationPins.publicationId })
+      .from(studioVedFontPublicationPins)
+      .where(eq(studioVedFontPublicationPins.contentId, ref.contentId))
+      .limit(1);
     if (remainingPubPins.length > 0) return;
     // History retention (issue #5): retained undo/redo records may still
     // name the font declaration; their holds forbid reclamation.
     if (await vedHistoryFontContentHeld(tx, ref.contentId)) return;
-    const updated = await tx.update(studioVedFontContents).set({ state: "tombstoned" })
+    const updated = await tx
+      .update(studioVedFontContents)
+      .set({ state: "tombstoned" })
       .where(and(eq(studioVedFontContents.id, ref.contentId), eq(studioVedFontContents.state, "active")))
       .returning({ objectKey: studioVedFontContents.objectKey });
     if (updated.length > 0) {
@@ -933,9 +1227,13 @@ export async function deleteVedFontRef(
   // Object deletion AFTER the commit, best-effort: on failure the tombstoned
   // row (excluded from usage) + object remain for the retention/retry pass.
   if (objectKeyToDelete) {
-    try { await deleteObject(objectKeyToDelete); }
-    catch { /* tombstoned row + object remain for the retention/retry pass */ }
+    try {
+      await deleteObject(objectKeyToDelete);
+    } catch {
+      /* tombstoned row + object remain for the retention/retry pass */
+    }
   }
+
   return { deleted: true, contentReclaimed: reclaimed };
 }
 
@@ -949,7 +1247,8 @@ function rewriteFontNoticesFromRows<T extends { license: string | null }>(
 ): unknown {
   const doc = document as {
     fonts?: Array<{
-      family?: string; license?: string;
+      family?: string;
+      license?: string;
       assets?: Array<{ contentId?: string; sha256?: string; license?: string }>;
     }>;
   };
@@ -971,6 +1270,7 @@ function rewriteFontNoticesFromRows<T extends { license: string | null }>(
       changed = true;
       return { ...face, assets, license: aggregated };
     }
+
     if (assets.some((a, i) => a !== (face.assets ?? [])[i])) return { ...face, assets };
     return face;
   });
@@ -986,7 +1286,8 @@ function rewriteFontNoticesFromRows<T extends { license: string | null }>(
 export async function verifyOwnedFontPins(tx: any, userId: string, document: unknown): Promise<unknown> {
   const doc = document as {
     fonts?: Array<{
-      family?: string; license?: string;
+      family?: string;
+      license?: string;
       assets?: Array<{ contentId?: string; sha256?: string; license?: string }>;
     }>;
   };
@@ -1001,25 +1302,44 @@ export async function verifyOwnedFontPins(tx: any, userId: string, document: unk
       const cid = asset?.contentId;
       if (!cid) continue;
       if (!rows.has(cid)) {
-        rows.set(cid, ((await tx.select({
-          userId: studioVedFontContents.userId, sha256: studioVedFontContents.sha256, state: studioVedFontContents.state,
-          license: studioVedFontContents.license,
-        }).from(studioVedFontContents).where(eq(studioVedFontContents.id, cid)).for("share").limit(1))[0]) ?? null);
+        rows.set(
+          cid,
+          (
+            await tx
+              .select({
+                userId: studioVedFontContents.userId,
+                sha256: studioVedFontContents.sha256,
+                state: studioVedFontContents.state,
+                license: studioVedFontContents.license,
+              })
+              .from(studioVedFontContents)
+              .where(eq(studioVedFontContents.id, cid))
+              .for("share")
+              .limit(1)
+          )[0] ?? null,
+        );
       }
+
       const row = rows.get(cid);
       if (!row || row.state !== "active" || row.userId !== userId || row.sha256 !== asset.sha256) {
         throw new StudioError(400, "font_pin_invalid", "フォント宣言が所有コンテンツと一致しません。");
       }
+
       // A pinned row without a COMPLETE server-qualified notice artifact
       // cannot back a saved declaration (LIC integration + HIS v20 finding
       // 1): a legacy nonempty string is refused exactly like a null one.
       // Re-acquire migrates the row under owner locks (acquire dedup), and
       // the editor's open-time migration re-acquires these faces.
       if (!isCompleteFontNoticeArtifact(row.license, row.sha256)) {
-        throw new StudioError(409, "font_reacquire_required", "フォントのライセンス情報が不完全です。エディターで開き直すと自動で移行されます。");
+        throw new StudioError(
+          409,
+          "font_reacquire_required",
+          "フォントのライセンス情報が不完全です。エディターで開き直すと自動で移行されます。",
+        );
       }
     }
   }
+
   // AUTHORITATIVE NOTICE NORMALIZATION (LIC integration): the persisted
   // document's notice fields are REWRITTEN from the owned content rows -
   // a client-supplied face/asset license is never trusted or persisted.
@@ -1051,20 +1371,44 @@ export async function normalizeCandidateFontNotices(tx: any, ownerUserId: string
       const cid = asset?.contentId;
       if (!cid) continue;
       if (!rows.has(cid)) {
-        rows.set(cid, ((await tx.select({
-          userId: studioVedFontContents.userId, sha256: studioVedFontContents.sha256, state: studioVedFontContents.state,
-          license: studioVedFontContents.license,
-        }).from(studioVedFontContents).where(eq(studioVedFontContents.id, cid)).for("share").limit(1))[0]) ?? null);
+        rows.set(
+          cid,
+          (
+            await tx
+              .select({
+                userId: studioVedFontContents.userId,
+                sha256: studioVedFontContents.sha256,
+                state: studioVedFontContents.state,
+                license: studioVedFontContents.license,
+              })
+              .from(studioVedFontContents)
+              .where(eq(studioVedFontContents.id, cid))
+              .for("share")
+              .limit(1)
+          )[0] ?? null,
+        );
       }
+
       const row = rows.get(cid);
-      if (!row || row.state !== "active" || row.userId !== ownerUserId || (asset.sha256 && row.sha256 !== asset.sha256)) {
+      if (
+        !row ||
+        row.state !== "active" ||
+        row.userId !== ownerUserId ||
+        (asset.sha256 && row.sha256 !== asset.sha256)
+      ) {
         throw new StudioError(409, "font_unavailable", "フォントが利用できません。");
       }
+
       if (!isCompleteFontNoticeArtifact(row.license, row.sha256)) {
-        throw new StudioError(409, "font_reacquire_required", "フォントのライセンス情報が不完全です。エディターで開き直すと自動で移行されます。");
+        throw new StudioError(
+          409,
+          "font_reacquire_required",
+          "フォントのライセンス情報が不完全です。エディターで開き直すと自動で移行されます。",
+        );
       }
     }
   }
+
   return rewriteFontNoticesFromRows(document, rows);
 }
 
@@ -1075,14 +1419,23 @@ export async function normalizeCandidateFontNotices(tx: any, ownerUserId: string
 // so queued/running work AND the retained input snapshot keep their bytes
 // until the job row's own retention purge cascades the pin.
 // ---------------------------------------------------------------------------
-export async function pinVedFontsForRenderJob(tx: any, jobId: string, ownerUserId: string, workflowId: string, nodeId: string, inputSnapshot: unknown): Promise<void> {
+export async function pinVedFontsForRenderJob(
+  tx: any,
+  jobId: string,
+  ownerUserId: string,
+  workflowId: string,
+  nodeId: string,
+  inputSnapshot: unknown,
+): Promise<void> {
   // Pins come from the ACTUAL snapshot being rendered (HIS v15: not from
   // loose refs, which can drift from the saved document). Every contentId
   // the snapshotted document pins must still be an ACTIVE row owned by the
   // JOB'S OWNER (HIS v16 group 5: the ownership comparison was missing) -
   // a stale or cross-owner pin fails the enqueue truthfully. Every pin
   // occurrence is validated; the row read is cached per contentId.
-  const fonts = ((inputSnapshot as { document?: { fonts?: Array<{ assets?: Array<{ contentId?: string; sha256?: string }> }> } })?.document)?.fonts ?? [];
+  const fonts =
+    (inputSnapshot as { document?: { fonts?: Array<{ assets?: Array<{ contentId?: string; sha256?: string }> }> } })
+      ?.document?.fonts ?? [];
   const rows = new Map<string, { userId: string; sha256: string; state: string; license: string | null } | null>();
   const pinned = new Set<string>();
   for (const face of fonts) {
@@ -1092,23 +1445,52 @@ export async function pinVedFontsForRenderJob(tx: any, jobId: string, ownerUserI
       // 5): refuse the ENQUEUE explicitly instead of queueing a job the
       // worker can only reject. The editor's open-time migration re-pins.
       if (!cid) {
-        throw new StudioError(409, "font_reacquire_required", "フォントは所有コンテンツへの再取得が必要です。エディターで開き直すと自動で移行されます。");
+        throw new StudioError(
+          409,
+          "font_reacquire_required",
+          "フォントは所有コンテンツへの再取得が必要です。エディターで開き直すと自動で移行されます。",
+        );
       }
+
       if (!rows.has(cid)) {
-        rows.set(cid, ((await tx.select({
-          userId: studioVedFontContents.userId, sha256: studioVedFontContents.sha256, state: studioVedFontContents.state,
-          license: studioVedFontContents.license,
-        }).from(studioVedFontContents).where(eq(studioVedFontContents.id, cid)).for("share").limit(1))[0]) ?? null);
+        rows.set(
+          cid,
+          (
+            await tx
+              .select({
+                userId: studioVedFontContents.userId,
+                sha256: studioVedFontContents.sha256,
+                state: studioVedFontContents.state,
+                license: studioVedFontContents.license,
+              })
+              .from(studioVedFontContents)
+              .where(eq(studioVedFontContents.id, cid))
+              .for("share")
+              .limit(1)
+          )[0] ?? null,
+        );
       }
+
       const row = rows.get(cid);
-      if (!row || row.state !== "active" || row.userId !== ownerUserId || (asset.sha256 && row.sha256 !== asset.sha256)) {
+      if (
+        !row ||
+        row.state !== "active" ||
+        row.userId !== ownerUserId ||
+        (asset.sha256 && row.sha256 !== asset.sha256)
+      ) {
         throw new StudioError(409, "font_unavailable", "スナップショットのフォントが利用できません。");
       }
+
       // Same complete-artifact gate as save (HIS v20 finding 4): a legacy
       // row must be migrated by re-acquire before it can back a render job.
       if (!isCompleteFontNoticeArtifact(row.license, row.sha256)) {
-        throw new StudioError(409, "font_reacquire_required", "フォントのライセンス情報が不完全です。エディターで開き直すと自動で移行されます。");
+        throw new StudioError(
+          409,
+          "font_reacquire_required",
+          "フォントのライセンス情報が不完全です。エディターで開き直すと自動で移行されます。",
+        );
       }
+
       if (pinned.has(cid)) continue;
       pinned.add(cid);
       await tx.insert(studioVedFontJobPins).values({ jobId, contentId: cid }).onConflictDoNothing();
@@ -1139,8 +1521,21 @@ export async function syncSavedVedFontRefs(
   nodeId: string,
   document: unknown,
 ): Promise<void> {
-  const fonts = (document as { fonts?: Array<{ family: string; weight: number; style: string; assets?: Array<{ contentId?: string; subset?: string; unicodeRange?: string }> }> })?.fonts ?? [];
-  const declared = new Map<string, { family: string; weight: number; style: string; subset: string; unicodeRange: string | null }>();
+  const fonts =
+    (
+      document as {
+        fonts?: Array<{
+          family: string;
+          weight: number;
+          style: string;
+          assets?: Array<{ contentId?: string; subset?: string; unicodeRange?: string }>;
+        }>;
+      }
+    )?.fonts ?? [];
+  const declared = new Map<
+    string,
+    { family: string; weight: number; style: string; subset: string; unicodeRange: string | null }
+  >();
   for (const face of fonts) {
     for (const asset of face.assets ?? []) {
       const contentId = asset?.contentId;
@@ -1157,54 +1552,74 @@ export async function syncSavedVedFontRefs(
       });
     }
   }
+
   // 1. Bind every declared pin to this node (idempotent).
   for (const [key, d] of declared) {
     const contentId = key.slice(0, key.indexOf("/"));
-    await tx.insert(studioVedFontRefs).values({
-      contentId,
-      userId,
-      workflowId,
-      nodeId,
-      family: d.family,
-      weight: d.weight,
-      style: d.style,
-      subset: d.subset,
-      unicodeRange: d.unicodeRange,
-    }).onConflictDoNothing();
+    await tx
+      .insert(studioVedFontRefs)
+      .values({
+        contentId,
+        userId,
+        workflowId,
+        nodeId,
+        family: d.family,
+        weight: d.weight,
+        style: d.style,
+        subset: d.subset,
+        unicodeRange: d.unicodeRange,
+      })
+      .onConflictDoNothing();
   }
+
   // 2. Prune this node's refs the saved document no longer declares.
   const declaredContentIds = new Set([...declared.keys()].map((k) => k.slice(0, k.indexOf("/"))));
-  const existing = await tx.select({ id: studioVedFontRefs.id, contentId: studioVedFontRefs.contentId })
+  const existing = await tx
+    .select({ id: studioVedFontRefs.id, contentId: studioVedFontRefs.contentId })
     .from(studioVedFontRefs)
-    .where(and(
-      eq(studioVedFontRefs.workflowId, workflowId),
-      eq(studioVedFontRefs.nodeId, nodeId),
-      eq(studioVedFontRefs.userId, userId),
-    ));
+    .where(
+      and(
+        eq(studioVedFontRefs.workflowId, workflowId),
+        eq(studioVedFontRefs.nodeId, nodeId),
+        eq(studioVedFontRefs.userId, userId),
+      ),
+    );
   const prunedContentIds = new Set<string>();
   for (const ref of existing) {
     if (declaredContentIds.has(ref.contentId)) continue;
     await tx.delete(studioVedFontRefs).where(eq(studioVedFontRefs.id, ref.id));
     prunedContentIds.add(ref.contentId);
   }
+
   // 3. Guarded GC for pruned content: the SAME rule as deleteVedFontRef -
   //    tombstone only when no declaration ref, retained job pin, or
   //    publication pin names the content anywhere. Conditional
   //    active->tombstoned so a concurrent revival/dedup wins cleanly.
   for (const contentId of prunedContentIds) {
-    const remainingRefs = await tx.select({ id: studioVedFontRefs.id }).from(studioVedFontRefs)
-      .where(eq(studioVedFontRefs.contentId, contentId)).limit(1);
+    const remainingRefs = await tx
+      .select({ id: studioVedFontRefs.id })
+      .from(studioVedFontRefs)
+      .where(eq(studioVedFontRefs.contentId, contentId))
+      .limit(1);
     if (remainingRefs.length > 0) continue;
-    const remainingPins = await tx.select({ jobId: studioVedFontJobPins.jobId }).from(studioVedFontJobPins)
-      .where(eq(studioVedFontJobPins.contentId, contentId)).limit(1);
+    const remainingPins = await tx
+      .select({ jobId: studioVedFontJobPins.jobId })
+      .from(studioVedFontJobPins)
+      .where(eq(studioVedFontJobPins.contentId, contentId))
+      .limit(1);
     if (remainingPins.length > 0) continue;
-    const remainingPubPins = await tx.select({ publicationId: studioVedFontPublicationPins.publicationId }).from(studioVedFontPublicationPins)
-      .where(eq(studioVedFontPublicationPins.contentId, contentId)).limit(1);
+    const remainingPubPins = await tx
+      .select({ publicationId: studioVedFontPublicationPins.publicationId })
+      .from(studioVedFontPublicationPins)
+      .where(eq(studioVedFontPublicationPins.contentId, contentId))
+      .limit(1);
     if (remainingPubPins.length > 0) continue;
     // History retention (issue #5): retained undo/redo records may still
     // name the font declaration; their holds forbid reclamation.
     if (await vedHistoryFontContentHeld(tx, contentId)) continue;
-    await tx.update(studioVedFontContents).set({ state: "tombstoned" })
+    await tx
+      .update(studioVedFontContents)
+      .set({ state: "tombstoned" })
       .where(and(eq(studioVedFontContents.id, contentId), eq(studioVedFontContents.state, "active")));
   }
 }
@@ -1228,7 +1643,17 @@ export async function bindCopiedVedFontRefs(
   nodeId: string,
   document: unknown,
 ): Promise<void> {
-  const fonts = (document as { fonts?: Array<{ family: string; weight: number; style: string; assets?: Array<{ contentId?: string; sha256?: string; subset?: string; unicodeRange?: string }> }> })?.fonts ?? [];
+  const fonts =
+    (
+      document as {
+        fonts?: Array<{
+          family: string;
+          weight: number;
+          style: string;
+          assets?: Array<{ contentId?: string; sha256?: string; subset?: string; unicodeRange?: string }>;
+        }>;
+      }
+    )?.fonts ?? [];
   const seen = new Set<string>();
   for (const face of fonts) {
     for (const asset of face.assets ?? []) {
@@ -1238,39 +1663,60 @@ export async function bindCopiedVedFontRefs(
       const key = `${contentId}/${subset}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const row = (await tx.select({
-        userId: studioVedFontContents.userId,
-        sha256: studioVedFontContents.sha256,
-        state: studioVedFontContents.state,
-        license: studioVedFontContents.license,
-      }).from(studioVedFontContents).where(eq(studioVedFontContents.id, contentId)).limit(1))[0];
+      const row = (
+        await tx
+          .select({
+            userId: studioVedFontContents.userId,
+            sha256: studioVedFontContents.sha256,
+            state: studioVedFontContents.state,
+            license: studioVedFontContents.license,
+          })
+          .from(studioVedFontContents)
+          .where(eq(studioVedFontContents.id, contentId))
+          .limit(1)
+      )[0];
       if (!row || row.state !== "active") {
         throw new StudioError(409, "font_unavailable", "コピー元のフォントが利用できません。");
       }
+
       if (row.userId !== copier.id) {
         // Never let a copied document name another user's owned content.
-        throw new StudioError(409, "font_reacquire_required", "このフォントはコピー元ユーザー所有のため、コピー後に再取得が必要です。");
+        throw new StudioError(
+          409,
+          "font_reacquire_required",
+          "このフォントはコピー元ユーザー所有のため、コピー後に再取得が必要です。",
+        );
       }
+
       if (asset.sha256 && row.sha256 !== asset.sha256) {
         throw new StudioError(409, "font_pin_mismatch", "フォントのピンと所有コンテンツが一致しません。");
       }
+
       // Same complete-artifact gate as save (HIS v20 finding 4): refuse a
       // legacy/incomplete row truthfully instead of copying a declaration
       // that save/render would later reject; re-acquire migrates the row.
       if (!isCompleteFontNoticeArtifact(row.license, row.sha256)) {
-        throw new StudioError(409, "font_reacquire_required", "フォントのライセンス情報が不完全です。エディターで開き直すと自動で移行されます。");
+        throw new StudioError(
+          409,
+          "font_reacquire_required",
+          "フォントのライセンス情報が不完全です。エディターで開き直すと自動で移行されます。",
+        );
       }
-      await tx.insert(studioVedFontRefs).values({
-        contentId,
-        userId: copier.id,
-        workflowId: targetWorkflowId,
-        nodeId,
-        family: face.family,
-        weight: face.weight,
-        style: face.style === "italic" ? "italic" : "normal",
-        subset,
-        unicodeRange: asset.unicodeRange ?? null,
-      }).onConflictDoNothing();
+
+      await tx
+        .insert(studioVedFontRefs)
+        .values({
+          contentId,
+          userId: copier.id,
+          workflowId: targetWorkflowId,
+          nodeId,
+          family: face.family,
+          weight: face.weight,
+          style: face.style === "italic" ? "italic" : "normal",
+          subset,
+          unicodeRange: asset.unicodeRange ?? null,
+        })
+        .onConflictDoNothing();
     }
   }
 }

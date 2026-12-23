@@ -18,18 +18,9 @@ import "./canvas-toolbar.css";
 import { useTranslation } from "react-i18next";
 
 export type CanvasToolbarMode = "select" | "pan";
+
 export type CanvasToolbarKind =
-  | "image"
-  | "video"
-  | "voice"
-  | "sfx"
-  | "preview"
-  | "video_edit"
-  | "text"
-  | "upload"
-  | "bgm"
-  | "llm"
-  | "image-diff";
+  "image" | "video" | "voice" | "sfx" | "preview" | "video_edit" | "text" | "upload" | "bgm" | "llm" | "image-diff";
 
 export type CanvasToolbarProps = {
   mode: CanvasToolbarMode;

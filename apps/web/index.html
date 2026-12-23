@@ -11,9 +11,12 @@
           const saved = localStorage.getItem("adsurf-theme-preference");
           if (saved === "light" || saved === "dark" || saved === "system") preference = saved;
         } catch {}
-        const mode = preference === "system"
-          ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-          : preference;
+        const mode =
+          preference === "system"
+            ? window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light"
+            : preference;
         document.documentElement.dataset.theme = mode;
         document.documentElement.dataset.themePreference = preference;
         document.documentElement.style.colorScheme = mode;
@@ -21,13 +24,19 @@
         if (themeColor) themeColor.content = mode === "dark" ? "#151413" : "#f7f8fa";
       })();
     </script>
-    <meta name="description" content="Make AI videos with AdSurf, publish your workflows, and earn rewards when other creators spend credits generating with them." />
+    <meta
+      name="description"
+      content="Make AI videos with AdSurf, publish your workflows, and earn rewards when other creators spend credits generating with them."
+    />
     <title>AdSurf — Create AI Videos and Earn Rewards</title>
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@300;800;900&family=DM+Sans:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@300;800;900&family=DM+Sans:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="root"></div>

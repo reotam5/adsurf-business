@@ -1,19 +1,23 @@
 import { Canvas, Path, PencilBrush, Point, util, type FabricObject, type TEvent } from "fabric";
 
 export type AreaPoint = { x: number; y: number };
+
 // Closing and minimum area are measured in display pixels, independent of the
 // native backing resolution or canvas zoom. Open lines never become cuts.
 export function closedArea(points: AreaPoint[], pixelsPerUnit: number): boolean {
   if (points.length < 4 || !Number.isFinite(pixelsPerUnit) || pixelsPerUnit <= 0) return false;
-  const first = points[0], last = points[points.length - 1];
+  const first = points[0],
+    last = points[points.length - 1];
   if (Math.hypot(first.x - last.x, first.y - last.y) * pixelsPerUnit > 14) return false;
   let area = 0;
   for (let i = 0; i < points.length; i++) {
-    const a = points[i], b = points[(i + 1) % points.length];
+    const a = points[i],
+      b = points[(i + 1) % points.length];
     if (!Number.isFinite(a.x) || !Number.isFinite(a.y)) return false;
     area += a.x * b.y - b.x * a.y;
   }
-  return Math.abs(area) * pixelsPerUnit ** 2 / 2 >= 36;
+
+  return (Math.abs(area) * pixelsPerUnit ** 2) / 2 >= 36;
 }
 
 // A filled destination-out object removes the background and all earlier
@@ -22,30 +26,46 @@ export function closedArea(points: AreaPoint[], pixelsPerUnit: number): boolean 
 export function areaCut(points: AreaPoint[]): Path {
   const data = `M ${points.map((p) => `${p.x} ${p.y}`).join(" L ")} Z`;
   return new Path(data, {
-    fill: "#000", stroke: null, fillRule: "evenodd",
+    fill: "#000",
+    stroke: null,
+    fillRule: "evenodd",
     globalCompositeOperation: "destination-out",
-    selectable: false, evented: false, objectCaching: false,
+    selectable: false,
+    evented: false,
+    objectCaching: false,
   });
 }
 
 export class TransparentAreaBrush extends PencilBrush {
   private draft: Point[] = [];
-  constructor(canvas: Canvas, private scale: () => number, private state: (drawing: boolean, rejected?: boolean) => void, private externalPreview?: (points: AreaPoint[]) => void) {
+
+  constructor(
+    canvas: Canvas,
+    private scale: () => number,
+    private state: (drawing: boolean, rejected?: boolean) => void,
+    private externalPreview?: (points: AreaPoint[]) => void,
+  ) {
     super(canvas);
   }
-  get drawing() { return this.draft.length > 0; }
+
+  get drawing() {
+    return this.draft.length > 0;
+  }
+
   cancel() {
     this.draft = [];
     this.canvas.clearContext(this.canvas.contextTop);
     this.externalPreview?.([]);
     this.state(false);
   }
+
   override onMouseDown(point: Point, { e }: TEvent) {
     if (!this.canvas._isMainEvent(e)) return;
     this.draft = [point.clone()];
     this.state(true);
     this.preview();
   }
+
   override onMouseMove(point: Point, { e }: TEvent) {
     if (!this.canvas._isMainEvent(e)) return;
     if (!this.draft.length) return;
@@ -55,6 +75,7 @@ export class TransparentAreaBrush extends PencilBrush {
     if (this.draft.length < 16000) this.draft.push(point.clone());
     this.preview();
   }
+
   override onMouseUp({ e }: TEvent) {
     if (!this.canvas._isMainEvent(e)) return true;
     if (!this.draft.length) return false;
@@ -65,11 +86,18 @@ export class TransparentAreaBrush extends PencilBrush {
       this.canvas.add(areaCut(points));
       this.canvas.requestRenderAll();
     } else this.state(false, true);
+
     return false;
   }
+
   private preview() {
-    if (this.externalPreview) { this.externalPreview(this.draft); return; }
-    const ctx = this.canvas.contextTop, points = this.draft;
+    if (this.externalPreview) {
+      this.externalPreview(this.draft);
+      return;
+    }
+
+    const ctx = this.canvas.contextTop,
+      points = this.draft;
     this.canvas.clearContext(ctx);
     if (!points.length) return;
     const scale = this.scale();
@@ -96,11 +124,22 @@ export class TransparentAreaBrush extends PencilBrush {
 // image is deliberately excluded and stays the untouched source for the session.
 export class AnnotationHistory {
   private frames: object[][] = [[]];
+
   private restoring = false;
+
   private batching = false;
+
   private disposed = false;
-  dispose() { this.disposed = true; }
-  constructor(private canvas: Canvas, private changed: (canUndo: boolean) => void) {}
+
+  dispose() {
+    this.disposed = true;
+  }
+
+  constructor(
+    private canvas: Canvas,
+    private changed: (canUndo: boolean) => void,
+  ) {}
+
   capture() {
     if (this.restoring || this.batching) return;
     const frame = this.canvas.getObjects().map((object) => object.toObject(["selectable", "evented"]));
@@ -109,10 +148,17 @@ export class AnnotationHistory {
     if (this.frames.length > 65) this.frames.splice(0, 1);
     this.changed(this.frames.length > 1);
   }
+
   transaction(action: () => void) {
     this.batching = true;
-    try { action(); } finally { this.batching = false; this.capture(); }
+    try {
+      action();
+    } finally {
+      this.batching = false;
+      this.capture();
+    }
   }
+
   async undo() {
     if (this.disposed || this.restoring || this.frames.length < 2) return;
     this.restoring = true;
@@ -126,6 +172,8 @@ export class AnnotationHistory {
       this.frames.pop();
       this.canvas.requestRenderAll();
       this.changed(this.frames.length > 1);
-    } finally { this.restoring = false; }
+    } finally {
+      this.restoring = false;
+    }
   }
 }

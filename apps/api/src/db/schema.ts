@@ -18,14 +18,18 @@ export const sessions = pgTable("session", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
 });
 
 export const accounts = pgTable("account", {
   id: text("id").primaryKey(),
   accountId: text("account_id").notNull(),
   providerId: text("provider_id").notNull(),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   accessToken: text("access_token"),
   refreshToken: text("refresh_token"),
   idToken: text("id_token"),
@@ -48,7 +52,9 @@ export const verifications = pgTable("verification", {
 
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   businessUrl: text("business_url"),
   mapsUrl: text("maps_url"),
@@ -64,8 +70,12 @@ export const projects = pgTable("projects", {
 
 export const assets = pgTable("assets", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
   objectKey: text("object_key").notNull().unique(),
   fileName: text("file_name").notNull(),
   contentType: text("content_type").notNull(),
@@ -79,7 +89,10 @@ export const assets = pgTable("assets", {
 
 export const notebooks = pgTable("notebooks", {
   id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }).unique(),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" })
+    .unique(),
   status: text("status").notNull().default("idle"),
   entries: jsonb("entries").notNull().default([]),
   summary: text("summary"),
@@ -89,19 +102,29 @@ export const notebooks = pgTable("notebooks", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const briefs = pgTable("briefs", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  version: integer("version").notNull(),
-  content: jsonb("content").notNull(),
-  promptSetVersion: integer("prompt_set_version").notNull().default(1),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (table) => ({ projectVersion: uniqueIndex("brief_project_version_idx").on(table.projectId, table.version) }));
+export const briefs = pgTable(
+  "briefs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    content: jsonb("content").notNull(),
+    promptSetVersion: integer("prompt_set_version").notNull().default(1),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({ projectVersion: uniqueIndex("brief_project_version_idx").on(table.projectId, table.version) }),
+);
 
 export const shots = pgTable("shots", {
   id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  briefId: uuid("brief_id").notNull().references(() => briefs.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  briefId: uuid("brief_id")
+    .notNull()
+    .references(() => briefs.id, { onDelete: "cascade" }),
   sequence: integer("sequence").notNull(),
   title: text("title").notNull(),
   shotType: text("shot_type").notNull(),
@@ -126,9 +149,15 @@ export const shots = pgTable("shots", {
 
 export const generations = pgTable("generations", {
   id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  shotId: uuid("shot_id").notNull().references(() => shots.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  shotId: uuid("shot_id")
+    .notNull()
+    .references(() => shots.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   provider: text("provider").notNull().default("kie"),
   model: text("model").notNull(),
   resolution: text("resolution").notNull().default("480p"),
@@ -159,8 +188,12 @@ export const generations = pgTable("generations", {
 // which is tied to the existing shot/ad pipeline (shots.id NOT NULL there).
 export const workflowGenerations = pgTable("workflow_generations", {
   id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   // "character_sheet" | "prop_sheet" | "video_scene"
   type: text("type").notNull(),
   provider: text("provider").notNull().default("kie"),
@@ -184,8 +217,12 @@ export const workflowGenerations = pgTable("workflow_generations", {
 // settings, edits and generation state - editing one never rewrites the others.
 export const workflowStories = pgTable("workflow_stories", {
   id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   story: text("story").notNull(),
   videoModel: text("video_model").notNull(),
   config: jsonb("config").notNull().default({}),
@@ -195,7 +232,9 @@ export const workflowStories = pgTable("workflow_stories", {
 
 export const workflowScenes = pgTable("workflow_scenes", {
   id: uuid("id").primaryKey().defaultRandom(),
-  storyId: uuid("story_id").notNull().references(() => workflowStories.id, { onDelete: "cascade" }),
+  storyId: uuid("story_id")
+    .notNull()
+    .references(() => workflowStories.id, { onDelete: "cascade" }),
   sequence: integer("sequence").notNull(),
   title: text("title").notNull().default(""),
   prompt: text("prompt").notNull().default(""),
@@ -210,33 +249,47 @@ export const workflowScenes = pgTable("workflow_scenes", {
 
 // Shared, content-free TTS calibration. Samples are pooled across accounts;
 // they contain only an opaque idempotency key and aggregate speech measurements.
-export const speechCalibrationSamples = pgTable("speech_calibration_samples", {
-  sampleKey: text("sample_key").primaryKey(),
-  model: text("model").notNull(),
-  voiceCohort: text("voice_cohort").notNull(),
-  pace: text("pace").notNull(),
-  speechUnits: integer("speech_units").notNull(),
-  durationMs: integer("duration_ms").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (table) => ({ lookup: index("speech_calibration_lookup_idx").on(table.model, table.pace, table.createdAt) }));
+export const speechCalibrationSamples = pgTable(
+  "speech_calibration_samples",
+  {
+    sampleKey: text("sample_key").primaryKey(),
+    model: text("model").notNull(),
+    voiceCohort: text("voice_cohort").notNull(),
+    pace: text("pace").notNull(),
+    speechUnits: integer("speech_units").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({ lookup: index("speech_calibration_lookup_idx").on(table.model, table.pace, table.createdAt) }),
+);
 
-export const creditLedger = pgTable("credit_ledger", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
-  generationId: uuid("generation_id").references(() => generations.id, { onDelete: "set null" }),
-  amount: integer("amount").notNull(),
-  kind: text("kind").notNull(),
-  creditBucket: text("credit_bucket"),
-  expiresAt: timestamp("expires_at"),
-  reservationKey: text("reservation_key"),
-  description: text("description").notNull(),
-  idempotencyKey: text("idempotency_key").notNull().unique(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (table) => ({ bucketExpiry: index("credit_ledger_bucket_expiry_idx").on(table.userId, table.creditBucket, table.expiresAt) }));
+export const creditLedger = pgTable(
+  "credit_ledger",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    generationId: uuid("generation_id").references(() => generations.id, { onDelete: "set null" }),
+    amount: integer("amount").notNull(),
+    kind: text("kind").notNull(),
+    creditBucket: text("credit_bucket"),
+    expiresAt: timestamp("expires_at"),
+    reservationKey: text("reservation_key"),
+    description: text("description").notNull(),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    bucketExpiry: index("credit_ledger_bucket_expiry_idx").on(table.userId, table.creditBucket, table.expiresAt),
+  }),
+);
 
 export const billingSettings = pgTable("billing_settings", {
-  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
   stripeCustomerId: text("stripe_customer_id").unique(),
   stripeTestCustomerId: text("stripe_test_customer_id").unique(),
   stripeMode: text("stripe_mode").notNull().default("live"),
@@ -248,7 +301,9 @@ export const billingSettings = pgTable("billing_settings", {
 });
 
 export const onboardingResponses = pgTable("onboarding_responses", {
-  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
   discoverySource: text("discovery_source"),
   aiVideoExperience: text("ai_video_experience"),
   businessType: text("business_type"),
@@ -267,8 +322,12 @@ export const adminSecrets = pgTable("admin_secrets", {
 
 export const jobs = pgTable("jobs", {
   id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   type: text("type").notNull(),
   payload: jsonb("payload").notNull().default({}),
   state: text("state").notNull().default("queued"),
@@ -281,8 +340,12 @@ export const jobs = pgTable("jobs", {
 
 export const assemblies = pgTable("assemblies", {
   id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   state: text("state").notNull().default("queued"),
   outputKey: text("output_key"),
   audioTasks: jsonb("audio_tasks").notNull().default([]),
@@ -294,75 +357,97 @@ export const assemblies = pgTable("assemblies", {
 });
 
 // Project chat: tree of conversation nodes with branch selections, attachments, and memory.
-export const chatNodes = pgTable("chat_nodes", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  parentId: uuid("parent_id"),
-  role: text("role").notNull(),
-  modelId: text("model_id"),
-  parts: jsonb("parts").notNull().default([]),
-  status: text("status").notNull().default("complete"),
-  errorMessage: text("error_message"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [
-  index("chat_nodes_project_idx").on(t.projectId, t.parentId),
-]);
+export const chatNodes = pgTable(
+  "chat_nodes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    role: text("role").notNull(),
+    modelId: text("model_id"),
+    parts: jsonb("parts").notNull().default([]),
+    status: text("status").notNull().default("complete"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("chat_nodes_project_idx").on(t.projectId, t.parentId)],
+);
 
-export const chatBranchSelections = pgTable("chat_branch_selections", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  parentId: uuid("parent_id"),
-  selectedChildId: uuid("selected_child_id").notNull(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-}, (t) => [
-  uniqueIndex("chat_branch_selections_uniq").on(t.projectId, t.parentId),
-]);
+export const chatBranchSelections = pgTable(
+  "chat_branch_selections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    selectedChildId: uuid("selected_child_id").notNull(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("chat_branch_selections_uniq").on(t.projectId, t.parentId)],
+);
 
-export const chatFiles = pgTable("chat_files", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  nodeId: uuid("node_id"),
-  storagePath: text("storage_path").notNull(),
-  url: text("url").notNull(),
-  filename: text("filename").notNull(),
-  mimeType: text("mime_type").notNull(),
-  byteSize: integer("byte_size").notNull(),
-  // Tombstone for permanent deletes: set before the object is removed; the row
-  // itself is hard-deleted only after the object is confirmed gone.
-  deletedAt: timestamp("deleted_at"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [
-  index("chat_files_project_idx").on(t.projectId),
-]);
+export const chatFiles = pgTable(
+  "chat_files",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id"),
+    storagePath: text("storage_path").notNull(),
+    url: text("url").notNull(),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    // Tombstone for permanent deletes: set before the object is removed; the row
+    // itself is hard-deleted only after the object is confirmed gone.
+    deletedAt: timestamp("deleted_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("chat_files_project_idx").on(t.projectId)],
+);
 
 // Permanent-delete outbox: one row per chat_files tombstone until its storage
 // object is confirmed deleted (durable retry across restarts).
-export const pendingFileDeletions = pgTable("pending_file_deletions", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  fileId: uuid("file_id").notNull(),
-  storagePath: text("storage_path").notNull(),
-  attempts: integer("attempts").notNull().default(0),
-  lastError: text("last_error"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-}, (t) => [
-  index("pending_file_deletions_created_idx").on(t.createdAt),
-]);
+export const pendingFileDeletions = pgTable(
+  "pending_file_deletions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    fileId: uuid("file_id").notNull(),
+    storagePath: text("storage_path").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("pending_file_deletions_created_idx").on(t.createdAt)],
+);
 
-export const chatMemories = pgTable("chat_memories", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  memory: text("memory").notNull(),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [
-  index("chat_memories_project_idx").on(t.projectId),
-]);
+export const chatMemories = pgTable(
+  "chat_memories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    memory: text("memory").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("chat_memories_project_idx").on(t.projectId)],
+);
 
 // Durable ownership binding for workflow stream reconnects.
 export const chatRuns = pgTable("chat_runs", {
   runId: text("run_id").primaryKey(),
-  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   loadedSkills: jsonb("loaded_skills").$type<string[]>().notNull().default([]),
 });

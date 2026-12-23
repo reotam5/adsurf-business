@@ -17,7 +17,15 @@ import { eq } from "drizzle-orm";
 import { auth } from "../../auth.js";
 import { db } from "../../db/index.js";
 import { users } from "../../db/schema.js";
-import { accessError, accessFor, canRun, isAdminUser, isSuspended, type SessionUser, type WorkflowRow } from "../access.js";
+import {
+  accessError,
+  accessFor,
+  canRun,
+  isAdminUser,
+  isSuspended,
+  type SessionUser,
+  type WorkflowRow,
+} from "../access.js";
 import type { BillingService } from "../billing-service.js";
 import { StudioError } from "../types.js";
 
@@ -29,7 +37,7 @@ export type AppLogger = { warn(obj: unknown, msg: string): void; error(obj: unkn
 
 export type AppContext = {
   user: SessionUser; // authenticated principal; id is authoritative
-  ip?: string;       // for IP-keyed rate limits (report); absent -> "unknown"
+  ip?: string; // for IP-keyed rate limits (report); absent -> "unknown"
   log?: AppLogger;
 };
 
@@ -47,7 +55,15 @@ export async function loadUserRow(userId: string) {
 // updatedAt). Never spread the DB row: a future users-table column must not
 // silently leak through get_me, which must stay field-equal to HTTP /api/me
 // (session.user shape).
-function toSessionUser(row: { id: string; email?: string | null; name?: string | null; emailVerified?: boolean | null; image?: string | null; createdAt?: Date | null; updatedAt?: Date | null }): SessionUser {
+function toSessionUser(row: {
+  id: string;
+  email?: string | null;
+  name?: string | null;
+  emailVerified?: boolean | null;
+  image?: string | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}): SessionUser {
   return {
     id: row.id,
     email: row.email ?? null,
@@ -66,6 +82,7 @@ export async function requireStudioPrincipal(userId: string): Promise<SessionUse
   if (!(row as { emailVerified?: boolean }).emailVerified) {
     throw new StudioError(403, "email_verification_required", "メールアドレスを確認してください。");
   }
+
   if (await isSuspended(row.id)) throw new StudioError(403, "account_suspended", "このアカウントは停止されています。");
   return toSessionUser(row);
 }
@@ -122,6 +139,7 @@ export async function requireRunAccess(user: SessionUser, workflow: WorkflowRow,
   if (workflow.ownerId !== user.id && !isAdminUser(user)) {
     throw new StudioError(403, "import_required", "公開版をコピーしてから実行してください。");
   }
+
   const access = await accessFor(user, workflow, billing);
   if (!canRun(access)) throw accessError(access);
   return access;

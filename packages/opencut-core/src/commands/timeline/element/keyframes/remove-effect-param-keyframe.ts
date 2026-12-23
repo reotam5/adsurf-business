@@ -6,64 +6,69 @@ import { isVisualElement } from "../../../../timeline/element-utils.js";
 import type { SceneTracks } from "../../../../timeline/index.js";
 
 export class RemoveEffectParamKeyframeCommand extends Command {
-	private savedState: SceneTracks | null = null;
-	private readonly trackId: string;
-	private readonly elementId: string;
-	private readonly effectId: string;
-	private readonly paramKey: string;
-	private readonly keyframeId: string;
+  private savedState: SceneTracks | null = null;
 
-	constructor({
-		trackId,
-		elementId,
-		effectId,
-		paramKey,
-		keyframeId,
-	}: {
-		trackId: string;
-		elementId: string;
-		effectId: string;
-		paramKey: string;
-		keyframeId: string;
-	}) {
-		super();
-		this.trackId = trackId;
-		this.elementId = elementId;
-		this.effectId = effectId;
-		this.paramKey = paramKey;
-		this.keyframeId = keyframeId;
-	}
+  private readonly trackId: string;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedState = editor.scenes.getActiveScene().tracks;
+  private readonly elementId: string;
 
-		const updatedTracks = updateElementInSceneTracks({
-			tracks: this.savedState,
-			trackId: this.trackId,
-			elementId: this.elementId,
-			elementPredicate: isVisualElement,
-			update: (element) => {
-				const animations = removeEffectParamKeyframe({
-					animations: element.animations,
-					effectId: this.effectId,
-					paramKey: this.paramKey,
-					keyframeId: this.keyframeId,
-				});
-				return { ...element, animations };
-			},
-		});
+  private readonly effectId: string;
 
-		editor.timeline.updateTracks(updatedTracks);
-		return undefined;
-	}
+  private readonly paramKey: string;
 
-	undo(): void {
-		if (!this.savedState) {
-			return;
-		}
+  private readonly keyframeId: string;
 
-		const editor = EditorCore.getInstance();
-		editor.timeline.updateTracks(this.savedState);
-	}
+  constructor({
+    trackId,
+    elementId,
+    effectId,
+    paramKey,
+    keyframeId,
+  }: {
+    trackId: string;
+    elementId: string;
+    effectId: string;
+    paramKey: string;
+    keyframeId: string;
+  }) {
+    super();
+    this.trackId = trackId;
+    this.elementId = elementId;
+    this.effectId = effectId;
+    this.paramKey = paramKey;
+    this.keyframeId = keyframeId;
+  }
+
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedState = editor.scenes.getActiveScene().tracks;
+
+    const updatedTracks = updateElementInSceneTracks({
+      tracks: this.savedState,
+      trackId: this.trackId,
+      elementId: this.elementId,
+      elementPredicate: isVisualElement,
+      update: (element) => {
+        const animations = removeEffectParamKeyframe({
+          animations: element.animations,
+          effectId: this.effectId,
+          paramKey: this.paramKey,
+          keyframeId: this.keyframeId,
+        });
+        return { ...element, animations };
+      },
+    });
+
+    editor.timeline.updateTracks(updatedTracks);
+    return undefined;
+  }
+
+  undo(): void {
+    if (!this.savedState) {
+      return;
+    }
+
+    const editor = EditorCore.getInstance();
+    editor.timeline.updateTracks(this.savedState);
+  }
 }

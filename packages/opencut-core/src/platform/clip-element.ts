@@ -13,55 +13,57 @@ import { ZERO_MEDIA_TIME, type MediaTime } from "./time-core.js";
 export type VedClipKind = "video" | "image" | "audio";
 
 export interface VedClipElementPayload {
-	type: VedClipKind;
-	mediaId: string;
-	name: string;
-	startTime: MediaTime;
-	duration: MediaTime;
-	trimStart: MediaTime;
-	trimEnd: MediaTime;
-	sourceDuration: MediaTime;
-	params: Record<string, number | string | boolean>;
-	/** video only */
-	isSourceAudioEnabled?: boolean;
-	/** audio only: mediaId-backed audio resolves ONLY for sourceType upload */
-	sourceType?: "upload";
-	hidden?: boolean;
+  type: VedClipKind;
+  mediaId: string;
+  name: string;
+  startTime: MediaTime;
+  duration: MediaTime;
+  trimStart: MediaTime;
+  trimEnd: MediaTime;
+  sourceDuration: MediaTime;
+  params: Record<string, number | string | boolean>;
+  /** video only */
+  isSourceAudioEnabled?: boolean;
+  /** audio only: mediaId-backed audio resolves ONLY for sourceType upload */
+  sourceType?: "upload";
+  hidden?: boolean;
 }
 
 /** Build the canonical media-clip element payload. startTime/duration are
  *  MediaTime ticks; sourceDuration ticks defaults to duration (a fresh,
  *  untrimmed clip). */
 export function buildVedClipElement({
-	kind,
-	mediaId,
-	name,
-	startTime,
-	duration,
-	sourceDuration,
+  kind,
+  mediaId,
+  name,
+  startTime,
+  duration,
+  sourceDuration,
 }: {
-	kind: VedClipKind;
-	mediaId: string;
-	name: string;
-	startTime: MediaTime;
-	duration: MediaTime;
-	sourceDuration?: MediaTime;
+  kind: VedClipKind;
+  mediaId: string;
+  name: string;
+  startTime: MediaTime;
+  duration: MediaTime;
+  sourceDuration?: MediaTime;
 }): VedClipElementPayload {
-	const base = {
-		mediaId,
-		name,
-		startTime,
-		duration,
-		trimStart: ZERO_MEDIA_TIME,
-		trimEnd: ZERO_MEDIA_TIME,
-		sourceDuration: sourceDuration ?? duration,
-		params: buildDefaultParamValues(getBuiltInElementParams({ type: kind })),
-	};
-	if (kind === "video") {
-		return { type: "video", ...base, isSourceAudioEnabled: true, hidden: false };
-	}
-	if (kind === "image") {
-		return { type: "image", ...base, hidden: false };
-	}
-	return { type: "audio", ...base, sourceType: "upload" };
+  const base = {
+    mediaId,
+    name,
+    startTime,
+    duration,
+    trimStart: ZERO_MEDIA_TIME,
+    trimEnd: ZERO_MEDIA_TIME,
+    sourceDuration: sourceDuration ?? duration,
+    params: buildDefaultParamValues(getBuiltInElementParams({ type: kind })),
+  };
+  if (kind === "video") {
+    return { type: "video", ...base, isSourceAudioEnabled: true, hidden: false };
+  }
+
+  if (kind === "image") {
+    return { type: "image", ...base, hidden: false };
+  }
+
+  return { type: "audio", ...base, sourceType: "upload" };
 }

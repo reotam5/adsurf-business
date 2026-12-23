@@ -11,6 +11,7 @@ Helper only uses configured DEV network. Actual R2 canary egress requires qualif
 Close-terminal and list are now source candidates routed through the same checked host wrapper. They are not installed or operationally qualified. List does not require an API stop; terminalclose also needs no API stop. Only resume requires verified stopped old incarnation. Do not treat Node CLI availability as checked production operation. No auto operator or on-call transport is promised.
 
 ## Supported CLI shapes (source candidate)
+
 - `compose-operator.py list`: no API stop, run or lease arguments; shows unresolved run alerts AND object-cleanup alerts. Read only. Includes retained deleted-run alerts through LEFT JOIN.
 - `compose-operator.py close-terminal RUN LEASE OWNER ACTOR REASON`: no API stop; verifies exact current host terminal/quiescence plus DB owner/lease CAS, records reason and resolves this run's alerts only.
 - `compose-operator.py resume RUN LEASE OWNER OLD_FULL_ID ACTOR`: stop and retain old API required, exact container identity/image checked; once-only sixth PUT. Recreate only afterward.

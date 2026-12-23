@@ -38,11 +38,24 @@ import { requireAppSubscription } from "../subscription-access.js";
 import { validateGenerationInputs } from "./generation.js";
 
 export type PreflightCheck = { name: string; status: "ok" | "invalid" | "unknown"; code?: string; message?: string };
+
 export type PreflightNodeStatus = "ready" | "invalid" | "unknown" | "not_executable";
 
 const ok = (name: string): PreflightCheck => ({ name, status: "ok" });
-const invalid = (name: string, code: string, message: string): PreflightCheck => ({ name, status: "invalid", code, message });
-const unknown = (name: string, code: string, message: string): PreflightCheck => ({ name, status: "unknown", code, message });
+
+const invalid = (name: string, code: string, message: string): PreflightCheck => ({
+  name,
+  status: "invalid",
+  code,
+  message,
+});
+
+const unknown = (name: string, code: string, message: string): PreflightCheck => ({
+  name,
+  status: "unknown",
+  code,
+  message,
+});
 
 const CAPABILITY_KEY = /^(capability|contract)/i;
 
@@ -58,6 +71,7 @@ export async function validateWorkflow(user: SessionUser, deps: StudioAppDeps, w
   if (nodeIds !== undefined && nodeIds.length === 0) {
     throw new StudioError(400, "invalid_request", "nodeIds が空です。省略すると全ノードを検査します。");
   }
+
   const versionAtStart = await loadWorkflow(workflowId);
   if (!versionAtStart) throw new StudioError(404, "not_found", "ワークフローが見つかりません。");
   const workflow = versionAtStart;
@@ -81,14 +95,23 @@ export async function validateWorkflow(user: SessionUser, deps: StudioAppDeps, w
   const atEndEarly = await loadWorkflow(workflowId);
   if (structural.some((c) => c.status !== "ok")) {
     return {
-      workflowId: workflow.id, version: workflow.version,
+      workflowId: workflow.id,
+      version: workflow.version,
       version_changed: (atEndEarly?.version ?? null) !== workflow.version,
-      checked_as_of: checkedAsOf, structural, nodes: [],
+      checked_as_of: checkedAsOf,
+      structural,
+      nodes: [],
     };
   }
 
   const wanted = nodeIds ?? graph.nodes.map((n) => n.id);
-  const nodes: { node_id: string; kind: string; model_id?: string; status: PreflightNodeStatus; checks: PreflightCheck[] }[] = [];
+  const nodes: {
+    node_id: string;
+    kind: string;
+    model_id?: string;
+    status: PreflightNodeStatus;
+    checks: PreflightCheck[];
+  }[] = [];
   for (const nodeId of wanted) {
     const node = graph.nodes.find((n) => n.id === nodeId);
     if (!node) throw new StudioError(404, "node_not_found", "ノードが見つかりません。");
@@ -105,22 +128,35 @@ export async function validateWorkflow(user: SessionUser, deps: StudioAppDeps, w
     if (((graph.edges ?? []) as { target?: unknown }[]).some((e) => e.target === node.id)) {
       checks.push(unknown("wire_compat", "wire_validation_unsupported", "接続の型互換はサーバーでは検証されません。"));
     }
+
     // SOC-era capability/contract fields are BLOCKING unsupported, scanned
     // at BOTH levels: node.data top level AND node.data.parameters (the
     // actual SOC activation field is parameters.capabilityVersion). Never
     // stripped, never activated.
     const nodeData = (node.data ?? {}) as Record<string, unknown>;
-    const nodeParams = (nodeData.parameters && typeof nodeData.parameters === "object" ? nodeData.parameters : {}) as Record<string, unknown>;
+    const nodeParams = (
+      nodeData.parameters && typeof nodeData.parameters === "object" ? nodeData.parameters : {}
+    ) as Record<string, unknown>;
     const capKeys = [
       ...Object.keys(nodeData).filter((k) => CAPABILITY_KEY.test(k)),
-      ...Object.keys(nodeParams).filter((k) => CAPABILITY_KEY.test(k)).map((k) => `parameters.${k}`),
+      ...Object.keys(nodeParams)
+        .filter((k) => CAPABILITY_KEY.test(k))
+        .map((k) => `parameters.${k}`),
     ];
     if (capKeys.length) {
-      checks.push(invalid("capability_fields", "unsupported_capability_fields", "このノードはこのサーバーでは検証できない機能フィールドを含みます。"));
+      checks.push(
+        invalid(
+          "capability_fields",
+          "unsupported_capability_fields",
+          "このノードはこのサーバーでは検証できない機能フィールドを含みます。",
+        ),
+      );
     }
+
     let executable = true;
     try {
-      if (!node.data || typeof node.data !== "object") throw new StudioError(400, "invalid_graph", "ノードデータが不正です。");
+      if (!node.data || typeof node.data !== "object")
+        throw new StudioError(400, "invalid_graph", "ノードデータが不正です。");
       await validateGenerationInputs(user, deps, workflow, node);
       checks.push(ok("generation_inputs"));
     } catch (e) {
@@ -132,10 +168,13 @@ export async function validateWorkflow(user: SessionUser, deps: StudioAppDeps, w
         checks.push(unknown("generation_inputs", "internal_check_error", "このチェックは完了できませんでした。"));
       }
     }
+
     nodes.push({
-      node_id: node.id, kind: node.data.kind,
+      node_id: node.id,
+      kind: node.data.kind,
       ...(node.data.modelId ? { model_id: node.data.modelId } : {}),
-      status: nodeStatusOf(checks, executable), checks,
+      status: nodeStatusOf(checks, executable),
+      checks,
     });
   }
 

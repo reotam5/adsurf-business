@@ -1,12 +1,21 @@
 import { resultOnlyOperationIds, requiredOperationSettings } from "./result-operation.js";
 import { StudioError } from "./types.js";
-import { publicModelData } from './public-provider-view.js';
-import {currentModelValueFlags,currentModelEnabled,currentNodeTypeEnabled} from "./admin-state.js";
-import {llmOrdinaryControls,llmUsesTools,validateLlmParameters} from '../chat-models.js';
-import {KLING_OMNI_ELEMENT_ROLE_SCHEMA,KLING_OMNI_ELEMENT_BINDINGS,KLING_OMNI_ELEMENT_RULES} from "./audited-model-contracts.js";
+import { publicModelData } from "./public-provider-view.js";
+import { currentModelValueFlags, currentModelEnabled, currentNodeTypeEnabled } from "./admin-state.js";
+import { llmOrdinaryControls, llmUsesTools, validateLlmParameters } from "../chat-models.js";
+import {
+  KLING_OMNI_ELEMENT_ROLE_SCHEMA,
+  KLING_OMNI_ELEMENT_BINDINGS,
+  KLING_OMNI_ELEMENT_RULES,
+} from "./audited-model-contracts.js";
 import { imageQuoteParameters } from "./image-quote-parameters.js";
-import {DECLARATIVE_OPERATIONS,VEO_RETRIEVAL_OPERATIONS,REGISTRATION_OPERATIONS,klingOmniTransformation} from "./declarative-operation-contracts.js";
-import { filesReuseEnabled } from './files-gates.js';
+import {
+  DECLARATIVE_OPERATIONS,
+  VEO_RETRIEVAL_OPERATIONS,
+  REGISTRATION_OPERATIONS,
+  klingOmniTransformation,
+} from "./declarative-operation-contracts.js";
+import { filesReuseEnabled } from "./files-gates.js";
 // Node Studio catalog: node kinds + models. Every entry is grounded:
 // - image models: ../image-models.ts (verified against Kie docs 2026-11-03, in-repo registry)
 // - video models: ../video-models.ts (verified against Kie docs 2026-11-09, in-repo registry;
@@ -27,10 +36,17 @@ import { filesReuseEnabled } from './files-gates.js';
 import { IMAGE_MODELS, imageModelDef, priceImage } from "../image-models.js";
 import { VIDEO_MODELS, videoModelDef, priceVideo } from "../video-models.js";
 import { CHAT_MODELS, llmEstimateSource, llmRatesCurrent } from "../chat-models.js";
-import { CAPABILITY_CONTRACT_VERSION, MODEL_CAPABILITIES, llmCapabilitiesFor, type ModelCapabilities } from "./capabilities.js";
+import {
+  CAPABILITY_CONTRACT_VERSION,
+  MODEL_CAPABILITIES,
+  llmCapabilitiesFor,
+  type ModelCapabilities,
+} from "./capabilities.js";
 import { estimateOperationCredits } from "./operations.js";
 
-export type NodeKind = "image" | "video" | "voice" | "sfx" | "bgm" | "text" | "llm" | "upload" | "preview" | "image-diff" | "video_edit";
+export type NodeKind =
+  "image" | "video" | "voice" | "sfx" | "bgm" | "text" | "llm" | "upload" | "preview" | "image-diff" | "video_edit";
+
 export type ExecutionMode = "kie-task" | "kie-chat" | "none" | "local-compose";
 
 export type StudioModel = {
@@ -51,7 +67,11 @@ export type StudioModel = {
   execution: ExecutionMode;
   parameters: Record<string, unknown>;
   capabilities: ModelCapabilities; // contractVersion in studioCatalog()
-  estimateProviderCredits?: (parameters: Record<string, unknown>, prompt: string, context?: QuoteEstimateContext) => { providerCredits: number; exact: boolean; source: string; basis?: string } | null;
+  estimateProviderCredits?: (
+    parameters: Record<string, unknown>,
+    prompt: string,
+    context?: QuoteEstimateContext,
+  ) => { providerCredits: number; exact: boolean; source: string; basis?: string } | null;
 };
 
 // Optional pre-run facts the quote route can supply when a price depends on
@@ -61,7 +81,16 @@ export type StudioModel = {
 // this for every registry video model with reference-video input roles, or
 // the estimate would silently use no-video rates; the catalog estimator also
 // fails closed (null) when such a model is quoted without the context.
-export type QuoteEstimateContext = { capabilityInput?: Record<string, unknown>; referenceVideoSeconds?: number; referenceAudioSeconds?: number; referenceImageCount?: number; operationMedia?: Record<string, { durationSeconds: number | null; width: number | null; height: number | null } | undefined> };
+export type QuoteEstimateContext = {
+  capabilityInput?: Record<string, unknown>;
+  referenceVideoSeconds?: number;
+  referenceAudioSeconds?: number;
+  referenceImageCount?: number;
+  operationMedia?: Record<
+    string,
+    { durationSeconds: number | null; width: number | null; height: number | null } | undefined
+  >;
+};
 
 const imageParameters = (modelId: string) => {
   const def = IMAGE_MODELS.find((m) => m.id === modelId);
@@ -71,24 +100,33 @@ const imageParameters = (modelId: string) => {
   const aspectBlockedWithRefs = !!def.editAspectRatios && def.editAspectRatios.length === 0;
   const editAspect = def.editAspectRatios && def.editAspectRatios.length > 0 ? def.editAspectRatios : null;
   return {
-    aspectRatio: def.aspectRatios.length ? {
-      values: def.aspectRatios,
-      required: def.aspectRequired,
-      key: def.aspectKey ?? "aspect_ratio",
-      ...(aspectBlockedWithRefs ? { availableWithReferences: false } : {}),
-      ...(editAspect ? { valuesWithReferences: editAspect, requiredWithReferences: !!def.editAspectRequired } : {}),
-    } : null,
-    resolution: def.resolutions ? {
-      values: def.resolutions,
-      required: !!def.resolutionRequired,
-      key: def.resolutionKey ?? "resolution",
-      ...(def.editResolutions ? { valuesWithReferences: def.editResolutions } : {}),
-    } : null,
+    aspectRatio: def.aspectRatios.length
+      ? {
+          values: def.aspectRatios,
+          required: def.aspectRequired,
+          key: def.aspectKey ?? "aspect_ratio",
+          ...(aspectBlockedWithRefs ? { availableWithReferences: false } : {}),
+          ...(editAspect ? { valuesWithReferences: editAspect, requiredWithReferences: !!def.editAspectRequired } : {}),
+        }
+      : null,
+    resolution: def.resolutions
+      ? {
+          values: def.resolutions,
+          required: !!def.resolutionRequired,
+          key: def.resolutionKey ?? "resolution",
+          ...(def.editResolutions ? { valuesWithReferences: def.editResolutions } : {}),
+        }
+      : null,
     outputFormat: def.outputFormats ?? null,
     // Presentation aliases follow the owning request binder, not casing rules.
-    capabilitySettingKeys: { outputFormat: "output_format", ...(def.numImages ? { numImages: def.numImages.key } : {}) },
+    capabilitySettingKeys: {
+      outputFormat: "output_format",
+      ...(def.numImages ? { numImages: def.numImages.key } : {}),
+    },
     quality: def.qualities?.length ? { values: def.qualities, required: !!def.qualityRequired } : null,
-    numImages: def.numImages ? { min: def.numImages.min, max: def.numImages.max, default: def.numImages.default } : null,
+    numImages: def.numImages
+      ? { min: def.numImages.min, max: def.numImages.max, default: def.numImages.default }
+      : null,
     maxPromptChars: def.maxPrompt ?? null,
     referenceImages: { required: !!def.refsRequired, max: def.maxRefs },
     // Ordinary supported settings beyond the curated set (seed, negative prompt,
@@ -96,7 +134,6 @@ const imageParameters = (modelId: string) => {
     advanced: def.advanced ?? [],
   };
 };
-
 
 // Endpoint-aware settings contract (HIS review 2026-11-09). The server's
 // validator resolves a Kie endpoint from the bound roles (video-wire roles ->
@@ -114,58 +151,103 @@ const imageParameters = (modelId: string) => {
 // Display metadata only. Source: https://docs.kie.ai/market/kling/kling-3-0
 // Capture positions are milliseconds on the VIDEO reference material, never
 // output-timeline values. No default, coercion or request change is performed.
-const capabilityFieldPresentation:Record<string,Record<string,unknown>>={
-  "kling-3.0": {elements:{start_time:{label:"動画素材の開始位置 (ms)",group:"video-capture",helper:"切り出す長さ: 3,000-8,000 ms",visibleWhenReference:{path:"element_input_urls",kind:"video"}},end_time:{label:"動画素材の終了位置 (ms)",group:"video-capture",helper:"切り出す長さ: 3,000-8,000 ms",visibleWhenReference:{path:"element_input_urls",kind:"video"}}}},
+const capabilityFieldPresentation: Record<string, Record<string, unknown>> = {
+  "kling-3.0": {
+    elements: {
+      start_time: {
+        label: "動画素材の開始位置 (ms)",
+        group: "video-capture",
+        helper: "切り出す長さ: 3,000-8,000 ms",
+        visibleWhenReference: { path: "element_input_urls", kind: "video" },
+      },
+      end_time: {
+        label: "動画素材の終了位置 (ms)",
+        group: "video-capture",
+        helper: "切り出す長さ: 3,000-8,000 ms",
+        visibleWhenReference: { path: "element_input_urls", kind: "video" },
+      },
+    },
+  },
 };
+
 const videoParameters = (modelId: string) => {
   const def = VIDEO_MODELS.find((m) => m.id === modelId);
   if (!def) return {};
   const a = def.aspectRatios ?? [];
   const aspectByEndpoint = def.aspectByEndpoint
-    ? Object.fromEntries(Object.entries(def.aspectByEndpoint).map(([ek, ov]) => [ek, {
-        values: ov.values ?? [],
-        ...(ov.key ? { key: ov.key } : {}),
-        ...(ov.required ? { required: true } : {}),
-        ...(ov.default ? { default: ov.default } : {}),
-      }])) : undefined;
+    ? Object.fromEntries(
+        Object.entries(def.aspectByEndpoint).map(([ek, ov]) => [
+          ek,
+          {
+            values: ov.values ?? [],
+            ...(ov.key ? { key: ov.key } : {}),
+            ...(ov.required ? { required: true } : {}),
+            ...(ov.default ? { default: ov.default } : {}),
+          },
+        ]),
+      )
+    : undefined;
   if (aspectByEndpoint && def.aspectByEndpoint?.edit && !aspectByEndpoint.frames && def.framesModel)
     aspectByEndpoint.frames = aspectByEndpoint.edit;
   const editAspect = def.aspectByEndpoint?.edit;
-  const durationByEndpoint = def.videoDurations || def.videoDurationRange
-    ? { video: def.videoDurations
-        ? { values: def.videoDurations }
-        : { min: def.videoDurationRange![0], max: def.videoDurationRange![1], step: def.videoDurationRange![2] ?? 1 } }
-    : undefined;
+  const durationByEndpoint =
+    def.videoDurations || def.videoDurationRange
+      ? {
+          video: def.videoDurations
+            ? { values: def.videoDurations }
+            : {
+                min: def.videoDurationRange![0],
+                max: def.videoDurationRange![1],
+                step: def.videoDurationRange![2] ?? 1,
+              },
+        }
+      : undefined;
   return {
-    aspectRatio: a.length ? {
-      values: a,
-      required: !!def.aspectRequired,
-      key: def.aspectKey ?? "aspect_ratio",
-      ...(def.aspectDefault ? { default: def.aspectDefault } : {}),
-      ...(editAspect ? { valuesWithReferences: editAspect.values ?? [], requiredWithReferences: !!editAspect.required } : {}),
-      ...(aspectByEndpoint ? { valuesByEndpoint: aspectByEndpoint } : {}),
-    } : null,
-    resolution: def.resolutions ? {
-      values: def.resolutions,
-      required: !!def.resolutionRequired,
-      key: def.resolutionKey ?? "resolution",
-      ...(def.resolutionDefault ? { default: def.resolutionDefault } : {}),
-      ...(def.editResolutions ? { valuesWithReferences: def.editResolutions } : {}),
-    } : null,
-    duration: def.durations ? {
-      values: def.durations,
-      ...(def.durationDefault !== undefined ? { default: def.durationDefault } : {}),
-      ...(durationByEndpoint ? { valuesByEndpoint: durationByEndpoint } : {}),
-    } : def.durationRange ? {
-      min: def.durationRange[0], max: def.durationRange[1], step: def.durationRange[2] ?? 1,
-      ...(def.durationAuto !== undefined ? { auto: def.durationAuto } : {}),
-      ...(def.durationDefault !== undefined ? { default: def.durationDefault } : {}),
-      ...(durationByEndpoint ? { valuesByEndpoint: durationByEndpoint } : {}),
-    } : null,
+    aspectRatio: a.length
+      ? {
+          values: a,
+          required: !!def.aspectRequired,
+          key: def.aspectKey ?? "aspect_ratio",
+          ...(def.aspectDefault ? { default: def.aspectDefault } : {}),
+          ...(editAspect
+            ? { valuesWithReferences: editAspect.values ?? [], requiredWithReferences: !!editAspect.required }
+            : {}),
+          ...(aspectByEndpoint ? { valuesByEndpoint: aspectByEndpoint } : {}),
+        }
+      : null,
+    resolution: def.resolutions
+      ? {
+          values: def.resolutions,
+          required: !!def.resolutionRequired,
+          key: def.resolutionKey ?? "resolution",
+          ...(def.resolutionDefault ? { default: def.resolutionDefault } : {}),
+          ...(def.editResolutions ? { valuesWithReferences: def.editResolutions } : {}),
+        }
+      : null,
+    duration: def.durations
+      ? {
+          values: def.durations,
+          ...(def.durationDefault !== undefined ? { default: def.durationDefault } : {}),
+          ...(durationByEndpoint ? { valuesByEndpoint: durationByEndpoint } : {}),
+        }
+      : def.durationRange
+        ? {
+            min: def.durationRange[0],
+            max: def.durationRange[1],
+            step: def.durationRange[2] ?? 1,
+            ...(def.durationAuto !== undefined ? { auto: def.durationAuto } : {}),
+            ...(def.durationDefault !== undefined ? { default: def.durationDefault } : {}),
+            ...(durationByEndpoint ? { valuesByEndpoint: durationByEndpoint } : {}),
+          }
+        : null,
     capabilitySettingKeys: { outputFormat: "output_format", ...(def.audioKey ? { generateAudio: def.audioKey } : {}) },
-    ...(capabilityFieldPresentation[def.id]?{capabilityFieldPresentation:capabilityFieldPresentation[def.id]}:{}),
+    ...(capabilityFieldPresentation[def.id]
+      ? { capabilityFieldPresentation: capabilityFieldPresentation[def.id] }
+      : {}),
     generateAudio: def.audioKey ? { default: def.audioDefault ?? false, required: !!def.audioRequired } : null,
-    outputFormat: def.outputFormats ? { values: def.outputFormats, ...(def.outputFormatDefault ? { default: def.outputFormatDefault } : {}) } : null,
+    outputFormat: def.outputFormats
+      ? { values: def.outputFormats, ...(def.outputFormatDefault ? { default: def.outputFormatDefault } : {}) }
+      : null,
     maxPromptChars: def.maxPrompt ?? null,
     referenceImages: { required: !!def.refsRequired, max: def.maxRefs },
     // Ordinary supported settings beyond the curated set (seed, web_search,
@@ -174,7 +256,6 @@ const videoParameters = (modelId: string) => {
     advanced: def.advanced ?? [],
   };
 };
-
 
 export const STUDIO_MODELS: readonly StudioModel[] = [
   // ---- Local composition (合成プレビュー): server-side ffmpeg. No provider
@@ -192,18 +273,26 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     execution: "local-compose",
     capabilities: MODEL_CAPABILITIES["local/ffmpeg-compose"],
     parameters: {
-      clipOrder: { type: "nodeId[]", doc: "Connected input node ids in composition order; unranked inputs follow the stable incoming edge connection order (never spatial position)." },
+      clipOrder: {
+        type: "nodeId[]",
+        doc: "Connected input node ids in composition order; unranked inputs follow the stable incoming edge connection order (never spatial position).",
+      },
       clipVolume: { type: "Record<nodeId, number>", doc: "Per-input volume 0..1 (default 1)." },
       clipMuted: { type: "Record<nodeId, boolean>", doc: "Per-input mute (default false)." },
       imageDurationSeconds: { values: [3], default: 3, doc: "Contained image inputs currently display for 3 seconds." },
       textDurationSeconds: { values: [3], default: 3, doc: "Contained text cards currently display for 3 seconds." },
-      audioMode: { enum: ["simultaneous", "sequential"], default: "simultaneous", doc: "Voice/SFX/BGM underlay: all clips start at t=0 (default); sequential is opt-in." },
+      audioMode: {
+        enum: ["simultaneous", "sequential"],
+        default: "simultaneous",
+        doc: "Voice/SFX/BGM underlay: all clips start at t=0 (default); sequential is opt-in.",
+      },
     },
     estimateProviderCredits: () => ({
       providerCredits: 0,
       exact: true,
       source: "local ffmpeg composition: no provider (KIE) usage",
-      basis: "free_local_composition: no provider usage, so the KIE->credit conversion (incl. min-1) never applies (payments 2026-11-04); no reservation (user 2026-11-02).",
+      basis:
+        "free_local_composition: no provider usage, so the KIE->credit conversion (incl. min-1) never applies (payments 2026-11-04); no reservation (user 2026-11-02).",
     }),
   },
   ...IMAGE_MODELS.map((m) => ({
@@ -240,7 +329,12 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       const qk = def.pricing?.qualityKey;
       const est = priceImage(def, {
         resolution: typeof parameters?.resolution === "string" ? parameters.resolution : undefined,
-        quality: typeof parameters?.quality === "string" ? parameters.quality : (qk && typeof advParams[qk] === "string" ? (advParams[qk] as string) : undefined),
+        quality:
+          typeof parameters?.quality === "string"
+            ? parameters.quality
+            : qk && typeof advParams[qk] === "string"
+              ? (advParams[qk] as string)
+              : undefined,
         size: typeof parameters?.aspectRatio === "string" ? parameters.aspectRatio : undefined,
         referenceCount: refCount,
       });
@@ -282,7 +376,13 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       if (takesVideoInput && typeof context?.referenceVideoSeconds !== "number") return null;
       // Audio-driven billing (avatar/speech): needs verified input-audio
       // seconds; undocumented length basis always fails closed.
-      if (def.pricing?.audioDriven && (def.pricing.audioBillingUnknown || typeof context?.referenceAudioSeconds !== "number" || context.referenceAudioSeconds <= 0)) return null;
+      if (
+        def.pricing?.audioDriven &&
+        (def.pricing.audioBillingUnknown ||
+          typeof context?.referenceAudioSeconds !== "number" ||
+          context.referenceAudioSeconds <= 0)
+      )
+        return null;
       const advParams = (parameters?.advanced ?? {}) as Record<string, unknown>;
       const fk = def.durationFromFrames;
       return priceVideo(def, {
@@ -292,7 +392,8 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
         referenceVideoSeconds: context?.referenceVideoSeconds ?? 0,
         referenceAudioSeconds: context?.referenceAudioSeconds ?? 0,
         referenceImageCount: context?.referenceImageCount ?? 0,
-        numFrames: fk && typeof advParams[fk.numFramesKey] === "number" ? (advParams[fk.numFramesKey] as number) : undefined,
+        numFrames:
+          fk && typeof advParams[fk.numFramesKey] === "number" ? (advParams[fk.numFramesKey] as number) : undefined,
         fps: fk && typeof advParams[fk.fpsKey] === "number" ? (advParams[fk.fpsKey] as number) : undefined,
       });
     },
@@ -320,9 +421,11 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       const chars = (prompt ?? "").length;
       if (chars <= 0) return null;
       return {
-        providerCredits: Math.ceil(chars / 1000) * 6, exact: false,
+        providerCredits: Math.ceil(chars / 1000) * 6,
+        exact: false,
         source: "https://kie.ai/elevenlabs-tts (Turbo 2.5 tab: 6 credits per 1,000 characters)",
-        basis: "conservative_block_estimate: ceil(chars/1000) x 6 credits; actual billing granularity unverified, billed on actual usage",
+        basis:
+          "conservative_block_estimate: ceil(chars/1000) x 6 credits; actual billing granularity unverified, billed on actual usage",
       };
     },
   },
@@ -340,7 +443,30 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
       loop: { type: "boolean", default: false },
       durationSeconds: { min: 0.5, max: 22, step: 0.1, doc: "omitted = model chooses from prompt" },
       promptInfluence: { min: 0, max: 1, step: 0.01, default: 0.3 },
-      outputFormat: { values: ["mp3_22050_32","mp3_44100_32","mp3_44100_64","mp3_44100_96","mp3_44100_128","mp3_44100_192","pcm_8000","pcm_16000","pcm_22050","pcm_24000","pcm_44100","pcm_48000","ulaw_8000","alaw_8000","opus_48000_32","opus_48000_64","opus_48000_96","opus_48000_128","opus_48000_192"], default: "mp3_44100_128" },
+      outputFormat: {
+        values: [
+          "mp3_22050_32",
+          "mp3_44100_32",
+          "mp3_44100_64",
+          "mp3_44100_96",
+          "mp3_44100_128",
+          "mp3_44100_192",
+          "pcm_8000",
+          "pcm_16000",
+          "pcm_22050",
+          "pcm_24000",
+          "pcm_44100",
+          "pcm_48000",
+          "ulaw_8000",
+          "alaw_8000",
+          "opus_48000_32",
+          "opus_48000_64",
+          "opus_48000_96",
+          "opus_48000_128",
+          "opus_48000_192",
+        ],
+        default: "mp3_44100_128",
+      },
     },
     // Unknown-cost path (user-settled rule 2026-11-08, phonemsg originals on file): rate
     // unverified (kie.ai/pricing has no sound-effect row; docs page 404s, re-verified
@@ -348,7 +474,12 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     // ban: a saved PM is required (route gate) and settle bills the ACTUAL creditsConsumed
     // the KIE task-status payload reports (model-agnostic extraction). If KIE omits
     // creditsConsumed for this endpoint, settle goes pending_usage - never a guessed bill.
-    estimateProviderCredits: () => ({ providerCredits: 0, exact: false, source: "SFX rate unverified 2026-11-05 (kie.ai/pricing no row, docs 404)", basis: "usage_based_actual_credits" }),
+    estimateProviderCredits: () => ({
+      providerCredits: 0,
+      exact: false,
+      source: "SFX rate unverified 2026-11-05 (kie.ai/pricing no row, docs 404)",
+      basis: "usage_based_actual_credits",
+    }),
   },
   {
     id: "ai-music-api/generate",
@@ -361,7 +492,11 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     capabilities: MODEL_CAPABILITIES["ai-music-api/generate"],
     parameters: {
       capabilitySettingKeys: { sunoModel: "model", negativeTags: "negative_tags" },
-      sunoModel: { values: ["V6", "V6_MINI", "V6_WILD"], default: "V6", doc: "V4/V5 discontinued per current KIE docs" },
+      sunoModel: {
+        values: ["V6", "V6_MINI", "V6_WILD"],
+        default: "V6",
+        doc: "V4/V5 discontinued per current KIE docs",
+      },
       instrumental: { type: "boolean", default: true },
       title: { maxChars: 80, required: true },
       style: { maxChars: 1000 },
@@ -373,7 +508,11 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     // "Generate Music costs 12 credits per request (~$0.06)." Verified flat across all three
     // selectable models (V6, V6_MINI, V6_WILD) - the displayed price did not change with the
     // model or any parameter. One createTask call per run; settle uses actual creditsConsumed.
-    estimateProviderCredits: () => ({ providerCredits: 12, exact: true, source: "https://kie.ai/suno-api (Generate Music: 12 credits per request, flat across V6/V6_MINI/V6_WILD)" }),
+    estimateProviderCredits: () => ({
+      providerCredits: 12,
+      exact: true,
+      source: "https://kie.ai/suno-api (Generate Music: 12 credits per request, flat across V6/V6_MINI/V6_WILD)",
+    }),
   },
   // ---- Flows-parity operation models (provider docs + owner pricing pages
   // fetched live 2026-11-05; per-model sources in node-studio/operations.ts).
@@ -391,7 +530,11 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     settlement: "provider-actual-credits" as const,
     capabilities: MODEL_CAPABILITIES["topaz/image-upscale"],
     parameters: {
-      upscaleFactor: { values: ["1", "2", "4"], default: "2", doc: "Upscale factor. https://docs.kie.ai/market/topaz/image-upscale.md (2026-11-13)" },
+      upscaleFactor: {
+        values: ["1", "2", "4"],
+        default: "2",
+        doc: "Upscale factor. https://docs.kie.ai/market/topaz/image-upscale.md (2026-11-13)",
+      },
     },
     estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) =>
       estimateOperationCredits("topaz/image-upscale", p, context?.operationMedia),
@@ -425,10 +568,17 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     settlement: "provider-actual-credits" as const,
     capabilities: MODEL_CAPABILITIES["volcengine/video-to-video-lip-sync"],
     parameters: {
-      mode: { values: ["lite", "basic"], default: "lite", doc: "lite: align_audio options + 240s audio; basic: 210s audio (docs 2026-11-05)" },
+      mode: {
+        values: ["lite", "basic"],
+        default: "lite",
+        doc: "lite: align_audio options + 240s audio; basic: 210s audio (docs 2026-11-05)",
+      },
       separateVocal: { type: "boolean", doc: "separate_vocal (docs 2026-11-05)" },
       alignAudio: { type: "boolean", doc: "align_audio, lite mode only (docs 2026-11-05)" },
-      alignAudioReverse: { type: "boolean", doc: "align_audio_reverse, lite only, requires align_audio (docs 2026-11-05)" },
+      alignAudioReverse: {
+        type: "boolean",
+        doc: "align_audio_reverse, lite only, requires align_audio (docs 2026-11-05)",
+      },
       templStartSeconds: { type: "number", min: 0, doc: "templ_start_seconds, lite mode only (docs 2026-11-05)" },
       openScenedet: { type: "boolean", doc: "open_scenedet (docs 2026-11-05)" },
     },
@@ -448,8 +598,16 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     capabilities: MODEL_CAPABILITIES["infinitalk/from-audio"],
     parameters: {
       prompt: { maxChars: 5000, required: true },
-      resolution: { values: ["480p", "720p"], default: "480p", doc: "480p: 3cr/s, 720p: 12cr/s (owner page 2026-11-05)" },
-      seed: { type: "number", label: "シード", doc: "Optional reproducibility seed. https://docs.kie.ai/market/infinitalk/from-audio.md (2026-11-13)" },
+      resolution: {
+        values: ["480p", "720p"],
+        default: "480p",
+        doc: "480p: 3cr/s, 720p: 12cr/s (owner page 2026-11-05)",
+      },
+      seed: {
+        type: "number",
+        label: "シード",
+        doc: "Optional reproducibility seed. https://docs.kie.ai/market/infinitalk/from-audio.md (2026-11-13)",
+      },
     },
     estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) =>
       estimateOperationCredits("infinitalk/from-audio", p, context?.operationMedia),
@@ -476,10 +634,26 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     parameters: {
       prompt: { maxChars: 5000 },
       negativePrompt: { maxChars: 500 },
-      resolution: { values: ["720p", "1080p"], default: "1080p", doc: "720p: 16cr/s, 1080p: 24cr/s (owner page 2026-11-05)" },
-      aspectRatio: { values: ["16:9", "9:16", "1:1", "4:3", "3:4"], doc: "Omitted: close to the input video (docs 2026-11-05)" },
-      duration: { min: 0, max: 10, valueLabels: { "0": "元動画と同じ" }, doc: "0 = full input duration (docs 2026-11-05)" },
-      audioSetting: { values: ["auto", "origin"], default: "auto", doc: "auto: model decides; origin: keep input audio (docs 2026-11-05)" },
+      resolution: {
+        values: ["720p", "1080p"],
+        default: "1080p",
+        doc: "720p: 16cr/s, 1080p: 24cr/s (owner page 2026-11-05)",
+      },
+      aspectRatio: {
+        values: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+        doc: "Omitted: close to the input video (docs 2026-11-05)",
+      },
+      duration: {
+        min: 0,
+        max: 10,
+        valueLabels: { "0": "元動画と同じ" },
+        doc: "0 = full input duration (docs 2026-11-05)",
+      },
+      audioSetting: {
+        values: ["auto", "origin"],
+        default: "auto",
+        doc: "auto: model decides; origin: keep input audio (docs 2026-11-05)",
+      },
       promptExtend: { type: "boolean", default: true, doc: "prompt_extend (docs 2026-11-05)" },
     },
     estimateProviderCredits: (p: Record<string, unknown>, _prompt: string, context?: QuoteEstimateContext) =>
@@ -492,100 +666,179 @@ export const STUDIO_MODELS: readonly StudioModel[] = [
     // long-running process still cannot charge from a stale rate.
     .filter((m) => llmRatesCurrent(m, new Date()))
     .map((m) => ({
-    id: m.id,
-    label: m.label,
-    // Company that made the model (two-level picker grouping, same as IMG/VID).
-    maker: m.maker,
-    kind: "llm" as const,
-    provider: "kie" as const,
-    // Every registry model is billing-qualified (chat-models.ts); unqualified
-    // models are never in the registry, so they are never offered or runnable.
-    executable: true,
-    execution: "kie-chat" as const,
-    capabilities: llmCapabilitiesFor(m.id),
-    parameters: {
-      ...Object.fromEntries(llmOrdinaryControls(m.id).map(c=>[c.key,{type:c.type==="json"?"string":c.type,json:c.type==="json",label:c.label,doc:c.sourceUrl}])),
-      prompt: { maxChars: 20000 },
-      // Registry-declared reasoning/thinking control, generic UI rendering;
-      // validated server-side against the same registry (validateLlmParameters).
-      ...(m.effort && m.effort.field !== "thinkingFlag"
-        ? { reasoningEffort: { values: [...m.effort.values], doc: `${m.effort.field} (docs ${m.provenance.fetched}: ${m.provenance.docs})` } }
-        : {}),
-      ...(m.effort?.field === "thinkingFlag"
-        ? { thinking: { type: "boolean", default: false, doc: `thinkingFlag (docs ${m.provenance.fetched}: ${m.provenance.docs})` } }
-        : {}),
-    },
-    // Usage-based display: settlement is per the registry contract
-    // (chat-models.ts) - exact per-token owner rates for token-rates models,
-    // or the provider-rendered credits_consumed for provider-credits models
-    // (claude). A pre-run TOTAL stays unknowable (output length is
-    // unpredictable), so any total would be an invented number. The 0-credit
-    // usage-based ticket + basis code render the rate card (実費精算) in the
-    // confirm dialog instead of a misleading 約0; admission follows the no-reservations
-    // billing rule (actual usage settled post-run; new runs blocked only while balance < 0).
-    estimateProviderCredits: (parameters:Record<string,unknown>) => { const tools=llmUsesTools(validateLlmParameters(m.id,parameters??{}));return { providerCredits: 0, exact: false, source: tools ? m.provenance.docs : llmEstimateSource(m), basis: tools || m.settlement.kind === "provider-credits" ? "usage_based_provider_credits" : "usage_based_token_rates" }; },
-  })),
+      id: m.id,
+      label: m.label,
+      // Company that made the model (two-level picker grouping, same as IMG/VID).
+      maker: m.maker,
+      kind: "llm" as const,
+      provider: "kie" as const,
+      // Every registry model is billing-qualified (chat-models.ts); unqualified
+      // models are never in the registry, so they are never offered or runnable.
+      executable: true,
+      execution: "kie-chat" as const,
+      capabilities: llmCapabilitiesFor(m.id),
+      parameters: {
+        ...Object.fromEntries(
+          llmOrdinaryControls(m.id).map((c) => [
+            c.key,
+            { type: c.type === "json" ? "string" : c.type, json: c.type === "json", label: c.label, doc: c.sourceUrl },
+          ]),
+        ),
+        prompt: { maxChars: 20000 },
+        // Registry-declared reasoning/thinking control, generic UI rendering;
+        // validated server-side against the same registry (validateLlmParameters).
+        ...(m.effort && m.effort.field !== "thinkingFlag"
+          ? {
+              reasoningEffort: {
+                values: [...m.effort.values],
+                doc: `${m.effort.field} (docs ${m.provenance.fetched}: ${m.provenance.docs})`,
+              },
+            }
+          : {}),
+        ...(m.effort?.field === "thinkingFlag"
+          ? {
+              thinking: {
+                type: "boolean",
+                default: false,
+                doc: `thinkingFlag (docs ${m.provenance.fetched}: ${m.provenance.docs})`,
+              },
+            }
+          : {}),
+      },
+      // Usage-based display: settlement is per the registry contract
+      // (chat-models.ts) - exact per-token owner rates for token-rates models,
+      // or the provider-rendered credits_consumed for provider-credits models
+      // (claude). A pre-run TOTAL stays unknowable (output length is
+      // unpredictable), so any total would be an invented number. The 0-credit
+      // usage-based ticket + basis code render the rate card (実費精算) in the
+      // confirm dialog instead of a misleading 約0; admission follows the no-reservations
+      // billing rule (actual usage settled post-run; new runs blocked only while balance < 0).
+      estimateProviderCredits: (parameters: Record<string, unknown>) => {
+        const tools = llmUsesTools(validateLlmParameters(m.id, parameters ?? {}));
+        return {
+          providerCredits: 0,
+          exact: false,
+          source: tools ? m.provenance.docs : llmEstimateSource(m),
+          basis:
+            tools || m.settlement.kind === "provider-credits"
+              ? "usage_based_provider_credits"
+              : "usage_based_token_rates",
+        };
+      },
+    })),
 ];
 
 // New provider operations reuse ordinary node kinds and v2 declarations.
 // Existing IDs keep legacy behavior and receive their v2 contract in capabilities.
 // Reviewed request/response and retained-output contract; listing does not dispatch.
-const reviewedRetrievalOperations=VEO_RETRIEVAL_OPERATIONS;
-for(const operation of [...DECLARATIVE_OPERATIONS,...reviewedRetrievalOperations,...REGISTRATION_OPERATIONS,klingOmniTransformation(KLING_OMNI_ELEMENT_ROLE_SCHEMA,KLING_OMNI_ELEMENT_BINDINGS,KLING_OMNI_ELEMENT_RULES)]){
- if(STUDIO_MODELS.some(m=>m.id===operation.id))continue;
- const contract=operation.contract;
- const output=contract.outputs?.find(o=>o.primary&&o.kind!=="structured")?.kind;
- const capabilities:ModelCapabilities={inputs:[],output:{type:output&&output!=="structured"?output:"text",doc:"Declared named results"},contract};
- (STUDIO_MODELS as StudioModel[]).push({id:operation.id,label:operation.label,maker:operation.maker,kind:operation.kind,provider:"kie",execution:"kie-task",executable:true,parameters:{},capabilities,...(operation.billing==="common-task-actual-credits"?{settlement:"provider-actual-credits" as const}:{}),estimateProviderCredits:()=>operation.billing==="documented-free"?{providerCredits:0,exact:true,source:operation.sourceUrls[0],basis:"documented_free_registration"}:null});
+const reviewedRetrievalOperations = VEO_RETRIEVAL_OPERATIONS;
+
+for (const operation of [
+  ...DECLARATIVE_OPERATIONS,
+  ...reviewedRetrievalOperations,
+  ...REGISTRATION_OPERATIONS,
+  klingOmniTransformation(KLING_OMNI_ELEMENT_ROLE_SCHEMA, KLING_OMNI_ELEMENT_BINDINGS, KLING_OMNI_ELEMENT_RULES),
+]) {
+  if (STUDIO_MODELS.some((m) => m.id === operation.id)) continue;
+  const contract = operation.contract;
+  const output = contract.outputs?.find((o) => o.primary && o.kind !== "structured")?.kind;
+  const capabilities: ModelCapabilities = {
+    inputs: [],
+    output: { type: output && output !== "structured" ? output : "text", doc: "Declared named results" },
+    contract,
+  };
+  (STUDIO_MODELS as StudioModel[]).push({
+    id: operation.id,
+    label: operation.label,
+    maker: operation.maker,
+    kind: operation.kind,
+    provider: "kie",
+    execution: "kie-task",
+    executable: true,
+    parameters: {},
+    capabilities,
+    ...(operation.billing === "common-task-actual-credits" ? { settlement: "provider-actual-credits" as const } : {}),
+    estimateProviderCredits: () =>
+      operation.billing === "documented-free"
+        ? { providerCredits: 0, exact: true, source: operation.sourceUrls[0], basis: "documented_free_registration" }
+        : null,
+  });
 }
+
 // Keep lookup/execution and historical runs intact. Only create-node discovery
 // excludes operations already exposed beside Run on their source model.
 const resultOnlyModels = resultOnlyOperationIds(STUDIO_MODELS);
 
-export const NODE_TYPES: readonly { kind: NodeKind; label: string; role: "generation" | "input" | "utility"; executable: boolean }[] = [
+export const NODE_TYPES: readonly {
+  kind: NodeKind;
+  label: string;
+  role: "generation" | "input" | "utility";
+  executable: boolean;
+}[] = [
   { kind: "image", label: "画像生成・編集", role: "generation", executable: true },
   { kind: "video", label: "動画生成", role: "generation", executable: true },
   { kind: "voice", label: "音声生成", role: "generation", executable: true },
   { kind: "sfx", label: "効果音", role: "generation", executable: true },
   { kind: "bgm", label: "BGM", role: "generation", executable: true },
   { kind: "llm", label: "LLM", role: "generation", executable: true },
-  { kind: "text", label: "テキスト", role: "input", executable: false },     // static input node, nothing to run
+  { kind: "text", label: "テキスト", role: "input", executable: false }, // static input node, nothing to run
   { kind: "upload", label: "アップロード", role: "input", executable: false },
   { kind: "preview", label: "合成プレビュー", role: "utility", executable: true },
   // DIF: in-canvas image comparison viewer. Client-rendered only - nothing to
   // run, quote or charge; inputs are validated by the shared edge contract.
   { kind: "image-diff", label: "画像比較", role: "utility", executable: false },
- { kind: "video_edit", label: "動画編集", role: "utility", executable: false }, // VED: document-ops node (app/video-edit.ts), never quoted/run
+  { kind: "video_edit", label: "動画編集", role: "utility", executable: false }, // VED: document-ops node (app/video-edit.ts), never quoted/run
 ];
 
-export function studioModel(id: string) { return STUDIO_MODELS.find((m) => m.id === id); }
-export function nodeTypeDef(kind: string) { return NODE_TYPES.find((t) => t.kind === kind); }
+export function studioModel(id: string) {
+  return STUDIO_MODELS.find((m) => m.id === id);
+}
+
+export function nodeTypeDef(kind: string) {
+  return NODE_TYPES.find((t) => t.kind === kind);
+}
 
 // Creation policy only. Definitions and saved-node execution stay independent.
-export function nodeTypeCreatable(kind:string) {
- const type=nodeTypeDef(kind);
- return !!type && ((type.role === "generation" || STUDIO_MODELS.some(m=>m.kind===kind))
-   ? STUDIO_MODELS.some(m=>m.kind===kind && m.selectable!==false && currentModelEnabled(m.id))
-   : currentNodeTypeEnabled(kind));
+export function nodeTypeCreatable(kind: string) {
+  const type = nodeTypeDef(kind);
+  return (
+    !!type &&
+    (type.role === "generation" || STUDIO_MODELS.some((m) => m.kind === kind)
+      ? STUDIO_MODELS.some((m) => m.kind === kind && m.selectable !== false && currentModelEnabled(m.id))
+      : currentNodeTypeEnabled(kind))
+  );
 }
-export function requireCreatableNodes(graph:{nodes:{id:string;data:{kind:string}}[]}, previous?:{nodes:{id:string;data:{kind:string}}[]}) {
- const existing=new Map(previous?.nodes.map(n=>[n.id,n.data.kind])??[]);
- for(const node of graph.nodes) if(existing.get(node.id)!==node.data.kind && !nodeTypeCreatable(node.data.kind))
-   throw new StudioError(403,"node_type_unavailable","この種類のノードは現在追加できません。");
+
+export function requireCreatableNodes(
+  graph: { nodes: { id: string; data: { kind: string } }[] },
+  previous?: { nodes: { id: string; data: { kind: string } }[] },
+) {
+  const existing = new Map(previous?.nodes.map((n) => [n.id, n.data.kind]) ?? []);
+  for (const node of graph.nodes)
+    if (existing.get(node.id) !== node.data.kind && !nodeTypeCreatable(node.data.kind))
+      throw new StudioError(403, "node_type_unavailable", "この種類のノードは現在追加できません。");
 }
+
 export function studioCatalog() {
   return {
     capabilityContractVersion: CAPABILITY_CONTRACT_VERSION,
     files: { reuseEnabled: filesReuseEnabled() },
-    models: STUDIO_MODELS.filter((m) => m.selectable !== false && currentModelEnabled(m.id)).map((m) => publicModelData({
-      id: m.id, label: m.label, kind: m.kind, executable: m.executable,...(resultOnlyModels.has(m.id) ? { creatable: false } : {}),...currentModelValueFlags(m.id),
-      ...(m.maker ? { maker: m.maker } : {}),
-      ...(m.makerGroup ? { makerGroup: m.makerGroup } : {}),
-      ...(m.disabledReason ? { disabledReason: m.disabledReason } : {}),
-      parameters: m.parameters,
-      capabilities: m.capabilities, // exact path: model.capabilities.{inputs,output,exclusiveGroups,unsupportedModes}
-    })),
-    nodeTypes: NODE_TYPES.map(type=>({...type,creatable:nodeTypeCreatable(type.kind)})),
+    models: STUDIO_MODELS.filter((m) => m.selectable !== false && currentModelEnabled(m.id)).map((m) =>
+      publicModelData({
+        id: m.id,
+        label: m.label,
+        kind: m.kind,
+        executable: m.executable,
+        ...(resultOnlyModels.has(m.id) ? { creatable: false } : {}),
+        ...currentModelValueFlags(m.id),
+        ...(m.maker ? { maker: m.maker } : {}),
+        ...(m.makerGroup ? { makerGroup: m.makerGroup } : {}),
+        ...(m.disabledReason ? { disabledReason: m.disabledReason } : {}),
+        parameters: m.parameters,
+        capabilities: m.capabilities, // exact path: model.capabilities.{inputs,output,exclusiveGroups,unsupportedModes}
+      }),
+    ),
+    nodeTypes: NODE_TYPES.map((type) => ({ ...type, creatable: nodeTypeCreatable(type.kind) })),
   };
 }
 
@@ -593,7 +846,11 @@ export function studioCatalog() {
 // parametersHash/estimate/provider payload so all three agree. Only defaults
 // that are actually sent to the provider are filled; omitted-means-auto values
 // (sfx durationSeconds, bgm duration) stay absent.
-export function normalizeParameters(modelId: string, kind: string, raw: Record<string, unknown>): Record<string, unknown> {
+export function normalizeParameters(
+  modelId: string,
+  kind: string,
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
   const p = { ...(raw ?? {}) };
   // Explicit v2 settings are validated by the shared contract, not v1 default
   // injection or key remapping. Old saved settings are preserved untouched.
@@ -604,9 +861,10 @@ export function normalizeParameters(modelId: string, kind: string, raw: Record<s
     const contract = resultOnlyModels.has(modelId) ? studioModel(modelId)?.capabilities.contract : undefined;
     const settings = p.capabilitySettings;
     if (contract && settings && typeof settings === "object" && !Array.isArray(settings))
-      return {...p, capabilitySettings: requiredOperationSettings(contract, settings as Record<string, unknown>)};
+      return { ...p, capabilitySettings: requiredOperationSettings(contract, settings as Record<string, unknown>) };
     return p;
   }
+
   if (kind === "video" && videoModelDef(modelId)) {
     const def = videoModelDef(modelId)!;
     // Only defaults that are actually sent to the provider are filled, so the
@@ -615,9 +873,20 @@ export function normalizeParameters(modelId: string, kind: string, raw: Record<s
     // endpoint would reject must not be normalized into an explicit value -
     // buildVideoTask/validateVideoRequest apply the endpoint-appropriate
     // default instead, while an explicit invalid selection still fails.
-    if (p.aspectRatio === undefined && def.aspectDefault !== undefined && !def.aspectByEndpoint) p.aspectRatio = def.aspectDefault;
-    if (p.resolution === undefined && def.resolutionDefault !== undefined && (!def.editResolutions || def.editResolutions.includes(def.resolutionDefault))) p.resolution = def.resolutionDefault;
-    if (p.duration === undefined && def.durationDefault !== undefined && (!def.videoDurations || def.videoDurations.includes(def.durationDefault))) p.duration = def.durationDefault;
+    if (p.aspectRatio === undefined && def.aspectDefault !== undefined && !def.aspectByEndpoint)
+      p.aspectRatio = def.aspectDefault;
+    if (
+      p.resolution === undefined &&
+      def.resolutionDefault !== undefined &&
+      (!def.editResolutions || def.editResolutions.includes(def.resolutionDefault))
+    )
+      p.resolution = def.resolutionDefault;
+    if (
+      p.duration === undefined &&
+      def.durationDefault !== undefined &&
+      (!def.videoDurations || def.videoDurations.includes(def.durationDefault))
+    )
+      p.duration = def.durationDefault;
     if (p.generateAudio === undefined && def.audioDefault !== undefined) p.generateAudio = def.audioDefault;
     // Backward compatibility (main 2026-11-09): pre-registry Seedance nodes
     // stored webSearch/draft as TOP-LEVEL parameters; the registry exposes
@@ -645,10 +914,19 @@ export function normalizeParameters(modelId: string, kind: string, raw: Record<s
     if (p.sunoModel === undefined) p.sunoModel = "V6";
     if (p.instrumental === undefined) p.instrumental = true;
   }
+
   return p;
 }
 
 // Node with normalized parameters (graph record itself is never mutated).
-export function normalizeNode<T extends { data: { kind: string; modelId?: string; parameters?: Record<string, unknown> } }>(node: T): T {
-  return { ...node, data: { ...node.data, parameters: normalizeParameters(node.data.modelId ?? "", node.data.kind, node.data.parameters ?? {}) } };
+export function normalizeNode<
+  T extends { data: { kind: string; modelId?: string; parameters?: Record<string, unknown> } },
+>(node: T): T {
+  return {
+    ...node,
+    data: {
+      ...node.data,
+      parameters: normalizeParameters(node.data.modelId ?? "", node.data.kind, node.data.parameters ?? {}),
+    },
+  };
 }

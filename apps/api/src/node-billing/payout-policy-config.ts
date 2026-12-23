@@ -40,7 +40,12 @@
 import { db } from "../db/index.js";
 import { sql } from "drizzle-orm";
 import { BillingError } from "./errors.js";
-import { makeVerifiedPayoutRouteContext, type CreatorSendingFeeGate, type VerifiedCreatorSendingFee, type VerifiedPayoutRouteContext } from "./creator-payout-accounting.js";
+import {
+  makeVerifiedPayoutRouteContext,
+  type CreatorSendingFeeGate,
+  type VerifiedCreatorSendingFee,
+  type VerifiedPayoutRouteContext,
+} from "./creator-payout-accounting.js";
 import { monthKeyOf, isMonthKey, isMonthlyFeeCharged } from "./creator-payout-monthly-fee.js";
 
 // Owner-approved month boundary (module header, 2026-11-15). A stored
@@ -118,6 +123,7 @@ export async function getPayoutPolicyConfig(): Promise<PayoutPolicyConfig | null
              note, updated_by AS "updatedBy", updated_at AS "updatedAt"
       FROM studio_billing_payout_policy WHERE id = 1`)) as any[];
   }
+
   if (!rows[0]) return null;
   const r = rows[0];
   return {
@@ -126,9 +132,13 @@ export async function getPayoutPolicyConfig(): Promise<PayoutPolicyConfig | null
     feeFlatUsdMicros: r.feeFlatUsdMicros === null ? null : Number(r.feeFlatUsdMicros),
     feeBps: r.feeBps === null ? null : Number(r.feeBps),
     feeCollection: r.feeCollection ?? null,
-    feeMonthlyActiveUsdMicros: r.feeMonthlyActiveUsdMicros === null || r.feeMonthlyActiveUsdMicros === undefined ? null : Number(r.feeMonthlyActiveUsdMicros),
+    feeMonthlyActiveUsdMicros:
+      r.feeMonthlyActiveUsdMicros === null || r.feeMonthlyActiveUsdMicros === undefined
+        ? null
+        : Number(r.feeMonthlyActiveUsdMicros),
     // Stored boundary wins; otherwise the owner-approved Vancouver default.
-    payoutTimezone: (typeof r.payoutTimezone === "string" && r.payoutTimezone.trim()) ? r.payoutTimezone : DEFAULT_PAYOUT_TIMEZONE,
+    payoutTimezone:
+      typeof r.payoutTimezone === "string" && r.payoutTimezone.trim() ? r.payoutTimezone : DEFAULT_PAYOUT_TIMEZONE,
     monthEndAnchorMonthKey: r.monthEndAnchorMonthKey ?? null,
     note: r.note ?? null,
     updatedBy: r.updatedBy ?? null,
@@ -141,12 +151,15 @@ export async function getPayoutPolicyConfig(): Promise<PayoutPolicyConfig | null
 // HIS INTEGRATION: point creator-payouts.ts's requirePayoutPolicy + the
 // PAYOUT_POLICY.minimumUsdMicros read (line ~242) at this loader; the
 // hardcoded PAYOUT_POLICY const then becomes the fallback default (all null).
-export async function requireConfiguredPayoutPolicy(): Promise<{ minimumUsdMicros: number | null; schedule: "on_request" | "month_end" | null }> {
-  const cfg=await getPayoutPolicyConfig();
+export async function requireConfiguredPayoutPolicy(): Promise<{
+  minimumUsdMicros: number | null;
+  schedule: "on_request" | "month_end" | null;
+}> {
+  const cfg = await getPayoutPolicyConfig();
   // Return the stored schedule verbatim ('month_end' is the owner's 2026-11-15
   // month-end-only intent). Never fabricate a cadence from other fields, and
   // never save an invented zero minimum.
-  return {minimumUsdMicros:cfg?.minimumUsdMicros??null,schedule:cfg?.schedule??null};
+  return { minimumUsdMicros: cfg?.minimumUsdMicros ?? null, schedule: cfg?.schedule ?? null };
 }
 
 // Config-driven sending fee gate. FAILS CLOSED (payout_fee_unverifiable) while
@@ -160,10 +173,18 @@ export async function requireConfiguredPayoutPolicy(): Promise<{ minimumUsdMicro
 // (creator-payout-monthly-fee.ts); the read-side check below only decides
 // inclusion, and the atomic claim at commit is the authority.
 const FEE_QUOTE_TTL_MS = 10 * 60 * 1000;
+
 export function createConfigSendingFeeGate(): CreatorSendingFeeGate {
-  const fail = (): never => { throw new BillingError("payout_fee_unverifiable", "送金手数料を確認できません。", 503); };
+  const fail = (): never => {
+    throw new BillingError("payout_fee_unverifiable", "送金手数料を確認できません。", 503);
+  };
   return {
-    async getVerifiedFee(payoutId: string, grossUsdMicros: number, route: VerifiedPayoutRouteContext, feeMonthKey?: string): Promise<VerifiedCreatorSendingFee> {
+    async getVerifiedFee(
+      payoutId: string,
+      grossUsdMicros: number,
+      route: VerifiedPayoutRouteContext,
+      feeMonthKey?: string,
+    ): Promise<VerifiedCreatorSendingFee> {
       const cfg = await getPayoutPolicyConfig();
       if (!cfg || cfg.feeCollection === null || cfg.feeFlatUsdMicros === null || cfg.feeBps === null) fail();
       // R3: the quote binds to the caller's VERIFIED route context (fresh
@@ -178,6 +199,7 @@ export function createConfigSendingFeeGate(): CreatorSendingFeeGate {
       if (!rederived || rederived.fingerprint !== route.fingerprint) {
         throw new BillingError("payout_fee_unverifiable", "送金手数料を確認できません。", 503);
       }
+
       if (!Number.isSafeInteger(grossUsdMicros) || grossUsdMicros <= 0) fail();
       // exact rational fee: flat + gross * bps / 10000, one final rounding (half up)
       if (cfg!.feeBps! > 10000 || grossUsdMicros > Number.MAX_SAFE_INTEGER / 20000) fail(); // never an overflowing quote
@@ -190,7 +212,9 @@ export function createConfigSendingFeeGate(): CreatorSendingFeeGate {
       let monthlyUsdMicros: number | null = null;
       let monthlyMonthKey: string | null = null;
       if (cfg!.feeMonthlyActiveUsdMicros !== null) {
-        const prow = (await db.execute(sql`SELECT creator_id FROM studio_creator_payouts WHERE id = ${payoutId}::uuid LIMIT 1`)) as any[];
+        const prow = (await db.execute(
+          sql`SELECT creator_id FROM studio_creator_payouts WHERE id = ${payoutId}::uuid LIMIT 1`,
+        )) as any[];
         const creatorId: string = prow[0]?.creator_id ? String(prow[0].creator_id) : "";
         if (!creatorId) fail();
         // Pinned fee month (HIS v16 review point 3): the runner's durable
@@ -202,8 +226,14 @@ export function createConfigSendingFeeGate(): CreatorSendingFeeGate {
           monthlyMonthKey = key;
         }
       }
+
       const sendingFeeUsdMicros = cfg!.feeFlatUsdMicros! + variable + (monthlyUsdMicros ?? 0);
-      if (!Number.isSafeInteger(sendingFeeUsdMicros) || sendingFeeUsdMicros < 0 || sendingFeeUsdMicros >= grossUsdMicros) fail();
+      if (
+        !Number.isSafeInteger(sendingFeeUsdMicros) ||
+        sendingFeeUsdMicros < 0 ||
+        sendingFeeUsdMicros >= grossUsdMicros
+      )
+        fail();
       const version = cfg!.updatedAt ? cfg!.updatedAt.getTime() : 0;
       return {
         payoutId,

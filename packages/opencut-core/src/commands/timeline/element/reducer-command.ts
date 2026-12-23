@@ -1,10 +1,7 @@
 import { EditorCore } from "../../../core/index.js";
 import { Command, type CommandResult } from "../../base-command.js";
 import type { SceneTracks } from "../../../timeline/index.js";
-import {
-	applyOpToTracks,
-	type DocumentOpInput,
-} from "../../../platform/document-codec.js";
+import { applyOpToTracks, type DocumentOpInput } from "../../../platform/document-codec.js";
 
 /**
  * Base for commands whose semantics live in the canonical op reducer
@@ -15,23 +12,23 @@ import {
  * same ids, not mint fresh ones).
  */
 export abstract class ReducerCommand extends Command {
-	private savedState: SceneTracks | null = null;
+  private savedState: SceneTracks | null = null;
 
-	protected abstract opPayload(): DocumentOpInput;
+  protected abstract opPayload(): DocumentOpInput;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		const tracks = editor.scenes.getActiveScene().tracks;
-		const next = applyOpToTracks({ tracks, op: this.opPayload() });
-		// Capture only after the op succeeded - a rejected op keeps no undo state.
-		this.savedState = tracks;
-		editor.timeline.updateTracks(next);
-		return undefined;
-	}
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    const tracks = editor.scenes.getActiveScene().tracks;
+    const next = applyOpToTracks({ tracks, op: this.opPayload() });
+    // Capture only after the op succeeded - a rejected op keeps no undo state.
+    this.savedState = tracks;
+    editor.timeline.updateTracks(next);
+    return undefined;
+  }
 
-	undo(): void {
-		if (this.savedState) {
-			EditorCore.getInstance().timeline.updateTracks(this.savedState);
-		}
-	}
+  undo(): void {
+    if (this.savedState) {
+      EditorCore.getInstance().timeline.updateTracks(this.savedState);
+    }
+  }
 }

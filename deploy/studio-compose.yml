@@ -22,7 +22,7 @@ name: adsurf-studio
 services:
   studio-db:
     image: postgres:17
-    profiles: ["db"]   # start only when no external DATABASE_URL is provided
+    profiles: ["db"] # start only when no external DATABASE_URL is provided
     restart: unless-stopped
     environment:
       POSTGRES_DB: adsurf

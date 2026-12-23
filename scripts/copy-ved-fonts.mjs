@@ -15,9 +15,13 @@ const built = join(root, "packages", "opencut-core", "fonts", "bundled");
 const source = join(root, "packages", "opencut-core", "src", "fonts", "bundled");
 const from = existsSync(built) ? built : source;
 const to = join(root, "apps", "web", "public", "fonts", "bundled");
+
 mkdirSync(to, { recursive: true });
+
 cpSync(from, to, { recursive: true });
+
 console.log("staged VED fonts into apps/web/public/fonts/bundled");
+
 // Glyph atlas (HIS v13 area 1): the text renderer's atlas cache must ship
 // with the web app at /fonts/font-atlas.json + /fonts/font-chunk-N.avif -
 // previously only the fork carried these, so a packaged VED UI silently
@@ -26,5 +30,7 @@ const builtAtlas = join(root, "packages", "opencut-core", "fonts", "atlas");
 const sourceAtlas = join(root, "packages", "opencut-core", "src", "fonts", "atlas");
 const fromAtlas = existsSync(builtAtlas) ? builtAtlas : sourceAtlas;
 const toAtlas = join(root, "apps", "web", "public", "fonts");
+
 cpSync(fromAtlas, toAtlas, { recursive: true });
+
 console.log("staged VED font atlas into apps/web/public/fonts");

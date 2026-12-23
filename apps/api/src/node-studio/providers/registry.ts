@@ -11,7 +11,9 @@ import { mockKieProvider } from "./mock.js";
 // provider. While the mock is registered the real Kie provider is not, so no paid
 // provider network path exists for node runs.
 const useMockProvider = process.env.STUDIO_MOCK_PROVIDER_LOCAL === "1" && process.env.NODE_ENV === "development";
+
 registerProvider(useMockProvider ? mockKieProvider : kieProvider);
 
 export { providerFor, studioRunsEnabled } from "./provider.js";
+
 export type { GenerationProvider, LlmUsage, ProviderDownload, ProviderTaskPayload } from "./provider.js";

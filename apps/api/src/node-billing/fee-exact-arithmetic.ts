@@ -8,10 +8,15 @@ import { BillingError } from "./errors.js";
 
 export const USD_MICROS_PER_MINOR = 10_000n;
 
-const fail = (): never => { throw new BillingError("payout_fee_unverifiable", "送金手数料を確認できません。", 503); };
+const fail = (): never => {
+  throw new BillingError("payout_fee_unverifiable", "送金手数料を確認できません。", 503);
+};
 
 /** Exact rational; num >= 0, den > 0. */
-export interface ExactRatio { readonly num: bigint; readonly den: bigint; }
+export interface ExactRatio {
+  readonly num: bigint;
+  readonly den: bigint;
+}
 
 function requireRatio(r: ExactRatio): void {
   if (!r || typeof r !== "object") fail();
@@ -29,7 +34,7 @@ export function makeConversionRatio(num: bigint, den: bigint): ExactRatio {
   return { num, den };
 }
 
-const MAX_OPERAND = (1n << 53n);
+const MAX_OPERAND = 1n << 53n;
 
 function requireAmount(amount: bigint): void {
   if (typeof amount !== "bigint" || amount < 0n || amount > MAX_OPERAND) fail();
@@ -42,7 +47,7 @@ export function mulRatioHalfUp(amount: bigint, r: ExactRatio): bigint {
   requireRatio(r);
   if (r.num > MAX_OPERAND || r.den > MAX_OPERAND) fail();
   if (amount === 0n || r.num === 0n) return 0n;
-  if (amount > ((1n << 62n) / r.num)) fail();
+  if (amount > (1n << 62n) / r.num) fail();
   const num = amount * r.num;
   return (2n * num + r.den) / (2n * r.den);
 }

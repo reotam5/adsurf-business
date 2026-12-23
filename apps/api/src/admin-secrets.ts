@@ -6,16 +6,25 @@ import { adminSecrets } from "./db/schema.js";
 export const managedSecretDefinitions = {
   "kie-api-key": { label: "Kie API key", envName: "KIE_API_KEY" },
   "stripe-live-secret-key": { label: "Stripe 本番用シークレットキー", envName: "STRIPE_LIVE_SECRET_KEY" },
-  "stripe-live-webhook-secret": { label: "Stripe 本番用Webhook署名シークレット", envName: "STRIPE_LIVE_WEBHOOK_SECRET" },
+  "stripe-live-webhook-secret": {
+    label: "Stripe 本番用Webhook署名シークレット",
+    envName: "STRIPE_LIVE_WEBHOOK_SECRET",
+  },
   "stripe-publishable-key": { label: "Stripe 本番用公開可能キー", envName: "STRIPE_PUBLISHABLE_KEY" },
   "stripe-test-secret-key": { label: "Stripe テスト用シークレットキー", envName: "STRIPE_TEST_SECRET_KEY" },
   "stripe-test-publishable-key": { label: "Stripe テスト用公開可能キー", envName: "STRIPE_TEST_PUBLISHABLE_KEY" },
-  "stripe-test-webhook-secret": { label: "Stripe テスト用Webhook署名シークレット", envName: "STRIPE_TEST_WEBHOOK_SECRET" },
+  "stripe-test-webhook-secret": {
+    label: "Stripe テスト用Webhook署名シークレット",
+    envName: "STRIPE_TEST_WEBHOOK_SECRET",
+  },
   "google-analytics-id": { label: "Google Analytics 測定ID", envName: "GOOGLE_ANALYTICS_ID" },
   "microsoft-clarity-id": { label: "Microsoft Clarity プロジェクトID", envName: "MICROSOFT_CLARITY_ID" },
   // TRK #58: paid-ads conversion destinations. Pixel IDs are public-by-design values the
   // browser needs; tokens are server-only and never leave the API.
-  "ga-measurement-api-secret": { label: "Google Analytics Measurement Protocol APIシークレット", envName: "GA_MEASUREMENT_API_SECRET" },
+  "ga-measurement-api-secret": {
+    label: "Google Analytics Measurement Protocol APIシークレット",
+    envName: "GA_MEASUREMENT_API_SECRET",
+  },
   "meta-pixel-id": { label: "Meta ピクセルID", envName: "META_PIXEL_ID" },
   "meta-capi-access-token": { label: "Meta Conversions API アクセストークン", envName: "META_CAPI_ACCESS_TOKEN" },
   "tiktok-pixel-id": { label: "TikTok ピクセルID", envName: "TIKTOK_PIXEL_ID" },
@@ -41,7 +50,11 @@ function encrypt(value: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
   const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  return { ciphertext: ciphertext.toString("base64"), iv: iv.toString("base64"), authTag: cipher.getAuthTag().toString("base64") };
+  return {
+    ciphertext: ciphertext.toString("base64"),
+    iv: iv.toString("base64"),
+    authTag: cipher.getAuthTag().toString("base64"),
+  };
 }
 
 function decrypt(record: { ciphertext: string; iv: string; authTag: string }) {
@@ -71,7 +84,7 @@ export async function getManagedSecretStatus(name: ManagedSecretName) {
     name,
     label: managedSecretDefinitions[name].label,
     configured: Boolean(value),
-    source: record ? "admin" as const : envValue ? "environment" as const : null,
+    source: record ? ("admin" as const) : envValue ? ("environment" as const) : null,
     maskedSuffix: value ? value.slice(-4) : null,
     updatedAt: record?.updatedAt?.toISOString() ?? null,
   };
@@ -79,7 +92,9 @@ export async function getManagedSecretStatus(name: ManagedSecretName) {
 
 export async function saveManagedSecret(name: ManagedSecretName, value: string, updatedBy: string) {
   const encrypted = encrypt(value);
-  await db.insert(adminSecrets).values({ name, ...encrypted, updatedBy, updatedAt: new Date() })
+  await db
+    .insert(adminSecrets)
+    .values({ name, ...encrypted, updatedBy, updatedAt: new Date() })
     .onConflictDoUpdate({ target: adminSecrets.name, set: { ...encrypted, updatedBy, updatedAt: new Date() } });
   keyCache.delete(name);
 }

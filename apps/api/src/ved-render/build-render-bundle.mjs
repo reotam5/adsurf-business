@@ -8,35 +8,43 @@ import { build } from "esbuild";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createWorkspaceCoreResolver, workspaceCoreEsbuildPlugin } from "../../../../scripts/ved/workspace-core.mjs";
+import { createWorkspaceCoreResolver, workspaceCoreEsbuildPlugin } from "ved-workspace-core";
 
 const outdir = process.argv[2];
-if (!outdir) { console.error("usage: node build-render-bundle.mjs <outdir>"); process.exit(1); }
+
+if (!outdir) {
+  console.error("usage: node build-render-bundle.mjs <outdir>");
+  process.exit(1);
+}
+
 mkdirSync(outdir, { recursive: true }); // Docker target does not pre-create it
+
 const here = fileURLToPath(new URL(".", import.meta.url));
 
 // Precise bare-specifier alias (the --alias flag concatenates subpaths and
 // breaks the wrapper's own opencut-wasm/opencut_wasm_bg.js import).
 const wasmAlias = {
-	name: "ved-wasm-alias",
-	setup(b) {
-		b.onResolve({ filter: /^opencut-wasm$/ }, () => ({ path: join(here, "wasm-esm-init.ts") }));
-	},
+  name: "ved-wasm-alias",
+  setup(b) {
+    b.onResolve({ filter: /^opencut-wasm$/ }, () => ({ path: join(here, "wasm-esm-init.ts") }));
+  },
 };
 
 await build({
-	entryPoints: [join(here, "render-headless.ts")],
-	bundle: true,
-	format: "esm",
-	platform: "browser",
-	target: "chrome120",
-	loader: { ".wasm": "binary" },
-	plugins: [wasmAlias, workspaceCoreEsbuildPlugin()],
-	outfile: join(outdir, "render.js"),
-	logLevel: "warning",
+  entryPoints: [join(here, "render-headless.ts")],
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: "chrome120",
+  loader: { ".wasm": "binary" },
+  plugins: [wasmAlias, workspaceCoreEsbuildPlugin()],
+  outfile: join(outdir, "render.js"),
+  logLevel: "warning",
 });
 
-writeFileSync(join(outdir, "render.html"), `<!doctype html>
+writeFileSync(
+  join(outdir, "render.html"),
+  `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -48,12 +56,16 @@ writeFileSync(join(outdir, "render.html"), `<!doctype html>
 <script type="module" src="/render.js"></script>
 </body>
 </html>
-`);
+`,
+);
+
 // Deterministic fonts (HIS v10 point 2): the page loads FontFaces from
 // /fonts/bundled served by the loopback server - same files the web app
 // serves - so measurement and rendering are metric-identical headless.
 const core = createWorkspaceCoreResolver();
+
 cpSync(core.asset("fonts/bundled"), join(outdir, "fonts", "bundled"), { recursive: true });
+
 // Glyph atlas (HIS v13 area 1): the text renderer's atlas cache
 // (/fonts/font-atlas.json + /fonts/font-chunk-N.avif) ships INSIDE the
 // bundle - the headless page can never silently render with an empty
@@ -61,4 +73,5 @@ cpSync(core.asset("fonts/bundled"), join(outdir, "fonts", "bundled"), { recursiv
 cpSync(core.asset("fonts/atlas"), join(outdir, "fonts"), { recursive: true });
 
 cpSync(core.asset("LICENSE-OPENCUT"), join(outdir, "LICENSE-OPENCUT"));
+
 console.log("render bundle written to", outdir);

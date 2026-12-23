@@ -51,33 +51,48 @@ export async function resolveGenerationModels(userId: string, groupKeys: string[
   const byRunRef = new Map<string, string>();
   if (!ids.length) return byRunRef;
   const uuidIds = ids.filter((x) => UUIDISH.test(x));
-  const runRows = await db.select({
-    id: studioNodeRuns.id,
-    kieTaskId: studioNodeRuns.kieTaskId,
-    modelId: studioNodeRuns.modelId,
-  }).from(studioNodeRuns).where(and(
-    eq(studioNodeRuns.userId, userId),
-    or(inArray(studioNodeRuns.kieTaskId, ids), uuidIds.length ? inArray(studioNodeRuns.id, uuidIds) : undefined),
-  ));
+  const runRows = await db
+    .select({
+      id: studioNodeRuns.id,
+      kieTaskId: studioNodeRuns.kieTaskId,
+      modelId: studioNodeRuns.modelId,
+    })
+    .from(studioNodeRuns)
+    .where(
+      and(
+        eq(studioNodeRuns.userId, userId),
+        or(inArray(studioNodeRuns.kieTaskId, ids), uuidIds.length ? inArray(studioNodeRuns.id, uuidIds) : undefined),
+      ),
+    );
   for (const r of runRows) {
     if (!r.modelId) continue;
     if (r.kieTaskId) byRunRef.set(r.kieTaskId, r.modelId);
     byRunRef.set(r.id, r.modelId);
   }
+
   const missing = ids.filter((x) => !byRunRef.has(x));
   if (missing.length) {
     const missingUuid = missing.filter((x) => UUIDISH.test(x));
-    const tickets = await db.select({
-      id: studioBillingTickets.id,
-      providerRunId: studioBillingTickets.providerRunId,
-      quoteId: studioBillingTickets.quoteId,
-    }).from(studioBillingTickets).where(and(
-      eq(studioBillingTickets.userId, userId),
-      or(inArray(studioBillingTickets.providerRunId, missing), missingUuid.length ? inArray(studioBillingTickets.id, missingUuid) : undefined),
-    ));
+    const tickets = await db
+      .select({
+        id: studioBillingTickets.id,
+        providerRunId: studioBillingTickets.providerRunId,
+        quoteId: studioBillingTickets.quoteId,
+      })
+      .from(studioBillingTickets)
+      .where(
+        and(
+          eq(studioBillingTickets.userId, userId),
+          or(
+            inArray(studioBillingTickets.providerRunId, missing),
+            missingUuid.length ? inArray(studioBillingTickets.id, missingUuid) : undefined,
+          ),
+        ),
+      );
     const quoteIds = [...new Set(tickets.map((t) => t.quoteId))];
     const quotes = quoteIds.length
-      ? await db.select({ id: studioBillingQuotes.id, modelId: studioBillingQuotes.modelId })
+      ? await db
+          .select({ id: studioBillingQuotes.id, modelId: studioBillingQuotes.modelId })
           .from(studioBillingQuotes)
           .where(and(eq(studioBillingQuotes.userId, userId), inArray(studioBillingQuotes.id, quoteIds)))
       : [];
@@ -89,6 +104,7 @@ export async function resolveGenerationModels(userId: string, groupKeys: string[
       byRunRef.set(t.id, m);
     }
   }
+
   return byRunRef;
 }
 
@@ -98,6 +114,7 @@ async function requireUser(req: any, reply: FastifyReply): Promise<{ id: string 
     reply.code(401).send({ error: { code: "unauthorized", message: "ログインが必要です。" } });
     return null;
   }
+
   return session.user as { id: string };
 }
 
@@ -119,29 +136,37 @@ export function decodeCursor(raw: unknown): { t: Date; id: string } | null {
 
 export function registerBillingHistoryRoutes(app: FastifyInstance) {
   app.get("/api/studio/billing/history", async (req: any, reply) => {
-    const user = await requireUser(req, reply); if (!user) return;
+    const user = await requireUser(req, reply);
+    if (!user) return;
     const rawCursor = req.query?.cursor;
     const cursor = decodeCursor(rawCursor);
     if (rawCursor && !cursor) {
       return reply.code(400).send({ error: { code: "invalid_cursor", message: "ページ位置が不正です。" } });
     }
-    const rows = (await db.select({
-      id: studioBillingLedger.id,
-      idempotencyKey: studioBillingLedger.idempotencyKey,
-      entryType: studioBillingLedger.entryType,
-      amount: studioBillingLedger.amount,
-      lot: studioBillingLedger.lot,
-      createdAt: studioBillingLedger.createdAt,
-    }).from(studioBillingLedger)
-      .where(and(
-        eq(studioBillingLedger.userId, user.id),
-        // Internal conversion exactly-once markers are not credit events; never shown.
-        ne(studioBillingLedger.entryType, "conversion_reported"),
-        cursor ? or(
-          lt(studioBillingLedger.createdAt, cursor.t),
-          and(eq(studioBillingLedger.createdAt, cursor.t), lt(studioBillingLedger.id, cursor.id)),
-        ) : undefined,
-      ))
+
+    const rows = (await db
+      .select({
+        id: studioBillingLedger.id,
+        idempotencyKey: studioBillingLedger.idempotencyKey,
+        entryType: studioBillingLedger.entryType,
+        amount: studioBillingLedger.amount,
+        lot: studioBillingLedger.lot,
+        createdAt: studioBillingLedger.createdAt,
+      })
+      .from(studioBillingLedger)
+      .where(
+        and(
+          eq(studioBillingLedger.userId, user.id),
+          // Internal conversion exactly-once markers are not credit events; never shown.
+          ne(studioBillingLedger.entryType, "conversion_reported"),
+          cursor
+            ? or(
+                lt(studioBillingLedger.createdAt, cursor.t),
+                and(eq(studioBillingLedger.createdAt, cursor.t), lt(studioBillingLedger.id, cursor.id)),
+              )
+            : undefined,
+        ),
+      )
       .orderBy(desc(studioBillingLedger.createdAt), desc(studioBillingLedger.id))
       .limit(RAW_PAGE)) as RawRow[];
 
@@ -153,6 +178,7 @@ export function registerBillingHistoryRoutes(app: FastifyInstance) {
       if (last && last.key === key) last.rows.push(row);
       else groups.push({ key, rows: [row] });
     }
+
     // A full page means more rows may follow, and the last group's remaining lot rows
     // could fall beyond the window; drop it so it arrives whole on the next page.
     let hasMore = rows.length === RAW_PAGE;
@@ -168,16 +194,21 @@ export function registerBillingHistoryRoutes(app: FastifyInstance) {
         credits += Number(r.amount);
         if (Number(r.amount) !== 0) lots[r.lot] = (lots[r.lot] ?? 0) + Number(r.amount);
       }
+
       return { id: g.key, occurredAt: g.rows[0].createdAt.toISOString(), type: g.rows[0].entryType, credits, lots };
     });
     // Attach the model label to generation events (debits and refunds) when the
     // underlying run is resolvable; other entry types never carry one.
-    const genModels = await resolveGenerationModels(user.id, events.map((e) => e.id));
+    const genModels = await resolveGenerationModels(
+      user.id,
+      events.map((e) => e.id),
+    );
     for (const e of events) {
       const genId = GEN_GROUP_KEY.exec(e.id)?.[1];
       const modelId = genId ? genModels.get(genId) : undefined;
       if (modelId) e.model = studioModel(modelId)?.label ?? modelId;
     }
+
     return { events, nextCursor: hasMore && lastRow ? encodeCursor(lastRow) : null };
   });
 }

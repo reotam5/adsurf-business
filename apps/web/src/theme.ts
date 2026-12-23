@@ -11,6 +11,7 @@
 // would silently fall back to "system".
 
 export type ThemePreference = "light" | "dark" | "system";
+
 export type ResolvedTheme = "light" | "dark";
 
 const STORAGE_KEY = "adsurf-theme-preference";
@@ -27,6 +28,7 @@ function readStoredPreference(): ThemePreference {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === "light" || saved === "dark" || saved === "system") return saved;
   } catch {}
+
   return "system";
 }
 
@@ -55,14 +57,19 @@ const listeners = new Set<(preference: ThemePreference) => void>();
 
 export function setThemePreference(preference: ThemePreference): void {
   currentPreference = preference;
-  try { localStorage.setItem(STORAGE_KEY, preference); } catch {}
+  try {
+    localStorage.setItem(STORAGE_KEY, preference);
+  } catch {}
+
   applyTheme(preference);
   listeners.forEach((cb) => cb(preference));
 }
 
 export function onThemePreferenceChange(cb: (preference: ThemePreference) => void): () => void {
   listeners.add(cb);
-  return () => { listeners.delete(cb); };
+  return () => {
+    listeners.delete(cb);
+  };
 }
 
 // Module side effect, imported once from main.tsx: follow the OS live while

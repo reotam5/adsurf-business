@@ -168,25 +168,25 @@ task; captures retained in the task's run record):
   (review correction 2026-11-09 stands). mediaInputs: [].
 
 MEDIA BILLING SEMANTICS (review 2026-11-09, HIS/main flag): NO Kie source
-  documents how video/audio/PDF input is billed - the docs pages carry no
-  billing statements, and the owner rate cards state token rates only.
-  Deriving a media run's charge from prompt_tokens x the text rate is an
-  UNPROVEN inference (the same inference the shipped image sockets rest on);
-  the support docs establish no exactness claim either way, and a missing
-  modality breakdown alone is not proof the cost differs. The documented
-  final-charge crosscheck is the provider-rendered credits_consumed:
-  schema-documented on the NON-streaming response for gemini-4-argon /
-  3-6-flash / 3-8-flash and kimi k3 / k3-1-pro; example-only for
-  gemini-3-1-pro and deepseek; streaming-only mention for gemini-3-pro;
-  absent for gpt-5-2. No settlement mode, socket, or billing policy
-  changed here: token-rates models keep settling from usage,
-  provider-credits models (claude) keep settling from credits_consumed,
-  exactly as before. An observation-only final-charge crosscheck was
-  evaluated and deliberately NOT shipped in this candidate (reviewer
-  direction 2026-11-09): populating provider credits on token-rates
-  models would silently reuse a settlement field through the
-  nonpublishable fallback path. Any crosscheck or mode change is a
-  separate fleet decision, independently reviewed, evidence first.
+documents how video/audio/PDF input is billed - the docs pages carry no
+billing statements, and the owner rate cards state token rates only.
+Deriving a media run's charge from prompt_tokens x the text rate is an
+UNPROVEN inference (the same inference the shipped image sockets rest on);
+the support docs establish no exactness claim either way, and a missing
+modality breakdown alone is not proof the cost differs. The documented
+final-charge crosscheck is the provider-rendered credits_consumed:
+schema-documented on the NON-streaming response for gemini-4-argon /
+3-6-flash / 3-8-flash and kimi k3 / k3-1-pro; example-only for
+gemini-3-1-pro and deepseek; streaming-only mention for gemini-3-pro;
+absent for gpt-5-2. No settlement mode, socket, or billing policy
+changed here: token-rates models keep settling from usage,
+provider-credits models (claude) keep settling from credits_consumed,
+exactly as before. An observation-only final-charge crosscheck was
+evaluated and deliberately NOT shipped in this candidate (reviewer
+direction 2026-11-09): populating provider credits on token-rates
+models would silently reuse a settlement field through the
+nonpublishable fallback path. Any crosscheck or mode change is a
+separate fleet decision, independently reviewed, evidence first.
 
 App-policy constraints (labeled as app policy, never provider claims):
 per-role socket cap 10 (same precedent as images); LLM image rule

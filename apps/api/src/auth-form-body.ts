@@ -32,15 +32,20 @@ const pathOf = (url: string): string => {
 };
 
 export function registerOAuthFormParser(app: FastifyInstance): void {
-  app.addContentTypeParser(FORM_MEDIA_TYPE, { parseAs: "string", bodyLimit: FORM_BODY_LIMIT }, (request, body, done) => {
-    if (!pathOf(request.url).startsWith(OAUTH_FORM_PREFIX)) {
-      const err: Error & { statusCode?: number } = new Error(`Unsupported Media Type: ${FORM_MEDIA_TYPE}`);
-      err.statusCode = 415;
-      done(err);
-      return;
-    }
-    done(null, body);
-  });
+  app.addContentTypeParser(
+    FORM_MEDIA_TYPE,
+    { parseAs: "string", bodyLimit: FORM_BODY_LIMIT },
+    (request, body, done) => {
+      if (!pathOf(request.url).startsWith(OAUTH_FORM_PREFIX)) {
+        const err: Error & { statusCode?: number } = new Error(`Unsupported Media Type: ${FORM_MEDIA_TYPE}`);
+        err.statusCode = 415;
+        done(err);
+        return;
+      }
+
+      done(null, body);
+    },
+  );
 }
 
 // Body to hand to auth.handler: form requests forward the raw string

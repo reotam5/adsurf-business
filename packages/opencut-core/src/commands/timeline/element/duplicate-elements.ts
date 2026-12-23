@@ -1,8 +1,4 @@
-import {
-	Command,
-	createElementSelectionResult,
-	type CommandResult,
-} from "../../base-command.js";
+import { Command, createElementSelectionResult, type CommandResult } from "../../base-command.js";
 import type { SceneTracks, TimelineElement } from "../../../timeline/index.js";
 import { generateUUID } from "../../../utils/id.js";
 import { EditorCore } from "../../../core/index.js";
@@ -11,125 +7,120 @@ import { cloneAnimations } from "../../../animation/index.js";
 import type { MediaTime } from "../../../wasm/index.js";
 
 interface DuplicateElementsParams {
-	elements: { trackId: string; elementId: string }[];
+  elements: { trackId: string; elementId: string }[];
 }
 
 export class DuplicateElementsCommand extends Command {
-	private duplicatedElements: { trackId: string; elementId: string }[] = [];
-	private savedState: SceneTracks | null = null;
-	private elements: DuplicateElementsParams["elements"];
+  private duplicatedElements: { trackId: string; elementId: string }[] = [];
 
-	constructor({ elements }: DuplicateElementsParams) {
-		super();
-		this.elements = elements;
-	}
+  private savedState: SceneTracks | null = null;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedState = editor.scenes.getActiveScene().tracks;
-		this.duplicatedElements = [];
+  private elements: DuplicateElementsParams["elements"];
 
-		let updatedTracks = this.savedState;
+  constructor({ elements }: DuplicateElementsParams) {
+    super();
+    this.elements = elements;
+  }
 
-		for (const track of [
-			...this.savedState.overlay,
-			this.savedState.main,
-			...this.savedState.audio,
-		]) {
-			const elementsToDuplicate = this.elements.filter(
-				(elementEntry) => elementEntry.trackId === track.id,
-			);
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedState = editor.scenes.getActiveScene().tracks;
+    this.duplicatedElements = [];
 
-			if (elementsToDuplicate.length === 0) {
-				continue;
-			}
+    let updatedTracks = this.savedState;
 
-			const elementIdsToDuplicate = new Set(
-				elementsToDuplicate.map((element) => element.elementId),
-			);
-			const newTrackElements: TimelineElement[] = [];
+    for (const track of [...this.savedState.overlay, this.savedState.main, ...this.savedState.audio]) {
+      const elementsToDuplicate = this.elements.filter((elementEntry) => elementEntry.trackId === track.id);
 
-			for (const element of track.elements) {
-				if (!elementIdsToDuplicate.has(element.id)) {
-					continue;
-				}
+      if (elementsToDuplicate.length === 0) {
+        continue;
+      }
 
-				const newId = generateUUID();
-				newTrackElements.push(
-					buildDuplicateElement({
-						element,
-						id: newId,
-						startTime: element.startTime,
-					}),
-				);
-			}
+      const elementIdsToDuplicate = new Set(elementsToDuplicate.map((element) => element.elementId));
+      const newTrackElements: TimelineElement[] = [];
 
-			const placementResult = resolveTrackPlacement({
-				tracks: updatedTracks,
-				trackType: track.type,
-				timeSpans: [],
-				strategy: { type: "alwaysNew", position: "highest" },
-			});
-			if (!placementResult || placementResult.kind !== "newTrack") {
-				continue;
-			}
+      for (const element of track.elements) {
+        if (!elementIdsToDuplicate.has(element.id)) {
+          continue;
+        }
 
-			const applied = applyPlacement({
-				tracks: updatedTracks,
-				placementResult,
-				elements: newTrackElements,
-			});
-			if (!applied) {
-				continue;
-			}
+        const newId = generateUUID();
+        newTrackElements.push(
+          buildDuplicateElement({
+            element,
+            id: newId,
+            startTime: element.startTime,
+          }),
+        );
+      }
 
-			updatedTracks = applied.updatedTracks;
+      const placementResult = resolveTrackPlacement({
+        tracks: updatedTracks,
+        trackType: track.type,
+        timeSpans: [],
+        strategy: { type: "alwaysNew", position: "highest" },
+      });
+      if (!placementResult || placementResult.kind !== "newTrack") {
+        continue;
+      }
 
-			for (const element of newTrackElements) {
-				this.duplicatedElements.push({
-					trackId: applied.targetTrackId,
-					elementId: element.id,
-				});
-			}
-		}
+      const applied = applyPlacement({
+        tracks: updatedTracks,
+        placementResult,
+        elements: newTrackElements,
+      });
+      if (!applied) {
+        continue;
+      }
 
-		editor.timeline.updateTracks(updatedTracks);
+      updatedTracks = applied.updatedTracks;
 
-		if (this.duplicatedElements.length > 0) {
-			return createElementSelectionResult(this.duplicatedElements);
-		}
-		return undefined;
-	}
+      for (const element of newTrackElements) {
+        this.duplicatedElements.push({
+          trackId: applied.targetTrackId,
+          elementId: element.id,
+        });
+      }
+    }
 
-	undo(): void {
-		if (this.savedState) {
-			const editor = EditorCore.getInstance();
-			editor.timeline.updateTracks(this.savedState);
-		}
-	}
+    editor.timeline.updateTracks(updatedTracks);
 
-	getDuplicatedElements(): { trackId: string; elementId: string }[] {
-		return this.duplicatedElements;
-	}
+    if (this.duplicatedElements.length > 0) {
+      return createElementSelectionResult(this.duplicatedElements);
+    }
+
+    return undefined;
+  }
+
+  undo(): void {
+    if (this.savedState) {
+      const editor = EditorCore.getInstance();
+      editor.timeline.updateTracks(this.savedState);
+    }
+  }
+
+  getDuplicatedElements(): { trackId: string; elementId: string }[] {
+    return this.duplicatedElements;
+  }
 }
 
 function buildDuplicateElement({
-	element,
-	id,
-	startTime,
+  element,
+  id,
+  startTime,
 }: {
-	element: TimelineElement;
-	id: string;
-	startTime: MediaTime;
+  element: TimelineElement;
+  id: string;
+  startTime: MediaTime;
 }): TimelineElement {
-	return {
-		...element,
-		id,
-		name: `${element.name} (copy)`,
-		startTime,
-		animations: cloneAnimations({
-			animations: element.animations,
-			shouldRegenerateKeyframeIds: true,
-		}),
-	};
+  return {
+    ...element,
+    id,
+    name: `${element.name} (copy)`,
+    startTime,
+    animations: cloneAnimations({
+      animations: element.animations,
+      shouldRegenerateKeyframeIds: true,
+    }),
+  };
 }

@@ -17,22 +17,68 @@
 import { StudioError } from "./types.js";
 
 export type StudioTicketStatus = "open" | "settled" | "refunded" | "pending_usage" | "cancelled";
-export type StudioBillingQuote = { id: string; credits: number; kieCredits: number; expiresAt: Date | string; modelId?: string };
+
+export type StudioBillingQuote = {
+  id: string;
+  credits: number;
+  kieCredits: number;
+  expiresAt: Date | string;
+  modelId?: string;
+};
+
 export type StudioExecutionTicket = { id: string; quoteId: string; status: StudioTicketStatus };
-export type StudioSettlement = { ticketId: string; status: StudioTicketStatus; creditsCharged: number; balance: number };
-export type StudioPlanState = { planKey: string | null; storageQuotaBytes: number; activeUntil: Date | string | null; cancelAtPeriodEnd: boolean };
+
+export type StudioSettlement = {
+  ticketId: string;
+  status: StudioTicketStatus;
+  creditsCharged: number;
+  balance: number;
+};
+
+export type StudioPlanState = {
+  planKey: string | null;
+  storageQuotaBytes: number;
+  activeUntil: Date | string | null;
+  cancelAtPeriodEnd: boolean;
+};
 
 export interface BillingService {
-  quoteGeneration(input: { userId: string; workflowId: string; nodeId: string; modelId: string; providerCredits: number; parametersHash: string; allowZeroEstimate?: boolean }): Promise<{ quote: StudioBillingQuote }>; // v4: symmetric REQUIRED binding fields; allowZeroEstimate only for declared unknown-cost models
-  authorizeGeneration(input: { userId: string; quoteId: string; idempotencyKey: string; workflowId: string; nodeId: string; modelId: string; parametersHash: string;expectedImageCount?:number }): Promise<{ ticket: StudioExecutionTicket }>; // v4: all binding fields REQUIRED
-  settleGeneration(input: { ticketId: string; outcome: "succeeded" | "failed"; actualKieCredits?: number; providerRunId?: string;successfulImages?:number }): Promise<{ settlement: StudioSettlement }>;
+  quoteGeneration(input: {
+    userId: string;
+    workflowId: string;
+    nodeId: string;
+    modelId: string;
+    providerCredits: number;
+    parametersHash: string;
+    allowZeroEstimate?: boolean;
+  }): Promise<{ quote: StudioBillingQuote }>; // v4: symmetric REQUIRED binding fields; allowZeroEstimate only for declared unknown-cost models
+  authorizeGeneration(input: {
+    userId: string;
+    quoteId: string;
+    idempotencyKey: string;
+    workflowId: string;
+    nodeId: string;
+    modelId: string;
+    parametersHash: string;
+    expectedImageCount?: number;
+  }): Promise<{ ticket: StudioExecutionTicket }>; // v4: all binding fields REQUIRED
+  settleGeneration(input: {
+    ticketId: string;
+    outcome: "succeeded" | "failed";
+    actualKieCredits?: number;
+    providerRunId?: string;
+    successfulImages?: number;
+  }): Promise<{ settlement: StudioSettlement }>;
   hasWorkflowPurchase(userId: string, workflowId: string): Promise<boolean>;
   getPlanState(userId: string): Promise<StudioPlanState>;
 }
 
 // Fail-closed placeholder so the studio module loads before the lead wires
 // node-billing: every money path returns 503 instead of guessing.
-const unavailable = (): never => { throw new StudioError(503, "billing_unavailable", "課金モジュールがまだ接続されていません。"); };
+const unavailable = (): never => {
+  throw new StudioError(503, "billing_unavailable", "課金モジュールがまだ接続されていません。");
+};
+
 export const unimplementedBilling: BillingService = {
   quoteGeneration: unavailable,
   authorizeGeneration: unavailable,

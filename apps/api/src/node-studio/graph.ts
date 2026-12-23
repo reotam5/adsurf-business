@@ -24,28 +24,43 @@ export function validateGraph(input: unknown): StudioGraph {
   if (!isPlainObject(input) || !Array.isArray(input.nodes) || !Array.isArray(input.edges)) {
     throw new StudioError(400, "invalid_graph", "グラフの形式が不正です（nodes/edges が必要です）。");
   }
+
   if (input.nodes.length > MAX_NODES || input.edges.length > MAX_EDGES) {
     throw new StudioError(400, "invalid_graph", `ノードは${MAX_NODES}個、接続は${MAX_EDGES}個までです。`);
   }
+
   const nodeIds = new Set<string>();
   const nodes: StudioNode[] = input.nodes.map((raw: any, i: number) => {
-    if (!isPlainObject(raw) || !short(raw.id, 100) || !raw.id) throw new StudioError(400, "invalid_graph", `ノード${i + 1}のIDが不正です。`);
+    if (!isPlainObject(raw) || !short(raw.id, 100) || !raw.id)
+      throw new StudioError(400, "invalid_graph", `ノード${i + 1}のIDが不正です。`);
     if (nodeIds.has(raw.id)) throw new StudioError(400, "invalid_graph", `ノードIDが重複しています: ${raw.id}`);
     nodeIds.add(raw.id);
     if (!isPlainObject(raw.position) || !isFiniteNumber(raw.position.x) || !isFiniteNumber(raw.position.y)) {
       throw new StudioError(400, "invalid_graph", `ノード ${raw.id} の位置が不正です。`);
     }
+
     const data = isPlainObject(raw.data) ? raw.data : {};
     const kind = String(data.kind ?? "");
-    if (!nodeTypeDef(kind)) throw new StudioError(400, "invalid_graph", `未対応のノード種別です: ${kind || "(未設定)"}`);
-    if (data.label !== undefined && !short(data.label, 200)) throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のラベルが長すぎます。`);
-    if (data.prompt !== undefined && !short(data.prompt, 20480)) throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のプロンプトが長すぎます。`);
-    if (data.parameters !== undefined && !isPlainObject(data.parameters)) throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のパラメータが不正です。`);
-    if (data.assetId !== undefined && !short(data.assetId, 100)) throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のアセットIDが不正です。`);
+    if (!nodeTypeDef(kind))
+      throw new StudioError(400, "invalid_graph", `未対応のノード種別です: ${kind || "(未設定)"}`);
+    if (data.label !== undefined && !short(data.label, 200))
+      throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のラベルが長すぎます。`);
+    if (data.prompt !== undefined && !short(data.prompt, 20480))
+      throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のプロンプトが長すぎます。`);
+    if (data.parameters !== undefined && !isPlainObject(data.parameters))
+      throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のパラメータが不正です。`);
+    if (data.assetId !== undefined && !short(data.assetId, 100))
+      throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のアセットIDが不正です。`);
     if (data.modelId !== undefined) {
       const model = studioModel(String(data.modelId));
-      if (!model || model.kind !== kind) throw new StudioError(400, "invalid_graph", `ノード ${raw.id} のモデルが種別 ${kind} に対応していません: ${String(data.modelId)}`);
+      if (!model || model.kind !== kind)
+        throw new StudioError(
+          400,
+          "invalid_graph",
+          `ノード ${raw.id} のモデルが種別 ${kind} に対応していません: ${String(data.modelId)}`,
+        );
     }
+
     return {
       id: String(raw.id),
       type: short(raw.type, 50) ? String(raw.type) : "studioNode",
@@ -55,7 +70,17 @@ export function validateGraph(input: unknown): StudioGraph {
         kind,
         ...(data.modelId !== undefined ? { modelId: String(data.modelId) } : {}),
         ...(data.prompt !== undefined ? { prompt: String(data.prompt) } : {}),
-        ...(data.promptReferences !== undefined ? {promptReferences: (()=>{try{return parsePromptReferences(data.promptReferences,String(data.prompt??""));}catch{throw new StudioError(400,"invalid_mentions","参照プロンプトの形式が不正です。");}})()} : {}),
+        ...(data.promptReferences !== undefined
+          ? {
+              promptReferences: (() => {
+                try {
+                  return parsePromptReferences(data.promptReferences, String(data.prompt ?? ""));
+                } catch {
+                  throw new StudioError(400, "invalid_mentions", "参照プロンプトの形式が不正です。");
+                }
+              })(),
+            }
+          : {}),
         ...(data.parameters !== undefined ? { parameters: data.parameters as Record<string, unknown> } : {}),
         ...(data.assetId !== undefined ? { assetId: String(data.assetId) } : {}),
         // HIS: the generation-history pin survives saves; validated like assetId.
@@ -65,26 +90,36 @@ export function validateGraph(input: unknown): StudioGraph {
         ...(short(data.selectedAssetId, 100) ? { selectedAssetId: String(data.selectedAssetId) } : {}),
         // ANN: upload-node image version list (persisted); membership/lineage
         // are validated server-side in the PUT graph transaction.
-        ...((() => {
+        ...(() => {
           if (data.assetVersionIds === undefined) return {};
-          if (!Array.isArray(data.assetVersionIds)) throw new StudioError(400, "invalid_graph", "バージョン一覧が不正です。");
+          if (!Array.isArray(data.assetVersionIds))
+            throw new StudioError(400, "invalid_graph", "バージョン一覧が不正です。");
           const ids = [...new Set(data.assetVersionIds.map((x: unknown) => String(x)))];
           if (!ids.length) return {};
-          if (ids.length > 24 || ids.some((x) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x))) throw new StudioError(400, "invalid_graph", "バージョン一覧が不正です。");
+          if (
+            ids.length > 24 ||
+            ids.some((x) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x))
+          )
+            throw new StudioError(400, "invalid_graph", "バージョン一覧が不正です。");
           return { assetVersionIds: ids };
-        })()),
+        })(),
       },
     };
   });
   const edgeIds = new Set<string>();
   const edges = input.edges.map((raw: any, i: number) => {
-    if (!isPlainObject(raw) || !short(raw.id, 100) || !short(raw.source, 100) || !short(raw.target, 100)) throw new StudioError(400, "invalid_graph", `接続${i + 1}のフィールドが不正です。`);
+    if (!isPlainObject(raw) || !short(raw.id, 100) || !short(raw.source, 100) || !short(raw.target, 100))
+      throw new StudioError(400, "invalid_graph", `接続${i + 1}のフィールドが不正です。`);
     if (edgeIds.has(raw.id)) throw new StudioError(400, "invalid_graph", `接続IDが重複しています: ${raw.id}`);
     edgeIds.add(raw.id);
-    if (!nodeIds.has(raw.source) || !nodeIds.has(raw.target)) throw new StudioError(400, "invalid_graph", `接続 ${raw.id} の端点が存在しません。`);
-    if (raw.source === raw.target) throw new StudioError(400, "invalid_graph", `接続 ${raw.id} は自分自身に接続しています。`);
+    if (!nodeIds.has(raw.source) || !nodeIds.has(raw.target))
+      throw new StudioError(400, "invalid_graph", `接続 ${raw.id} の端点が存在しません。`);
+    if (raw.source === raw.target)
+      throw new StudioError(400, "invalid_graph", `接続 ${raw.id} は自分自身に接続しています。`);
     return {
-      id: String(raw.id), source: String(raw.source), target: String(raw.target),
+      id: String(raw.id),
+      source: String(raw.source),
+      target: String(raw.target),
       ...(short(raw.sourceHandle, 100) ? { sourceHandle: String(raw.sourceHandle) } : {}),
       ...(short(raw.targetHandle, 100) ? { targetHandle: String(raw.targetHandle) } : {}),
     };
@@ -103,11 +138,21 @@ export function validateGraph(input: unknown): StudioGraph {
   // verified at RUN time against the persisted capability receipt, never
   // against catalog guesses at save time.
   for (const e of edges) {
-    if (e.sourceHandle !== undefined && !(WIRE_TYPES as readonly string[]).includes(e.sourceHandle) && !isNamedOutputHandle(e.sourceHandle))
+    if (
+      e.sourceHandle !== undefined &&
+      !(WIRE_TYPES as readonly string[]).includes(e.sourceHandle) &&
+      !isNamedOutputHandle(e.sourceHandle)
+    )
       throw new StudioError(400, "invalid_graph", `不正なsourceHandleです: ${e.sourceHandle}`);
   }
+
   const cycle = findCycle(graph);
-  if (cycle) throw new StudioError(400, "graph_cycle", `ノード接続が循環しています（${cycle}）。上流から下流への一方向にしてください。`);
+  if (cycle)
+    throw new StudioError(
+      400,
+      "graph_cycle",
+      `ノード接続が循環しています（${cycle}）。上流から下流への一方向にしてください。`,
+    );
   return graph;
 }
 
@@ -120,11 +165,19 @@ function findCycle(graph: StudioGraph): string | null {
     if (s === 1) return id;
     if (s === 2) return null;
     state.set(id, 1);
-    for (const next of downstream.get(id) ?? []) { const hit = visit(next); if (hit) return hit; }
+    for (const next of downstream.get(id) ?? []) {
+      const hit = visit(next);
+      if (hit) return hit;
+    }
+
     state.set(id, 2);
     return null;
   };
-  for (const n of graph.nodes) { const hit = visit(n.id); if (hit) return hit; }
+  for (const n of graph.nodes) {
+    const hit = visit(n.id);
+    if (hit) return hit;
+  }
+
   return null;
 }
 
@@ -140,6 +193,7 @@ export function downstreamNodeIds(graph: StudioGraph, nodeId: string): string[] 
     seen.add(id);
     queue.push(...(downstream.get(id) ?? []));
   }
+
   return [...seen];
 }
 
@@ -161,14 +215,22 @@ export function nodeSemanticHash(graph: StudioGraph, node: StudioNode): string {
     if (visiting.has(n.id)) throw new StudioError(400, "graph_cycle", "ノード接続が循環しています。");
     visiting.add(n.id);
     const norm = normalizeNode(n);
-    const incoming = graph.edges.filter((e) => e.target === n.id).map((e) => {
-      const source = byId.get(e.source);
-      return [e.source, e.sourceHandle ?? null, e.targetHandle ?? null, source ? visit(source) : null];
+    const incoming = graph.edges
+      .filter((e) => e.target === n.id)
+      .map((e) => {
+        const source = byId.get(e.source);
+        return [e.source, e.sourceHandle ?? null, e.targetHandle ?? null, source ? visit(source) : null];
+      });
+    const hash = parametersHash({
+      identityVersion: hasPromptReferences(norm.data.promptReferences) ? 3 : 2,
+      ...(hasPromptReferences(norm.data.promptReferences) ? { promptReferences: norm.data.promptReferences } : {}),
+      kind: norm.data.kind,
+      modelId: norm.data.modelId ?? null,
+      prompt: norm.data.prompt ?? "",
+      parameters: norm.data.parameters ?? {},
+      assetId: norm.data.assetId ?? null,
+      incoming,
     });
-    const hash = parametersHash({ identityVersion: hasPromptReferences(norm.data.promptReferences)?3:2,
-      ...(hasPromptReferences(norm.data.promptReferences)?{promptReferences:norm.data.promptReferences}:{}), kind: norm.data.kind,
-      modelId: norm.data.modelId ?? null, prompt: norm.data.prompt ?? "",
-      parameters: norm.data.parameters ?? {}, assetId: norm.data.assetId ?? null, incoming });
     visiting.delete(n.id);
     memo.set(n.id, hash);
     return hash;
@@ -202,8 +264,10 @@ export function changedNodeIds(oldGraph: StudioGraph, newGraph: StudioGraph): st
   const newById = new Map(newGraph.nodes.map((n) => [n.id, n]));
   const changed = new Set<string>();
   for (const id of new Set([...oldById.keys(), ...newById.keys()])) {
-    const before = oldById.get(id), after = newById.get(id);
+    const before = oldById.get(id),
+      after = newById.get(id);
     if (!before || !after || nodeSemanticHash(oldGraph, before) !== nodeSemanticHash(newGraph, after)) changed.add(id);
   }
+
   return [...changed];
 }

@@ -1,0 +1,31 @@
+{
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/.output": true,
+    "**/coverage": true,
+    "**/__pycache__": true,
+    "**/*.tsbuildinfo": true,
+    "**/interactive-sample-2968": true,
+    "local-dev": true,
+    "release-output": true,
+    "verify-shots": true,
+    "soc-qa-*": true,
+    ".media-runtime": true,
+    ".ruff_cache": true
+  },
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/dist/**": true,
+    "**/.output/**": true,
+    "**/coverage/**": true,
+    "**/__pycache__/**": true,
+    "**/interactive-sample-2968/**": true,
+    "local-dev/**": true,
+    "release-output/**": true,
+    "verify-shots/**": true,
+    "soc-qa-*/**": true,
+    ".media-runtime/**": true,
+    ".ruff_cache/**": true
+  }
+}

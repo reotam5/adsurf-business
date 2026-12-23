@@ -31,6 +31,7 @@ export function signedQueryExpiry(q: URLSearchParams): Date {
   if (!Number.isFinite(expSec) || expSec * 1000 <= Date.now()) {
     throw new StudioError(400, "invalid_request", "リクエストが無効です。連携画面を開き直してください。");
   }
+
   return new Date(expSec * 1000);
 }
 
@@ -43,7 +44,8 @@ export async function recordConsentDisplay(q: URLSearchParams, userId: string): 
   const sig = q.get("sig");
   if (!sig) throw new StudioError(400, "invalid_request", "リクエストが無効です。連携画面を開き直してください。");
   const expiresAt = signedQueryExpiry(q);
-  const inserted = await db.insert(oauthConsentDisplay)
+  const inserted = await db
+    .insert(oauthConsentDisplay)
     .values({ sig, userId, expiresAt })
     .onConflictDoNothing()
     .returning({ sig: oauthConsentDisplay.sig });
@@ -51,7 +53,11 @@ export async function recordConsentDisplay(q: URLSearchParams, userId: string): 
   const [existing] = await db.select().from(oauthConsentDisplay).where(eq(oauthConsentDisplay.sig, sig)).limit(1);
   const live = existing && existing.expiresAt.getTime() > Date.now() && !existing.consumedAt;
   if (live && existing.userId !== userId) {
-    throw new StudioError(409, "consent_bound_elsewhere", "この連携リクエストは別のアカウントで表示されています。アプリからもう一度開始してください。");
+    throw new StudioError(
+      409,
+      "consent_bound_elsewhere",
+      "この連携リクエストは別のアカウントで表示されています。アプリからもう一度開始してください。",
+    );
   }
 }
 
@@ -62,14 +68,17 @@ export async function recordConsentDisplay(q: URLSearchParams, userId: string): 
 export async function consumeConsentDisplay(q: URLSearchParams, userId: string): Promise<void> {
   const sig = q.get("sig");
   if (!sig) throw new StudioError(400, "invalid_request", "リクエストが無効です。連携画面を開き直してください。");
-  const rows = await db.update(oauthConsentDisplay)
+  const rows = await db
+    .update(oauthConsentDisplay)
     .set({ consumedAt: new Date() })
-    .where(and(
-      eq(oauthConsentDisplay.sig, sig),
-      eq(oauthConsentDisplay.userId, userId),
-      isNull(oauthConsentDisplay.consumedAt),
-      gt(oauthConsentDisplay.expiresAt, new Date()),
-    ))
+    .where(
+      and(
+        eq(oauthConsentDisplay.sig, sig),
+        eq(oauthConsentDisplay.userId, userId),
+        isNull(oauthConsentDisplay.consumedAt),
+        gt(oauthConsentDisplay.expiresAt, new Date()),
+      ),
+    )
     .returning({ sig: oauthConsentDisplay.sig });
   if (rows.length) return;
   // Diagnostic read (no consumption) to report the real reason.
@@ -77,6 +86,7 @@ export async function consumeConsentDisplay(q: URLSearchParams, userId: string):
   if (existing && existing.expiresAt.getTime() > Date.now() && !existing.consumedAt && existing.userId !== userId) {
     throw new StudioError(409, "account_changed", "アカウントが変更されました。連携画面を開き直してください。");
   }
+
   throw new StudioError(400, "consent_display_required", "連携画面を開き直してください。");
 }
 
@@ -91,10 +101,8 @@ export async function consumeConsentDisplay(q: URLSearchParams, userId: string):
 export async function restoreConsentDisplay(q: URLSearchParams, userId: string): Promise<void> {
   const sig = q.get("sig");
   if (!sig) return;
-  await db.update(oauthConsentDisplay)
+  await db
+    .update(oauthConsentDisplay)
     .set({ consumedAt: null })
-    .where(and(
-      eq(oauthConsentDisplay.sig, sig),
-      eq(oauthConsentDisplay.userId, userId),
-    ));
+    .where(and(eq(oauthConsentDisplay.sig, sig), eq(oauthConsentDisplay.userId, userId)));
 }

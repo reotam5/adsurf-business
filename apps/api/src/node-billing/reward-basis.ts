@@ -49,6 +49,7 @@ import { validatePlanSaleTerms } from "./plan-sale-terms.js";
 
 export class RewardBasisUnavailableError extends Error {
   readonly code = "reward_basis_unavailable";
+
   constructor(message: string) {
     super(message);
     this.name = "RewardBasisUnavailableError";
@@ -67,7 +68,8 @@ function gcdBig(a: bigint, b: bigint): bigint {
 }
 
 function rate(priceMicros: bigint, credits: bigint, source: string): RewardCreditRate {
-  if (priceMicros <= 0n || credits <= 0n) throw new RewardBasisUnavailableError(`invalid canonical term from ${source}`);
+  if (priceMicros <= 0n || credits <= 0n)
+    throw new RewardBasisUnavailableError(`invalid canonical term from ${source}`);
   const g = gcdBig(priceMicros, credits);
   return { numerator: priceMicros / g, denominator: credits / g, source };
 }
@@ -82,24 +84,39 @@ function cheaper(a: RewardCreditRate, b: RewardCreditRate): boolean {
 // accrual see one consistent catalog snapshot.
 export async function minimumCreditRate(tx: any): Promise<RewardCreditRate> {
   const candidates: RewardCreditRate[] = Object.values(USD_PACKS).map((p) =>
-    rate(BigInt(p.priceMinor) * 10000n, BigInt(p.credits), `pack:${p.key}`));
+    rate(BigInt(p.priceMinor) * 10000n, BigInt(p.credits), `pack:${p.key}`),
+  );
   let rows: any[];
   try {
     rows = await tx.execute(sql`SELECT plan_key, terms FROM studio_plan_sales WHERE status = 'published'`);
   } catch (e: any) {
     throw new RewardBasisUnavailableError(`published plan sale terms unreadable: ${e?.message ?? e}`);
   }
+
   for (const row of rows) {
     let terms;
     try {
       terms = validatePlanSaleTerms(row.terms, true);
     } catch (e: any) {
-      throw new RewardBasisUnavailableError(`published plan sale terms invalid for ${row.plan_key}: ${e?.message ?? e}`);
+      throw new RewardBasisUnavailableError(
+        `published plan sale terms invalid for ${row.plan_key}: ${e?.message ?? e}`,
+      );
     }
-    if (terms.currency !== "usd") throw new RewardBasisUnavailableError(`non-USD published plan terms for ${row.plan_key}`);
-    candidates.push(rate(BigInt(terms.monthlyPriceCents) * 10000n, BigInt(terms.monthlyCredits!), `plan:${row.plan_key}:month`));
-    candidates.push(rate(BigInt(terms.annualMonthlyPriceCents) * 10000n, BigInt(terms.annualMonthlyCredits!), `plan:${row.plan_key}:year`));
+
+    if (terms.currency !== "usd")
+      throw new RewardBasisUnavailableError(`non-USD published plan terms for ${row.plan_key}`);
+    candidates.push(
+      rate(BigInt(terms.monthlyPriceCents) * 10000n, BigInt(terms.monthlyCredits!), `plan:${row.plan_key}:month`),
+    );
+    candidates.push(
+      rate(
+        BigInt(terms.annualMonthlyPriceCents) * 10000n,
+        BigInt(terms.annualMonthlyCredits!),
+        `plan:${row.plan_key}:year`,
+      ),
+    );
   }
+
   if (rows.length === 0) throw new RewardBasisUnavailableError("no published canonical plan terms");
   if (candidates.length === 0) throw new RewardBasisUnavailableError("no canonical sale terms");
   return candidates.reduce((min, c) => (cheaper(c, min) ? c : min));
@@ -109,25 +126,33 @@ export async function minimumCreditRate(tx: any): Promise<RewardCreditRate> {
 // creditsCharged x rate x bps/10000 with EXACTLY ONE rounding (round-half-up) at the end;
 // all intermediate math is BigInt. bps comes from the per-ticket admin snapshot
 // (studio_admin_reward_snapshots) or the current USAGE_REWARD_BPS default.
-export async function snapshotRewardBasis(tx:any,ticketId:string):Promise<void>{
-  const r=await minimumCreditRate(tx);
+export async function snapshotRewardBasis(tx: any, ticketId: string): Promise<void> {
+  const r = await minimumCreditRate(tx);
   await tx.execute(sql`INSERT INTO studio_admin_reward_snapshots
     (ticket_id,bps,rate_num_usd_micros,rate_den_credits,rate_source)
     SELECT ${ticketId},coalesce((SELECT value_int FROM studio_admin_settings WHERE key='usage_reward_bps'),1000),
       ${r.numerator.toString()},${r.denominator.toString()},${r.source}
     ON CONFLICT (ticket_id) DO NOTHING`);
 }
+
 export async function usageRewardAmountMicros(tx: any, ticketId: string, creditsCharged: number): Promise<number> {
-  if (!Number.isSafeInteger(creditsCharged) || creditsCharged <= 0) throw new RewardBasisUnavailableError(`invalid creditsCharged ${creditsCharged}`);
-  const rows=await tx.execute(sql`SELECT bps,rate_num_usd_micros,rate_den_credits FROM studio_admin_reward_snapshots WHERE ticket_id=${ticketId}`);
-  const row=rows[0];
-  if(!row||row.rate_num_usd_micros==null||row.rate_den_credits==null)throw new RewardBasisUnavailableError('ticket reward basis snapshot missing');
-  const bps=Number(row.bps);
-  if (!Number.isSafeInteger(bps) || bps < 0 || bps > 10000) throw new RewardBasisUnavailableError(`invalid reward bps ${bps}`);
-  const num=BigInt(row.rate_num_usd_micros),den=BigInt(row.rate_den_credits);
-  if(num<=0n||den<=0n)throw new RewardBasisUnavailableError('invalid ticket reward basis');
-  const x=BigInt(creditsCharged)*num*BigInt(bps),d=den*10000n;
-  const amount=(2n*x+d)/(2n*d);
-  if(amount>BigInt(Number.MAX_SAFE_INTEGER))throw new RewardBasisUnavailableError('reward amount out of range');
+  if (!Number.isSafeInteger(creditsCharged) || creditsCharged <= 0)
+    throw new RewardBasisUnavailableError(`invalid creditsCharged ${creditsCharged}`);
+  const rows = await tx.execute(
+    sql`SELECT bps,rate_num_usd_micros,rate_den_credits FROM studio_admin_reward_snapshots WHERE ticket_id=${ticketId}`,
+  );
+  const row = rows[0];
+  if (!row || row.rate_num_usd_micros == null || row.rate_den_credits == null)
+    throw new RewardBasisUnavailableError("ticket reward basis snapshot missing");
+  const bps = Number(row.bps);
+  if (!Number.isSafeInteger(bps) || bps < 0 || bps > 10000)
+    throw new RewardBasisUnavailableError(`invalid reward bps ${bps}`);
+  const num = BigInt(row.rate_num_usd_micros),
+    den = BigInt(row.rate_den_credits);
+  if (num <= 0n || den <= 0n) throw new RewardBasisUnavailableError("invalid ticket reward basis");
+  const x = BigInt(creditsCharged) * num * BigInt(bps),
+    d = den * 10000n;
+  const amount = (2n * x + d) / (2n * d);
+  if (amount > BigInt(Number.MAX_SAFE_INTEGER)) throw new RewardBasisUnavailableError("reward amount out of range");
   return Number(amount);
 }

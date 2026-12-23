@@ -21,16 +21,31 @@ export function registerVedFontRoutes(
   handleError: (reply: any, e: unknown) => unknown,
 ) {
   app.post("/api/studio/workflows/:id/video-edit/:nodeId/fonts", async (req: any, reply) => {
-    try { return await acquireVedFont(await requireUser(req), appDeps, req.params.id, req.params.nodeId, (req.body ?? {}) as any); }
-    catch (e) { return handleError(reply, e); }
+    try {
+      return await acquireVedFont(
+        await requireUser(req),
+        appDeps,
+        req.params.id,
+        req.params.nodeId,
+        (req.body ?? {}) as any,
+      );
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
   app.get("/api/studio/workflows/:id/video-edit/:nodeId/fonts", async (req: any, reply) => {
-    try { return await listVedFonts(await requireUser(req), appDeps, req.params.id, req.params.nodeId); }
-    catch (e) { return handleError(reply, e); }
+    try {
+      return await listVedFonts(await requireUser(req), appDeps, req.params.id, req.params.nodeId);
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
   app.get("/api/studio/publications/:publicationId/ved-fonts", async (req: any, reply) => {
-    try { return await listVedPublicationFonts(await requireUser(req), appDeps, req.params.publicationId); }
-    catch (e) { return handleError(reply, e); }
+    try {
+      return await listVedPublicationFonts(await requireUser(req), appDeps, req.params.publicationId);
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
   app.get("/api/studio/ved-fonts/:contentId/bytes", async (req: any, reply) => {
     try {
@@ -42,7 +57,9 @@ export function registerVedFontRoutes(
       // link); the readable endpoint shares the byte route's authorization.
       reply.header("link", `</api/studio/ved-fonts/${req.params.contentId}/notices>; rel="license"; type="text/plain"`);
       return reply.send(r.body);
-    } catch (e) { return handleError(reply, e); }
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
   // Readable notice delivery (LIC): same authorization as the bytes (shared
   // requireVedFontContentAccess inside), full immutable artifact as inline
@@ -55,10 +72,21 @@ export function registerVedFontRoutes(
       reply.header("x-content-type-options", "nosniff");
       reply.header("cache-control", "private, immutable, max-age=31536000");
       return reply.send(r.text);
-    } catch (e) { return handleError(reply, e); }
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
   app.delete("/api/studio/workflows/:id/video-edit/:nodeId/fonts/:refId", async (req: any, reply) => {
-    try { return await deleteVedFontRef(await requireUser(req), appDeps, req.params.id, req.params.nodeId, req.params.refId); }
-    catch (e) { return handleError(reply, e); }
+    try {
+      return await deleteVedFontRef(
+        await requireUser(req),
+        appDeps,
+        req.params.id,
+        req.params.nodeId,
+        req.params.refId,
+      );
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
 }

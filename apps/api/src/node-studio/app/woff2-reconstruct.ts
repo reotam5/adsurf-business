@@ -42,10 +42,12 @@ function read255UInt16(buf: Buffer, pos: number, end: number): { value: number; 
     if (pos + 2 > end) fail("255UInt16 out of range");
     return { value: 253 + buf[pos + 1], next: pos + 2 };
   }
+
   if (b === 254) {
     if (pos + 2 > end) fail("255UInt16 out of range");
     return { value: 506 + buf[pos + 1], next: pos + 2 };
   }
+
   // b === 253
   if (pos + 3 > end) fail("255UInt16 out of range");
   return { value: buf.readUInt16BE(pos + 1), next: pos + 3 };
@@ -61,6 +63,7 @@ function decodePoint(flag: number, glyph: Buffer, pos: number, end: number): { d
     const v = base + glyph[pos];
     return { dx: 0, dy: flag % 2 === 0 ? -v : v, next: pos + 1 };
   }
+
   if (flag < 20) {
     if (pos + 1 > end) fail("glyph stream out of range");
     const i = flag - 10;
@@ -68,6 +71,7 @@ function decodePoint(flag: number, glyph: Buffer, pos: number, end: number): { d
     const v = base + glyph[pos];
     return { dx: i % 2 === 0 ? -v : v, dy: 0, next: pos + 1 };
   }
+
   if (flag < 84) {
     // xbits 4, ybits 4: one byte, X in the high nibble
     if (pos + 1 > end) fail("glyph stream out of range");
@@ -80,6 +84,7 @@ function decodePoint(flag: number, glyph: Buffer, pos: number, end: number): { d
     const byte = glyph[pos];
     return { dx: sx * (dxBase + (byte >> 4)), dy: sy * (dyBase + (byte & 0x0f)), next: pos + 1 };
   }
+
   if (flag < 120) {
     // xbits 8, ybits 8: two bytes
     if (pos + 2 > end) fail("glyph stream out of range");
@@ -91,6 +96,7 @@ function decodePoint(flag: number, glyph: Buffer, pos: number, end: number): { d
     const sy = i % 4 < 2 ? -1 : 1;
     return { dx: sx * (dxBase + glyph[pos]), dy: sy * (dyBase + glyph[pos + 1]), next: pos + 2 };
   }
+
   if (flag < 124) {
     // xbits 12, ybits 12: three bytes, X in the high 12 bits
     if (pos + 3 > end) fail("glyph stream out of range");
@@ -101,6 +107,7 @@ function decodePoint(flag: number, glyph: Buffer, pos: number, end: number): { d
     const y = ((glyph[pos + 1] & 0x0f) << 8) | glyph[pos + 2];
     return { dx: sx * x, dy: sy * y, next: pos + 3 };
   }
+
   // xbits 16, ybits 16: four bytes, signs from the flag pair
   if (pos + 4 > end) fail("glyph stream out of range");
   const i = flag - 124;
@@ -115,6 +122,7 @@ function encodeDelta(d: number, shortBit: number, sameBit: number): { bits: numb
   if (d >= -255 && d <= 255) {
     return { bits: shortBit | (d > 0 ? sameBit : 0), bytes: [Math.abs(d)] };
   }
+
   return { bits: 0, bytes: [(d >> 8) & 0xff, d & 0xff] };
 }
 
@@ -137,16 +145,23 @@ interface GlyfReconstruction {
 // the browser's own sanitizer memory is bounded by this number.
 class WorkingSet {
   private used: number;
-  constructor(private readonly cap: number, baseline: number) {
+
+  constructor(
+    private readonly cap: number,
+    baseline: number,
+  ) {
     this.used = baseline;
     if (this.used > this.cap) fail("working set exceeds the reconstruction bound");
   }
+
   admit(bytes: number): void {
     if (!Number.isFinite(bytes) || bytes < 0 || this.used + bytes > this.cap) {
       fail("working set exceeds the reconstruction bound");
     }
+
     this.used += bytes;
   }
+
   release(bytes: number): void {
     this.used = Math.max(0, this.used - bytes);
   }
@@ -160,7 +175,10 @@ class WorkingSet {
 // glyf buffer once and writes each record directly into it (no per-record
 // arrays, no concat duplicate).
 function reconstructGlyf(
-  src: Buffer, origLocaLength: number, maxExpandedBytes: number, ws: WorkingSet,
+  src: Buffer,
+  origLocaLength: number,
+  maxExpandedBytes: number,
+  ws: WorkingSet,
 ): GlyfReconstruction {
   if (src.length < 36) fail("transformed glyf header too short");
   const optionFlags = src.readUInt16BE(2);
@@ -180,10 +198,17 @@ function reconstructGlyf(
   const bboxBitmapLen = 4 * Math.floor((numGlyphs + 31) / 32);
   if (bboxStreamSize < bboxBitmapLen) fail("bbox stream too short");
   // overlapSimpleBitmap: ceil(numGlyphs/8) bytes (separate from bbox bitmap).
-  const overlapBitmapLen = (optionFlags & 1) ? ((numGlyphs + 7) >> 3) : 0;
+  const overlapBitmapLen = optionFlags & 1 ? (numGlyphs + 7) >> 3 : 0;
   const streamsEnd =
-    36 + nContourStreamSize + nPointsStreamSize + flagStreamSize + glyphStreamSize +
-    compositeStreamSize + bboxStreamSize + instructionStreamSize + overlapBitmapLen;
+    36 +
+    nContourStreamSize +
+    nPointsStreamSize +
+    flagStreamSize +
+    glyphStreamSize +
+    compositeStreamSize +
+    bboxStreamSize +
+    instructionStreamSize +
+    overlapBitmapLen;
   // Exact total boundary: declared substreams (+ overlap bitmap) must fill
   // the transformed table; trailing bytes are rejected.
   if (streamsEnd !== src.length) fail("transformed glyf stream bounds invalid");
@@ -246,8 +271,14 @@ function reconstructGlyf(
           if (r.value === 0 || totalPoints + r.value > MAX_POINTS_PER_GLYPH) fail("glyph point count invalid");
           totalPoints += r.value;
         }
+
         if (flagPos + totalPoints > flagEnd) fail("flag stream too short");
-        let x = 0, y = 0, xMin = 0, yMin = 0, xMax = 0, yMax = 0;
+        let x = 0,
+          y = 0,
+          xMin = 0,
+          yMin = 0,
+          xMax = 0,
+          yMax = 0;
         let xyBytes = 0;
         const flagsAt = flagPos;
         const glyphAt = glyphPos;
@@ -258,22 +289,29 @@ function reconstructGlyf(
           x += dec.dx;
           y += dec.dy;
           if (x < -32768 || x > 32767 || y < -32768 || y > 32767) fail("glyph coordinate out of range");
-          if (pIdx === 0) { xMin = xMax = x; yMin = yMax = y; }
-          else {
+          if (pIdx === 0) {
+            xMin = xMax = x;
+            yMin = yMax = y;
+          } else {
             if (x < xMin) xMin = x;
             if (x > xMax) xMax = x;
             if (y < yMin) yMin = y;
             if (y > yMax) yMax = y;
           }
+
           xyBytes += deltaLen(dec.dx) + deltaLen(dec.dy);
         }
+
         flagPos += totalPoints;
         const ilen = read255UInt16(src, glyphPos, glyphEnd);
         glyphPos = ilen.next;
         if (instructionPos + ilen.value > instructionEnd) fail("instruction stream too short");
         const instrAt = instructionPos;
         instructionPos += ilen.value;
-        let bx = xMin, by = yMin, bx2 = xMax, by2 = yMax;
+        let bx = xMin,
+          by = yMin,
+          bx2 = xMax,
+          by2 = yMax;
         if (bboxBit(g)) {
           if (bboxDataPos + 8 > bboxEnd) fail("bbox stream too short");
           bx = src.readInt16BE(bboxDataPos);
@@ -282,6 +320,7 @@ function reconstructGlyf(
           by2 = src.readInt16BE(bboxDataPos + 6);
           bboxDataPos += 8;
         }
+
         if (out === null) xMins[g] = bx;
         const hdr = 10 + nContour * 2 + 2;
         recLen = hdr + ilen.value + totalPoints + xyBytes;
@@ -301,6 +340,7 @@ function reconstructGlyf(
             acc += r.value;
             out.writeUInt16BE(acc, base + 10 + c * 2);
           }
+
           out.writeUInt16BE(ilen.value, base + 10 + nContour * 2);
           src.copy(out, base + hdr, instrAt, instrAt + ilen.value);
           // flags | x bytes | y bytes, streamed straight into the record.
@@ -330,6 +370,7 @@ function reconstructGlyf(
             for (const b of xe.bytes) out[xo++] = b;
             for (const b of ye.bytes) out[yo++] = b;
           }
+
           if (xo !== flagsOut + totalPoints + xBytesTotal || yo !== base + recLen) {
             fail("glyf reconstruction pass mismatch");
           }
@@ -360,6 +401,7 @@ function reconstructGlyf(
           if (flags & 0x0100) haveInstructions = true;
           if (!(flags & 0x0020)) break;
         }
+
         const compLen = compositePos - compAt;
         let ilenValue = 0;
         let instrAt = instructionPos;
@@ -371,6 +413,7 @@ function reconstructGlyf(
           instrAt = instructionPos;
           instructionPos += ilenValue;
         }
+
         recLen = 10 + compLen + (haveInstructions ? 2 + ilenValue : 0);
         if (out !== null) {
           const base = glyfLen;
@@ -396,13 +439,21 @@ function reconstructGlyf(
       // never grows past what sizing admitted.
       if (out === null && glyfLen > maxExpandedBytes) fail("reconstructed glyf exceeds the expansion cap");
     }
+
     if (out === null) offsets[numGlyphs] = glyfLen;
 
-    if (nContourPos !== nContourEnd || nPointsPos !== nPointsEnd || flagPos !== flagEnd ||
-        glyphPos !== glyphEnd || compositePos !== compositeEnd ||
-        bboxDataPos !== bboxEnd || instructionPos !== instructionEnd) {
+    if (
+      nContourPos !== nContourEnd ||
+      nPointsPos !== nPointsEnd ||
+      flagPos !== flagEnd ||
+      glyphPos !== glyphEnd ||
+      compositePos !== compositeEnd ||
+      bboxDataPos !== bboxEnd ||
+      instructionPos !== instructionEnd
+    ) {
       fail("transformed glyf streams not consumed exactly");
     }
+
     return glyfLen;
   };
 
@@ -419,6 +470,7 @@ function reconstructGlyf(
   } else {
     for (let i = 0; i <= numGlyphs; i++) loca.writeUInt32BE(offsets[i], i * 4);
   }
+
   ws.release((numGlyphs + 1) * 8); // offsets table freed; xMins is returned
   return { glyf, loca, xMins, numGlyphs, indexFormat };
 }
@@ -426,22 +478,34 @@ function reconstructGlyf(
 // xMins for a NULL-transformed glyf (the hmtx inverse transform needs
 // them): walk loca and read each glyph record's xMin (offset +2). Empty
 // glyphs (loca[i] == loca[i+1]) contribute 0 per the transform contract.
-function xMinsFromRawGlyf(glyf: Buffer, loca: Buffer, numGlyphs: number, indexFormat: number, ws: WorkingSet): Int16Array {
+function xMinsFromRawGlyf(
+  glyf: Buffer,
+  loca: Buffer,
+  numGlyphs: number,
+  indexFormat: number,
+  ws: WorkingSet,
+): Int16Array {
   ws.admit(numGlyphs * 2); // scratch admitted before allocation
   const xMins = new Int16Array(numGlyphs);
-  const off = (i: number): number =>
-    indexFormat === 0 ? loca.readUInt16BE(i * 2) * 2 : loca.readUInt32BE(i * 4);
+  const off = (i: number): number => (indexFormat === 0 ? loca.readUInt16BE(i * 2) * 2 : loca.readUInt32BE(i * 4));
   for (let g = 0; g < numGlyphs; g++) {
     const a = off(g);
     const b = off(g + 1);
     if (b < a || b > glyf.length) fail("loca offsets invalid");
     xMins[g] = b > a ? glyf.readInt16BE(a + 2) : 0;
   }
+
   return xMins;
 }
 
 // Inverse hmtx transform (WOFF2 sec. 5.4).
-function reconstructHmtx(src: Buffer, xMins: Int16Array, numGlyphs: number, numberOfHMetrics: number, ws: WorkingSet): Buffer {
+function reconstructHmtx(
+  src: Buffer,
+  xMins: Int16Array,
+  numGlyphs: number,
+  numberOfHMetrics: number,
+  ws: WorkingSet,
+): Buffer {
   if (numberOfHMetrics < 1 || numberOfHMetrics > numGlyphs) fail("numberOfHMetrics invalid");
   if (src.length < 1) fail("transformed hmtx too short");
   const flags = src[0];
@@ -450,7 +514,12 @@ function reconstructHmtx(src: Buffer, xMins: Int16Array, numGlyphs: number, numb
   let pos = 1;
   if (pos + numberOfHMetrics * 2 > src.length) fail("transformed hmtx too short");
   // Output (and the small lsb/mono scratch arrays) admitted before allocation.
-  ws.admit(numberOfHMetrics * 4 + (numGlyphs - numberOfHMetrics) * 2 + numberOfHMetrics * 2 + (numGlyphs - numberOfHMetrics) * 2);
+  ws.admit(
+    numberOfHMetrics * 4 +
+      (numGlyphs - numberOfHMetrics) * 2 +
+      numberOfHMetrics * 2 +
+      (numGlyphs - numberOfHMetrics) * 2,
+  );
   const advances = src.subarray(pos, pos + numberOfHMetrics * 2);
   pos += numberOfHMetrics * 2;
   const lsbs = new Int16Array(numberOfHMetrics);
@@ -461,6 +530,7 @@ function reconstructHmtx(src: Buffer, xMins: Int16Array, numGlyphs: number, numb
     for (let i = 0; i < numberOfHMetrics; i++) lsbs[i] = src.readInt16BE(pos + i * 2);
     pos += numberOfHMetrics * 2;
   }
+
   const monoCount = numGlyphs - numberOfHMetrics;
   const mono = new Int16Array(monoCount);
   if (flags & 0x02) {
@@ -470,12 +540,14 @@ function reconstructHmtx(src: Buffer, xMins: Int16Array, numGlyphs: number, numb
     for (let i = 0; i < monoCount; i++) mono[i] = src.readInt16BE(pos + i * 2);
     pos += monoCount * 2;
   }
+
   if (pos !== src.length) fail("transformed hmtx has trailing bytes");
   const out = Buffer.alloc(numberOfHMetrics * 4 + monoCount * 2);
   for (let i = 0; i < numberOfHMetrics; i++) {
     advances.copy(out, i * 4, i * 2, i * 2 + 2);
     out.writeInt16BE(lsbs[i], i * 4 + 2);
   }
+
   for (let i = 0; i < monoCount; i++) out.writeInt16BE(mono[i], numberOfHMetrics * 4 + i * 2);
   return out;
 }
@@ -487,6 +559,7 @@ function tableChecksum(data: Buffer): number {
     for (let j = 0; j < 4; j++) v = (v << 8) | (i + j < data.length ? data[i + j] : 0);
     sum = (sum + (v >>> 0)) >>> 0;
   }
+
   return sum >>> 0;
 }
 
@@ -513,6 +586,7 @@ export function reconstructWoff2Sfnt(
     if (byTag.has(t.tag)) fail("duplicate table tag in directory");
     byTag.set(t.tag, t);
   }
+
   const slice = (t: Woff2TableEntry): Buffer => {
     if (t.streamOffset + t.storedLength > decompressed.length) fail("table stored range invalid");
     return decompressed.subarray(t.streamOffset, t.streamOffset + t.storedLength);
@@ -537,6 +611,7 @@ export function reconstructWoff2Sfnt(
     if (maxp.length < 6) fail("maxp too short");
     numGlyphs = maxp.readUInt16BE(4);
   }
+
   if (headEntry) {
     const head = slice(headEntry);
     if (head.length < 54) fail("head too short");
@@ -566,9 +641,11 @@ export function reconstructWoff2Sfnt(
         if (glyphCount === 0) {
           glyphCount = Math.floor(loca.length / (indexFormat === 0 ? 2 : 4)) - 1;
         }
-        if (glyphCount > 0 && (loca.length !== (glyphCount + 1) * (indexFormat === 0 ? 2 : 4))) {
+
+        if (glyphCount > 0 && loca.length !== (glyphCount + 1) * (indexFormat === 0 ? 2 : 4)) {
           fail("loca length does not match glyph count");
         }
+
         xMins = xMinsFromRawGlyf(glyf, loca, glyphCount, indexFormat, ws);
       }
     }
@@ -595,9 +672,11 @@ export function reconstructWoff2Sfnt(
       entries.push({ tag: t.tag, data: existing });
       continue;
     }
+
     if (t.transformed) fail(`unsupported transformed table: ${t.tag}`); // only glyf/loca/hmtx transforms exist
     entries.push({ tag: t.tag, data: slice(t) });
   }
+
   entries.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
 
   const numTables = entries.length;

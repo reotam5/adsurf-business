@@ -8,6 +8,7 @@
 // boot (throw), never fall back to the network transport.
 
 type Awaitable<T> = T | Promise<T>;
+
 export type MetadataFetch = (input: RequestInfo | URL, init?: RequestInit) => Awaitable<Response>;
 
 export class CloneCimdConfigError extends Error {
@@ -26,11 +27,18 @@ export function cloneCimdGateOpen(env: Env): boolean {
 function parsePinnedClientId(raw: string | undefined): URL {
   if (!raw) throw new CloneCimdConfigError("STUDIO_MCP_CLONE_CIMD_CLIENT_ID missing");
   let u: URL;
-  try { u = new URL(raw); } catch { throw new CloneCimdConfigError("STUDIO_MCP_CLONE_CIMD_CLIENT_ID unparsable"); }
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new CloneCimdConfigError("STUDIO_MCP_CLONE_CIMD_CLIENT_ID unparsable");
+  }
+
   if (u.protocol !== "https:") throw new CloneCimdConfigError("client_id pin must be https");
-  if (u.port !== "" || u.username || u.password || u.hash || u.search) throw new CloneCimdConfigError("client_id pin must have no port, credentials, query or fragment");
+  if (u.port !== "" || u.username || u.password || u.hash || u.search)
+    throw new CloneCimdConfigError("client_id pin must have no port, credentials, query or fragment");
   if (!u.hostname.endsWith(".invalid")) throw new CloneCimdConfigError("client_id pin host must end in .invalid");
-  if (u.pathname === "/" || u.pathname === "" || /(^|\/)\.\.?(\/|$)/.test(u.pathname)) throw new CloneCimdConfigError("client_id pin needs an explicit path without dot segments");
+  if (u.pathname === "/" || u.pathname === "" || /(^|\/)\.\.?(\/|$)/.test(u.pathname))
+    throw new CloneCimdConfigError("client_id pin needs an explicit path without dot segments");
   if (u.href !== raw) throw new CloneCimdConfigError("client_id pin must be in canonical URL form");
   return u;
 }
@@ -38,8 +46,14 @@ function parsePinnedClientId(raw: string | undefined): URL {
 function parsePinnedRedirect(raw: string | undefined): string {
   if (!raw) throw new CloneCimdConfigError("STUDIO_MCP_CLONE_CIMD_REDIRECT_URI missing");
   let u: URL;
-  try { u = new URL(raw); } catch { throw new CloneCimdConfigError("STUDIO_MCP_CLONE_CIMD_REDIRECT_URI unparsable"); }
-  if (u.protocol !== "https:" || !u.hostname.endsWith(".invalid") || u.hash) throw new CloneCimdConfigError("redirect pin must be https, .invalid host, no fragment");
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new CloneCimdConfigError("STUDIO_MCP_CLONE_CIMD_REDIRECT_URI unparsable");
+  }
+
+  if (u.protocol !== "https:" || !u.hostname.endsWith(".invalid") || u.hash)
+    throw new CloneCimdConfigError("redirect pin must be https, .invalid host, no fragment");
   return raw;
 }
 
@@ -59,7 +73,9 @@ export function createCloneMetadataFetch(clientIdPin: string, redirectUri: strin
     scope: "openid profile email offline_access",
   };
   return async (input, init) => {
-    const method = (init?.method ?? (typeof input === "object" && "method" in input ? (input as Request).method : "GET")).toUpperCase();
+    const method = (
+      init?.method ?? (typeof input === "object" && "method" in input ? (input as Request).method : "GET")
+    ).toUpperCase();
     const target = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
     if (method !== "GET") return json(400, { error: "clone_cimd_refused", reason: "method" });
     if (target !== pin.href) return json(400, { error: "clone_cimd_refused", reason: "url_not_pinned" });
@@ -69,5 +85,8 @@ export function createCloneMetadataFetch(clientIdPin: string, redirectUri: strin
 
 export function selectMetadataTransport(env: Env, productionTransport: MetadataFetch): MetadataFetch {
   if (!cloneCimdGateOpen(env)) return productionTransport;
-  return createCloneMetadataFetch(env.STUDIO_MCP_CLONE_CIMD_CLIENT_ID ?? "", env.STUDIO_MCP_CLONE_CIMD_REDIRECT_URI ?? "");
+  return createCloneMetadataFetch(
+    env.STUDIO_MCP_CLONE_CIMD_CLIENT_ID ?? "",
+    env.STUDIO_MCP_CLONE_CIMD_REDIRECT_URI ?? "",
+  );
 }

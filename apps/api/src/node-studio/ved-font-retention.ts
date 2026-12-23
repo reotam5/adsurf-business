@@ -60,12 +60,12 @@ export async function sweepVedFontPinRetention(): Promise<void> {
   //    purge back so the row keeps charging and the next sweep retries the
   //    (idempotent) delete. S3 latency inside the lock is the accepted
   //    price of the accounting contract; the candidate list is capped.
-  const tombstoned: Array<{ id: string; user_id: string; object_key: string }> = await db.execute(sql`
+  const tombstoned: Array<{ id: string; user_id: string; object_key: string }> = (await db.execute(sql`
     SELECT id, user_id, object_key FROM studio_ved_font_contents
     WHERE state = 'tombstoned'
     ORDER BY created_at ASC
-    LIMIT 100`) as any;
-  for (const row of Array.isArray(tombstoned) ? tombstoned : (tombstoned as any)?.rows ?? []) {
+    LIMIT 100`)) as any;
+  for (const row of Array.isArray(tombstoned) ? tombstoned : ((tombstoned as any)?.rows ?? [])) {
     if (!st) break;
     try {
       await db.transaction(async (tx) => {
@@ -73,10 +73,12 @@ export async function sweepVedFontPinRetention(): Promise<void> {
         const cur: any = await tx.execute(sql`
           SELECT state, object_key FROM studio_ved_font_contents
           WHERE id = ${row.id} FOR UPDATE`);
-        const curRow = (Array.isArray(cur) ? cur[0] : cur?.rows?.[0]) as { state: string; object_key: string } | undefined;
+        const curRow = (Array.isArray(cur) ? cur[0] : cur?.rows?.[0]) as
+          { state: string; object_key: string } | undefined;
         if (!curRow || curRow.state !== "tombstoned" || curRow.object_key !== row.object_key) {
           return; // revived or re-keyed under the same lock: leave it alone
         }
+
         // Delete the object FIRST, inside the fencing. S3 delete is
         // idempotent; a throw (including an ambiguous transport failure
         // after a successful server-side delete) aborts the transaction,
@@ -96,11 +98,11 @@ export async function sweepVedFontPinRetention(): Promise<void> {
   //     later (any live acquire transaction for that owner HOLDS the lock;
   //     acquiring it here proves none is live). Flip it aborted so the key
   //     becomes sweepable; a referenced key is skipped anyway.
-  const stuck: Array<{ attempt_id: string; user_id: string; object_key: string }> = await db.execute(sql`
+  const stuck: Array<{ attempt_id: string; user_id: string; object_key: string }> = (await db.execute(sql`
     SELECT attempt_id, user_id, object_key FROM studio_ved_font_acquire_attempts
     WHERE status = 'pending' AND created_at < now() - interval '6 hours'
-    LIMIT 100`) as any;
-  for (const att of Array.isArray(stuck) ? stuck : (stuck as any)?.rows ?? []) {
+    LIMIT 100`)) as any;
+  for (const att of Array.isArray(stuck) ? stuck : ((stuck as any)?.rows ?? [])) {
     try {
       await db.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${att.user_id}))`);
@@ -116,12 +118,15 @@ export async function sweepVedFontPinRetention(): Promise<void> {
             WHERE attempt_id = ${att.attempt_id} AND status = 'pending'`);
           return;
         }
+
         await tx.execute(sql`
           UPDATE studio_ved_font_acquire_attempts
           SET status = 'aborted', settled_at = now()
           WHERE attempt_id = ${att.attempt_id} AND status = 'pending'`);
       });
-    } catch { /* next sweep retries */ }
+    } catch {
+      /* next sweep retries */
+    }
   }
 
   // 3b. Staging orphans older than one hour (bounded listing per sweep).
@@ -132,9 +137,14 @@ export async function sweepVedFontPinRetention(): Promise<void> {
       const MAX_PAGES_PER_SWEEP = 25; // bounded listing: 5000 candidates per sweep; the next scheduled run continues
       do {
         pages++;
-        const page = await st.s3.send(new ListObjectsV2Command({
-          Bucket: st.bucket, Prefix: "studio-ved-fonts/", MaxKeys: 200, ContinuationToken: token,
-        }));
+        const page = await st.s3.send(
+          new ListObjectsV2Command({
+            Bucket: st.bucket,
+            Prefix: "studio-ved-fonts/",
+            MaxKeys: 200,
+            ContinuationToken: token,
+          }),
+        );
         for (const obj of page.Contents ?? []) {
           const key = obj.Key ?? "";
           // Age is ONLY a candidate filter: an in-flight attempt writes its
@@ -166,10 +176,15 @@ export async function sweepVedFontPinRetention(): Promise<void> {
               // back - no row was written.
               await st.s3.send(new DeleteObjectCommand({ Bucket: st.bucket, Key: key })).catch(() => {});
             });
-          } catch { /* lock failure: next sweep retries */ }
+          } catch {
+            /* lock failure: next sweep retries */
+          }
         }
+
         token = page.IsTruncated && pages < MAX_PAGES_PER_SWEEP ? page.NextContinuationToken : undefined;
       } while (token);
-    } catch { /* listing is best-effort; next sweep retries */ }
+    } catch {
+      /* listing is best-effort; next sweep retries */
+    }
   }
 }

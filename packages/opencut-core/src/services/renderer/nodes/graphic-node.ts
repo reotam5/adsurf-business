@@ -1,67 +1,53 @@
 import { createCanvasSurface } from "../canvas-utils.js";
-import {
-	DEFAULT_GRAPHIC_SOURCE_SIZE,
-	getGraphicDefinition,
-	registerDefaultGraphics,
-} from "../../../graphics/index.js";
+import { DEFAULT_GRAPHIC_SOURCE_SIZE, getGraphicDefinition, registerDefaultGraphics } from "../../../graphics/index.js";
 import type { ParamValues } from "../../../params/index.js";
-import {
-	VisualNode,
-	type ResolvedVisualNodeState,
-	type VisualNodeParams,
-} from "./visual-node.js";
+import { VisualNode, type ResolvedVisualNodeState, type VisualNodeParams } from "./visual-node.js";
 
 export interface GraphicNodeParams extends VisualNodeParams {
-	definitionId: string;
-	params: ParamValues;
+  definitionId: string;
+  params: ParamValues;
 }
 
 export interface ResolvedGraphicNodeState extends ResolvedVisualNodeState {
-	resolvedParams: ParamValues;
+  resolvedParams: ParamValues;
 }
 
-export class GraphicNode extends VisualNode<
-	GraphicNodeParams,
-	ResolvedGraphicNodeState
-> {
-	private cachedKey: string | null = null;
-	private cachedSource: OffscreenCanvas | null = null;
+export class GraphicNode extends VisualNode<GraphicNodeParams, ResolvedGraphicNodeState> {
+  private cachedKey: string | null = null;
 
-	constructor(params: GraphicNodeParams) {
-		super(params);
-		registerDefaultGraphics();
-	}
+  private cachedSource: OffscreenCanvas | null = null;
 
-	getSource({
-		resolvedParams,
-	}: {
-		resolvedParams: ParamValues;
-	}): OffscreenCanvas {
-		const definition = getGraphicDefinition({
-			definitionId: this.params.definitionId,
-		});
-		const cacheKey = JSON.stringify({
-			definitionId: this.params.definitionId,
-			params: resolvedParams,
-		});
-		if (this.cachedSource && this.cachedKey === cacheKey) {
-			return this.cachedSource;
-		}
+  constructor(params: GraphicNodeParams) {
+    super(params);
+    registerDefaultGraphics();
+  }
 
-		const { canvas, context } = createCanvasSurface({
-			width: DEFAULT_GRAPHIC_SOURCE_SIZE,
-			height: DEFAULT_GRAPHIC_SOURCE_SIZE,
-		});
+  getSource({ resolvedParams }: { resolvedParams: ParamValues }): OffscreenCanvas {
+    const definition = getGraphicDefinition({
+      definitionId: this.params.definitionId,
+    });
+    const cacheKey = JSON.stringify({
+      definitionId: this.params.definitionId,
+      params: resolvedParams,
+    });
+    if (this.cachedSource && this.cachedKey === cacheKey) {
+      return this.cachedSource;
+    }
 
-		definition.render({
-			ctx: context,
-			params: resolvedParams,
-			width: DEFAULT_GRAPHIC_SOURCE_SIZE,
-			height: DEFAULT_GRAPHIC_SOURCE_SIZE,
-		});
+    const { canvas, context } = createCanvasSurface({
+      width: DEFAULT_GRAPHIC_SOURCE_SIZE,
+      height: DEFAULT_GRAPHIC_SOURCE_SIZE,
+    });
 
-		this.cachedKey = cacheKey;
-		this.cachedSource = canvas;
-		return canvas;
-	}
+    definition.render({
+      ctx: context,
+      params: resolvedParams,
+      width: DEFAULT_GRAPHIC_SOURCE_SIZE,
+      height: DEFAULT_GRAPHIC_SOURCE_SIZE,
+    });
+
+    this.cachedKey = cacheKey;
+    this.cachedSource = canvas;
+    return canvas;
+  }
 }

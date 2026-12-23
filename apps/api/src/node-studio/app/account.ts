@@ -6,7 +6,13 @@
 // 401 path stays in the adapters. Signature matches the shared layer.
 import type { SessionUser } from "../access.js";
 
-const admins = () => new Set((process.env.ADMIN_EMAILS ?? "reotamai5@gmail.com").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+const admins = () =>
+  new Set(
+    (process.env.ADMIN_EMAILS ?? "reotamai5@gmail.com")
+      .split(",")
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean),
+  );
 
 export async function getMe(user: SessionUser) {
   const email = (user.email ?? "").toLowerCase();

@@ -1,7 +1,7 @@
-import{hasAnsweredSurvey}from"./onboarding-state.js";
-import {currentAdmin} from "./admin-state.js";
-import {hasAppSubscription} from "./subscription-access.js";
-import{publicationFingerprint}from"./marketplace-publications.js";
+import { hasAnsweredSurvey } from "./onboarding-state.js";
+import { currentAdmin } from "./admin-state.js";
+import { hasAppSubscription } from "./subscription-access.js";
+import { publicationFingerprint } from "./marketplace-publications.js";
 // Auth/session, admin, suspension and workflow access rules for node-studio.
 // Paid workflows: view/copy/run only after purchase (Reo's 2026-11-04 amendment
 // to PRD sections 4/5.2). Purchase entitlement is READ through the payments
@@ -22,9 +22,16 @@ import { db } from "../db/index.js";
 import { studioUserSuspensions, studioWorkflows } from "../db/node-studio-schema.js";
 import { users } from "../db/schema.js";
 import type { BillingService } from "./billing-service.js";
-import { StudioError, type StudioGraph, type WorkflowFull, type WorkflowRestricted, type WorkflowSale } from "./types.js";
+import {
+  StudioError,
+  type StudioGraph,
+  type WorkflowFull,
+  type WorkflowRestricted,
+  type WorkflowSale,
+} from "./types.js";
 
 export type SessionUser = { id: string; email?: string | null; name?: string | null };
+
 export type WorkflowRow = typeof studioWorkflows.$inferSelect;
 
 export async function getSessionUser(req: any): Promise<SessionUser | null> {
@@ -39,15 +46,23 @@ export async function requireUser(req: any): Promise<SessionUser> {
 }
 
 // Same operator policy as the existing server (ADMIN_EMAILS env, owner default).
-export function isAdminUser(user:SessionUser|null):boolean{return currentAdmin(user);}
+export function isAdminUser(user: SessionUser | null): boolean {
+  return currentAdmin(user);
+}
+
 export function requireAdmin(user: SessionUser): void {
   if (!isAdminUser(user)) throw new StudioError(403, "forbidden", "管理者権限がありません。");
 }
 
 export async function isSuspended(userId: string): Promise<boolean> {
-  const [row] = await db.select({ userId: studioUserSuspensions.userId }).from(studioUserSuspensions).where(eq(studioUserSuspensions.userId, userId)).limit(1);
+  const [row] = await db
+    .select({ userId: studioUserSuspensions.userId })
+    .from(studioUserSuspensions)
+    .where(eq(studioUserSuspensions.userId, userId))
+    .limit(1);
   return !!row;
 }
+
 export async function requireNotSuspended(userId: string): Promise<void> {
   if (await isSuspended(userId)) throw new StudioError(403, "account_suspended", "このアカウントは停止されています。");
 }
@@ -59,36 +74,48 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // as the UUID path - an alias never widens an audience.
 const SHARE_ID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const SHARE_ID_RE = /^[0-9A-Za-z]{10}$/;
+
 function newShareId(): string {
   let s = "";
   for (let i = 0; i < 10; i++) s += SHARE_ID_ALPHABET[randomInt(SHARE_ID_ALPHABET.length)];
   return s;
 }
+
 // Mint once, lazily (publish + owner GET). Concurrent mints converge on the
 // first winner; a lost race re-reads the persisted winner.
 export async function ensureShareId(workflow: WorkflowRow): Promise<string> {
   if (workflow.shareId) return workflow.shareId;
   for (let attempt = 0; attempt < 5; attempt++) {
     const candidate = newShareId();
-    const [row] = await db.update(studioWorkflows).set({ shareId: candidate })
+    const [row] = await db
+      .update(studioWorkflows)
+      .set({ shareId: candidate })
       .where(and(eq(studioWorkflows.id, workflow.id), isNull(studioWorkflows.shareId)))
       .returning({ shareId: studioWorkflows.shareId });
     if (row?.shareId) return row.shareId;
-    const [existing] = await db.select({ shareId: studioWorkflows.shareId }).from(studioWorkflows).where(eq(studioWorkflows.id, workflow.id)).limit(1);
+    const [existing] = await db
+      .select({ shareId: studioWorkflows.shareId })
+      .from(studioWorkflows)
+      .where(eq(studioWorkflows.id, workflow.id))
+      .limit(1);
     if (existing?.shareId) return existing.shareId;
   }
+
   throw new StudioError(500, "internal", "共有IDを発行できませんでした。");
 }
+
 export async function loadWorkflow(id: string): Promise<WorkflowRow | null> {
   const key = String(id ?? "");
   if (UUID_RE.test(key)) {
     const [row] = await db.select().from(studioWorkflows).where(eq(studioWorkflows.id, key)).limit(1);
     return row ?? null;
   }
+
   if (SHARE_ID_RE.test(key)) {
     const [row] = await db.select().from(studioWorkflows).where(eq(studioWorkflows.shareId, key)).limit(1);
     return row ?? null;
   }
+
   return null;
 }
 
@@ -96,31 +123,54 @@ export async function loadWorkflow(id: string): Promise<WorkflowRow | null> {
 // status so payments can refuse purchases of suspended workflows.
 export async function lookupStudioWorkflow(workflowId: string) {
   const row = await loadWorkflow(workflowId);
-  return row ? { id: row.id, ownerId: row.ownerId, priceCredits: row.priceCredits, visibility: row.visibility, status: row.status } : null;
+  return row
+    ? {
+        id: row.id,
+        ownerId: row.ownerId,
+        priceCredits: row.priceCredits,
+        visibility: row.visibility,
+        status: row.status,
+      }
+    : null;
 }
 
-export type AccessLevel = "owner" | "owner_suspended" | "admin" | "granted" | "purchase_required" | "subscription_required" | "survey_required" | "anonymous" | "none";
+export type AccessLevel =
+  | "owner"
+  | "owner_suspended"
+  | "admin"
+  | "granted"
+  | "purchase_required"
+  | "subscription_required"
+  | "survey_required"
+  | "anonymous"
+  | "none";
 
 // Current shared workflows have no purchase requirement. Existing explicit
 // entitlement IDs remain enforced by the copy/asset paths independently.
-export function workflowRequiresPurchase(_workflow: unknown): boolean { return false; }
+export function workflowRequiresPurchase(_workflow: unknown): boolean {
+  return false;
+}
 
-export async function accessFor(user: SessionUser | null, workflow: WorkflowRow, billing: BillingService): Promise<AccessLevel> {
-  const owner=!!user&&workflow.ownerId===user.id;
+export async function accessFor(
+  user: SessionUser | null,
+  workflow: WorkflowRow,
+  billing: BillingService,
+): Promise<AccessLevel> {
+  const owner = !!user && workflow.ownerId === user.id;
   // Check resource visibility before subscription, preserving private existence ACL.
-  if(workflow.status!=="active"&&!owner)return "none";
-  if(!owner&&workflow.visibility!=="public")return "none";
-  if(user&&!await hasAnsweredSurvey(user.id))return "survey_required";
-  if(!user||!await hasAppSubscription(billing,user.id))return "subscription_required";
-  if(workflow.status!=="active")return "owner_suspended";
-  return owner?"owner":"granted";
-
+  if (workflow.status !== "active" && !owner) return "none";
+  if (!owner && workflow.visibility !== "public") return "none";
+  if (user && !(await hasAnsweredSurvey(user.id))) return "survey_required";
+  if (!user || !(await hasAppSubscription(billing, user.id))) return "subscription_required";
+  if (workflow.status !== "active") return "owner_suspended";
+  return owner ? "owner" : "granted";
 }
 
 // Execution/copy access: suspended workflows are blocked for everyone but admins.
 export function canRun(access: AccessLevel): boolean {
   return access === "owner" || access === "admin" || access === "granted";
 }
+
 // Read-own access (view, edit metadata): owner keeps read access when suspended.
 export function canView(access: AccessLevel): boolean {
   return canRun(access) || access === "owner_suspended";
@@ -129,10 +179,14 @@ export function canView(access: AccessLevel): boolean {
 // Hide existence of workflows the caller may not see at all.
 export function accessError(access: AccessLevel): StudioError {
   if (access === "none") return new StudioError(404, "not_found", "ワークフローが見つかりません。");
-  if (access === "survey_required") return new StudioError(403,"survey_required","はじめにアンケートにご回答ください。");
-  if (access === "subscription_required") return new StudioError(402,"subscription_required","この機能を利用するには月額プランへの登録が必要です。");
-  if (access === "purchase_required") return new StudioError(403, "purchase_required", "このワークフローは購入後に利用できます。");
-  if (access === "owner_suspended") return new StudioError(403, "workflow_suspended", "このワークフローは運営により非公開化されています。");
+  if (access === "survey_required")
+    return new StudioError(403, "survey_required", "はじめにアンケートにご回答ください。");
+  if (access === "subscription_required")
+    return new StudioError(402, "subscription_required", "この機能を利用するには月額プランへの登録が必要です。");
+  if (access === "purchase_required")
+    return new StudioError(403, "purchase_required", "このワークフローは購入後に利用できます。");
+  if (access === "owner_suspended")
+    return new StudioError(403, "workflow_suspended", "このワークフローは運営により非公開化されています。");
   return new StudioError(403, "forbidden", "このワークフローへのアクセス権がありません。");
 }
 
@@ -142,18 +196,29 @@ export type SaleCapability = { enabled: boolean; note?: string | null };
 
 // Sharing is not a workflow sale. Keep the public DTO free of retired cash prices.
 export function workflowSale(_row: unknown, _cap?: SaleCapability | null): WorkflowSale {
-  return {mode:"free",currency:null,status:"unavailable"};
+  return { mode: "free", currency: null, status: "unavailable" };
 }
 
 export function toWorkflowFull(row: WorkflowRow, cap?: SaleCapability | null): WorkflowFull {
   return {
-    id: row.id, shareId: row.shareId ?? null, name: row.name, ownerId: row.ownerId, version: row.version,
-    marketplace: {listingId:row.marketplaceListingId??null,publishedVersion:row.marketplaceVersion??null,publishedFingerprint:row.marketplaceFingerprint??null,hasUnpublishedChanges:row.marketplaceFingerprint!==publicationFingerprint(row)},
+    id: row.id,
+    shareId: row.shareId ?? null,
+    name: row.name,
+    ownerId: row.ownerId,
+    version: row.version,
+    marketplace: {
+      listingId: row.marketplaceListingId ?? null,
+      publishedVersion: row.marketplaceVersion ?? null,
+      publishedFingerprint: row.marketplaceFingerprint ?? null,
+      hasUnpublishedChanges: row.marketplaceFingerprint !== publicationFingerprint(row),
+    },
     graph: (row.graph as StudioGraph) ?? { nodes: [], edges: [] },
-    visibility: row.visibility, priceCredits: row.priceCredits,
+    visibility: row.visibility,
+    priceCredits: row.priceCredits,
     sale: workflowSale(row, cap),
     creatorDisplayName: row.creatorDisplayName ?? null,
-    createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }
 
@@ -162,10 +227,14 @@ export function toWorkflowFull(row: WorkflowRow, cap?: SaleCapability | null): W
 export function toWorkflowRestricted(row: WorkflowRow, cap?: SaleCapability | null): WorkflowRestricted {
   const graph = (row.graph as StudioGraph | undefined) ?? { nodes: [], edges: [] };
   return {
-    id: row.id, name: row.name, creatorDisplayName: row.creatorDisplayName ?? null,
-    visibility: row.visibility, priceCredits: row.priceCredits,
+    id: row.id,
+    name: row.name,
+    creatorDisplayName: row.creatorDisplayName ?? null,
+    visibility: row.visibility,
+    priceCredits: row.priceCredits,
     sale: workflowSale(row, cap),
     nodeCount: Array.isArray(graph.nodes) ? graph.nodes.length : 0,
-    createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }

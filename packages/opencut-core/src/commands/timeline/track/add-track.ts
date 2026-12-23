@@ -2,122 +2,107 @@ import { Command, type CommandResult } from "../../base-command.js";
 import type { SceneTracks, TrackType } from "../../../timeline/index.js";
 import { generateUUID } from "../../../utils/id.js";
 import { EditorCore } from "../../../core/index.js";
-import {
-	buildEmptyTrack,
-	getDefaultInsertIndexForTrack,
-} from "../../../timeline/placement/index.js";
+import { buildEmptyTrack, getDefaultInsertIndexForTrack } from "../../../timeline/placement/index.js";
 
 export class AddTrackCommand extends Command {
-	private trackId: string;
-	private savedState: SceneTracks | null = null;
+  private trackId: string;
 
-	constructor({
-		type,
-		index,
-	}: {
-		type: TrackType;
-		index?: number;
-	}) {
-		super();
-		this.type = type;
-		this.index = index;
-		this.trackId = generateUUID();
-	}
+  private savedState: SceneTracks | null = null;
 
-	private type: TrackType;
-	private index?: number;
+  constructor({ type, index }: { type: TrackType; index?: number }) {
+    super();
+    this.type = type;
+    this.index = index;
+    this.trackId = generateUUID();
+  }
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedState = editor.scenes.getActiveScene().tracks;
+  private type: TrackType;
 
-		const insertIndex =
-			this.index ??
-			getDefaultInsertIndexForTrack({
-				tracks: this.savedState,
-				trackType: this.type,
-			});
+  private index?: number;
 
-		const updatedTracks =
-			this.type === "audio"
-				? buildAudioTrackState({
-						tracks: this.savedState,
-						insertIndex,
-						trackId: this.trackId,
-					})
-				: buildOverlayTrackState({
-						tracks: this.savedState,
-						insertIndex,
-						trackId: this.trackId,
-						trackType: this.type,
-					});
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedState = editor.scenes.getActiveScene().tracks;
 
-		editor.timeline.updateTracks(updatedTracks);
-		return undefined;
-	}
+    const insertIndex =
+      this.index ??
+      getDefaultInsertIndexForTrack({
+        tracks: this.savedState,
+        trackType: this.type,
+      });
 
-	undo(): void {
-		if (this.savedState) {
-			const editor = EditorCore.getInstance();
-			editor.timeline.updateTracks(this.savedState);
-		}
-	}
+    const updatedTracks =
+      this.type === "audio"
+        ? buildAudioTrackState({
+            tracks: this.savedState,
+            insertIndex,
+            trackId: this.trackId,
+          })
+        : buildOverlayTrackState({
+            tracks: this.savedState,
+            insertIndex,
+            trackId: this.trackId,
+            trackType: this.type,
+          });
 
-	getTrackId(): string {
-		return this.trackId;
-	}
+    editor.timeline.updateTracks(updatedTracks);
+    return undefined;
+  }
+
+  undo(): void {
+    if (this.savedState) {
+      const editor = EditorCore.getInstance();
+      editor.timeline.updateTracks(this.savedState);
+    }
+  }
+
+  getTrackId(): string {
+    return this.trackId;
+  }
 }
 
 function buildAudioTrackState({
-	tracks,
-	insertIndex,
-	trackId,
+  tracks,
+  insertIndex,
+  trackId,
 }: {
-	tracks: SceneTracks;
-	insertIndex: number;
-	trackId: string;
+  tracks: SceneTracks;
+  insertIndex: number;
+  trackId: string;
 }): SceneTracks {
-	const audioInsertIndex = Math.max(0, insertIndex - tracks.overlay.length - 1);
-	const newTrack = buildEmptyTrack({
-		id: trackId,
-		type: "audio",
-	});
-	return {
-		...tracks,
-		audio: [
-			...tracks.audio.slice(0, audioInsertIndex),
-			newTrack,
-			...tracks.audio.slice(audioInsertIndex),
-		],
-	};
+  const audioInsertIndex = Math.max(0, insertIndex - tracks.overlay.length - 1);
+  const newTrack = buildEmptyTrack({
+    id: trackId,
+    type: "audio",
+  });
+  return {
+    ...tracks,
+    audio: [...tracks.audio.slice(0, audioInsertIndex), newTrack, ...tracks.audio.slice(audioInsertIndex)],
+  };
 }
 
 function buildOverlayTrackState({
-	tracks,
-	insertIndex,
-	trackId,
-	trackType,
+  tracks,
+  insertIndex,
+  trackId,
+  trackType,
 }: {
-	tracks: SceneTracks;
-	insertIndex: number;
-	trackId: string;
-	trackType: Exclude<TrackType, "audio">;
+  tracks: SceneTracks;
+  insertIndex: number;
+  trackId: string;
+  trackType: Exclude<TrackType, "audio">;
 }): SceneTracks {
-	const overlayInsertIndex = Math.min(insertIndex, tracks.overlay.length);
-	const newTrack =
-		trackType === "video"
-			? buildEmptyTrack({ id: trackId, type: "video" })
-			: trackType === "text"
-				? buildEmptyTrack({ id: trackId, type: "text" })
-				: trackType === "graphic"
-					? buildEmptyTrack({ id: trackId, type: "graphic" })
-					: buildEmptyTrack({ id: trackId, type: "effect" });
-	return {
-		...tracks,
-		overlay: [
-			...tracks.overlay.slice(0, overlayInsertIndex),
-			newTrack,
-			...tracks.overlay.slice(overlayInsertIndex),
-		],
-	};
+  const overlayInsertIndex = Math.min(insertIndex, tracks.overlay.length);
+  const newTrack =
+    trackType === "video"
+      ? buildEmptyTrack({ id: trackId, type: "video" })
+      : trackType === "text"
+        ? buildEmptyTrack({ id: trackId, type: "text" })
+        : trackType === "graphic"
+          ? buildEmptyTrack({ id: trackId, type: "graphic" })
+          : buildEmptyTrack({ id: trackId, type: "effect" });
+  return {
+    ...tracks,
+    overlay: [...tracks.overlay.slice(0, overlayInsertIndex), newTrack, ...tracks.overlay.slice(overlayInsertIndex)],
+  };
 }

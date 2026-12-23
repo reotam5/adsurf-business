@@ -2,37 +2,36 @@ import type { EditorCore } from "../index.js";
 import type { DiagnosticDefinition } from "../../diagnostics/types.js";
 
 interface DiagnosticRegistration extends DiagnosticDefinition {
-	check: (editor: EditorCore) => boolean;
+  check: (editor: EditorCore) => boolean;
 }
 
 export class DiagnosticsManager {
-	private readonly registrations: DiagnosticRegistration[] = [];
-	private readonly listeners = new Set<() => void>();
+  private readonly registrations: DiagnosticRegistration[] = [];
 
-	constructor(private editor: EditorCore) {}
+  private readonly listeners = new Set<() => void>();
 
-	register(registration: DiagnosticRegistration): void {
-		this.registrations.push(registration);
-		this.notify();
-	}
+  constructor(private editor: EditorCore) {}
 
-	getActive(options?: { scope?: string }): ReadonlyArray<DiagnosticDefinition> {
-		const candidates =
-			options?.scope !== undefined
-				? this.registrations.filter((r) => r.scope === options.scope)
-				: this.registrations;
+  register(registration: DiagnosticRegistration): void {
+    this.registrations.push(registration);
+    this.notify();
+  }
 
-		return candidates.filter((r) => r.check(this.editor));
-	}
+  getActive(options?: { scope?: string }): ReadonlyArray<DiagnosticDefinition> {
+    const candidates =
+      options?.scope !== undefined ? this.registrations.filter((r) => r.scope === options.scope) : this.registrations;
 
-	subscribe(listener: () => void): () => void {
-		this.listeners.add(listener);
-		return () => this.listeners.delete(listener);
-	}
+    return candidates.filter((r) => r.check(this.editor));
+  }
 
-	notify(): void {
-		this.listeners.forEach((listener) => {
-			listener();
-		});
-	}
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  notify(): void {
+    this.listeners.forEach((listener) => {
+      listener();
+    });
+  }
 }

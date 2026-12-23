@@ -4,69 +4,58 @@ import { EditorCore } from "../../../core/index.js";
 import type { TimelineTrack } from "../../../timeline/index.js";
 
 function removeTrackElements<TTrack extends TimelineTrack>({
-	track,
-	elements,
+  track,
+  elements,
 }: {
-	track: TTrack;
-	elements: { trackId: string; elementId: string }[];
+  track: TTrack;
+  elements: { trackId: string; elementId: string }[];
 }): TTrack {
-	const nextElements = track.elements.filter(
-		(element) =>
-			!elements.some(
-				(target) =>
-					target.trackId === track.id && target.elementId === element.id,
-			),
-	);
+  const nextElements = track.elements.filter(
+    (element) => !elements.some((target) => target.trackId === track.id && target.elementId === element.id),
+  );
 
-	return { ...track, elements: nextElements } as TTrack;
+  return { ...track, elements: nextElements } as TTrack;
 }
 
 export class DeleteElementsCommand extends Command {
-	private savedState: SceneTracks | null = null;
-	private readonly elements: { trackId: string; elementId: string }[];
+  private savedState: SceneTracks | null = null;
 
-	constructor({
-		elements,
-	}: {
-		elements: { trackId: string; elementId: string }[];
-	}) {
-		super();
-		this.elements = elements;
-	}
+  private readonly elements: { trackId: string; elementId: string }[];
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		this.savedState = editor.scenes.getActiveScene().tracks;
+  constructor({ elements }: { elements: { trackId: string; elementId: string }[] }) {
+    super();
+    this.elements = elements;
+  }
 
-		const updatedTracks: SceneTracks = {
-			overlay: this.savedState.overlay.map((track) =>
-				removeTrackElements({ track, elements: this.elements }),
-			),
-			main: removeTrackElements({
-				track: this.savedState.main,
-				elements: this.elements,
-			}),
-			audio: this.savedState.audio.map((track) =>
-				removeTrackElements({ track, elements: this.elements }),
-			),
-		};
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    this.savedState = editor.scenes.getActiveScene().tracks;
 
-		editor.timeline.updateTracks(updatedTracks);
+    const updatedTracks: SceneTracks = {
+      overlay: this.savedState.overlay.map((track) => removeTrackElements({ track, elements: this.elements })),
+      main: removeTrackElements({
+        track: this.savedState.main,
+        elements: this.elements,
+      }),
+      audio: this.savedState.audio.map((track) => removeTrackElements({ track, elements: this.elements })),
+    };
 
-		return {
-			selection: {
-				selectedElements: [],
-				selectedKeyframes: [],
-				keyframeSelectionAnchor: null,
-				selectedMaskPoints: null,
-			},
-		};
-	}
+    editor.timeline.updateTracks(updatedTracks);
 
-	undo(): void {
-		if (this.savedState) {
-			const editor = EditorCore.getInstance();
-			editor.timeline.updateTracks(this.savedState);
-		}
-	}
+    return {
+      selection: {
+        selectedElements: [],
+        selectedKeyframes: [],
+        keyframeSelectionAnchor: null,
+        selectedMaskPoints: null,
+      },
+    };
+  }
+
+  undo(): void {
+    if (this.savedState) {
+      const editor = EditorCore.getInstance();
+      editor.timeline.updateTracks(this.savedState);
+    }
+  }
 }

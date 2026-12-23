@@ -29,11 +29,13 @@ async function requireAdminUser(req: any, reply: FastifyReply): Promise<{ id: st
     reply.code(401).send({ error: { code: "unauthorized", message: "ログインが必要です。" } });
     return null;
   }
+
   await refreshAdminState();
   if (!currentAdmin(u)) {
     reply.code(403).send({ error: { code: "forbidden", message: "管理者権限がありません。" } });
     return null;
   }
+
   return { id: u.id };
 }
 
@@ -44,11 +46,14 @@ function handleError(reply: FastifyReply, error: unknown) {
 
 export function registerPayoutFeeReadinessRoutes(app: FastifyInstance, deps: PayoutFeeReadinessRouteDeps) {
   app.post("/api/studio/billing/admin/payouts/fee-readiness", async (req: any, reply: FastifyReply) => {
-    const user = await requireAdminUser(req, reply); if (!user) return;
+    const user = await requireAdminUser(req, reply);
+    if (!user) return;
     try {
       const payoutId = String(req.body?.payoutId ?? "");
       if (!UUID_RE.test(payoutId)) throw new BillingError("invalid_request", "payoutId が必要です。", 400);
       return await getPayoutFeeReadiness(payoutId, { execution: deps.feeExecutionCapability() });
-    } catch (e) { return handleError(reply, e); }
+    } catch (e) {
+      return handleError(reply, e);
+    }
   });
 }

@@ -1,4 +1,4 @@
-import {fenceVedAccountMutation} from "../ved-account-deletion-fence.js";
+import { fenceVedAccountMutation } from "../ved-account-deletion-fence.js";
 // app/ved-sound-favorites.ts - VED account-scoped sound favorites (issue #5
 // additional parity scope: "Add owner-scoped sound favorite/unfavorite/list
 // capability. If UI Clear all remains, expose its same account-scoped clear
@@ -21,7 +21,9 @@ import type { SessionUser } from "../access.js";
 import { StudioError } from "../types.js";
 import { STARTER_CATALOG } from "opencut-core/sounds/starter-catalog-data.js";
 
-const catalogByNumericId = new Map<number, (typeof STARTER_CATALOG.items)[number]>(STARTER_CATALOG.items.map((item) => [item.numericId, item]));
+const catalogByNumericId = new Map<number, (typeof STARTER_CATALOG.items)[number]>(
+  STARTER_CATALOG.items.map((item) => [item.numericId, item]),
+);
 
 // DTO mirrors the fork's SavedSound shape (opencut-core/sounds/types.ts) so
 // the UI storage seam round-trips without translation. Field mapping matches
@@ -73,12 +75,15 @@ export type SoundCatalogEntryDto = {
 const CATALOG_RESULT_LIMIT = 50;
 
 export function searchSoundCatalog(body: unknown) {
-  const query = typeof (body as { query?: unknown } | null)?.query === "string"
-    ? (body as { query: string }).query.trim().toLocaleLowerCase()
-    : "";
+  const query =
+    typeof (body as { query?: unknown } | null)?.query === "string"
+      ? (body as { query: string }).query.trim().toLocaleLowerCase()
+      : "";
   const words = query.split(/\s+/).filter(Boolean);
   const matches = STARTER_CATALOG.items
-    .filter((item) => words.every((word) => `${item.name} ${item.category} ${item.tags.join(" ")}`.toLocaleLowerCase().includes(word)))
+    .filter((item) =>
+      words.every((word) => `${item.name} ${item.category} ${item.tags.join(" ")}`.toLocaleLowerCase().includes(word)),
+    )
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
   const results: SoundCatalogEntryDto[] = matches.slice(0, CATALOG_RESULT_LIMIT).map((item) => ({
     id: item.numericId,
@@ -100,6 +105,7 @@ function parseSoundId(raw: unknown): number {
   if (typeof soundId !== "number" || !Number.isInteger(soundId) || !Number.isFinite(soundId)) {
     throw new StudioError(400, "invalid_sound_id", "サウンドIDが不正です。");
   }
+
   return soundId;
 }
 
@@ -138,6 +144,7 @@ export async function listSoundFavorites(user: SessionUser, query: unknown) {
     sounds.push(toDto(item, row.createdAt));
     if (!lastModified || row.createdAt > lastModified) lastModified = row.createdAt;
   }
+
   return { sounds, lastModified: lastModified ? lastModified.toISOString() : null };
 }
 
@@ -150,19 +157,19 @@ export async function addSoundFavorite(user: SessionUser, body: unknown) {
   if (!item) throw new StudioError(404, "sound_not_found", "そのサウンドはカタログにありません。");
   // Idempotent add (retry/duplicate toggle safe): the (owner, sound) unique
   // index is the guard; a conflict returns the existing row unchanged.
-  return db.transaction(async(tx:any)=>{
-    await fenceVedAccountMutation(tx,user.id);
-  await tx
-    .insert(studioSoundFavorites)
-    .values({ ownerId: user.id, soundId })
-    .onConflictDoNothing({ target: [studioSoundFavorites.ownerId, studioSoundFavorites.soundId] });
-  const [row] = await tx
-    .select()
-    .from(studioSoundFavorites)
-    .where(and(eq(studioSoundFavorites.ownerId, user.id), eq(studioSoundFavorites.soundId, soundId)))
-    .limit(1);
-  if (!row) throw new StudioError(500, "favorite_write_failed", "保存に失敗しました。もう一度お試しください。");
-  return { favorite: toDto(item, row.createdAt) };
+  return db.transaction(async (tx: any) => {
+    await fenceVedAccountMutation(tx, user.id);
+    await tx
+      .insert(studioSoundFavorites)
+      .values({ ownerId: user.id, soundId })
+      .onConflictDoNothing({ target: [studioSoundFavorites.ownerId, studioSoundFavorites.soundId] });
+    const [row] = await tx
+      .select()
+      .from(studioSoundFavorites)
+      .where(and(eq(studioSoundFavorites.ownerId, user.id), eq(studioSoundFavorites.soundId, soundId)))
+      .limit(1);
+    if (!row) throw new StudioError(500, "favorite_write_failed", "保存に失敗しました。もう一度お試しください。");
+    return { favorite: toDto(item, row.createdAt) };
   });
 }
 
@@ -172,13 +179,13 @@ export async function removeSoundFavorite(user: SessionUser, body: unknown) {
   // Idempotent remove: deleting an absent favorite succeeds so a retry or a
   // stale UI never errors on an already-correct state. Works even when the
   // id no longer resolves in the catalog.
-  return db.transaction(async(tx:any)=>{
-    await fenceVedAccountMutation(tx,user.id);
-  const deleted = await tx
-    .delete(studioSoundFavorites)
-    .where(and(eq(studioSoundFavorites.ownerId, user.id), eq(studioSoundFavorites.soundId, soundId)))
-    .returning({ id: studioSoundFavorites.id });
-  return { removed: deleted.length > 0 };
+  return db.transaction(async (tx: any) => {
+    await fenceVedAccountMutation(tx, user.id);
+    const deleted = await tx
+      .delete(studioSoundFavorites)
+      .where(and(eq(studioSoundFavorites.ownerId, user.id), eq(studioSoundFavorites.soundId, soundId)))
+      .returning({ id: studioSoundFavorites.id });
+    return { removed: deleted.length > 0 };
   });
 }
 
@@ -190,12 +197,13 @@ export async function clearSoundFavorites(user: SessionUser, body: unknown) {
   if ((body as { confirm?: unknown } | null)?.confirm !== true) {
     throw new StudioError(400, "confirm_required", "消去するには確認が必要です。");
   }
-  return db.transaction(async(tx:any)=>{
-    await fenceVedAccountMutation(tx,user.id);
-  const deleted = await tx
-    .delete(studioSoundFavorites)
-    .where(eq(studioSoundFavorites.ownerId, user.id))
-    .returning({ id: studioSoundFavorites.id });
-  return { removed: deleted.length };
+
+  return db.transaction(async (tx: any) => {
+    await fenceVedAccountMutation(tx, user.id);
+    const deleted = await tx
+      .delete(studioSoundFavorites)
+      .where(eq(studioSoundFavorites.ownerId, user.id))
+      .returning({ id: studioSoundFavorites.id });
+    return { removed: deleted.length };
   });
 }

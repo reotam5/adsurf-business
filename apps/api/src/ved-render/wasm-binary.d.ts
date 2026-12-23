@@ -3,6 +3,6 @@
 // opencut-wasm never reaches this declaration - it is excluded from the
 // render bundle by the wasm-esm-init alias.
 declare module "*.wasm" {
-	const bytes: Uint8Array;
-	export default bytes;
+  const bytes: Uint8Array;
+  export default bytes;
 }

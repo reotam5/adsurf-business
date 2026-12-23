@@ -30,7 +30,11 @@ export type PackKey = "pack_small" | "pack_medium" | "pack_large";
 // The legacy JPY packs (100/700, 300/2100, 1000/7000) were agent-implemented, never
 // user-approved, and were removed 2026-11-14 - they must never be published anywhere.
 export const PACK_CURRENCY = "usd" as const;
-export const USD_PACKS: Record<PackKey, { key: PackKey; nameJa: string; credits: number; priceMinor: number; currency: typeof PACK_CURRENCY }> = {
+
+export const USD_PACKS: Record<
+  PackKey,
+  { key: PackKey; nameJa: string; credits: number; priceMinor: number; currency: typeof PACK_CURRENCY }
+> = {
   pack_small: { key: "pack_small", nameJa: "スモール", credits: 350, priceMinor: 1999, currency: PACK_CURRENCY },
   pack_medium: { key: "pack_medium", nameJa: "ミディアム", credits: 900, priceMinor: 4999, currency: PACK_CURRENCY },
   pack_large: { key: "pack_large", nameJa: "ラージ", credits: 1800, priceMinor: 9999, currency: PACK_CURRENCY },

@@ -10,14 +10,27 @@ export function startOwnedInterval(options: {
   let pending: Promise<void> | null = null;
   const tick = () => {
     if (stopped || pending) return;
-    pending = Promise.resolve().then(options.run).then(() => {}, () => { options.onError(); })
-      .finally(() => { pending = null; });
+    pending = Promise.resolve()
+      .then(options.run)
+      .then(
+        () => {},
+        () => {
+          options.onError();
+        },
+      )
+      .finally(() => {
+        pending = null;
+      });
   };
   const timer = setInterval(tick, options.intervalMs);
   timer.unref?.();
   if (options.immediate) tick();
   return Object.freeze({
     snapshot: () => ({ stopped, pending: pending !== null }),
-    stop() { stopped = true; clearInterval(timer); return pending ?? Promise.resolve(); },
+    stop() {
+      stopped = true;
+      clearInterval(timer);
+      return pending ?? Promise.resolve();
+    },
   });
 }

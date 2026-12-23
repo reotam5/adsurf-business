@@ -10,110 +10,122 @@ import { hasMediaId } from "../../timeline/element-utils.js";
 import type { SceneTracks } from "../../timeline/index.js";
 
 export class RemoveMediaAssetCommand extends Command {
-	private savedAssets: MediaAsset[] | null = null;
-	private savedScenes: ReturnType<EditorCore["scenes"]["getScenes"]> | null = null;
-	private savedActiveSceneId: string | undefined;
-	private removedAsset: MediaAsset | null = null;
+  private savedAssets: MediaAsset[] | null = null;
 
-	constructor({
-		projectId,
-		assetId,
-	}: {
-		projectId: string;
-		assetId: string;
-	}) {
-		super();
-		this.projectId = projectId;
-		this.assetId = assetId;
-	}
+  private savedScenes: ReturnType<EditorCore["scenes"]["getScenes"]> | null = null;
 
-	private projectId: string;
-	private assetId: string;
+  private savedActiveSceneId: string | undefined;
 
-	// Captured at execute() (HIS arch A): the undo's restore must target the
-	// persistence override that handled THIS removal's delete - never a
-	// later session's global override.
-	private capturedOverride: MediaPersistenceOverride | null = null;
+  private removedAsset: MediaAsset | null = null;
 
-	execute(): CommandResult | undefined {
-		const editor = EditorCore.getInstance();
-		const assets = editor.media.getAssets();
+  constructor({ projectId, assetId }: { projectId: string; assetId: string }) {
+    super();
+    this.projectId = projectId;
+    this.assetId = assetId;
+  }
 
-		this.savedAssets = [...assets];
-		this.savedScenes = structuredClone(editor.scenes.getScenes());
-		this.savedActiveSceneId = editor.scenes.getActiveScene().id;
+  private projectId: string;
 
-		this.removedAsset =
-			assets.find((media) => media.id === this.assetId) ?? null;
+  private assetId: string;
 
-		if (!this.removedAsset) {
-			console.error("Media asset not found:", this.assetId);
-			return;
-		}
+  // Captured at execute() (HIS arch A): the undo's restore must target the
+  // persistence override that handled THIS removal's delete - never a
+  // later session's global override.
+  private capturedOverride: MediaPersistenceOverride | null = null;
 
-		if (this.removedAsset.url) {
-			URL.revokeObjectURL(this.removedAsset.url);
-		}
-		if (this.removedAsset.thumbnailUrl) {
-			URL.revokeObjectURL(this.removedAsset.thumbnailUrl);
-		}
+  execute(): CommandResult | undefined {
+    const editor = EditorCore.getInstance();
+    const assets = editor.media.getAssets();
 
-		videoCache.clearVideo({ mediaId: this.assetId });
-		waveformCache.clearSource({
-			sourceKey: buildWaveformSourceKey({
-				kind: "media",
-				id: this.assetId,
-			}),
-		});
+    this.savedAssets = [...assets];
+    this.savedScenes = structuredClone(editor.scenes.getScenes());
+    this.savedActiveSceneId = editor.scenes.getActiveScene().id;
 
-		editor.media.setAssets({
-			assets: assets.filter((media) => media.id !== this.assetId),
-		});
+    this.removedAsset = assets.find((media) => media.id === this.assetId) ?? null;
 
-		// Remove references in every scene atomically. The outer command owns
-		// all scene before-states; undo cannot depend on nested history entries.
-		const removeFromTrack = <T extends SceneTracks["main"] | SceneTracks["overlay"][number] | SceneTracks["audio"][number]>(track: T): T => ({...track, elements: track.elements.filter((element) => !hasMediaId(element) || element.mediaId !== this.assetId)}) as T;
-		editor.scenes.setScenes({scenes: editor.scenes.getScenes().map((scene) => ({...scene, tracks: {...scene.tracks, main: removeFromTrack(scene.tracks.main), overlay: scene.tracks.overlay.map(removeFromTrack), audio: scene.tracks.audio.map(removeFromTrack)}})), activeSceneId: this.savedActiveSceneId});
-		editor.save.markDirty();
+    if (!this.removedAsset) {
+      console.error("Media asset not found:", this.assetId);
+      return;
+    }
 
-		this.capturedOverride = storageService.getMediaPersistenceOverride();
-		storageService
-			.deleteMediaAsset({ projectId: this.projectId, id: this.assetId })
-			.catch((error) => {
-				console.error("Failed to delete media item:", error);
-			});
-	}
+    if (this.removedAsset.url) {
+      URL.revokeObjectURL(this.removedAsset.url);
+    }
 
-	undo(): void {
-		const editor = EditorCore.getInstance();
+    if (this.removedAsset.thumbnailUrl) {
+      URL.revokeObjectURL(this.removedAsset.thumbnailUrl);
+    }
 
-		if (this.savedAssets && this.removedAsset) {
-			const restoredAsset: MediaAsset = {
-				...this.removedAsset,
-				url: URL.createObjectURL(this.removedAsset.file),
-			};
+    videoCache.clearVideo({ mediaId: this.assetId });
+    waveformCache.clearSource({
+      sourceKey: buildWaveformSourceKey({
+        kind: "media",
+        id: this.assetId,
+      }),
+    });
 
-			editor.media.setAssets({
-				assets: this.savedAssets.map((a) =>
-					a.id === this.assetId ? restoredAsset : a,
-				),
-			});
+    editor.media.setAssets({
+      assets: assets.filter((media) => media.id !== this.assetId),
+    });
 
-			const persistence: MediaPersistenceOverride | typeof storageService =
-				this.capturedOverride ?? storageService;
-			persistence
-				.saveMediaAsset({
-					projectId: this.projectId,
-					mediaAsset: restoredAsset,
-				})
-				.catch((error) => {
-					console.error("Failed to restore media item on undo:", error);
-				});
-		}
+    // Remove references in every scene atomically. The outer command owns
+    // all scene before-states; undo cannot depend on nested history entries.
+    const removeFromTrack = <
+      T extends SceneTracks["main"] | SceneTracks["overlay"][number] | SceneTracks["audio"][number],
+    >(
+      track: T,
+    ): T =>
+      ({
+        ...track,
+        elements: track.elements.filter((element) => !hasMediaId(element) || element.mediaId !== this.assetId),
+      }) as T;
+    editor.scenes.setScenes({
+      scenes: editor.scenes.getScenes().map((scene) => ({
+        ...scene,
+        tracks: {
+          ...scene.tracks,
+          main: removeFromTrack(scene.tracks.main),
+          overlay: scene.tracks.overlay.map(removeFromTrack),
+          audio: scene.tracks.audio.map(removeFromTrack),
+        },
+      })),
+      activeSceneId: this.savedActiveSceneId,
+    });
+    editor.save.markDirty();
 
-		if (this.savedScenes) {
-			editor.scenes.setScenes({scenes: structuredClone(this.savedScenes), activeSceneId: this.savedActiveSceneId});
-			editor.save.markDirty();
-		}
-	}
+    this.capturedOverride = storageService.getMediaPersistenceOverride();
+    storageService.deleteMediaAsset({ projectId: this.projectId, id: this.assetId }).catch((error) => {
+      console.error("Failed to delete media item:", error);
+    });
+  }
+
+  undo(): void {
+    const editor = EditorCore.getInstance();
+
+    if (this.savedAssets && this.removedAsset) {
+      const restoredAsset: MediaAsset = {
+        ...this.removedAsset,
+        url: URL.createObjectURL(this.removedAsset.file),
+      };
+
+      editor.media.setAssets({
+        assets: this.savedAssets.map((a) => (a.id === this.assetId ? restoredAsset : a)),
+      });
+
+      const persistence: MediaPersistenceOverride | typeof storageService = this.capturedOverride ?? storageService;
+      persistence
+        .saveMediaAsset({
+          projectId: this.projectId,
+          mediaAsset: restoredAsset,
+        })
+        .catch((error) => {
+          console.error("Failed to restore media item on undo:", error);
+        });
+    }
+
+    if (this.savedScenes) {
+      editor.scenes.setScenes({ scenes: structuredClone(this.savedScenes), activeSceneId: this.savedActiveSceneId });
+      editor.save.markDirty();
+    }
+  }
 }

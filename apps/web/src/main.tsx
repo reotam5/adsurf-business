@@ -11,6 +11,7 @@ import "./app-home.css";
 const preloadRecoveryKey = "adsurf:preload-recovery";
 const currentBuild = import.meta.url;
 let reloadingForPreloadError = false;
+
 window.addEventListener("vite:preloadError", (event) => {
   event.preventDefault();
   if (reloadingForPreloadError) return;
@@ -19,7 +20,12 @@ window.addEventListener("vite:preloadError", (event) => {
     if (sessionStorage.getItem(preloadRecoveryKey) === currentBuild) return;
     sessionStorage.setItem(preloadRecoveryKey, currentBuild);
   } catch {}
+
   window.location.reload();
 });
 
-createRoot(document.getElementById("root")!).render(<React.StrictMode><RouterProvider router={appRouter} /></React.StrictMode>);
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <RouterProvider router={appRouter} />
+  </React.StrictMode>,
+);

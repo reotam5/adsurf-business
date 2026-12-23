@@ -1,0 +1,21 @@
+# Dependencies and build output
+node_modules/
+**/dist/
+**/.output/
+*.tsbuildinfo
+package-lock.json
+
+# Local Docker dev stack and release scratch
+local-dev/
+release/
+release-output/
+
+# Generated VED CSS (scripts/build-ved-css.mjs) and staged font assets
+apps/web/src/ved-generated/
+apps/web/public/fonts/
+packages/opencut-core/fonts/
+
+# Local QA artifacts
+verify-shots/
+soc-qa-*/
+.media-runtime/
