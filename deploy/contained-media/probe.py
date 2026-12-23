@@ -50,7 +50,10 @@ def cmd(args, timeout=5):
                 if len(out) + len(err) > 65536:
                     raise DockerUncertain('docker response cap')
         if p.wait(timeout=1):
-            raise DockerFailed('docker command failed')
+            # The daemon's own reason (missing pinned image, unreachable socket)
+            # is the only thing that explains a failed probe run; without it the
+            # broker reports a bare failure that reads like a transient blip.
+            raise DockerFailed('docker command failed: ' + err.decode('utf-8', 'replace')[:400].strip())
         return out.decode().strip()
     finally:
         sel.close()
@@ -446,6 +449,14 @@ def main():
     a = p.parse_args()
     if os.geteuid() != 0 or not re.fullmatch('sha256:[a-f0-9]{64}', a.image):
         raise SystemExit('root and immutable image required')
+    # The pinned sandbox image is referenced only by digest in this argv, so no
+    # container holds it and a routine `docker image prune -a` removes it. Every
+    # probe then fails closed for as long as it stays missing, which the API sees
+    # only as "admission unavailable". Refuse to serve at all instead.
+    try:
+        cmd(['image', 'inspect', a.image], timeout=30)
+    except DockerFailed:
+        raise SystemExit('pinned sandbox image missing: ' + a.image)
     for path in (a.root, os.path.dirname(a.socket)):
         st = os.lstat(path)
         if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:

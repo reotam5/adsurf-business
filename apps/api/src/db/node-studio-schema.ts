@@ -131,7 +131,7 @@ export const studioNodeRuns = pgTable(
     reconcileBlocked: boolean("reconcile_blocked").notNull().default(false),
     reconcileReason: text("reconcile_reason"),
     billingStatus: text("billing_status").notNull().default("none"), // none | authorized | settled | refunded | pending_usage | reconcile (durable follow-through state)
-    storageBlocked: boolean("storage_blocked").notNull().default(false), // output settled but storage quota blocked: durable user-visible state, retried without paid resend
+    storageBlocked: boolean("storage_blocked").notNull().default(false), // output settled but could not be published (storage quota, or the contained media probe unavailable): durable user-visible state, retried slowly without paid resend
     errorMessage: text("error_message"),
     output: jsonb("output"), // small inline outputs (LLM text); files live in studio_assets
     idempotencyKey: text("idempotency_key").notNull().unique(),

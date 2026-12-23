@@ -3280,6 +3280,16 @@ class ProviderOutputRejected extends Error {
   }
 }
 
+// Admission reached no verdict because the contained probe is absent, busy or
+// broken. The reason is the probe verdict itself, so a caller can tell one
+// occupied probe slot (retry on the next cycle) from a probe that cannot run at
+// all (report it and retry slowly) instead of treating both as a transient blip.
+class ProviderOutputUnavailable extends Error {
+  constructor(readonly reason: string) {
+    super("Provider output media admission unavailable: " + reason);
+  }
+}
+
 async function storeOutputAsset(
   run: RunRow,
   url: string,
@@ -3300,12 +3310,20 @@ async function storeOutputAsset(
   const ext = extForMime(storedType);
   const objectKey = `studio/${run.workflowId}/${run.id}/${index}.${ext}`;
   await checkRunFinalization(run);
+  // Never publish bytes as the declared output kind without a byte-bound
+  // contained admission verdict. Rejected media needs review, not a provider
+  // resend or a guessed refund, so those bytes are retained under the
+  // deterministic key. An unavailable probe stores nothing: the next attempt
+  // fetches the same bytes again, and an unadmitted object must never sit in
+  // storage looking like a stored asset (retrying also rewrote it every poll).
+  if (mediaMetadata.status !== "verified") {
+    if (mediaMetadata.status === "rejected") {
+      await putBytes(objectKey, bytes, storedType);
+      throw new ProviderOutputRejected(mediaMetadata.reason);
+    }
+    throw new ProviderOutputUnavailable(mediaMetadata.reason);
+  }
   await putBytes(objectKey, bytes, storedType);
-  // Retain paid bytes under the deterministic key, but never publish them as
-  // the declared output kind without a byte-bound contained admission verdict.
-  // Rejected media needs review, not a provider resend or a guessed refund.
-  if (mediaMetadata.status === "rejected") throw new ProviderOutputRejected(mediaMetadata.reason);
-  if (mediaMetadata.status !== "verified") throw new Error("Provider output media admission temporarily unavailable");
   try {
     await checkRunFinalization(run);
     await withStorageQuota(billingRef, run.userId, bytes.length, async (tx) => {
@@ -4042,6 +4060,33 @@ async function pollKieTasks(deps: { billing: BillingService }): Promise<void> {
                   kieCreditsProvenance: usage === null ? null : "provider_rendered",
                   usagePending,
                   billingStatus: settlement.status,
+                  updatedAt: new Date(),
+                })
+                .where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running")));
+              return;
+            }
+
+            if (storeErr instanceof ProviderOutputUnavailable) {
+              // One probe slot is occupied by another inspection: contention,
+              // not a fault. Retry on the next cycle, no user-visible state.
+              if (storeErr.reason === "probe_busy") throw storeErr;
+              // No probe configured, or the probe cannot run its contained
+              // worker. Left alone this retries on every poll forever, with the
+              // run still looking like it is generating and nothing telling the
+              // operator why. Same durable shape as a storage-quota block:
+              // visible message, slow retry, cleared automatically once
+              // admission works again (storing a settled output is never a
+              // paid resend).
+              console.error("STUDIO OUTPUT STORE BLOCKED - contained probe unavailable", {
+                runId: run.id,
+                reason: storeErr.reason,
+              });
+              await db
+                .update(studioNodeRuns)
+                .set({
+                  storageBlocked: true,
+                  errorMessage:
+                    "生成結果を保存できませんでした。実使用量のみ課金されています。自動で保存を再試行します。",
                   updatedAt: new Date(),
                 })
                 .where(and(eq(studioNodeRuns.id, run.id), eq(studioNodeRuns.status, "running")));

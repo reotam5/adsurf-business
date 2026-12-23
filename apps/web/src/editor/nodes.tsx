@@ -231,7 +231,7 @@ export const nodeCallbacks: NodeCallbacks = {
 function statusOf(run?: Run | null): { cls: string; label: string } | null {
   if (!run) return null;
   if (run.composePaused) return { cls: "st-failed", label: i18n.t("停止中") };
-  if (run.storageBlocked) return { cls: "st-failed", label: i18n.t("容量不足で未保存") }; // charged actual usage only; output could not be stored
+  if (run.storageBlocked) return { cls: "st-failed", label: i18n.t("保存できませんでした") }; // charged actual usage only; output could not be stored (capacity or media probe)
   // Refund is claimed ONLY when the server reports billingStatus=refunded; never assumed from failure alone.
   if (run.status === "recovery_required") return { cls: "st-queued", label: i18n.t("結果確認が必要") };
   if (run.status === "failed")

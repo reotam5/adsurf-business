@@ -23,6 +23,7 @@ import { llmDrainTimeoutMs } from "./node-studio/llm-execution-policy.js";
 // reloading the executor reintroduces the exact failure this service removes.
 // Iterate on execution code with an explicit worker rebuild + restart.
 import { startStudioRunner, stopStudioRunner, preflightLlmExecutor } from "./node-studio/execution.js";
+import { containedMediaProbeClient } from "./node-studio/contained-media-probe-client.js";
 import * as billing from "./node-billing/helpers.js";
 
 const receipt = studioProcessReceipt("worker");
@@ -35,7 +36,11 @@ if (process.env.STUDIO_BACKGROUND_ENABLED !== "1") {
   process.env.STUDIO_EXECUTOR_ROLE = "llm";
   process.env.STUDIO_CLEANUP_ENABLED = "0";
   await preflightLlmExecutor();
-  startStudioRunner({ billing });
+  // Same probe wiring as the API (node-studio-app.ts): an executor that runs
+  // the run loop without it can never admit a generated output, so every paid
+  // output would fail closed as "admission unavailable" in this process.
+  const probeSocket = process.env.STUDIO_CONTAINED_PROBE_SOCKET;
+  startStudioRunner({ billing, ...(probeSocket ? { mediaProbe: containedMediaProbeClient(probeSocket) } : {}) });
   setInterval(() => {}, 60_000); // runner timer is unref-ed; keep worker alive
   console.info("AdSurf worker: sync-chat execution loop started (durable executor).");
 }

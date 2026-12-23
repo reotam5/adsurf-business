@@ -2204,7 +2204,7 @@ function Canvas() {
         if (asset) setFilesVersion((v) => v + 1);
         if (run.storageBlocked)
           toast(
-            t("保存容量を超過したため、結果を保存できませんでした。課金は実使用量のみです。プランを確認してください。"),
+            t("結果を保存できませんでした。課金は実使用量のみです。保存容量とサーバー状態を確認してください。"),
             true,
           );
         // new upstream output invalidates downstream results (non-destructive: flag only)
