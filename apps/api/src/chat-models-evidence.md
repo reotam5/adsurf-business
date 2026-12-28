@@ -205,3 +205,36 @@ image refs; new snapshots carry ordered {kind, asset://id} media refs
 fresh at dispatch with ownership/stale/kind-match re-verification. The
 dispatch-side registry gate re-checks every queued kind against the current
 registry before any provider call.
+
+## Promotional-rate recheck (2026-12-28)
+
+Owner pages fetched live this round (no paid calls, no credentials):
+https://kie.ai/gemini-3-6-flash and https://kie.ai/market/google for the
+Flash rows, https://kie.ai/gemini-4-argon for Argon.
+
+- gemini-3-6-flash: unchanged and still inside its window. Owner text:
+  "Input 45 credits / 1M tokens (~$0.225), Output 225 credits / 1M tokens
+  (~$1.125) - both 70% below official pricing. Limited-Time Offer: 50% OFF
+  until Dec 31, 2026 at 06:00 UTC (prices shown are discounted)." The market
+  table lists the same $0.225/$1.125 against an official $0.75/$3.75. No
+  post-promo number is published on the owner pages or the docs page, so the
+  replacement card DERIVES from the page's own two statements: 50% off the
+  shown 45/225 gives 90/450 credits/1M ($0.45/$2.25), and that is exactly
+  60% of the $0.75/$3.75 official rate - the same 40%-below-official ratio
+  Kie shows on its other Gemini chat rows. The card takes over at
+  2026-12-31T06:00:00Z, the owner-stated instant.
+- gemini-4-argon: the promo gate is REMOVED (user decision 2026-12-28,
+  relayed by main). The owner page still states "these prices follow Google's
+  promotional pricing and are valid until Nov 30, 2026" and still lists
+  160/800 credits ($0.80/$4.00); the market table also still lists Argon at
+  $0.80/$4.00 against an official $2/$10. Kie never published the $4/$20
+  step that the 2026-11-27 candidate derived 320/1600 from, so that derived
+  card is withdrawn. Kie is the seller we buy from: 160/800 is what we pay,
+  so 160/800 is what we bill, with no validity window. A future Kie rate
+  change lands as a dated card, never as a derived one.
+- gemini-3-8-flash: untouched (45/225, no owner-stated expiry).
+- No other registry model carries a promo window or a post-promo card.
+- Prod state at recheck: GET https://adsurf.store/api/studio/catalog listed
+  llm models deepseek-v4-1-flash, gemini-3-1-pro, gemini-3-6-flash and
+  gemini-3-8-flash. Argon had already left the picker when its old gate
+  passed on 2026-11-30; this change ends that.

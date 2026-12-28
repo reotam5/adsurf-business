@@ -69,6 +69,12 @@ export type LlmSettlement =
       // llmCreditsForUsage refuses (null -> pending_usage) and dispatch is
       // rejected. Only set when the owner page states the expiry verbatim.
       ratesValidUntil?: string;
+      // Owner-grounded rate card that REPLACES the promotional card once its
+      // own validFrom instant passes (ISO). When set, a model with an ended
+      // promo window keeps deriving charges from THIS card instead of going
+      // stale. llmActiveTokenRates selects the card by wall clock at
+      // dispatch/settle time; a malformed validFrom fails closed.
+      postPromoRates?: { inputPer1M: number; outputPer1M: number; cachedInputPer1M?: number; validFrom: string };
     }
   | { kind: "provider-credits" };
 
@@ -245,14 +251,27 @@ export const CHAT_MODELS: readonly ChatModelDef[] = [
     modelInBody: false,
     mediaInputs: ["image", "video", "audio", "document"], // docs: same multimodal card + shared image_url part shape
     effort: { field: "reasoning_effort", values: ["low", "high"] },
-    // Owner page (fetched 2026-11-09): "Limited-Time Offer: 50% OFF until
-    // Dec 31, 2026 at 06:00 UTC (prices shown are discounted)."
+    // Owner page (fetched 2026-11-09; re-verified 2026-12-28): "Limited-Time
+    // Offer: 50% OFF until Dec 31, 2026 at 06:00 UTC (prices shown are
+    // discounted)." The promo card gates at that instant.
+    // Post-promo card (2026-12-28): the owner page states the shown 45/225
+    // credits are "50% OFF", so the undiscounted owner price is 90/450
+    // credits per 1M ($0.45/$2.25 at the page's $0.005/credit equivalence).
+    // That is also 60% of the same page's official-rate comparison
+    // ($0.75/$3.75, "70% below official pricing"), the 40%-below-official
+    // ratio Kie shows on its other Gemini chat rows, so both owner
+    // statements agree. Kie publishes no literal post-promo number; this
+    // card DERIVES from those two owner quotes and is re-verified against
+    // the owner page before the gate fires. cachedField stays "unbilled":
+    // the owner card states input/output rates only, so all input bills at
+    // the input rate.
     settlement: {
       kind: "token-rates",
       inputPer1M: 45,
       outputPer1M: 225,
       cachedField: "unbilled",
       ratesValidUntil: "2026-12-31T06:00:00Z",
+      postPromoRates: { inputPer1M: 90, outputPer1M: 450, validFrom: "2026-12-31T06:00:00Z" },
     },
     provenance: {
       docs: "https://docs.kie.ai/market/gemini/gemini-3-6-flash-openai",
@@ -291,16 +310,23 @@ export const CHAT_MODELS: readonly ChatModelDef[] = [
     modelInBody: false,
     mediaInputs: ["image", "video", "audio", "document"], // docs: same multimodal card + shared image_url part shape
     effort: { field: "reasoning_effort", values: ["low", "high"] },
-    // Owner page (fetched 2026-11-09): "Limited-Time Offer: these prices
-    // follow Google's promotional pricing and are valid until Nov 30, 2026."
-    // No time-of-day is stated, so gating cuts over at the START of Nov 30
-    // UTC - one conservative day rather than one hour of stale-rate billing.
+    // Owner page (fetched 2026-11-09; re-verified 2026-12-28): "Limited-Time
+    // Offer: these prices follow Google's promotional pricing and are valid
+    // until Nov 30, 2026." The validity gate that used to cut over at the
+    // end of that window is REMOVED (user decision 2026-12-28, relayed by
+    // main). Kie is the seller we buy from and its page still lists 160/800
+    // credits ($0.80/$4.00) a month after the stated end with no post-promo
+    // price published, so 160/800 is what we actually pay and therefore
+    // what we bill. Google's own list price stepping to $4.00/$20.00 on
+    // Dec 1 (aistudio.google.com/docs/pricing, fetched 2026-11-27) is not a
+    // cost change to us and must not turn into a customer price increase.
+    // If Kie later publishes a new Argon rate, it lands here as a dated
+    // card - never as a derived one.
     settlement: {
       kind: "token-rates",
       inputPer1M: 160,
       outputPer1M: 800,
       cachedField: "unbilled",
-      ratesValidUntil: "2026-11-30T00:00:00Z",
     },
     provenance: {
       docs: "https://docs.kie.ai/market/gemini/gemini-4-argon-openai",
@@ -510,13 +536,31 @@ export function llmEstimateSource(def: ChatModelDef): string {
 // the stale rate. The picker/catalog filter uses this at boot; dispatch and
 // llmCreditsForUsage re-check it at run/settle time, so a stale rate can
 // never become an executable charge even on a long-running process.
+// Post-promotion cards (2026-11-27, carried into the 2026-12-28 recheck):
+// when the registry carries the owner-grounded replacement card,
+// llmActiveTokenRates selects it once its validFrom passes and the model
+// stays executable on the NEW rates; without one, an ended window still
+// fails closed exactly as before.
+export type LlmActiveTokenRates = { inputPer1M: number; outputPer1M: number; cachedInputPer1M?: number };
+export function llmActiveTokenRates(def: ChatModelDef, now: Date = new Date()): LlmActiveTokenRates | null {
+  if (def.settlement.kind !== "token-rates") return null;
+  const s = def.settlement;
+  const post = s.postPromoRates;
+  if (post) {
+    const from = Date.parse(post.validFrom);
+    if (!Number.isFinite(from)) return null; // malformed metadata fails closed
+    if (now.getTime() >= from) return post;
+  }
+  const until = s.ratesValidUntil;
+  if (!until) return s;
+  const t = Date.parse(until);
+  if (!Number.isFinite(t)) return null; // malformed metadata fails closed
+  return now.getTime() < t ? s : null;
+}
+
 export function llmRatesCurrent(def: ChatModelDef, now: Date = new Date()): boolean {
   if (def.settlement.kind !== "token-rates") return true;
-  const until = def.settlement.ratesValidUntil;
-  if (!until) return true;
-  const t = Date.parse(until);
-  if (!Number.isFinite(t)) return false; // malformed metadata fails closed
-  return now.getTime() < t;
+  return llmActiveTokenRates(def, now) !== null;
 }
 
 // Pre-existing standalone chat surface (chat.ts / chat-workflow.ts): an
