@@ -20,6 +20,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Configuration locale coverage
         run: node --import tsx scripts/check-config-locales.mts
+      - name: LLM rate-gate regression (mock, no provider calls)
+        run: node --import tsx apps/api/scripts/check-llm-rate-gates.ts
       - name: MCP protocol compatibility regression
         run: |
           npm run build -w opencut-core
